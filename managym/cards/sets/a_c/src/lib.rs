@@ -32,6 +32,8 @@ mod c13;
 mod c14;
 #[path = "../../../src/c15.rs"]
 mod c15;
+#[path = "../../../src/c16.rs"]
+mod c16;
 #[path = "../../../src/c17.rs"]
 mod c17;
 #[path = "../../../src/c19.rs"]
@@ -70,6 +72,7 @@ pub fn cards() -> Vec<CardDefinition> {
         c13::cards(),
         c14::cards(),
         c15::cards(),
+        c16::cards(),
         c17::cards(),
         c19::cards(),
         chk::cards(),

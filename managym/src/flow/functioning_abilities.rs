@@ -293,6 +293,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
+        | ReplacementEffect::MultiplyTappedMana { .. }
         | ReplacementEffect::AsTransforms(_)
         | ReplacementEffect::ModifyCounters { .. }
         | ReplacementEffect::AddTokens { .. }
@@ -971,7 +972,9 @@ mod tests {
                 intervening_if: None,
                 program: vec![Effect::MayCast(CastWindow {
                     predicate: CardPredicate::creature(),
-                    ..CastWindow::new(CastFrom::ExiledWithSource)
+                    ..CastWindow::new(CastFrom::ExiledWithSource {
+                        owner: crate::state::ability::Actor::You,
+                    })
                 })]
                 .into(),
             })),

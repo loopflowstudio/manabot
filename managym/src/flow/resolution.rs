@@ -10,7 +10,7 @@ use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
-        cast_permission::PlayGrant,
+        cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
             ResolutionTarget, SelectionDomain, SelectionOrigin, TargetIteration,
@@ -30,7 +30,7 @@ use crate::{
         ability::{
             effect_target_requirements, Ability, Aggregate, AttachHost, BoundController, CastFrom,
             CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent,
-            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
+            DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileViewer, LibraryEnd,
             LinkedChooser, LinkedExile, Modes, ObjectProperty, ObjectSelector, PlayerSelector,
             PropertyValue, TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
         },
@@ -3462,9 +3462,23 @@ impl Game {
                     modes: vec![first, vec![bottom]],
                 })
             }
-            Effect::MayLookAtWhileExiled { what, condition } => {
+            Effect::MayLookAtWhileExiled {
+                what,
+                viewer,
+                condition,
+            } => {
+                let viewer = match (viewer, frame.source_ref()) {
+                    (ExileViewer::SourceController, Some(source)) => {
+                        let mut viewers = BTreeSet::from([frame.controller]);
+                        if let Ok(id) = self.lookup_current_permanent(source) {
+                            viewers.insert(self.live_permanent(id).controller);
+                        }
+                        FaceDownViewer::Source { source, viewers }
+                    }
+                    _ => FaceDownViewer::Player(frame.controller),
+                };
                 for object in self.select(what, frame) {
-                    self.let_look_at_face_down(object, frame.controller, condition.clone());
+                    self.let_look_at_face_down(object, viewer.clone(), condition.clone());
                 }
                 None
             }
@@ -4714,7 +4728,6 @@ impl Game {
         let cards = match &window.from {
             CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
             CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
-            CastFrom::Exiled(what) => OfferedCards::Exiled(self.select(what, frame)),
             CastFrom::Objects(what) => OfferedCards::Objects(self.select(what, frame)),
             CastFrom::CopiesOf(what) => {
                 let mut copies = Vec::new();
@@ -4731,11 +4744,12 @@ impl Game {
                         ));
                     }
                 }
-                OfferedCards::Exiled(copies)
+                OfferedCards::Objects(copies)
             }
-            CastFrom::ExiledWithSource => {
-                OfferedCards::ExiledWith(self.linked_ability_source(frame)?)
-            }
+            CastFrom::ExiledWithSource { owner } => OfferedCards::ExiledWith {
+                source: self.linked_ability_source(frame)?,
+                owner: *owner,
+            },
             CastFrom::LibraryTop => {
                 let object = *self
                     .state
@@ -4757,14 +4771,14 @@ impl Game {
                         objects.push(moved.arrival.into_id());
                     }
                 }
-                OfferedCards::Exiled(objects)
+                OfferedCards::Objects(objects)
             }
             CastFrom::UntilNonland => {
                 let hit = self
                     .exile_until(player, |game, top| !game.state[top].types.is_land())
                     .1?;
                 leftover = Leftover::Hand;
-                OfferedCards::Exiled(vec![hit])
+                OfferedCards::Objects(vec![hit])
             }
             CastFrom::Cascade => {
                 // CR 702.85a / CR 608.2h: if the spell with cascade left the stack
@@ -4780,7 +4794,7 @@ impl Game {
                 });
                 below = Some(source_value);
                 leftover = Leftover::Bottom(exiled);
-                OfferedCards::Exiled(hit.into_iter().collect())
+                OfferedCards::Objects(hit.into_iter().collect())
             }
         };
         let mut budget = None;

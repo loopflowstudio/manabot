@@ -1338,6 +1338,14 @@ impl Mana {
         self.classes.as_deref().map_or(&[], Vec::as_slice)
     }
 
+    fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {
+        std::iter::once((None, &self.mana)).chain(
+            self.classes()
+                .iter()
+                .map(|(class, amounts)| (Some(class), amounts)),
+        )
+    }
+
     /// This mana without `unit`'s own kind (its class and color): the mana
     /// that could pay in its place with different consequences, whether a
     /// rider, a restriction or the color spent and the color left over.
@@ -1436,6 +1444,23 @@ impl Mana {
         }
         for (class, amounts) in other.classes() {
             self.add_class(class, *amounts);
+        }
+    }
+
+    /// Multiply production within each class and color (CR 614.1).
+    pub fn scale(&mut self, factor: u8) {
+        match factor {
+            0 => *self = Self::default(),
+            1 => {}
+            _ => {
+                let scale = |amount: u8| amount.saturating_mul(factor);
+                self.mana = self.mana.map(scale);
+                if let Some(classes) = &mut self.classes {
+                    for (_, amounts) in classes.iter_mut() {
+                        *amounts = amounts.map(scale);
+                    }
+                }
+            }
         }
     }
 
@@ -1564,12 +1589,10 @@ impl Mana {
             return Vec::new();
         };
         let mut result = Vec::new();
-        for (class, amounts) in std::iter::once((None, &self.mana)).chain(
-            self.classes()
-                .iter()
-                .filter(|(class, _)| class.allows(&cost.purpose))
-                .map(|(class, amounts)| (Some(class), amounts)),
-        ) {
+        for (class, amounts) in self.amounts_by_class() {
+            if class.is_some_and(|class| !class.allows(&cost.purpose)) {
+                continue;
+            }
             for color in allowed.iter() {
                 if amounts[color] == 0 {
                     continue;
@@ -1718,11 +1741,119 @@ struct PooledUnit {
     origin: Option<ManaOrigin>,
 }
 
+impl PooledUnit {
+    fn mana(&self) -> Mana {
+        let mut mana = Mana::default();
+        *self.slot(&mut mana) = 1;
+        mana
+    }
+
+    fn spent(&self, purpose: &SpendingContext) -> SpentMana {
+        SpentMana {
+            color: self.color,
+            source: self.origin,
+            effect: self
+                .class
+                .as_ref()
+                .and_then(|class| class.effect.as_ref())
+                .filter(|effect| effect.applies(purpose))
+                .cloned(),
+        }
+    }
+
+    fn slot<'a>(&self, mana: &'a mut Mana) -> &'a mut u8 {
+        let amounts = match &self.class {
+            Some(class) => mana.class_mut(class),
+            None => &mut mana.mana,
+        };
+        &mut amounts[self.color as usize]
+    }
+}
+
+/// Adjacent equal units share storage. Equality compares canonical runs, while
+/// hashes and snapshots retain the original sequence of individual units.
+#[derive(Clone, Default, PartialEq, Eq)]
+struct PooledUnits {
+    runs: Vec<(PooledUnit, u8)>,
+}
+
+impl PooledUnits {
+    fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    fn len(&self) -> usize {
+        self.runs.iter().map(|(_, count)| usize::from(*count)).sum()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &PooledUnit> {
+        self.runs
+            .iter()
+            .flat_map(|(unit, count)| std::iter::repeat_n(unit, usize::from(*count)))
+    }
+
+    fn push(&mut self, unit: PooledUnit, count: u8) {
+        if let Some((last, previous)) = self.runs.last_mut() {
+            if *last == unit {
+                *previous += count;
+                return;
+            }
+        }
+        self.runs.push((unit, count));
+    }
+
+    fn run_at(&self, mut index: usize) -> usize {
+        self.runs
+            .iter()
+            .position(|(_, count)| {
+                if index < usize::from(*count) {
+                    return true;
+                }
+                index -= usize::from(*count);
+                false
+            })
+            .expect("pooled unit index out of bounds")
+    }
+
+    fn remove(&mut self, run: usize, amount: u8) {
+        self.runs[run].1 -= amount;
+        if self.runs[run].1 == 0 {
+            self.runs.remove(run);
+            if run > 0 && run < self.runs.len() && self.runs[run - 1].0 == self.runs[run].0 {
+                let (_, count) = self.runs.remove(run);
+                self.runs[run - 1].1 += count;
+            }
+        }
+    }
+}
+
+impl std::fmt::Debug for PooledUnits {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl std::hash::Hash for PooledUnits {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.len().hash(state);
+        for unit in self.iter() {
+            unit.hash(state);
+        }
+    }
+}
+
+impl serde::Serialize for PooledUnits {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for unit in self.iter() {
+            seq.serialize_element(unit)?;
+        }
+        seq.end()
+    }
+}
+
 /// A player's mana pool: the mana and, unit for unit, where it came from.
-///
-/// Invariant: `units` holds exactly one entry per pooled unit, agreeing with
-/// `mana` per class and color, oldest first. Every writer is a method here,
-/// and debug builds check the agreement after each one.
 ///
 /// A property a rule reads belongs in `ManaClass`; the origin only names
 /// which object produced a unit. Units of one class and color are
@@ -1732,8 +1863,8 @@ struct PooledUnit {
 pub struct ManaPool {
     #[serde(flatten)]
     mana: Mana,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    units: Vec<PooledUnit>,
+    #[serde(skip_serializing_if = "PooledUnits::is_empty")]
+    units: PooledUnits,
 }
 
 impl ManaPool {
@@ -1741,24 +1872,28 @@ impl ManaPool {
         &self.mana
     }
 
+    fn add_units(&mut self, unit: PooledUnit, count: u8) {
+        let slot = unit.slot(&mut self.mana);
+        let gained = count.min(u8::MAX - *slot);
+        if gained > 0 {
+            *slot += gained;
+            self.units.push(unit, gained);
+        }
+    }
+
     /// Add `mana` produced by `origin` (`None` for mana no object produced).
     pub fn add(&mut self, mana: &Mana, origin: Option<ManaOrigin>) {
-        let before = self.mana.clone();
-        self.mana.add(mana);
-        // Amounts saturate, so count what the pool actually gained.
-        let ordinary = std::iter::once((None, before.mana, self.mana.mana));
-        let classed = mana.classes().iter().map(|(class, _)| {
-            let now = self.mana.class_of(class);
-            (Some(class), before.class_of(class), now)
-        });
-        for (class, had, now) in ordinary.chain(classed) {
-            for color in 0..had.len() {
-                for _ in had[color]..now[color] {
-                    self.units.push(PooledUnit {
-                        class: class.cloned(),
-                        color: color as u8,
-                        origin,
-                    });
+        for (class, amounts) in mana.amounts_by_class() {
+            for (color, &count) in amounts.iter().enumerate() {
+                if count > 0 {
+                    self.add_units(
+                        PooledUnit {
+                            class: class.cloned(),
+                            color: color as u8,
+                            origin,
+                        },
+                        count,
+                    );
                 }
             }
         }
@@ -1767,9 +1902,9 @@ impl ManaPool {
 
     /// Join `other`'s units, keeping their origins, after this pool's.
     pub fn absorb(&mut self, other: ManaPool) {
-        self.mana.add(&other.mana);
-        self.units.extend(other.units);
-        self.drop_uncounted_units();
+        for (unit, count) in other.units.runs {
+            self.add_units(unit, count);
+        }
         self.check();
     }
 
@@ -1779,29 +1914,26 @@ impl ManaPool {
     pub fn spend(&mut self, unit: &Mana, purpose: &SpendingContext) -> Vec<SpentMana> {
         self.mana.spend(unit);
         let mut spent = Vec::new();
-        let ordinary = std::iter::once((None, &unit.mana));
-        let classed = unit
-            .classes()
-            .iter()
-            .map(|(class, amounts)| (Some(class), amounts));
-        for (class, amounts) in ordinary.chain(classed) {
-            let effect = class
-                .and_then(|class| class.effect.as_ref())
-                .filter(|effect| effect.applies(purpose));
-            for (color, amount) in amounts.iter().enumerate() {
-                for _ in 0..*amount {
-                    let index = self
+        for (class, amounts) in unit.amounts_by_class() {
+            for (color, &amount) in amounts.iter().enumerate() {
+                let mut left = amount;
+                while left > 0 {
+                    let run = self
                         .units
+                        .runs
                         .iter()
-                        .position(|pooled| {
+                        .position(|(pooled, _)| {
                             pooled.color as usize == color && pooled.class.as_ref() == class
                         })
                         .expect("a pooled unit has an origin entry");
-                    spent.push(SpentMana {
-                        color: color as u8,
-                        source: self.units.remove(index).origin,
-                        effect: effect.cloned(),
-                    });
+                    let (pooled, count) = &self.units.runs[run];
+                    let take = left.min(*count);
+                    spent.extend(std::iter::repeat_n(
+                        pooled.spent(purpose),
+                        usize::from(take),
+                    ));
+                    self.units.remove(run, take);
+                    left -= take;
                 }
             }
         }
@@ -1818,49 +1950,24 @@ impl ManaPool {
     /// The color of the pooled unit at `index` (W/U/B/R/G/C, as `Mana.mana`
     /// indexes it).
     pub fn unit_color(&self, index: usize) -> u8 {
-        self.units[index].color
+        self.units.runs[self.units.run_at(index)].0.color
     }
 
     /// The pooled unit at `index`, as one unit of `Mana`.
     pub fn unit(&self, index: usize) -> Mana {
-        let pooled = &self.units[index];
-        let mut amounts = [0; 6];
-        amounts[pooled.color as usize] = 1;
-        match &pooled.class {
-            Some(class) => Mana::of_class(class.clone(), amounts),
-            None => Mana {
-                mana: amounts,
-                ..Mana::default()
-            },
-        }
+        self.units.runs[self.units.run_at(index)].0.mana()
     }
 
     /// Spend exactly the unit at `index` toward `purpose`, keeping its
     /// origin: the unit a production just added, not the oldest of its kind.
     pub fn spend_at(&mut self, index: usize, purpose: &SpendingContext) -> SpentMana {
-        self.mana.spend(&self.unit(index));
-        let pooled = self.units.remove(index);
-        let effect = pooled
-            .class
-            .and_then(|class| class.effect)
-            .filter(|effect| effect.applies(purpose));
+        let run = self.units.run_at(index);
+        let pooled = &self.units.runs[run].0;
+        self.mana.spend(&pooled.mana());
+        let spent = pooled.spent(purpose);
+        self.units.remove(run, 1);
         self.check();
-        SpentMana {
-            color: pooled.color,
-            source: pooled.origin,
-            effect,
-        }
-    }
-
-    fn add_unit_to_mana(mana: &mut Mana, class: Option<&ManaClass>, color: u8) {
-        let mut amounts = [0u8; 6];
-        amounts[color as usize] = 1;
-        match class {
-            Some(c) => mana.add_class(c, amounts),
-            None => {
-                mana.mana[color as usize] = mana.mana[color as usize].saturating_add(1);
-            }
-        }
+        spent
     }
 
     /// Apply step-end emptying across every pooled class and unit in one pass.
@@ -1876,22 +1983,20 @@ impl ManaPool {
         if self.units.is_empty() {
             return summary;
         }
-        let mut surviving = Vec::with_capacity(self.units.len());
-        let mut regular_kept = Vec::new();
-        let mut combat_kept = Vec::new();
-        let mut new_mana = Mana::default();
-        for mut unit in std::mem::take(&mut self.units) {
+        let mut regular_kept = Self::default();
+        let mut combat_kept = Self::default();
+        let original = std::mem::take(self);
+        for unit in original.units.iter() {
             let expiry = unit.class.as_ref().map_or(ManaExpiry::Step, |c| c.expiry);
             if !expires(expiry) {
-                Self::add_unit_to_mana(&mut new_mana, unit.class.as_ref(), unit.color);
-                surviving.push(unit);
+                self.add_units(unit.clone(), 1);
                 continue;
             }
             let is_combat = expiry == ManaExpiry::EndOfCombat;
             if !is_combat {
                 summary.regular_expired += 1;
             }
-            match on_expire(Color::from_index(unit.color)) {
+            let color = match on_expire(Color::from_index(unit.color)) {
                 EmptyDisposition::Drop => {
                     if is_combat {
                         summary.combat_lost += 1;
@@ -1900,32 +2005,31 @@ impl ManaPool {
                     }
                     continue;
                 }
-                EmptyDisposition::Keep => {}
-                EmptyDisposition::Recolor(target) => {
-                    unit.color = target as u8;
-                }
-            }
-            unit.class = unit.class.and_then(|mut c| {
+                EmptyDisposition::Keep => unit.color,
+                EmptyDisposition::Recolor(target) => target as u8,
+            };
+            let class = unit.class.clone().and_then(|mut c| {
                 c.expiry = ManaExpiry::Step;
                 (c.restriction.is_some() || c.effect.is_some()).then_some(c)
             });
-            Self::add_unit_to_mana(&mut new_mana, unit.class.as_ref(), unit.color);
-            if is_combat {
-                combat_kept.push(unit);
+            let kept = if is_combat {
+                &mut combat_kept
             } else {
-                regular_kept.push(unit);
-            }
+                &mut regular_kept
+            };
+            kept.add_units(
+                PooledUnit {
+                    class,
+                    color,
+                    origin: unit.origin,
+                },
+                1,
+            );
         }
-        surviving.extend(regular_kept);
-        surviving.extend(combat_kept);
-        self.mana = new_mana;
-        self.units = surviving;
-        if self.units.len() > usize::from(self.mana.total()) {
-            self.drop_uncounted_units();
-        }
+        self.absorb(regular_kept);
+        self.absorb(combat_kept);
         summary.remaining_non_combat =
             self.mana.total() - self.mana.expiry_total(ManaExpiry::EndOfCombat);
-        self.check();
         summary
     }
 
@@ -1937,9 +2041,10 @@ impl ManaPool {
         color: Color,
     ) -> impl Iterator<Item = Option<ManaOrigin>> + 'a {
         self.units
+            .runs
             .iter()
-            .filter(move |unit| unit.color == color as u8 && unit.class.as_ref() == class)
-            .map(|unit| unit.origin)
+            .filter(move |(unit, _)| unit.color == color as u8 && unit.class.as_ref() == class)
+            .flat_map(|(unit, count)| std::iter::repeat_n(unit.origin, usize::from(*count)))
     }
 
     /// Every `ObjectId` named as the origin of a pooled mana unit. Exhaustive
@@ -1951,7 +2056,7 @@ impl ManaPool {
             class: _,
             color: _,
             origin,
-        } in units
+        } in units.iter()
         {
             if let Some(ManaOrigin {
                 object,
@@ -1963,33 +2068,13 @@ impl ManaPool {
         }
     }
 
-    /// Amounts saturate at 255 per class and color, so joining or recoloring
-    /// can leave more units than the mana counts. The newest go: the mana
-    /// they stood for no longer exists.
-    fn drop_uncounted_units(&mut self) {
-        let mut left = self.mana.clone();
-        self.units.retain(|unit| {
-            let slot = match &unit.class {
-                Some(class) => &mut left.class_mut(class)[unit.color as usize],
-                None => &mut left.mana[unit.color as usize],
-            };
-            let counted = *slot > 0;
-            *slot = slot.saturating_sub(1);
-            counted
-        });
-    }
-
     fn check(&self) {
         #[cfg(debug_assertions)]
         {
             let mut counted = Mana::default();
-            for unit in &self.units {
-                let mut amounts = [0u8; 6];
-                amounts[unit.color as usize] = 1;
-                match &unit.class {
-                    Some(class) => counted.add_class(class, amounts),
-                    None => counted.mana[unit.color as usize] += 1,
-                }
+            for (unit, count) in &self.units.runs {
+                debug_assert!(*count > 0);
+                *unit.slot(&mut counted) += count;
             }
             debug_assert_eq!(counted, self.mana, "pool origins disagree with its mana");
         }
@@ -2097,26 +2182,140 @@ mod tests {
         assert!(red.can_pay(&any_type.with_x(0)));
     }
 
-    /// A color holds at most 255 mana. Joining two pools or turning a pool
-    /// red past that keeps one origin entry per unit of mana that remains.
     #[test]
-    fn a_saturated_pool_keeps_one_origin_per_remaining_unit() {
-        use super::{Color, ManaPool};
-        let of = |color: Color, amount: u8| {
-            let mut mana = Mana::default();
-            mana.mana[color as usize] = amount;
-            ManaPool::from(mana)
-        };
-        let mut joined = of(Color::Red, 200);
-        joined.absorb(of(Color::Red, 100));
-        assert_eq!(joined.total(), 255);
-        assert_eq!(joined.origins(None, Color::Red).count(), 255);
+    fn scaling_production_matches_adding_each_class_and_color() {
+        use super::{ManaExpiry, SpendEffect};
 
-        let mut red = of(Color::Green, 200);
-        red.absorb(of(Color::Blue, 100));
-        red.empty_expiring(|_| true, |_| super::EmptyDisposition::Recolor(Color::Red));
-        assert_eq!(red.total(), 255);
-        assert_eq!(red.origins(None, Color::Red).count(), 255);
+        let mut production = Mana::parse("WUUBRRG200");
+        production.add(&Mana::restricted_to(
+            ManaRestriction::spell(["Lesson"]),
+            [4, 0, 0, 0, 200, 0],
+        ));
+        let rider = SpendEffect::CreatureEntersWithPlusOneCounter {
+            without_subtype: "Human".into(),
+        };
+        production.add(
+            &Mana::of_class(rider.into(), [100, 0, 3, 0, 0, 0]).with_expiry(ManaExpiry::EndOfTurn),
+        );
+        let mut repeated = Mana::default();
+        for factor in 0..=u8::MAX {
+            let mut scaled = production.clone();
+            scaled.scale(factor);
+            assert_eq!(scaled, repeated, "factor {factor}");
+            repeated.add(&production);
+        }
+    }
+
+    #[test]
+    fn pooled_runs_preserve_unit_order_in_snapshots_hashes_and_receipts() {
+        use super::{Color, ManaPool, PooledUnit};
+        use crate::{card::CardDefId, game_object::ObjectId, payment::ManaOrigin};
+        use std::hash::{DefaultHasher, Hash, Hasher};
+
+        let origin = |slot| {
+            Some(ManaOrigin {
+                object: ObjectId::in_slot(slot, 0),
+                definition: CardDefId(1),
+            })
+        };
+        let green = Mana::single(Color::Green);
+        let blue = Mana::single(Color::Blue);
+        let mut lot = green.clone();
+        lot.scale(81);
+        let mut pool = ManaPool::default();
+        pool.add(&lot, origin(1));
+        pool.add(&blue, origin(2));
+        pool.add(&lot, origin(1));
+        pool.add(&lot, origin(2));
+
+        assert_eq!(pool.unit_count(), 244);
+        assert_eq!(pool.units.runs.len(), 4);
+        assert_eq!(pool.unit_color(81), Color::Blue as u8);
+        assert_eq!(pool.unit(82), green);
+        let purpose = SpendingContext::default();
+        assert_eq!(pool.spend_at(81, &purpose).source, origin(2));
+        assert_eq!(pool.spend_at(162, &purpose).source, origin(2));
+        let mut expected = ManaPool::default();
+        expected.add(&lot, origin(1));
+        expected.add(&lot, origin(1));
+        expected.add(&lot, origin(2));
+        expected.spend_at(expected.unit_count() - 1, &purpose);
+        assert_eq!(pool, expected);
+        assert_eq!(pool.units.runs.len(), 2);
+
+        let mut expanded = Vec::new();
+        for (slot, count) in [(1, 162), (2, 80)] {
+            expanded.extend(std::iter::repeat_n(
+                PooledUnit {
+                    color: Color::Green as u8,
+                    class: None,
+                    origin: origin(slot),
+                },
+                count,
+            ));
+        }
+        let mut legacy = DefaultHasher::new();
+        pool.mana().hash(&mut legacy);
+        expanded.hash(&mut legacy);
+        let mut current = DefaultHasher::new();
+        pool.hash(&mut current);
+        assert_eq!(current.finish(), legacy.finish());
+        assert_eq!(
+            serde_json::to_value(&pool).unwrap(),
+            serde_json::json!({
+                "mana": [0, 0, 0, 0, 242, 0], "units": expanded,
+            })
+        );
+
+        let mut payment = green;
+        payment.scale(165);
+        let spent = pool.spend(&payment, &purpose);
+        assert_eq!(
+            spent.iter().map(|u| u.source).collect::<Vec<_>>(),
+            expanded[..165].iter().map(|u| u.origin).collect::<Vec<_>>()
+        );
+        assert_eq!(
+            pool.origins(None, Color::Green).collect::<Vec<_>>(),
+            vec![origin(2); 77]
+        );
+    }
+
+    #[test]
+    fn a_saturated_pool_keeps_the_oldest_origins_after_joining_or_recoloring() {
+        use super::{Color, EmptyDisposition, ManaExpiry, ManaPool};
+        use crate::{card::CardDefId, game_object::ObjectId, payment::ManaOrigin};
+
+        let producer = Some(ManaOrigin {
+            object: ObjectId::in_slot(1, 0),
+            definition: CardDefId(1),
+        });
+        let mut red = Mana::single(Color::Red);
+        red.scale(200);
+        let mut later = Mana::single(Color::Red);
+        later.scale(100);
+        let expected = std::iter::repeat_n(None, 200)
+            .chain(std::iter::repeat_n(producer, 55))
+            .collect::<Vec<_>>();
+
+        let mut joined = ManaPool::from(red);
+        let mut addition = ManaPool::default();
+        addition.add(&later, producer);
+        joined.absorb(addition);
+        assert_eq!(joined.total(), 255);
+        assert_eq!(
+            joined.origins(None, Color::Red).collect::<Vec<_>>(),
+            expected
+        );
+
+        // Retained combat mana comes after retained regular mana, even if
+        // it entered the pool first. Recolor both into the same capped slot.
+        let mut recolored = ManaPool::default();
+        recolored.add(&later.with_expiry(ManaExpiry::EndOfCombat), producer);
+        let mut green = Mana::single(Color::Green);
+        green.scale(200);
+        recolored.add(&green, None);
+        recolored.empty_expiring(|_| true, |_| EmptyDisposition::Recolor(Color::Red));
+        assert_eq!(recolored, joined);
     }
 
     #[test]

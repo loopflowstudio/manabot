@@ -1335,11 +1335,11 @@ zero mana and no mana abilities trigger from that tap.
 Bloom Tenders sharing a controller read one color union per layer board.
 An output restricted to matching permanents checks its predicate at each use.
 A sacrificed source keeps its entry choice for output that depends
-on its chosen color or type. An announced non-mana activated ability likewise
-keeps its finalized definition through X selection, targeting and payment: if
-paying its mana cost ends a static effect that granted it or shifts ability
-indices on the permanent, the announced ability still goes on the stack (card
-activations still verify the card remains in its activation zone).
+on its chosen color or type. A non-mana activated ability carries its
+announced X and reduced mana cost through targeting and payment. The same
+ability goes on the stack even if paying mana ends the effect that granted
+it or shifts its index on the permanent. Card activations also check that
+the card remains in its activation zone.
 
 For Boolean affordability on independent boards, the engine builds an
 index of equivalent single-unit taps. One permanent has one unit of capacity,
@@ -1374,8 +1374,12 @@ still use abilities after its first spend, so the fixed-only index answers
 only single-spend prefixes. Unsupported shapes still use exact search.
 A coupled payment uses native transitions to prove that a sacrifice reaches
 the graveyard or another cost changes the board.
-Once those transitions are done, its feasibility check can use the matcher
-for the remaining independent sources.
+Once those transitions are done, its feasibility check can count the full
+output of an independent fixed tap, including mana multiplied by Nyxbloom
+Ancient. Counting the bundle uses up that permanent's tap. For a free tap
+with several output modes, one unit of any offered color can prove
+affordability. If the payment needs more from a mode or needs a different
+use of a committed tap, the exact solver checks those choices.
 
 For a single mana spend, an executable match expands to concrete taps and
 modes, spending from the pool first. The fixed-only automatic payer keeps its
@@ -2160,8 +2164,10 @@ of the pending decision, `decision_context.paid`, one phrase per object in the
 order committed ("Gray Ogre will tap when you finish") with the current
 object. Same-name reserved creatures include the board number from that object
 reference. It is there at every payment step, including one with no Pay offer. A
-chosen sacrifice leaves as the payment completes, so until then its phrase is
-"Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
+chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
+until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
+"Gray Ogre, returned to its owner's hand when the payment completes". A
+waterbend paid as an
 effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
 mana route like any other: automatic payment pays mana with mana and never
 picks a creature, artifact or card. When mana alone cannot pay, the state is

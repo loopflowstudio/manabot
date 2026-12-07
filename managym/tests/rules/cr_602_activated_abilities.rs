@@ -45,6 +45,53 @@ fn cr_601_2f_own_reduction_precedes_training_grounds_floor() {
 }
 
 #[test]
+fn cr_602_prices_targeted_activation_after_announcing_x() {
+    use crate::support::{
+        inspect::{card_of, mode_labels, offered_targets, top_activation},
+        play::{activate, choose_mode, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, EffectValue, TargetRequirement, TargetSpec},
+        card::ActivatedAbilityDefinition,
+        cost_modification::{CostModification, CostSubject},
+        game_object::Target,
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Gray Ogre", "Hill Giant", "Training Grounds"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let source = card_of(&s, ogre);
+    s.game_mut().state[source].activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{X}"),
+        cost_modifications: vec![CostModification::reduce(CostSubject::This, 2)],
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::creature()),
+            effects: vec![Effect::gain_life(EffectValue::X)],
+        }],
+        ..Default::default()
+    }];
+
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, ogre, 0);
+    assert_eq!(
+        mode_labels(&s),
+        ["X = 0", "X = 1", "X = 2", "X = 3", "X = 4", "X = 5"]
+    );
+    // A previously offered X must still be payable when chosen.
+    s.set_player_mana_pool(0, "0");
+    assert_eq!(s.game_mut().step(5).unwrap_err().0, "illegal value of X");
+    s.set_player_mana_pool(0, "1");
+    choose_mode(&mut s, 3);
+    assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    // The ability's own reduction leaves {1} before Training Grounds applies.
+    assert_eq!(top_activation(&s).paid.total(), 1);
+}
+
+#[test]
 fn cr_601_2f_equip_target_reduction_follows_training_grounds_floor() {
     use crate::support::{
         inspect::{card_of, offered_targets, top_activation},

@@ -2058,7 +2058,13 @@ Effect::GrantPlay {
   its controller cast the exiled card during their turn with flash and mana
   of any type. Prepared follows the source's current controller.
   `WhileSourceFunctions` also requires a phased-in source with its abilities.
-  `FaceDownExile` controls who can see a face-down card.
+  `FaceDownExile` records who may look at an exiled card. Use
+  `Effect::exile_face_down_to_look_at` with `ExileViewer::You` for Jacob
+  Hauken or `ExileViewer::SourceController` for Hideaway. Hideaway grants
+  access to the resolving player and each controller of that source while
+  the card is exiled. Each viewer retains access if control changes or the
+  source leaves (CR 702.75a, 406.3).
+  [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
   cleaved casts. `TransformedBack` admits the back face of a transforming
   card. Only `PlayCost::Normal` allows another alternative cost, including
@@ -2069,8 +2075,16 @@ Effect::GrantPlay {
   that grants a later cast from exile. Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
-  records exile on leaving the stack. Resolution-time casting uses
+  records exile on leaving the stack.
+- **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+  Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
+  execution text read each card's live zone. For linked exile (CR 607),
+  `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
+  caster. Boiling Rock Rioter uses `Actor::You` for “cards you own.”
+  Clive's Hideaway uses `Actor::AnyPlayer`, so a new controller with four
+  legendary creatures can play the former controller's card.
+  [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
 
 ### Cost modifications
 
@@ -2095,7 +2109,11 @@ CostModification::increase(
 
 Training Grounds reduces the cost of activated abilities of creatures you
 control by `{2}`, without reducing the mana in that cost below one mana
-(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+(`{2}{U}` becomes `{U}` and `{2}` becomes `{1}`). Apply the reduction after
+substituting the announced X (CR 602.2b, 601.2b, 601.2f). For `{X}{B}{B}`,
+a pool of `{3}{B}{B}` offers X from 0 through 5. Choosing 5 spends all five
+mana and the ability resolves with X = 5. For `{X}` alone, X = 0 costs
+nothing and X from 1 through 3 costs one mana.
 
 ```rust
 CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
@@ -2154,8 +2172,10 @@ ActivatedAbilityDefinition {
   every applicable `Increase` first, then reductions — the object's own
   (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
   battlefield reductions (each clamped by its `minimum_mana`), then
-  target-dependent reductions once targets are chosen. With Thalia, Guardian
-  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  target-dependent reductions once targets are chosen. For battlefield
+  activations, untargeted reductions apply to fixed costs during characteristic
+  finalization and to `{X}` costs at announcement. With Thalia, Guardian of
+  Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
   on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
   `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
   reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors
@@ -2803,8 +2823,9 @@ price when it is already determined. Chandra, Torch of Defiance's decline
 offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
 offers Spew Flame at its reduced price and keeps the exile replacement
 visible through targeting, payment, and stacking. Boiling Rock Rioter
-offers only eligible Allies linked to the Rioter whose attack triggered the
-cast, even if another Rioter has exiled its own Allies. Declining Bilbo's or
+offers only eligible Allies owned by its current controller and linked to the
+Rioter whose attack triggered the cast, even if another Rioter has exiled its
+own Allies or control of the Rioter changed. Declining Bilbo's or
 the Rioter's offer leaves the card in the zone it would have been cast from.
 
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
@@ -3664,6 +3685,12 @@ For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
 before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
+Return-to-hand costs reserve chosen permanents on the battlefield the same way.
+When a sacrifice or return-to-hand cost requires more than one permanent, Scene
+and text payment views report how many remain (`sacrifices remaining` /
+`returns remaining`) and link each reserved permanent to the announced spell or
+ability (`sacrificed` / `returned`) until the payment completes; once returned,
+hidden cards in hand are not linked on the stack.
 
 For Countersculpt, Scene shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on

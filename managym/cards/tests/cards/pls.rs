@@ -164,3 +164,90 @@ fn thunderscape_familiar_discounts_each_spell_once_per_familiar() {
         assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(spent).mana);
     }
 }
+
+/// Diabolic Intent costs a sacrificed creature and then tutors any card.
+#[test]
+fn diabolic_intent_sacrifices_a_creature_then_tutors_any_card() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, offered_cards_with_aliases},
+        play::{cast_owned, select_card},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Diabolic Intent", "Gray Ogre", "Forest", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Diabolic Intent");
+    let next_selection = |s: &mut crate::support::game::Scenario| {
+        for _ in 0..30 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                return;
+            }
+            let index = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::PassPriority { .. }))
+                .unwrap_or(0);
+            s.step_action(index);
+        }
+        panic!("no selection offered");
+    };
+    next_selection(&mut s);
+    let ogre = offered_cards_with_aliases(&s)[0];
+    assert_eq!(s.game().state[ogre].name, "Gray Ogre");
+    select_card(&mut s, ogre);
+    next_selection(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    let offered = offered_cards_with_aliases(&s);
+    assert!(offered.len() >= 2);
+    let before = hand(&s, 0).len();
+    select_card(&mut s, offered[0]);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Once a card is on offer, the tutor is mandatory: declining is not an option.
+#[test]
+fn diabolic_intent_must_choose_a_card_from_a_nonempty_library() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_cards_with_aliases,
+        play::{cast_owned, select_card},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Diabolic Intent", "Gray Ogre", "Forest", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Diabolic Intent");
+    let mut selections = 0;
+    for _ in 0..60 {
+        let actions = &s.action_space().actions;
+        if actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            assert!(
+                !actions.iter().any(|a| matches!(a, Action::Decline { .. })),
+                "selection offers a decline"
+            );
+            selections += 1;
+            if selections == 2 {
+                return;
+            }
+            let card = offered_cards_with_aliases(&s)[0];
+            select_card(&mut s, card);
+            continue;
+        }
+        let index = actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("tutor selection never offered");
+}

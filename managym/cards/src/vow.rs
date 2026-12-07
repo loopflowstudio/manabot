@@ -11,10 +11,10 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttachHost, AttackSize, AttackedKind, CompareOp, Condition,
         DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency,
-        Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
-        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
-        TurnStep, Whose,
+        Effect, EffectValue, Except, ExileViewer, LibraryEnd, LinkedExile, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+        SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -7391,7 +7391,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             CardPredicate::default(),
             1,
             1.into(),
-            Effect::exile_face_down_to_look_at(ObjectSelector::Selected),
+            Effect::exile_face_down_to_look_at(ObjectSelector::Selected, ExileViewer::You),
             Vec::new(),
         ),
     ];
@@ -7427,9 +7427,10 @@ fn jacob_hauken_inspector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                program: Effect::exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
-                    EffectValue::Fixed(1),
-                )))
+                program: Effect::exile_face_down_to_look_at(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
+                    ExileViewer::You,
+                )
                 .into(),
             }],
             statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay {

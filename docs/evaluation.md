@@ -281,17 +281,19 @@ time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
 checkpoint-locality bucketing, retries and performance records; each worker
 loads and caches its own checkpoints through `manabot.eval.agents`.
 
-Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
-same paired deal. Each checkpoint reads the native decision of its own seat.
+Torch and MLX workers can seat a private Scene checkpoint and a v11 checkpoint
+in the same paired deal (or two Scene checkpoints with different encoders or
+layouts). Each checkpoint reads the native decision of its own seat.
 The two policies must agree on action capacity, overflow and own-decision
 capture. Automatic selection checks whether MLX can score every seated
-checkpoint: Scene checkpoints and v11 checkpoints with a `ModelConfig` field
-outside the MLX forward's supported set off its default use CUDA where
-available, then MPS or CPU (Etude's Metal lane uses MPS or CPU for these
-deals). Supported v11 deals prefer MLX on Apple Silicon. An explicit
-`--device mlx` request on an unsupported checkpoint fails at admission naming
-Scene or the unsupported field. Automatic batch results record the backend and
-device used for each deal.
+checkpoint: Scene checkpoints, supported v11 checkpoints, and mixed Scene-vs-v11
+deals prefer MLX on Apple Silicon. Non-safetensors checkpoints and v11
+checkpoints with a `ModelConfig` field outside the MLX forward's supported set
+off its default use CUDA where available, then MPS or CPU (Etude's Metal lane
+uses MPS or CPU for these deals). An explicit `--device mlx` request on an
+unsupported checkpoint fails at admission naming the portable-checkpoint
+requirement or the unsupported field. Automatic batch results record the
+backend and device used for each deal.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -401,9 +403,9 @@ each deal (`pairing-deal-role-v1`). For trace comparisons, use
 | `--device` | With `--runner managed`, Etude picks the lane. The worker default ignores ambient `MANABOT_EVAL_DEVICE` and selects MLX on Metal when it can score the checkpoint, then MPS or CPU. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). With `--runner vector`, device selection reads `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then picks the first available compatible device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | `128` by default. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
-| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
+| `--checkpoint` | Use a local v11 or Scene `.safetensors` policy. Omitting it generates the seeded v11 `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--layout padded` | Vector only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
+| `--layout padded` | Vector only, v11 checkpoints only. Use full observation capacities for a reference comparison. Omit it to select the device layout automatically. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Two replay threads per vector worker by default. |
@@ -461,9 +463,11 @@ synchronization, readback and mask phases where the backend exposes them.
 CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
-layout, precision, device and backend for each checkpoint seat in
-`Result.execution`. Scene uses its native graph rows through the Torch
-evaluator.
+layout, precision, compilation, device and backend for each checkpoint seat in
+`Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
+`load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
+record `compiled=true` for the bucketed board trunk.
+[Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.
@@ -608,21 +612,24 @@ loaders.
 and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 `cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
-unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
-`uv sync --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
-MLX policy casts fixed weights once to the declared dtype and caches the
-encoded catalog. Attention runs eagerly in both precisions. The worker prepares
-the inputs and calls the forward. The checkpoint sampler uses each decision's
-recorded seed for NumPy PCG64 sampling.
+order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is non-safetensors or
+is a v11 checkpoint that sets an unsupported `ModelConfig` field off its
+default). Install MLX for Apple Silicon Metal with `uv sync --extra mlx`.
+[MLX Metal evaluation](../manabot/backends/mlx.md)
+
+Loading an MLX policy casts its fixed weights once to the declared dtype. v11
+pre-encodes the card catalog and runs attention eagerly in both precisions.
+Scene caches card rules on demand and runs a shape-bucketed compiled board
+scorer. The worker prepares the inputs and calls the forward. The checkpoint
+sampler uses each decision's recorded seed for NumPy PCG64 sampling.
 
 Use `manabot.eval.agent_loader.recommended_eval_precision(device, model)` when
 authoring an experiment off-GPU. It chooses from the device family and model shape.
 
 | Device | Recommended precision |
 | --- | --- |
-| CUDA | bf16 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
-| MLX | bf16 at hidden width ≥160. Otherwise float32. |
+| CUDA | bf16 for v11 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
+| MLX | bf16 at hidden width ≥160 (v11 `hidden_dim` or Scene `width`). Otherwise float32. |
 | MPS, CPU | float32 |
 
 On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.

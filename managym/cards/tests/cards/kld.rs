@@ -1247,3 +1247,112 @@ fn cultivators_caravan_crews_in_the_attack_and_block_priority_windows() {
         if *blocker == caravan && *attacker == ogre)
     ));
 }
+
+/// Crew 1 lets a summoning-sick creature animate Smuggler's Copter; when it
+/// attacks, declining the loot skips both the draw and the discard.
+#[test]
+fn smugglers_copter_crews_with_a_sick_creature_and_loots_on_attack() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{hand, offered_cards},
+        play::{activate, attack_with, choose_mode, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for loot in [false, true] {
+        let mut s = five_color_setup(&["Smuggler's Copter", "Llanowar Elves"]);
+        let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+        clear_summoning_sickness(&mut s, copter);
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, copter, 0);
+        let offered = offered_cards(&s);
+        select_card(&mut s, offered[0]);
+        settle(&mut s);
+        assert!(tapped(&s, elves));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, copter);
+        let before = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        if loot {
+            choose_mode(&mut s, 0);
+            let offered = offered_cards(&s);
+            select_card(&mut s, offered[0]);
+            assert_eq!(hand(&s, 0).len(), before);
+        } else {
+            choose_mode(&mut s, 1);
+            assert_eq!(hand(&s, 0).len(), before);
+        }
+    }
+}
+
+/// Crew 1 may be paid with a creature whose power exceeds the requirement
+/// (CR 702.122a): a power-3 creature crews Smuggler's Copter.
+#[test]
+fn smugglers_copter_may_be_overpaid_with_a_larger_crew() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards,
+        play::{activate, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Smuggler's Copter", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(0, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copter, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+}
+
+/// Smuggler's Copter says "attacks or blocks": crewed on the opponent's turn
+/// after attackers are declared, it blocks and its controller may loot.
+#[test]
+fn smugglers_copter_loots_when_it_blocks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{hand, offered_cards},
+        play::{activate, attack_with, choose, choose_mode, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+    let mut s = five_color_setup(&["Smuggler's Copter", "Llanowar Elves", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(1, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    activate(&mut s, copter, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(tapped(&s, elves));
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        choose(&mut s, |a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(attacker),
+                ..
+            } => *blocker == copter && *attacker == ogre,
+            _ => false,
+        });
+    }
+    let before = hand(&s, 1).len();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    assert_eq!(hand(&s, 1).len(), before);
+}

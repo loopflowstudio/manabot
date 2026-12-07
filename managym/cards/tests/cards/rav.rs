@@ -628,3 +628,79 @@ fn doubling_season_multiplies_counters_and_tapped_attacking_tokens() {
             .all(|id| tapped(&s, *id) && permanent(&s, *id).attacking));
     }
 }
+
+/// Farseek finds only Plains, Island, Swamp or Mountain cards, and the land
+/// enters tapped.
+#[test]
+fn farseek_fetches_a_tapped_non_green_basic_and_ignores_forests() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards_with_aliases, permanent_named, tapped},
+        play::{cast_owned, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Farseek", "Forest", "Mountain"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let offered = offered_cards_with_aliases(&s);
+    let names: Vec<_> = offered
+        .iter()
+        .map(|&card| s.game().state[card].name.clone())
+        .collect();
+    assert!(names.iter().all(|name| name != "Forest"), "{names:?}");
+    assert!(!names.is_empty());
+    let pick = *offered
+        .iter()
+        .find(|&&card| s.game().state[card].name == "Mountain")
+        .unwrap();
+    select_card(&mut s, pick);
+    settle(&mut s);
+    let mountain = permanent_named(&s, "Mountain");
+    assert!(tapped(&s, mountain));
+}
+
+/// A nonbasic land with a listed basic land type is a legal Farseek find.
+#[test]
+fn farseek_offers_a_nonbasic_land_with_a_listed_land_type() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards_with_aliases},
+        play::cast_owned,
+    };
+    let mut s = five_color_setup(&["Farseek", "Theorist's Sanctum"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let sanctum = library_card(&s, 0, "Theorist's Sanctum");
+    assert!(offered_cards_with_aliases(&s).contains(&sanctum));
+}
