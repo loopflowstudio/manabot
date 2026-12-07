@@ -8541,6 +8541,51 @@ fn doom_reigns_supreme_casts_up_to_two_of_the_exiled_cards() {
     );
 }
 
+/// CR 603.12: the reflexive trigger exists only if the sacrifice happened.
+/// Removing Doom Reigns Supreme while its fifth-counter trigger is on the
+/// stack leaves nothing to sacrifice, so no cards are exiled or cast.
+#[test]
+fn doom_reigns_supreme_removed_before_its_fifth_counter_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{move_card, pin_library_top, set_counters},
+        inspect::{counters_of, permanent, zone_of},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Doom Reigns Supreme",
+        "Serpent Specialist",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let plan = s.force_permanent_on_battlefield(0, "Doom Reigns Supreme");
+    let plan_object = permanent(&s, plan).object;
+    set_counters(&mut s, plan, CounterKind::Plan, 4);
+    let top = pin_library_top(&mut s, 1, &["Gray Ogre", "Hill Giant", "Gray Ogre"]);
+    let villain = force_new_card_in_hand(&mut s, 0, "Serpent Specialist");
+    move_card(&mut s, villain, ZoneType::Battlefield);
+    for _ in 0..12 {
+        if counters_of(&s, plan, CounterKind::Plan) == 5 {
+            break;
+        }
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(counters_of(&s, plan, CounterKind::Plan), 5);
+    move_card(&mut s, plan_object, ZoneType::Graveyard);
+    for _ in 0..8 {
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if s.choose_target(Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    for object in &top {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Library));
+    }
+}
+
 /// Ward—Get five poison counters (CR 702.21a, 122.1): declining counters the
 /// spell and leaves no poison; paying puts five on the payer and the spell
 /// resolves; paying at five poison reaches ten and loses the game (CR 704.5c).
