@@ -494,8 +494,9 @@ catalog and Oracle text checks.
 Canonical match state hashes (`MATCH_STATE_HASH_VERSION = 51`) serialize stable
 card keys and bind only the definitions referenced by the state, so adding
 unrelated cards leaves unaffected state digests, Academy fixtures, conformance
-receipts, and tactics admissions unchanged (`world_identity()["card_digest"]`
-continues to bind the full world for recordings and checkpoints). When rules
+receipts, and tactics admissions unchanged. Retained recordings and snapshot
+replays verify the numeric `Env.state_digest()` under the whole-world identity
+in `world_identity()["card_digest"]`, which also binds checkpoints. When rules
 behavior, the hash format, or a card referenced by a conformance matchup
 changes, inspect any drifted cases first, then re-record the canonical
 conformance receipts in place with `./scripts/record-conformance` (git history

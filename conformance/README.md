@@ -33,12 +33,14 @@ the combined tree. CI checks the corpus directories and their JSON files.
 | Authored-match parity | `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0.json` | `./scripts/verify-authored-match-parity` |
 
 - **`semantic-kernel-w17-v6/`** — seeded cases (`manifest.json`) whose
-  regenerated traces must match the per-case `trace_sha256` in `evidence.json`
-  (binding stable card keys and only the definitions used by the 14 manifest
-  matchups), plus property, Phase-matrix (`phase-overlap.json`), and
+  regenerated traces must match the per-case `trace_sha256` in `evidence.json`.
+  This corpus also runs property, Phase-matrix (`phase-overlap.json`), and
   [differential conformance](../managym/README.md#differential-conformance-checks)
   checks (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing, and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
+  The content digest binds the starting matchup decks by stable card key.
+  Checkpoint state hashes also bind tokens and other definitions as they enter
+  the state.
   A drifted case is written to
   `target/semantic-conformance/semantic-kernel-w17-v6/`; inspect a drifted case
   or any `fuzz`/`coverage` `FailureReceipt` with:

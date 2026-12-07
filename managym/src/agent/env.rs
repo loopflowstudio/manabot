@@ -743,7 +743,7 @@ impl Env {
     pub(crate) fn vector_failure_context(&self, action: i64) -> String {
         serde_json::json!({
             "schema": "managym-native-failure-v1",
-            "match_state_hash_version": crate::MATCH_STATE_HASH_VERSION,
+            "match_state_hash_version": crate::state::hash::NUMERIC_STATE_HASH_VERSION,
             "seed": self.reset_seed,
             "skip_trivial": self.skip_trivial,
             "trace": self.provenance,
