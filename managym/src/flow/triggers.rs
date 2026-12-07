@@ -1995,9 +1995,9 @@ impl Game {
                 ..
             } => event.departed_object().is_some_and(creature),
             GameEvent::DeathBatch { deaths } => deaths.iter().any(|death| creature(death.departed)),
-            GameEvent::Simultaneous { events } => {
-                events.iter().any(|inner| self.is_creature_dying_event(inner))
-            }
+            GameEvent::Simultaneous { events } => events
+                .iter()
+                .any(|inner| self.is_creature_dying_event(inner)),
             _ => false,
         }
     }

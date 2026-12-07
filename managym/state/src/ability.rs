@@ -1239,9 +1239,7 @@ impl Condition {
             | Self::Moved
             | Self::WonFlip
             | Self::CountersPut
-            | Self::TargetControlledByYou => {
-                Needs::FRAME
-            }
+            | Self::TargetControlledByYou => Needs::FRAME,
             Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))

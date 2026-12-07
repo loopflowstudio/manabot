@@ -472,7 +472,8 @@ mod tests {
             kind: None,
             predicate: CardPredicate::default(),
             multiplier: 1,
-            additional: 1, who: Actor::AnyPlayer
+            additional: 1,
+            who: Actor::AnyPlayer,
         }
     }
 
