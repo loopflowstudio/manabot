@@ -10609,3 +10609,78 @@ fn mighty_thor_flickers_on_attack_and_draws_for_equipment() {
     assert_ne!(back[0], ogre);
     assert!(tapped(&s, back[0]));
 }
+
+/// Shuri makes artifact spells cost {1} less, and copies one artifact onto
+/// another until end of turn.
+#[test]
+fn shuri_discounts_artifacts_and_copies_one_onto_another() {
+    use crate::support::play::{activate, spend_colorless};
+    let mut s = five_color_unfunded_setup(&[
+        "Shuri, Wakandan Inventor",
+        "Iron Man Armor",
+        "Mjölnir, Hammer of Thor",
+        "The Ten Rings",
+    ]);
+    let armor = force_new_card_in_hand(&mut s, 0, "Iron Man Armor");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, armor));
+    let shuri = s.force_permanent_on_battlefield(0, "Shuri, Wakandan Inventor");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, armor));
+    ready(&mut s, shuri);
+    let rings = s.force_permanent_on_battlefield(0, "The Ten Rings");
+    let hammer = s.force_permanent_on_battlefield(0, "Mjölnir, Hammer of Thor");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, shuri, 0);
+    assert!(s.choose_target(Target::Permanent(rings)));
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let name = s.game().characteristics(rings).name.clone();
+    assert_eq!(&*name, "Mjölnir, Hammer of Thor");
+}
+
+/// Ultron pays {2} to copy another nontoken artifact as a 2/2 Robot Villain
+/// creature when it is not already a creature.
+#[test]
+fn ultron_copies_a_noncreature_artifact_as_a_robot_villain() {
+    use crate::support::{game::five_color_setup, inspect::library_card};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Ultron, Artificial Malevolence", "Glider Staff"]);
+    s.force_permanent_on_battlefield(0, "Ultron, Artificial Malevolence");
+    let staff = library_card(&s, 0, "Glider Staff");
+    crate::support::game::move_card(&mut s, staff, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    for _ in 0..8 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            break;
+        }
+        match space.kind {
+            ActionSpaceKind::OrderTriggers => {
+                choose(&mut s, |a| matches!(a, Action::ChooseTrigger { .. }))
+            }
+            ActionSpaceKind::ChooseTarget => {
+                choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }))
+            }
+            _ => s.pass_priority(),
+        }
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let staffs = s.battlefield_permanents_named(0, "Glider Staff");
+    assert_eq!(staffs.len(), 2);
+    let token = staffs
+        .into_iter()
+        .find(|&id| s.game().characteristics(id).power == 2)
+        .expect("a 2/2 token copy");
+    let c = s.game().characteristics(token);
+    assert!(c.subtypes.iter().any(|t| t == "Villain"));
+    assert_eq!(c.toughness, 2);
+}

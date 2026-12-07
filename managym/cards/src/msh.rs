@@ -37,6 +37,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thor_god_of_thunder(),
         the_super_hero_civil_war(),
         the_mighty_thor_jane_foster(),
+        shuri_wakandan_inventor(),
+        ultron_artificial_malevolence(),
         wiccan_rising_magician(),
         iron_fist_living_weapon(),
         ms_marvel_kamala_khan(),
@@ -8491,4 +8493,98 @@ fn the_mighty_thor_jane_foster() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn shuri_wakandan_inventor() -> CardDefinition {
+    let artifact = || TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let mut card = legendary_creature(
+        "msh.shuri_wakandan_inventor",
+        "65005522-555e-4479-939c-be16e0262f6f",
+        "Shuri, Wakandan Inventor",
+        "{1}{U}",
+        &["Human", "Artificer", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
+                1,
+            )
+            .into()],
+            text_box: "Artifact spells you cast cost {1} less to cast.\n{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions::sorcery(),
+        costs: vec![PaymentCost::source(How::Tapped)],
+        mana_cost: ManaCost::parse("{1}"),
+        effects: vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(artifact()),
+                effects: Vec::new(),
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(artifact())
+                },
+                effects: vec![Effect::BecomeCopy {
+                    what: ObjectSelector::ClauseTarget(0),
+                    of: ObjectSelector::ClauseTarget(1),
+                    exceptions: vec![CopyException::Nonlegendary],
+                    retain_ability: false,
+                    duration: Some(EffectDuration::EndOfTurn),
+                }],
+            },
+        ],
+        ..Default::default()
+    }];
+    card
+}
+
+fn ultron_artificial_malevolence() -> CardDefinition {
+    let copy = |exceptions| Effect::CreateTokenCopy {
+        count: 1.into(),
+        of: ObjectSelector::Triggering,
+        exceptions,
+        tapped: false,
+        tapped_and_attacking: false,
+    };
+    let artifact = CardPredicate {
+        token: false,
+        ..CardPredicate::card_type(CardType::Artifact)
+    };
+    let mut card = legendary_creature(
+        "msh.ultron_artificial_malevolence",
+        "32ddd5ac-57ed-4e78-8932-a65980191f6e",
+        "Ultron, Artificial Malevolence",
+        "{3}",
+        &["Robot", "Villain"],
+        (2, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(artifact),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                    if_paid: vec![Effect::If {
+                        condition: Condition::TriggeringMatches(CardPredicate::creature()),
+                        then: vec![copy(Vec::new())],
+                        otherwise: vec![copy(vec![
+                            CopyException::AddTypes(vec![CardType::Creature]),
+                            CopyException::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+                            CopyException::SetBasePt {
+                                power: Some(2.into()),
+                                toughness: Some(2.into()),
+                            },
+                        ])],
+                    }],
+                    if_declined: Vec::new(),
+                }],
+            )],
+            text_box: "Whenever another nontoken artifact you control enters, you may pay {2}. If you do, create a token that's a copy of it. If the token isn't a creature, it becomes a 2/2 Robot Villain creature in addition to its other types.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
 }
