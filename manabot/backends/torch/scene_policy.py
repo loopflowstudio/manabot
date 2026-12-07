@@ -646,6 +646,16 @@ class SceneInference:
     def score_board(
         self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int
     ) -> tuple[Tensor, Tensor]:
+        from torch._dynamo.decorators import mark_unbacked
+
+        # A kind may have no rows, one row, or many. Its features and scatter
+        # destinations share a runtime size so Dynamo needn't specialize 0/1.
+        for kind, (values, nodes) in enumerate(
+            zip(scene.node_values, scene.value_nodes, strict=True)
+        ):
+            rows = f"scene_column_rows_{kind}"
+            mark_unbacked(values, 0, shape_id=rows)
+            mark_unbacked(nodes, 0, shape_id=rows)
         policy = self.policy
         if self._compiled_board is not None:
             return self._compiled_board(policy, scene, programs, max_nodes)
