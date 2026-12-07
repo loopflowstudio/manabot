@@ -89,6 +89,19 @@ fn activation_program(
     Ok(body)
 }
 
+fn life_payment(cost: &ManaCost, action: &Action) -> Result<Program, SceneReadError> {
+    let Action::ChooseMode { mode, .. } = action else {
+        return Err(unsupported(action));
+    };
+    let paid = LifePayment::candidates(cost)
+        .into_iter()
+        .find(|payment| payment.mode() == *mode)
+        .ok_or_else(|| unsupported(action))?;
+    let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
+    append_term(&mut text, pips(&cost.less(&paid.pip.remaining(cost)))?);
+    Ok(text)
+}
+
 fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadError> {
     match paid.pip {
         CostPip::Fixed { color } => program(&(paid.toward, color)),
@@ -498,16 +511,7 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
-            Action::ChooseMode { mode, .. } => {
-                let paid = LifePayment::candidates(cost)
-                    .into_iter()
-                    .find(|payment| payment.mode() == *mode)
-                    .ok_or_else(|| unsupported(action))?;
-                let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
-                let pip = cost.less(&paid.pip.remaining(cost));
-                append_term(&mut text, pips(&pip)?);
-                Ok((text, None))
-            }
+            Action::ChooseMode { .. } => Ok((life_payment(cost, action)?, None)),
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
@@ -614,6 +618,17 @@ impl<'game> Projection<'game> {
                     return Ok((operands, None));
                 }
                 Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), None),
+                Action::ChooseMode { .. } => {
+                    let Some(CostComponent::Mana { cost, .. }) = payment.current() else {
+                        return Err(unsupported(action));
+                    };
+                    let mut text = life_payment(cost, action)?;
+                    append_term(&mut text, paid.clone());
+                    if payment.spends.is_some() {
+                        append_term(&mut text, vec![TextTerm::OnceEachTurn.word()]);
+                    }
+                    return Ok((text, None));
+                }
                 Action::SelectCard { object, .. } => (None, Some(view.card(*object)?)),
                 Action::WaterbendTap { permanent, .. } => (
                     Some(TextTerm::Waterbend.word()),
@@ -742,6 +757,7 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { .. } => Ok((life_payment(&activation.mana_cost, action)?, None)),
             _ => view.permanent_ability_offer(action),
         })
     }

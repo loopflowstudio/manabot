@@ -590,13 +590,23 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
-        if self.state.suspended_decision.is_none() {
-            if let Some((_, _, CostComponent::Mana { cost, .. })) = self.paying() {
-                return LifePayment::candidates(cost)
-                    .into_iter()
-                    .find(|payment| payment.mode() == mode)
-                    .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
-            }
+        let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
+            Some(Decision::Payment(payment)) => match payment.current() {
+                Some(CostComponent::Mana { cost, .. }) => Some(cost),
+                _ => None,
+            },
+            None => match self.paying() {
+                Some((_, _, CostComponent::Mana { cost, .. })) => Some(cost),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(cost) = current {
+            return LifePayment::candidates(cost)
+                .into_iter()
+                .find(|payment| payment.mode() == mode)
+                .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
         }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {

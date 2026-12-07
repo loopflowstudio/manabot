@@ -565,6 +565,98 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
 }
 
 #[test]
+fn phyrexian_mana_fee_leaves_the_saved_callers_life_choice() {
+    let player = PlayerId(0);
+    for coupled in [false, true] {
+        let mut game = payment_game(419, [("Forest", 37), ("Swamp", 1), ("Gray Ogre", 2)]);
+        game.keep_opening_hands();
+        game.mana_floats[player.0] = ManaFloats::Off;
+        let source = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let swamp = game
+            .scenario_force_battlefield(player, "Swamp", true)
+            .unwrap();
+        let mut costs = vec![PaymentCost::source(How::Tapped)];
+        if coupled {
+            costs.push(PaymentCost::AddCounters {
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1,
+            });
+        }
+        let source_object = game.permanent_object(source).unwrap();
+        game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{B/P}"),
+            costs,
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        }];
+        assert_eq!(game.payment_model(player, None).coupled.is_some(), coupled);
+        let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+        game.state[spell].mana_cost = Some(ManaCost::parse("{R}{W/P}"));
+        game.tick().unwrap();
+        let cast = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+            .unwrap()
+            .clone();
+        step_action(&mut game, cast).unwrap();
+        step_action(
+            &mut game,
+            Action::ActivateAbility {
+                player,
+                permanent: source,
+                ability_index: 0,
+            },
+        )
+        .unwrap();
+        let fee_life = Action::ChooseMode {
+            player,
+            mode: Color::Black as usize,
+        };
+        let pay = Action::PayCost { player };
+        assert!(game.action_space().unwrap().actions.contains(&pay));
+        assert_eq!(
+            game.action_description(&fee_life).as_deref(),
+            Some("Pay 2 life for {B/P}")
+        );
+        assert_eq!(game.state.players[0].life, 20);
+        crate::scene::project(&game).unwrap().admit().unwrap();
+
+        for (fee, life_left, swamp_tapped) in [(pay.clone(), 20, true), (fee_life, 18, false)] {
+            let mut branch = game.clone();
+            step_action(&mut branch, fee).unwrap();
+            assert_eq!(branch.state.players[0].life, life_left);
+            assert_eq!(
+                branch.state.permanents[swamp].as_ref().unwrap().tapped,
+                swamp_tapped
+            );
+            step_action(&mut branch, Action::ChooseMode { player, mode: 0 }).unwrap();
+            step_action(
+                &mut branch,
+                Action::ChooseMode {
+                    player,
+                    mode: Color::White as usize,
+                },
+            )
+            .unwrap();
+            if branch.action_space().unwrap().actions.contains(&pay) {
+                step_action(&mut branch, pay.clone()).unwrap();
+            }
+            assert_eq!(branch.state.players[0].life, life_left - 2);
+            let [StackObject::Spell(spell)] = branch.state.stack_objects.as_slice() else {
+                panic!("the caller should be on the stack");
+            };
+            assert_eq!(spell.spent.life(), 2);
+            assert_eq!(spell.spent.mana().len(), 1);
+        }
+    }
+}
+
+#[test]
 fn mana_upfront_fee_can_remove_the_activated_ability() {
     let player = PlayerId(0);
     let deck = [("Mountain".into(), 39), ("Gray Ogre".into(), 1)].into();

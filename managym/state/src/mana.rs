@@ -1115,7 +1115,7 @@ impl ManaCost {
         out
     }
 
-    fn relaxed_phyrexian(&self) -> u8 {
+    pub fn phyrexian_pips(&self) -> u8 {
         self.phyrexian
             .into_iter()
             .fold(self.phyrexian_any, u8::saturating_add)
@@ -1228,7 +1228,7 @@ impl ManaCost {
 
     /// Preserve the spending restriction and X while allowing any mana type for every pip.
     pub fn pay_with_any_mana(self) -> Self {
-        let phyrexian_any = self.relaxed_phyrexian();
+        let phyrexian_any = self.phyrexian_pips();
         Self {
             purpose: self.purpose,
             x: self.x,
@@ -1263,7 +1263,7 @@ impl ManaCost {
             ])
             .fold(self.generic(), u8::saturating_add);
         let mut out = Self {
-            phyrexian_any: self.relaxed_phyrexian(),
+            phyrexian_any: self.phyrexian_pips(),
             purpose: self.purpose,
             x: self.x,
             ..Self::default().with_generic(colored)

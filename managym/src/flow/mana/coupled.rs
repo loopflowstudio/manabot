@@ -1,7 +1,7 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
-use crate::flow::payment::{GraveyardExile, TapPayment};
+use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
 use crate::state::card::{Keyword, Keywords, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
@@ -45,6 +45,7 @@ pub(super) enum PaymentCandidate<Production = (PermanentId, ManaActivationKind)>
     Chosen(PermanentId),
     HelpTap(PermanentId, TapPayment),
     DelveExile(ObjectId),
+    PayLife(LifePayment),
     Mode(usize),
     Spend(ManaSpendChoice),
 }
@@ -161,6 +162,7 @@ impl<'a> CoupledPayment<'a> {
         if policy != SourcePolicy::All
             || helped.permissions.help.delve.is_none()
             || helped.cost.generic() != 0
+            || helped.cost.has_phyrexian()
             || helped.permissions.help.convoke
             || helped.life != 0
             || self.ordered_taps
@@ -394,7 +396,7 @@ impl<'a> CoupledPayment<'a> {
             payment: self,
             mode,
             policy: if automatic_prefix {
-                SourcePolicy::ManaOnly
+                SourcePolicy::All
             } else {
                 policy
             },
@@ -438,7 +440,9 @@ fn upfront_mutates(
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
-        life: activation.life_cost > 0 || !super::is_payment_inert_mana_suffix(&activation.suffix),
+        life: activation.life_cost > 0
+            || activation.mana_cost.has_phyrexian()
+            || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
@@ -685,6 +689,17 @@ impl CoupledSearch<'_, '_> {
                 helped.permissions = helped.permissions.after_cost_paid();
                 helped.pay_pip(Color::Generic);
             }
+            PaymentCandidate::PayLife(payment) => {
+                if let Some(SuspendedResolution {
+                    decision: Decision::ManaUpfront { activation, .. },
+                    ..
+                }) = game.state.suspended_decision_mut().as_mut()
+                {
+                    activation.substitute_life(payment);
+                } else {
+                    obligations = Cow::Owned(PaymentModel::substitute_life(&obligations, payment));
+                }
+            }
             PaymentCandidate::Mode(mode) => {
                 let caller = game.state.suspended_decision_mut().take()?;
                 match caller.decision {
@@ -870,6 +885,22 @@ impl CoupledSearch<'_, '_> {
                         let (model, _) = self.reserved_model(&game, obligations);
                         return self.choose_object(&game, obligations, &model, &choice);
                     }
+                    if self.policy.allows_life()
+                        && self.prefix_taps.is_none()
+                        && game
+                            .life_budget(player)
+                            .can_pay(activation.life_cost.saturating_add(LifePayment::LIFE))
+                    {
+                        for payment in LifePayment::candidates(&activation.mana_cost) {
+                            if let Some(path) = self.after(
+                                fork_for_payment(&game),
+                                obligations,
+                                PaymentCandidate::PayLife(payment),
+                            ) {
+                                return Some(prepend(PaymentStep::PayLife(payment), path));
+                            }
+                        }
+                    }
                     if activation.mana_cost.mana_value == 0 || self.prefix_taps == Some(0) {
                         return self.fund_upfront(game, obligations, producer);
                     }
@@ -1031,6 +1062,23 @@ impl CoupledSearch<'_, '_> {
         }
         if funding {
             return None;
+        }
+
+        if let Some((cost, life)) = self
+            .policy
+            .allows_life()
+            .then(|| PaymentModel::life_substitution_cost(obligations))
+            .flatten()
+        {
+            for payment in model.life_payments(cost, life, |_| true) {
+                if let Some(path) = self.after(
+                    fork_for_payment(&game),
+                    obligations,
+                    PaymentCandidate::PayLife(payment),
+                ) {
+                    return Some(prepend(PaymentStep::PayLife(payment), path));
+                }
+            }
         }
 
         let (first, tail) = obligations.split_first()?;

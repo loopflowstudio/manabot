@@ -97,6 +97,13 @@ impl ManaUpfrontActivation {
     pub(crate) fn sacrificed(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.chosen.paid_as(How::Sacrificed)
     }
+
+    pub(super) fn substitute_life(&mut self, payment: super::payment::LifePayment) {
+        self.mana_cost = payment.pip.remaining(&self.mana_cost);
+        self.life_cost = self
+            .life_cost
+            .saturating_add(super::payment::LifePayment::LIFE);
+    }
 }
 
 /// The announced mana output after the fee, tap and life costs have committed.
@@ -2899,7 +2906,10 @@ impl Game {
                             cost,
                             &payment.receipt,
                         );
-                        if self.automatic_mana_payment(player) && payment.can_decline() {
+                        if self.automatic_mana_payment(player)
+                            && payment.can_decline()
+                            && !cost.has_phyrexian()
+                        {
                             tail_payable
                                 && self.payable_with_help(
                                     player,
@@ -3466,6 +3476,42 @@ impl Game {
         }
         if let (
             Decision::ManaUpfront {
+                player,
+                tap_remaining: 0,
+                sacrifice_remaining: 0,
+                ..
+            },
+            Action::ChooseMode { mode, .. },
+        ) = (&suspended.decision, action)
+        {
+            return self.pay_mana_upfront_life(*player, *mode);
+        }
+        match (&suspended.decision, action) {
+            (Decision::Payment(payment), Action::ChooseMode { mode, .. })
+                if matches!(payment.current(), Some(CostComponent::Mana { .. })) =>
+            {
+                let choice = self.resolution_life_payment(payment, &suspended.frame, *mode)?;
+                let mut suspended = self.state.suspended_decision_mut().take().unwrap();
+                let Decision::Payment(payment) = &mut suspended.decision else {
+                    unreachable!()
+                };
+                choice.apply(&mut payment.owed);
+                payment.committed = true;
+                if matches!(payment.current(), Some(CostComponent::Mana { cost, .. }) if cost.mana_value == 0)
+                {
+                    let Decision::Payment(payment) = suspended.decision else {
+                        unreachable!()
+                    };
+                    self.advance_resolution_payment(payment, suspended.frame);
+                } else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        if let (
+            Decision::ManaUpfront {
                 tap_remaining,
                 sacrifice_remaining,
                 ..
@@ -3887,7 +3933,10 @@ impl Game {
                     Some(CostComponent::Mana { cost, .. }) => cost.clone(),
                     _ => unreachable!("unexpected resolution payment component"),
                 };
-                if self.automatic_mana_payment(payment.player) && payment.can_decline() {
+                if self.automatic_mana_payment(payment.player)
+                    && payment.can_decline()
+                    && !cost.has_phyrexian()
+                {
                     payment.committed = true;
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
@@ -3898,10 +3947,10 @@ impl Game {
                         "cannot pay remaining resolution life cost".into(),
                     ));
                 }
-                if let Err(error) = self.produce_mana(payment.player, &cost) {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(error);
-                }
+                let player = payment.player;
+                *self.state.suspended_decision_mut() = Some(suspended);
+                self.produce_mana(player, &cost)?;
+                let suspended = self.state.suspended_decision_mut().take().unwrap();
                 let Decision::Payment(payment) = suspended.decision else {
                     unreachable!()
                 };
@@ -6348,7 +6397,7 @@ mod payment_tests {
     use crate::{
         search_state::witness,
         state::{
-            mana::{Mana, ManaCost},
+            mana::{Color, Mana, ManaCost},
             player::PlayerConfig,
         },
     };
@@ -6518,6 +6567,93 @@ mod payment_tests {
             .position(predicate)
             .expect("payment action is legal");
         game.step(action_index).unwrap();
+    }
+
+    #[test]
+    fn phyrexian_resolution_payment_keeps_mana_life_and_decline_distinct() {
+        let player = PlayerId(0);
+        let life = Action::ChooseMode {
+            player,
+            mode: Color::Blue as usize,
+        };
+        let mana = Action::PayCost { player };
+        let decline = Action::Decline { player };
+        for mode in [
+            crate::state::player::ManaPayment::Manual,
+            crate::state::player::ManaPayment::Auto,
+        ] {
+            let mut game = payment_game(PaymentCost::Mana(ManaCost::parse("{U/P}")));
+            let island = game
+                .scenario_force_battlefield(player, "Island", true)
+                .unwrap();
+            game.mana_payment[0] = mode;
+            game.tick().unwrap();
+            let actions = &game.action_space().unwrap().actions;
+            for action in [&life, &mana, &decline] {
+                assert!(
+                    actions.contains(action),
+                    "missing {action:?} in {actions:?}"
+                );
+            }
+            assert_eq!(
+                game.action_description(&life).as_deref(),
+                Some("Pay 2 life for {U/P}")
+            );
+            crate::scene::project(&game).unwrap().admit().unwrap();
+
+            let before = game.state.zones.size(ZoneType::Hand, player);
+            for (action, life_left, tapped, cards) in [
+                (&life, 18, false, 5),
+                (&mana, 20, true, 5),
+                (&decline, 20, false, 4),
+            ] {
+                let mut branch = game.clone();
+                apply_payment_action(&mut branch, |offer| offer == action);
+                assert_eq!(branch.state.players[0].life, life_left);
+                assert_eq!(
+                    branch.state.permanents[island].as_ref().unwrap().tapped,
+                    tapped
+                );
+                assert_eq!(
+                    branch.state.zones.size(ZoneType::Hand, player),
+                    before + cards
+                );
+            }
+
+            game.state.players[0].life = 1;
+            game.tap_permanent(island, false);
+            game.tick().unwrap();
+            assert_eq!(game.action_space().unwrap().actions, [decline.clone()]);
+            let hash = game.state.deterministic_hash();
+            assert!(game.execute_decision_action(&life).is_err());
+            assert_eq!(game.state.deterministic_hash(), hash);
+        }
+    }
+
+    #[test]
+    fn phyrexian_resolution_payment_defers_life_while_funding_the_rest() {
+        let player = PlayerId(0);
+        let mut game = payment_game(PaymentCost::Mana(ManaCost::parse("{1}{B/P}")));
+        let island = game
+            .scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+        game.tick().unwrap();
+        let before = game.state.zones.size(ZoneType::Hand, player);
+        apply_payment_action(&mut game, |action| {
+            matches!(action, Action::ChooseMode { .. })
+        });
+        assert_eq!(game.state.players[0].life, 20);
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), before);
+        assert!(!game
+            .action_space()
+            .unwrap()
+            .actions
+            .contains(&Action::Decline { player }));
+        assert_eq!(game.pending_receipt().unwrap().life(), 0);
+        apply_payment_action(&mut game, |action| matches!(action, Action::PayCost { .. }));
+        assert_eq!(game.state.players[0].life, 18);
+        assert!(game.state.permanents[island].as_ref().unwrap().tapped);
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
     }
 
     #[test]
