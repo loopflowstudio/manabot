@@ -842,3 +842,127 @@ fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
         assert_eq!(ogres, usize::from(mayhem), "mayhem: {mayhem}");
     }
 }
+
+/// Discards `name` to Thrill of Possibility and returns the graveyard object,
+/// leaving the player at priority with the mayhem window open.
+fn discard_for_mayhem(
+    s: &mut crate::support::game::Scenario,
+    name: &str,
+) -> managym::state::game_object::ObjectId {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let card = force_new_card_in_hand(s, 0, name);
+    let thrill = force_new_card_in_hand(s, 0, "Thrill of Possibility");
+    force_new_card_in_hand(s, 0, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, thrill);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(s, card);
+    settle(s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game()
+        .state
+        .zones
+        .latest()
+        .find(|&o| s.game().state[o].name == name && zone_of(s, o) == Some(ZoneType::Graveyard))
+        .expect("discarded card")
+}
+
+/// Only a graveyard cast attaches the Glider (it enters unattached from hand).
+#[test]
+fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, permanent, permanent_named},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    for mayhem in [false, true] {
+        let mut s = five_color_setup(&[
+            "Thrill of Possibility",
+            "Rocket-Powered Goblin Glider",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let cast = if mayhem {
+            discard_for_mayhem(&mut s, "Rocket-Powered Goblin Glider")
+        } else {
+            let g = force_new_card_in_hand(&mut s, 0, "Rocket-Powered Goblin Glider");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            g
+        };
+        cast_card(&mut s, cast);
+        settle(&mut s);
+        resolve_top(&mut s);
+        if mayhem {
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        let glider = permanent_named(&s, "Rocket-Powered Goblin Glider");
+        assert_eq!(
+            permanent(&s, glider).attached_to,
+            mayhem.then_some(managym::state::game_object::AttachmentTarget::Permanent(
+                card_of(&s, ogre)
+            )),
+            "mayhem: {mayhem}"
+        );
+    }
+}
+
+/// Prison Break returns a creature card with one extra +1/+1 counter.
+#[test]
+fn prison_break_reanimates_with_an_extra_counter() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{counters_of, now, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Prison Break", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Prison Break");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, ogre)).expect("ogre returned");
+    assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Scarlet Spider, Kaine grows only if a card was discarded; Ultimate Green
+/// Goblin discards then makes a Treasure at upkeep.
+#[test]
+fn kaine_discards_to_grow_and_green_goblin_discards_for_treasure() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_named},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Scarlet Spider, Kaine", "Gray Ogre"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Scarlet Spider, Kaine");
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    let kaine = permanent_named(&s, "Scarlet Spider, Kaine");
+    assert_eq!(counters_of(&s, kaine, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_setup(&["Ultimate Green Goblin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Ultimate Green Goblin");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    for step in [StepKind::Upkeep, StepKind::End, StepKind::Upkeep] {
+        s.advance_to_step(step);
+    }
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Battlefield),
+        2,
+        "Goblin and a Treasure"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}

@@ -1,14 +1,15 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, LibraryEnd, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, StackAbilityKind,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, EntryCounters,
+        LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticScope,
+        ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -16,6 +17,7 @@ use managym_state::{
     permanent::CounterKind,
     permission::PlayKeyword,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -57,6 +59,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         electro_s_bolt(),
         swarm_being_of_bees(),
         sandmans_quicksand(),
+        rocket_powered_goblin_glider(),
+        prison_break(),
+        scarlet_spider_kaine(),
+        ultimate_green_goblin(),
     ]
 }
 
@@ -1110,6 +1116,129 @@ fn sandmans_quicksand() -> CardDefinition {
             }],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{3}{B}")))],
             text_box: "Mayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)\nAll creatures get -2/-2 until end of turn. If this spell's mayhem cost was paid, creatures your opponents control get -2/-2 until end of turn instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rocket_powered_goblin_glider() -> CardDefinition {
+    CardDefinition {
+        key: "spm.rocket_powered_goblin_glider",
+        scryfall_id: "c6c39232-72cc-4363-83d0-b5873f14f231",
+        printed: PrintedCharacteristics {
+            name: "Rocket-Powered Goblin Glider".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::CastWithKeyword(PlayKeyword::Mayhem)),
+                program: vec![Effect::attach(ObjectSelector::Target(TargetSpec::creature_you_control()))].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(2, 0)]),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::Attached,
+                    condition: None,
+                    keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+                }),
+                StaticAbility::Mayhem(Some(ManaCost::parse("{2}"))),
+            ],
+            text_box: "When this Equipment enters, if it was cast from your graveyard, attach it to target creature you control.\nEquipped creature gets +2/+0 and has flying and haste.\nEquip {2}\nMayhem {2} (You may cast this card from your graveyard for {2} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn prison_break() -> CardDefinition {
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "spm.prison_break",
+        scryfall_id: "6c45a5df-048e-4b73-89c6-5cdaa330319e",
+        printed: PrintedCharacteristics {
+            name: "Prison Break".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(fallen.clone()),
+                effects: vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    what: ObjectSelector::Targets(fallen),
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: false,
+                    attacking: false,
+                    under: None,
+                    with_counter: Some(EntryCounters { kind: CounterKind::PlusOnePlusOne, count: 1.into() }),
+                    entry_modifications: Vec::new(),
+                    linked: None,
+                    attach_to: None,
+                }],
+            }],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{3}{B}")))],
+            text_box: "Return target creature card from your graveyard to the battlefield with an additional +1/+1 counter on it.\nMayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn scarlet_spider_kaine() -> CardDefinition {
+    CardDefinition {
+        key: "spm.scarlet_spider_kaine",
+        scryfall_id: "2cb00060-8cc5-42dc-bcbf-affd9e59f8fd",
+        printed: PrintedCharacteristics {
+            name: "Scarlet Spider, Kaine".into(),
+            mana_cost: Some(ManaCost::parse("{B}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::enters(vec![Effect::may_discard(
+                1,
+                vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, EffectValue::Fixed(1))],
+            )])],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B/R}")))],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nWhen Scarlet Spider enters, you may discard a card. If you do, put a +1/+1 counter on him.\nMayhem {B/R} (You may cast this card from your graveyard for {B/R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ultimate_green_goblin() -> CardDefinition {
+    CardDefinition {
+        key: "spm.ultimate_green_goblin",
+        scryfall_id: "e82d3f71-8404-40e7-b7fa-35713d1b384e",
+        printed: PrintedCharacteristics {
+            name: "Ultimate Green Goblin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B/R}{B/R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Villain".into()],
+            power: Some(5),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::Discard { what: ObjectSelector::You, count: 1.into() },
+                    Effect::create_tokens("token.treasure", 1),
+                ]
+                .into(),
+            }],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{B/R}")))],
+            text_box: "At the beginning of your upkeep, discard a card, then create a Treasure token.\nMayhem {2}{B/R} (You may cast this card from your graveyard for {2}{B/R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
         ..Default::default()
