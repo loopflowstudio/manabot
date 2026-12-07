@@ -272,6 +272,7 @@ fn source_relative_cast_prohibition_filters_announced_x() {
         state::{
             ability::Actor,
             card::StaticAbility,
+            effect::Modification,
             mana::Color,
             permanent::EntryChoice,
             predicate::{CardPredicate, SourceRelation},
@@ -287,13 +288,15 @@ fn source_relative_cast_prohibition_filters_announced_x() {
             .as_mut()
             .unwrap()
             .chosen = Some(std::sync::Arc::new(EntryChoice::Color(color)));
-        s.game_mut().state[object].statics = vec![StaticAbility::CantCast {
+        s.game_mut().state[object].statics = vec![StaticAbility::PlayerHas {
             who: Actor::Opponent,
-            spells: CardPredicate {
-                even_mana_value: true,
-                ..Default::default()
-            }
-            .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            modification: Box::new(Modification::CantCast(Box::new(
+                CardPredicate {
+                    even_mana_value: true,
+                    ..Default::default()
+                }
+                .and_not(CardPredicate::default().with_source(SourceRelation::ChosenColor)),
+            ))),
             condition: None,
         }];
         s.set_player_mana_pool(0, "1RR");

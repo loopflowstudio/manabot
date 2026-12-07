@@ -35,6 +35,30 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Modification::EntersWithCounters", None),
     (Variant, "ReplacementEffect::PreventCombatDamage", None),
     (Structure, "/ReplacementEffect::PreventCombatDamage", None),
+    // PlayerHas keeps the former controller rule, and also carries other seats.
+    (
+        Variant,
+        "StaticAbility::ControllerHas",
+        Some("StaticAbility::PlayerHas"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::ControllerHas",
+        Some("/StaticAbility::PlayerHas"),
+    ),
+    (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    (Variant, "StaticAbility::CantCast", None),
+    (Structure, "/StaticAbility::CantCast", None),
+    (Variant, "StaticAbility::EntersUntapped", None),
+    (Structure, "/StaticAbility::EntersUntapped", None),
+    (Variant, "StaticAbility::StateBasedActionDoesntApply", None),
+    (
+        Structure,
+        "/StaticAbility::StateBasedActionDoesntApply",
+        None,
+    ),
+    (Field, "action", None),
+    (Variant, "Modification::CantBeCountered", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
@@ -972,6 +996,11 @@ pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
     ("token", "Modification::PreventDamageDealtBy", None),
     ("token", "Modification::PreventDamageTo", None),
     ("token", "Modification::DoubleDamageReceived", None),
+    ("token", "Modification::CantBeCountered", None),
+    ("token", "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    ("token", "StaticAbility::CantCast", None),
+    ("token", "StaticAbility::EntersUntapped", None),
+    ("token", "StaticAbility::StateBasedActionDoesntApply", None),
     ("token", "Modification::ControlChanged", None),
     ("token", "Modification::NoMaximumHandSize", None),
     (

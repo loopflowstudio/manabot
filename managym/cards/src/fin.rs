@@ -9349,10 +9349,7 @@ fn absolute_virtue() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![
                 StaticAbility::CantBeCountered,
-                StaticAbility::ControllerHas {
-                    modification: Box::new(Modification::ProtectionFromOpponents),
-                    condition: None,
-                },
+                StaticAbility::controller_has(Modification::ProtectionFromOpponents),
             ],
             text_box: "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)".into(),
             ..Default::default()
@@ -9991,8 +9988,8 @@ fn the_wandering_minstrel() -> CardDefinition {
             subtypes: subtypes(&["Human", "Bard"]),
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::EntersUntapped {
-                predicate: CardPredicate::card_type(CardType::Land),
+            replacement_effects: vec![ReplacementEffect::EntersUntapped {
+                on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),

@@ -554,7 +554,8 @@ fn thranduils_company() -> CardDefinition {
         &["Elf", "Soldier"],
         (3, 4),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::ControllerHas {
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::You,
                 modification: Box::new(Modification::AdditionalLandPlay),
                 condition: Some(Condition::at_least(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),

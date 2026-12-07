@@ -45,7 +45,8 @@ pub enum MaxHandSize {
 pub enum Modification<N = i32> {
     /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
     Copy(std::sync::Arc<super::game_object::CopiableValues>),
-    /// A state-based action is ignored for permanents the affected player controls.
+    /// A state-based action is ignored for the affected permanent, or for
+    /// permanents the affected player controls.
     StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
@@ -132,8 +133,6 @@ pub enum Modification<N = i32> {
     /// flash (Scout's Warning). Playing a creature card ends every such record,
     /// even at ordinary timing.
     NextCreatureCastFlash,
-    /// The affected stack spell can't be countered.
-    CantBeCountered,
     /// Rules effect on a player: they skip every combat phase of their next
     /// turn, additional ones included (CR 500.11). It ends in the cleanup step
     /// of a turn that player takes.
@@ -268,7 +267,6 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
-            Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
@@ -519,6 +517,197 @@ fn omit_copy_cda(
 mod tests {
     use super::*;
     use crate::card::Keyword;
+
+    #[test]
+    fn modification_restriction_replacement_and_static_variants_are_disjoint() {
+        use std::collections::BTreeSet;
+
+        use crate::card::StaticScope;
+
+        macro_rules! variants {
+            ($ty:ident; $($variant:ident),+ $(,)?) => {{
+                // The same pattern covers unit, tuple, and struct variants.
+                #[deny(unreachable_patterns)]
+                let _exhaustive = |value: &$ty| match value {
+                    $($ty::$variant { .. } => (),)+
+                };
+                BTreeSet::from([$(stringify!($variant)),+])
+            }};
+        }
+
+        let modification = variants!(Modification;
+            Copy,
+            StateBasedActionDoesntApply,
+            SetName,
+            SetCreatureTypes,
+            AddTypes,
+            SetTypes,
+            SetColors,
+            AddColors,
+            GrantActivated,
+            GrantTriggered,
+            GrantStatic,
+            SwitchPt,
+            AddSubtypes,
+            LoseLandTypes,
+            BecomeCreature,
+            Nonlegendary,
+            AddKeywords,
+            LoseAllAbilities,
+            LoseNonManaAbilities,
+            Firebending,
+            SetBasePt,
+            ModifyPt,
+            Restriction,
+            Replacement,
+            Saddled,
+            LoseKeywords,
+            ExileIfWouldLeave,
+            KeepUnspentMana,
+            MaxHandSize,
+            DamageCantBePrevented,
+            AdditionalLandPlay,
+            LoyaltyAtInstantSpeed,
+            NextCreatureCastFlash,
+            SkipsCombatPhasesNextTurn,
+            LifeTotalCantChange,
+            CantActivatePowerUp,
+            CantCast,
+            ProtectionFromEverything,
+            ProtectionFromOpponents,
+            Hexproof,
+            PhasedOut,
+            ModeChosen,
+            Control,
+            HasAbilitiesOfSource,
+            AllCreatureTypes,
+            Prepared,
+            Harnessed,
+        );
+        let restriction = variants!(Restriction;
+            CantActivateNonmanaAbilities,
+            CantAttackOrBlock,
+            DoesntUntap,
+            CantBecomeUntapped,
+            CantBeBlocked,
+            CantBeBlockedByMoreThanOne,
+            MinBlockers,
+            CantBeAttackedByMoreThanOne,
+            AttacksEachCombat,
+            CantBlock,
+            BlocksEachCombat,
+            CantAttackAlone,
+            CantAttack,
+            CantActivateAbilities,
+            MustBeBlocked,
+            MustBeBlockedByAllAble,
+        );
+        let replacement = variants!(ReplacementEffect;
+            AsEntersChoose,
+            AdventureExile,
+            ExileIfWouldDie,
+            GraveyardInstead,
+            DiscardedInstead,
+            EntersPrepared,
+            DrawInstead,
+            ConniveInstead,
+            AsTransforms,
+            ModifyLifeGain,
+            ModifyMill,
+            EntersUntapped,
+            ModifyDamage,
+            EntersTapped,
+            EntersTappedUnless,
+            EntersWithCounters,
+            UnspentManaBecomesRed,
+            ModifyCounters,
+            MultiplyTappedMana,
+            MultiplyTokens,
+            AddTokens,
+            ReplaceTokenCreation,
+            EntersAsCopy,
+        );
+        let statics = variants!(StaticAbility;
+            FirstCoinFlipWins,
+            ReuseExhaustOnceEachTurn,
+            ExtraPowerUpActivation,
+            ActivateAbilitiesAsThoughHaste,
+            HasChosenCreatureType,
+            BeginOnBattlefield,
+            AnyNumberInDeck,
+            HexproofFrom,
+            Protection,
+            PlayerHas,
+            SpellsCantBeCountered,
+            Continuous,
+            PlayPermission,
+            CastSpellsAsThoughFlash,
+            GrantsAnyColorManaAbility,
+            HasActivatedAbilitiesOf,
+            CantBeBlockedIf,
+            PlayersCantGainLife,
+            CantAttackOrBlockUnlessYouControlAnother,
+            BlockRestriction,
+            CostModification,
+            Prohibit,
+            CantBeCountered,
+            FlashIf,
+            Flashback,
+            Foretell,
+            SkipStep,
+            OpponentsCastOnlyFromHand,
+            CantLoseAndOpponentsCantWin,
+            Ward,
+            Vanishing,
+            LookAtLibraryTop,
+            RevealLibraryTop,
+            OpponentsRevealHands,
+            SpendAnyManaToCast,
+            AttachedHas,
+            AttachedSetsCharacteristics,
+            KeywordGrant,
+            Restriction,
+            TypeGrant,
+            CombatRule,
+            AttackTax,
+            SuppressEntersTriggers,
+            KeepMarkedDamage,
+            SetsLandType,
+            TriggersAdditionalTime,
+            TriggeredGrant,
+            UntapsDuringOtherUntapSteps,
+            SpellsHave,
+            Disturb,
+            PayLifeForMana,
+        );
+
+        // Both containers wrap the same rule type under the same name.
+        let rule = Restriction::CantBlock;
+        let temporary: Modification = Modification::Restriction(rule);
+        let printed = StaticAbility::restriction(StaticScope::This, rule);
+        assert!(matches!(temporary, Modification::Restriction(kind) if kind == rule));
+        assert!(matches!(printed, StaticAbility::Restriction(ability) if ability.kind == rule));
+
+        let enums = [
+            ("Modification", modification),
+            ("Restriction", restriction),
+            ("ReplacementEffect", replacement),
+            ("StaticAbility", statics),
+        ];
+        for (i, (left, left_variants)) in enums.iter().enumerate() {
+            for (right, right_variants) in &enums[i + 1..] {
+                let overlap: Vec<_> = left_variants
+                    .intersection(right_variants)
+                    .copied()
+                    .collect();
+                if (*left, *right) == ("Modification", "StaticAbility") {
+                    assert_eq!(overlap, ["Restriction"], "{left} and {right}");
+                } else {
+                    assert!(overlap.is_empty(), "{left} and {right}: {overlap:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn copy_exceptions_omit_cdas_for_replaced_color_and_creature_types() {

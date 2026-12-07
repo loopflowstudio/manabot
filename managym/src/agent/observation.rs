@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 66] = [
+pub const MODIFICATION_NAMES: [&str; 65] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -733,7 +733,6 @@ pub const MODIFICATION_NAMES: [&str; 66] = [
     "Hexproof",
     "AllCreatureTypes",
     "LoyaltyAtInstantSpeed",
-    "CantBeCountered",
     "Copy",
     "StateBasedActionDoesntApply",
     "MultiplyTokens",
@@ -767,6 +766,11 @@ impl ContinuousEffectData {
             effect.source,
             effect.timestamp.0 as i32,
         );
+        if let (Modification::StateBasedActionDoesntApply(action), Affected::Object(_)) =
+            (&effect.modification, effect.affected)
+        {
+            data.description = Some(format!("{action:?} does not apply to this permanent"));
+        }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
@@ -895,7 +899,6 @@ impl ContinuousEffectData {
                 "KeepUnspentMana"
             }
             Modification::AdditionalLandPlay => "AdditionalLandPlay",
-            Modification::CantBeCountered => "CantBeCountered",
             Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
             Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
             Modification::LifeTotalCantChange => "LifeTotalCantChange",

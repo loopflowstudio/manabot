@@ -343,8 +343,9 @@ impl Game {
     /// only while there is a maximum to change.
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
         let mut changes = Vec::new();
-        self.for_each_functioning_static(Some(player), |source, ability| {
-            let StaticAbility::ControllerHas {
+        self.for_each_functioning_static(None, |source, ability| {
+            let StaticAbility::PlayerHas {
+                who,
                 modification,
                 condition,
             } = ability
@@ -354,9 +355,11 @@ impl Game {
             let Modification::MaxHandSize(change) = **modification else {
                 return;
             };
-            if condition.as_ref().is_some_and(|condition| {
-                !self.check_source_condition(condition, player, source.object)
-            }) {
+            if !who.includes(source.controller, player)
+                || condition.as_ref().is_some_and(|condition| {
+                    !self.check_source_condition(condition, source.controller, source.object)
+                })
+            {
                 return;
             }
             let timestamp = source
@@ -459,7 +462,7 @@ impl Game {
 
     /// How many battlefield statics give `player` this rule now: each
     /// unconditional one, and each conditional one whose source's condition
-    /// holds for that player.
+    /// holds for its controller.
     pub(super) fn static_player_rules(
         &self,
         player: PlayerId,
@@ -471,8 +474,8 @@ impl Game {
             .iter()
             .filter(|rule| {
                 &rule.modification == modification
-                    && rule.condition.as_ref().is_none_or(|condition| {
-                        self.check_source_condition(condition, player, rule.source)
+                    && rule.when.as_ref().is_none_or(|(condition, controller)| {
+                        self.check_source_condition(condition, *controller, rule.source)
                     })
             })
             .count()

@@ -451,8 +451,8 @@ pub(crate) struct FlashPermission {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PlayerRule {
     pub modification: Modification,
-    pub condition: Option<Condition>,
     pub source: ObjectId,
+    pub when: Option<(Condition, PlayerId)>,
 }
 
 /// Sources with a static ability that functions in their current zone. Runtime
@@ -837,21 +837,30 @@ impl Game {
                                          slot: usize| {
                 let permissions = &mut play_rules[controller.0];
                 match ability {
-                    StaticAbility::ControllerHas {
+                    StaticAbility::PlayerHas {
+                        who,
                         modification,
                         condition,
-                    } => player_modifications[controller.0].push(PlayerRule {
-                        modification: (**modification).clone(),
-                        condition: condition.clone(),
-                        source: object_id,
-                    }),
-                    StaticAbility::AdditionalLandPlayEachPlayer => {
-                        for rules in &mut player_modifications {
-                            rules.push(PlayerRule {
-                                modification: Modification::AdditionalLandPlay,
-                                condition: None,
-                                source: object_id,
-                            });
+                    } => {
+                        for (seat, rules) in play_rules.iter_mut().enumerate() {
+                            if !who.includes(controller, PlayerId(seat)) {
+                                continue;
+                            }
+                            let when = condition.clone().map(|condition| (condition, controller));
+                            match modification.as_ref() {
+                                Modification::CantCast(spells) => {
+                                    rules.cast_prohibitions.push(CastProhibition {
+                                        source: Some(object_id),
+                                        spells: (**spells).clone(),
+                                        when,
+                                    });
+                                }
+                                modification => player_modifications[seat].push(PlayerRule {
+                                    modification: modification.clone(),
+                                    source: object_id,
+                                    when,
+                                }),
+                            }
                         }
                     }
                     StaticAbility::PlayPermission(play) => {
@@ -876,21 +885,6 @@ impl Game {
                     }
                     StaticAbility::OpponentsRevealHands => {
                         permissions.reveals_opponents_hands = true;
-                    }
-                    StaticAbility::CantCast {
-                        who,
-                        spells,
-                        condition,
-                    } => {
-                        for (seat, rules) in play_rules.iter_mut().enumerate() {
-                            if who.includes(controller, PlayerId(seat)) {
-                                rules.cast_prohibitions.push(CastProhibition {
-                                    source: Some(object_id),
-                                    spells: spells.clone(),
-                                    when: condition.clone().map(|c| (c, controller)),
-                                });
-                            }
-                        }
                     }
                     StaticAbility::PayLifeForMana { color } => {
                         permissions.pay_life_for_mana |= color.bit();

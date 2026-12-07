@@ -500,10 +500,6 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DamageCantBePrevented",
             Seen::Via("its shared player-effect row on the player who created it"),
         ),
-        Modification::CantBeCountered => (
-            "Modification::CantBeCountered",
-            Seen::Via("its shared-effect row on the spell"),
-        ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
             Seen::Via("its shared-effect row"),
@@ -630,7 +626,6 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::AdditionalLandPlay),
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
-        permanent(Modification::CantBeCountered),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantActivatePowerUp),
@@ -2331,16 +2326,9 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fdn",
             "herald_protects_against_a_failed_draw_in_its_last_sba_batch",
         ),
-        StaticAbility::AdditionalLandPlayEachPlayer => witnessed(
-            "StaticAbility::AdditionalLandPlayEachPlayer",
-            Seen::Actions("a second land play is offered"),
-            "Rites of Flourishing",
-            "fut",
-            "rites_of_flourishing_draws_for_each_player_and_grants_a_land_play",
-        ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
-        StaticAbility::ControllerHas { .. } => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
+        StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
         StaticAbility::CantBeCountered => witnessed(
             "StaticAbility::CantBeCountered",
@@ -2415,11 +2403,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             Seen::Via("both viewers see the top card only"),
             "Melek, Izzet Paragon", "dgm", "cr_601_3e_melek_and_garruks_horde_adventure_faces",
         ),
-        StaticAbility::CantCast { .. } => witnessed(
-            "StaticAbility::CantCast",
-            Seen::Actions("the cast and its X choices obey the prohibition"),
-            "Void Winnower", "bfz", "cr_601_3a_void_winnower_allows_odd_x_rolling_thunder",
-        ),
         StaticAbility::LookAtLibraryTop => witnessed(
             "StaticAbility::LookAtLibraryTop",
             Seen::Via("the controller's library top is a visible CardData row"),
@@ -2461,13 +2444,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::Prohibit { .. } => witnessed(
             "StaticAbility::Prohibit", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
-        ),
-        StaticAbility::StateBasedActionDoesntApply { .. } => witnessed(
-            "StaticAbility::StateBasedActionDoesntApply",
-            Seen::Via("the exempt planeswalker's permanent row stays with zero loyalty counter facts"),
-            "Sanctum Lurker",
-            "fra",
-            "sanctum_lurker_keeps_zero_loyalty_planeswalkers_until_it_leaves",
         ),
         StaticAbility::SpellsHave { .. } => witnessed(
             "StaticAbility::SpellsHave",
@@ -2541,13 +2517,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Ancient Adamantoise",
             "fin",
             "adamantoise_takes_damage_for_its_controller_and_keeps_it_through_cleanup",
-        ),
-        StaticAbility::EntersUntapped { .. } => witnessed(
-            "StaticAbility::EntersUntapped",
-            Seen::Via("the entering permanent's tapped column"),
-            "The Wandering Minstrel",
-            "fin",
-            "the_wandering_minstrel_overrides_a_tapped_entry_from_an_effect",
         ),
         StaticAbility::SetsLandType(_) => witnessed(
             "StaticAbility::SetsLandType",
@@ -2724,7 +2693,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
-        StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::CantLoseAndOpponentsCantWin,
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
@@ -2733,14 +2701,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
         StaticAbility::ActivateAbilitiesAsThoughHaste(CardPredicate::creature()),
-        StaticAbility::CantCast {
-            who: Actor::Opponent,
-            spells: CardPredicate {
-                even_mana_value: true,
-                ..Default::default()
-            },
-            condition: None,
-        },
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::PayLifeForMana {
             color: Color::Black,
@@ -2771,10 +2731,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SpellsHave {
             predicate: CardPredicate::default(),
             cost: AdditionalCost::Delve,
-        },
-        StaticAbility::StateBasedActionDoesntApply {
-            action: managym::state::card::StateBasedAction::ZeroLoyalty,
-            scope: StaticScope::you_control(CardPredicate::default()),
         },
         StaticAbility::Prohibit {
             who: Actor::You,
@@ -2816,9 +2772,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             include_own_emblems: true,
             ..AdditionalTriggers::of(StaticScope::Attached)
         }),
-        StaticAbility::EntersUntapped {
-            predicate: CardPredicate::card_type(CardType::Land),
-        },
         StaticAbility::KeepMarkedDamage,
         StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::creature(),
@@ -8293,7 +8246,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Necrodominance",
             &[
                 "StaticAbility::SkipStep",
-                "StaticAbility::ControllerHas",
+                "StaticAbility::PlayerHas",
                 "Modification::MaxHandSize",
                 "MaxHandSize::Set",
                 "Effect::ChooseValue",

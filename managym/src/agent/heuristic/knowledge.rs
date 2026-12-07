@@ -774,7 +774,9 @@ impl Profile {
                         _ => (),
                     }
                 }
-            } else {
+            } else if effect.modifications.iter().any(|modification| {
+                !matches!(modification, Modification::StateBasedActionDoesntApply(_))
+            }) {
                 profile.board_bonus += if matches!(
                     &effect.scope,
                     StaticScope::Matching { whose, .. } if whose.controlled_by == Actor::You

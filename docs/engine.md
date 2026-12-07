@@ -1900,7 +1900,7 @@ ReplacementEffect::EntersTapped {
 
 // The Wandering Minstrel: lands you control enter untapped.
 ReplacementEffect::EntersUntapped {
-    on: EntryScope::you_control(CardPredicate::card_type(CardType::Land)),
+    on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
 }
 ```
 

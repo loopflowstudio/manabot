@@ -20,7 +20,7 @@ use crate::state::{
     },
     card::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
-        ReplacementEffect, Restriction,
+        ReplacementEffect, Restriction, StaticAbility,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
@@ -3440,6 +3440,9 @@ fn continuous_description_in(
                 trigger_program_description_in(triggering, program)
             )
         }
+        Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
+            format!("{subject} can't be countered{until}")
+        }
         Modification::GrantStatic(ability) => {
             format!("{subject} gains a static ability: {ability:?}{until}")
         }
@@ -3537,7 +3540,6 @@ fn continuous_description_in(
             }
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
-        Modification::CantBeCountered => format!("{subject} can't be countered{until}"),
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",

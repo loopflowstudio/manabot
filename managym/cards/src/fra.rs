@@ -1624,7 +1624,7 @@ fn theorists_proxy() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Sacrificed)],
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::NextSpellYouCast,
-                    Modification::CantBeCountered,
+                    Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
                 )],
                 ..Default::default()
             }],
@@ -2088,10 +2088,13 @@ fn sanctum_lurker() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::enters(Effect::empower_jace(1))],
             statics: vec![
-                StaticAbility::StateBasedActionDoesntApply {
-                    action: StateBasedAction::ZeroLoyalty,
-                    scope: StaticScope::you_control(planeswalker()),
-                },
+                StaticAbility::continuous(
+                    StaticScope::you_control(planeswalker()),
+                    None,
+                    vec![Modification::StateBasedActionDoesntApply(
+                        StateBasedAction::ZeroLoyalty,
+                    )],
+                ),
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
                     vec![

@@ -8343,8 +8343,8 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         agent::action::{Action, ActionSpaceKind},
         flow::event::GameEvent,
         state::{
-            effect::Affected, effect::EffectDuration, effect::Modification, game_object::PlayerId,
-            zone::ZoneType,
+            card::StaticAbility, effect::Affected, effect::EffectDuration, effect::Modification,
+            game_object::PlayerId, zone::ZoneType,
         },
     };
 
@@ -8357,7 +8357,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
             None,
             PlayerId(0),
             [Affected::Object(ogre)],
-            Modification::CantBeCountered,
+            Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
             EffectDuration::EndOfTurn,
         );
         let gambit = force_new_card_in_hand(&mut s, 0, "Bilbo's Gambit");

@@ -798,7 +798,7 @@ impl ReplacementCandidate {
             ReplacementEffect::EntersTapped { .. } | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
             }
-            ReplacementEffect::EntersUntapped => "Enter untapped".into(),
+            ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
                 let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
@@ -3489,6 +3489,7 @@ impl Game {
             ));
         }
         // Keep own replacements before battlefield/command-zone grants.
+        let first_grant = entries.len();
         entries.extend(
             self.matching_replacements(None, |source, controller, effect| {
                 let condition = match effect {
@@ -3501,7 +3502,8 @@ impl Game {
                         }) && entering.matches(predicate, source)
                             && self.entry_condition(None, object, entry, controller, source);
                     }
-                    ReplacementEffect::EntersTapped { on } => {
+                    ReplacementEffect::EntersTapped { on }
+                    | ReplacementEffect::EntersUntapped { on } => {
                         return self.entry_scope_matches(
                             on,
                             source,
@@ -3527,20 +3529,9 @@ impl Game {
                 self.entry_condition(condition, object, entry, controller, source)
             }),
         );
-        self.for_each_functioning_static(None, |source, ability| {
-            let StaticAbility::EntersUntapped { predicate } = ability else {
-                return;
-            };
-            if source.controller == entering_controller
-                && entering.matches(predicate, source.object)
-            {
-                entries.push(ReplacementCandidate::printed_static(
-                    source.object,
-                    source.index,
-                    ability,
-                    ReplacementEffect::EntersUntapped,
-                ));
-            }
+        // Preserve choice indices for external enter-untapped effects.
+        entries[first_grant..].sort_by_key(|candidate| {
+            matches!(candidate.effect, ReplacementEffect::EntersUntapped { .. })
         });
         entries
     }
@@ -3555,6 +3546,9 @@ impl Game {
         match effect {
             ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped {
+                on: EntryScope::This,
+            }
+            | ReplacementEffect::EntersUntapped {
                 on: EntryScope::This,
             } => true,
             ReplacementEffect::EntersWithCounters {
@@ -3932,7 +3926,7 @@ impl Game {
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
             }
-            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped) => {
+            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped { .. }) => {
                 entry.tapped = false;
             }
             (

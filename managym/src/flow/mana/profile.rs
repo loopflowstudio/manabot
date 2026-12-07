@@ -67,7 +67,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas { modification, .. } => profile.add_static_modification(modification),
+            PlayerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -79,10 +79,6 @@ impl BoardArithmeticProfile {
             SetsLandType(set) => {
                 reads.predicate(&set.predicate);
                 reads.condition(&set.condition);
-                profile.writes_non_pt = true;
-            }
-            StateBasedActionDoesntApply { scope, .. } => {
-                reads.scope(scope, None);
                 profile.writes_non_pt = true;
             }
             GrantsAnyColorManaAbility(predicate) => {
@@ -147,20 +143,17 @@ impl BoardArithmeticProfile {
             | Foretell(_)
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
-            | AdditionalLandPlayEachPlayer
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | OpponentsRevealHands
-            | CantCast { .. }
             | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersUntapped { .. }
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
@@ -197,7 +190,6 @@ impl BoardArithmeticProfile {
                     matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
             }
             Copy(_)
-            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
@@ -230,7 +222,7 @@ impl BoardArithmeticProfile {
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
-            | CantBeCountered
+            | CantCast(_)
             | SkipsCombatPhasesNextTurn
             | Hexproof
             | ModeChosen { .. } => {}
@@ -289,7 +281,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
-            | ReplacementEffect::EntersUntapped
+            | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed

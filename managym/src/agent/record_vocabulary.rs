@@ -656,7 +656,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
-            NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            NextCreatureCastFlash, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes,
@@ -687,7 +687,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },
-        EntersUntapped,
+        EntersUntapped { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),

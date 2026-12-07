@@ -12718,6 +12718,31 @@ fn the_wandering_minstrel_and_enters_tapped_offer_both_orders() {
     assert_eq!(outcomes, [false, true]);
 }
 
+#[test]
+fn the_wandering_minstrel_and_orb_of_dreams_keep_entry_offer_order() {
+    use crate::support::{game::move_to_hand, inspect::offer_labels, play::choose_mode};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["The Wandering Minstrel", "Orb of Dreams"]);
+    s.force_permanent_on_battlefield(0, "The Wandering Minstrel");
+    s.force_permanent_on_battlefield(0, "Orb of Dreams");
+    let forest = move_to_hand(&mut s, "Forest");
+    let play = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PlayLand { object, .. } if *object == forest))
+        .expect("Forest play offered");
+    s.step_action(play);
+    let offers = offer_labels(&s);
+    assert_eq!(offers.len(), 2);
+    assert!(offers[0].contains("Enter tapped"), "{offers:?}");
+    assert!(offers[1].contains("Enter untapped"), "{offers:?}");
+    choose_mode(&mut s, 0);
+    let forest = s.game().state.permanent_of(now(&s, forest)).unwrap();
+    assert!(!permanent(&s, forest).tapped);
+}
+
 /// A land put onto the battlefield tapped by an effect (Evolving Wilds)
 /// still enters untapped under The Wandering Minstrel.
 #[test]

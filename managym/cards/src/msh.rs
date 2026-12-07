@@ -1325,9 +1325,9 @@ fn hero_mdfcs() -> Vec<CardDefinition> {
 
 /// "During your turn, your opponents can't cast spells."
 fn opponents_cant_cast_on_your_turn() -> StaticAbility {
-    StaticAbility::CantCast {
+    StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        spells: CardPredicate::default(),
+        modification: Box::new(Modification::CantCast(Box::default())),
         condition: Some(Condition::YourTurn),
     }
 }
@@ -2212,7 +2212,8 @@ fn captain_america() -> CardDefinition {
                 condition: None,
             }],
             statics: vec![
-                StaticAbility::ControllerHas {
+                StaticAbility::PlayerHas {
+                    who: Actor::You,
                     modification: Box::new(Modification::Hexproof),
                     condition: Some(shielded()),
                 },

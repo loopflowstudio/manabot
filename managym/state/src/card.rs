@@ -716,7 +716,7 @@ impl ReplacementEffect {
             Self::AsTransforms(_) => "AsTransforms",
             Self::ModifyLifeGain { .. } => "ModifyLifeGain",
             Self::ModifyMill { .. } => "ModifyMill",
-            Self::EntersUntapped => "EntersUntapped",
+            Self::EntersUntapped { .. } => "EntersUntapped",
             Self::ModifyDamage { .. } => "ModifyDamage",
             Self::EntersTapped { .. } => "EntersTapped",
             Self::EntersTappedUnless(_) => "EntersTappedUnless",
@@ -1125,9 +1125,10 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
-    /// Set an entering permanent's tapped status to untapped
-    /// (granted by `StaticAbility::EntersUntapped`).
-    EntersUntapped,
+    /// Matching permanents enter the battlefield untapped (CR 614.1c).
+    EntersUntapped {
+        on: EntryScope,
+    },
     ModifyDamage {
         source: DamageSource,
         recipient: DamageRecipient,
@@ -2225,10 +2226,11 @@ pub enum StaticAbility {
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
-    /// The controller has this player rule ("You have hexproof"), while
-    /// `condition` holds for them ("As long as you control another Elf, you
-    /// may play an additional land on each of your turns", CR 305.2).
-    ControllerHas {
+    /// Each matching player has this rule while `condition` holds for the
+    /// source's controller ("During your turn, your opponents can't cast spells").
+    PlayerHas {
+        #[serde(skip_serializing_if = "Actor::is_you")]
+        who: Actor,
         modification: Box<crate::effect::Modification>,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
@@ -2295,9 +2297,6 @@ pub enum StaticAbility {
     /// "Your opponents can't cast spells from anywhere other than their
     /// hands" while this is on the battlefield (Drannith Magistrate).
     OpponentsCastOnlyFromHand,
-    /// "Each player may play an additional land on each of their turns"
-    /// (CR 305.2): one more land play per such permanent, for every player.
-    AdditionalLandPlayEachPlayer,
     CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
@@ -2312,15 +2311,6 @@ pub enum StaticAbility {
     RevealLibraryTop,
     /// This permanent's controller sees their opponents' hands (CR 402.3).
     OpponentsRevealHands,
-    /// `who` can't cast spells that match `spells` after proposal choices (CR 601.3a).
-    /// `condition` ("during your turn") is read from the controller as each
-    /// cast is proposed.
-    CantCast {
-        who: crate::ability::Actor,
-        spells: CardPredicate,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-    },
     SpendAnyManaToCast(CardPredicate),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
@@ -2355,12 +2345,6 @@ pub enum StaticAbility {
     },
     /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
     SuppressEntersTriggers(CardPredicate),
-    /// "[predicate] permanents you control enter untapped" (CR 614.1c):
-    /// Wandering Minstrel's lands. The entering controller orders this with
-    /// any other applicable replacements (CR 616.1).
-    EntersUntapped {
-        predicate: CardPredicate,
-    },
     /// Damage marked on this permanent isn't removed as the turn's cleanup
     /// step ends (CR 514.2).
     KeepMarkedDamage,
@@ -2384,13 +2368,6 @@ pub enum StaticAbility {
     SpellsHave {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
-    },
-    /// "[Scope] aren't subject to [action]": that state-based action stops
-    /// applying to permanents `scope` covers; every other state-based action
-    /// and destruction still do.
-    StateBasedActionDoesntApply {
-        action: StateBasedAction,
-        scope: StaticScope,
     },
     /// Disturb (CR 702.146a): a transforming double-faced card may be cast
     /// transformed from its owner's graveyard by paying this cost rather
@@ -2448,9 +2425,7 @@ impl StaticAbility {
     pub fn coverage_rating(&self) -> AbilityRating {
         use crate::effect::Modification;
         match self {
-            Self::EntersUntapped { .. } | Self::KeepMarkedDamage | Self::Protection(_) => {
-                AbilityRating::Application
-            }
+            Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
@@ -2481,7 +2456,8 @@ impl StaticAbility {
 
     /// "You have [modification]", unconditionally.
     pub fn controller_has(modification: crate::effect::Modification) -> Self {
-        Self::ControllerHas {
+        Self::PlayerHas {
+            who: Actor::You,
             modification: Box::new(modification),
             condition: None,
         }
