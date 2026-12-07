@@ -1042,11 +1042,11 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
 
 ### Rollout-only automatic mana payment
 
-In `flat_mirror`, set `params={"rollout_mana_payment": "auto"}` to let the
-engine auto-pay accepted mana costs inside simulated rollout worlds while
-keeping the live game on the checkpoint's trained `mana_payment` (typically
-`"manual"`). Pair it with `gate="no_mana_payment"` so root `mana_payment`
-prompts skip search without changing the live game record:
+The `flat_mirror` benchmark chooser defaults to automatic payment inside
+simulated rollout worlds and `gate="no_mana_payment"` at the root. The live
+game uses the checkpoint's trained `mana_payment` (typically `"manual"`),
+and the policy samples the root action at committed payment prompts. This
+arm specifies the settings from the end-of-turn confirmation.
 
 ```python
 from manabot.eval.search_benchmark import SearchArm
@@ -1083,11 +1083,12 @@ nonterminal leaves. Live decisions/game counts the surfaced Commands retained
 in the game record, and games/s uses the vector batch's wall clock.
 
 - **Rollout override boundary:** `flat_mirror` reads
-  `params["rollout_mana_payment"]` (`"auto"` or `"manual"`; omitted or `None`
-  inherits the live snapshot's setting; any other value raises `ValueError`).
-  When set, restored rollout worlds apply that mode to both seats while the live
-  `Env`, live Commands, root action ordering, and `walk(read_record(...))`
-  replay verification remain unchanged on the live game's `mana_payment`.
+  `params["rollout_mana_payment"]` (`"auto"` by default, `"manual"` to force
+  manual payment, or `None` to inherit the live snapshot's setting). Other
+  values raise `ValueError`.
+  Restored rollout worlds apply the override to both seats. The live `Env`
+  and `walk(read_record(...))` use the live setup's payment modes and offer
+  ordering.
 - **Optional cost prompts:** `gate="no_mana_payment"` skips committed
   `mana_payment` roots (`TAP_FOR_COST`, `WATERBEND`, all-mana-ability prompts,
   `MANA_UPFRONT`, `MANA_SPEND`, and mana output choices inside a payment) while
@@ -1122,10 +1123,10 @@ in the game record, and games/s uses the vector batch's wall clock.
 - **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
   `raw` (samples the base policy prior, or picks `argmax(prior)` when
   `params={"greedy": True}`), `flat_mirror` (extracted incumbent from
-  `flat_choice`: optional decision-bucket `params={"gate": ...}` defaulting to
-  `"all"`, optional rollout payment override
-  `params={"rollout_mana_payment": "auto" | "manual"}` (omitted inherits the
-  live snapshot's `mana_payment`), 1% root probability gate, skip choice, shared
+  `flat_choice`: decision-bucket `params={"gate": ...}` defaulting to
+  `"no_mana_payment"`, rollout payment override
+  `params={"rollout_mana_payment": "auto" | "manual" | None}` defaulting to
+  `"auto"`, 1% root probability gate, skip choice, shared
   world prefix, signed outcomes, either total rollouts via `budget` or per-offer
   world count via `params={"worlds": ...}` — mutually exclusive — and mirror
   update defaulting to `beta = 0.02`, overridable via `params={"beta": ...}`),

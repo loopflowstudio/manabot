@@ -352,16 +352,18 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_auto_ma
   vs rollout-manual search (four replay-verified legs each, zero truncations)
   with zero cloud spend.
 - `summarize` reads stored Etude runs (repeating `--run` to pool across waves
-  and launches). It bootstraps 95% intervals over whole deals for win scores
+  and launches). List the original confirmation run before a retry of its
+  missing deals. It bootstraps 95% intervals over whole deals for win scores
   and paired differences, including live decisions/game. Live throughput uses
   completed vector batches and their elapsed wall time. Search cost includes
   Commands and forward rows per searched root, mean/p95 decision latency and
   in-duel ratios, realized leaf plies by turn phase, and turn advances at
-  nonterminal leaves. Use the bucket root to include the held manual baselines
-  from `search_u1868_meta` in screen readouts. The screen compares both the
-  rollout payer and the root gate across revisions. Search screens (16
-  deals/set) and single-set confirmation slices (32 deals/set) are preliminary
-  beside the pooled 64-deal confirmation.
+  nonterminal leaves. Confirmation pools decision clocks and root work across
+  sets and shows phase breakdowns per set. Use the bucket root to include the
+  held manual baselines from `search_u1868_meta` in screen readouts. The screen
+  compares the rollout payer and the root gate across revisions. Search screens
+  (16 deals/set) and single-set confirmation slices (32 deals/set) are
+  preliminary beside the pooled 64-deal confirmation.
 
 Etude declares `MANABOT_AUTO_MANA_WAVE=live-parity` by default (64 closed-deck
 deals/set, `0..63`, on TLA and FDN). Set `MANABOT_AUTO_MANA_WAVE` to

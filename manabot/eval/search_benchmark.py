@@ -163,8 +163,7 @@ def raw_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     return SearchChoice(sample_search_target(ctx.prior, seed=ctx.seed), "raw")
 
 
-def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
-    gate = arm.params.get("gate", "all")
+def gate_skips(ctx: DecisionContext, gate: JsonValue) -> bool:
     if not isinstance(gate, str) or gate not in SEARCH_GATES:
         raise ValueError(f"unknown selective search gate: {gate!r}")
     if gate == "all":
@@ -176,7 +175,7 @@ def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
-    mana_payment = arm.params.get("rollout_mana_payment")
+    mana_payment = arm.params.get("rollout_mana_payment", "auto")
     if mana_payment is not None and mana_payment not in ("auto", "manual"):
         raise ValueError("rollout_mana_payment must be 'auto' or 'manual'")
     worlds = arm.positive_int("worlds", 32) if "worlds" in arm.params else None
@@ -184,7 +183,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         raise ValueError(
             "set only one of budget (total rollouts) and worlds (per offer)"
         )
-    if gate_skips(ctx, arm):
+    if gate_skips(ctx, arm.params.get("gate", "no_mana_payment")):
         return SearchChoice(
             sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
         )
@@ -214,7 +213,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
 
 
 def mirror_tree_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
-    if gate_skips(ctx, arm):
+    if gate_skips(ctx, arm.params.get("gate", "all")):
         return SearchChoice(
             sample_search_target(ctx.prior, seed=ctx.seed), "gate-skip", skipped=True
         )

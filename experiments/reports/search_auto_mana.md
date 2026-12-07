@@ -1,24 +1,22 @@
 # Automatic mana payment in live play and search
 
+Use automatic payment inside `flat_mirror` rollouts and skip committed
+payment roots. In the matched end-of-turn duel, auto scored **50.4%
+[48.8%, 52.3%]**, used **9% fewer policy forward rows per searched root**,
+and cut p95 decision latency from **696 to 628 ms**. Auto end-of-turn search
+also gained **11.7 pp [+5.9, +18.0]** over sampled `u1868` against native-v4.
+
 The automatic payer saved **6.7 decisions per game** against native-v4, about
 **7%** of the manual matchup's 94.3 decisions. The same `u1868` checkpoint
 scored **48.8% [45.9%, 52.0%]** with auto in the direct duel. Against
 native-v4, switching to auto changed its score by **−1.0 percentage point
 [−3.9, +2.0]**. The results leave room for a modest strength penalty.
 
-I'd run a small, equal-wall-time training comparison. Auto removes some
-payment choices from the action space, and the frozen policy kept most of
-its strength after switching. The observed **2.8%** gain in evaluation
-games/s is a modest starting point. The training trial would test whether
-learning with auto recovers any strength loss and improves held-out strength
-per hour.
-
-**End of turn** led the preliminary rollout screen in both sets. It scored
-**64.1% [59.4%, 69.5%]** versus sampled `u1868`, a paired change of **−1.6 pp
-[−5.5, +2.3]** against the held manual arm. It used **11% fewer policy forward
-rows per searched root** and reached roughly the same turn boundary. The
-screen compares gated auto with ungated manual across revisions. The
-matched confirmation duel uses end of turn and the same gate in both arms.
+Run a small, equal-wall-time training comparison. Auto removes some payment
+choices from the action space, and the frozen policy kept most of its
+strength after switching. The observed **2.8%** gain in evaluation games/s
+is a modest starting point. The trial would test whether learning with auto
+recovers any strength loss and improves held-out strength per hour.
 
 ## Live payment
 
@@ -45,6 +43,8 @@ per game. Manual payment already folds forced mana sources. Game lengths and
 other choices can also change when the payer picks different sources. The
 throughput clocks cover complete vector batches on a shared GPU, including
 replay verification. They describe the observed evaluator throughput.
+Live auto can omit payment prompts from the history seen by a checkpoint
+that includes its own decisions. `u1868` excluded own decisions at training.
 
 ## Rollout screens
 
@@ -107,13 +107,61 @@ Full turn cycle saved 14% of forward rows per searched root on FDN and 21%
 on TLA. Its FDN score fell by 6.2 pp against held manual, and it had the
 highest auto mean and p95 latency in both sets. End of turn scored highest
 in both sets and reached the expected boundary in 7 to 11 plies at mid and
-late roots. Use it in the fresh matched duel.
+late roots. It used 11% fewer forward rows per searched root than held manual
+and went forward to the fresh matched duel.
 
 | Horizon | Gated auto score [95% CI] | Held manual score [95% CI] | Paired difference, pp [95% CI] |
 | --- | ---: | ---: | ---: |
 | Depth 12 | 56.2% [50.0, 62.5] | 61.7% [56.2, 67.2] | −5.5 [−11.7, +1.6] |
 | End of turn | 64.1% [59.4, 69.5] | 65.6% [60.9, 70.3] | −1.6 [−5.5, +2.3] |
 | Full turn cycle | 59.4% [53.9, 65.6] | 63.3% [57.0, 69.5] | −3.9 [−9.4, +1.6] |
+
+## Matched confirmation
+
+The confirmation uses fresh open-deck TLA and FDN deals with manual payment
+in the live games. Both sides of the direct duel search to the next turn
+boundary with a cap of 48 plies, β = 0.05, and 32 worlds per retained offer.
+Both skip committed mana-payment roots and freeze decision memory at the
+root. The simulated payer is the only setting that differs. The separate
+policy-history stream can still vary during a rollout for checkpoints that
+enable it. `u1868` uses policy history version 0.
+
+The strength interval around 50.4% spans parity. Auto saved work on both
+sets and reached roughly one turn ahead with fewer plies, especially at
+late roots. Manual already folds forced payments, so the savings come from
+payments with choices still exposed to the policy. Together with the live
+parity result, the duel supports making auto and the payment-root gate the
+defaults for the benchmark chooser. For Academy, test the same payer and
+root gate together in its own chooser and preset, measuring matched strength
+and tail latency before changing the interactive default.
+
+The native-v4 panel plays auto end-of-turn search and raw sampled `u1868`
+against the same opponent on the same 64 deals. Search gained **11.7 pp
+[+5.9, +18.0]**. Its pooled mean and p95 decision latencies were 170.3 and
+737.2 ms, with 620.3 Commands and 611.9 forward rows per searched root.
+The paired lift measures the complete search setup.
+
+| Matchup | TLA score [95% CI] | FDN score [95% CI] | Pooled score [95% CI] |
+| --- | ---: | ---: | ---: |
+| Auto vs matched manual | 51.6% [50.0, 53.9] | 49.2% [46.1, 51.6] | 50.4% [48.8, 52.3] |
+| Auto vs native-v4 | 71.9% [64.8, 78.9] | 72.7% [64.8, 80.5] | 72.3% [67.2, 77.3] |
+| Raw vs native-v4 | 61.7% [53.9, 70.3] | 59.4% [50.8, 67.2] | 60.5% [55.1, 66.4] |
+| Paired auto − raw vs native-v4, pp | +10.2 [+1.6, +19.5] | +13.3 [+5.5, +21.1] | +11.7 [+5.9, +18.0] |
+
+Each set contributes 32 deals per matchup. The per-set estimates are
+preliminary. The direct-duel work and timing use all verified deals, including
+the eight TLA deals recovered on a second Blackwell. Each deal compares both
+payers under the same GPU sharing, and the pooled latency quantiles use the
+individual decision clocks.
+
+| Set and rollout payer | Mean / p95 decision latency, ms | Commands / forward rows per searched root | Early plies / turns | Mid plies / turns | Late plies / turns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TLA auto | 147.4 / 650.6 | 565.3 / 558.6 | 2.92 / 1.00 | 7.19 / 1.00 | 9.23 / 1.00 |
+| TLA manual | 164.2 / 726.0 | 630.6 / 624.6 | 3.02 / 1.00 | 7.72 / 1.00 | 10.37 / 1.00 |
+| FDN auto | 144.8 / 608.8 | 499.2 / 492.8 | 3.53 / 1.00 | 6.70 / 1.00 | 7.96 / 1.00 |
+| FDN manual | 154.4 / 653.8 | 534.8 / 528.2 | 3.61 / 1.00 | 7.00 / 1.00 | 8.76 / 1.00 |
+| Pooled auto | 146.2 / 627.9 | 535.1 / 528.5 | | | |
+| Pooled manual | 159.7 / 696.3 | 587.1 / 580.8 | | | |
 
 ## Methods and receipts
 
@@ -133,8 +181,8 @@ The scoring revision was `e4d0ade886`. Six CUDA bf16 workers shared
 `rp-pro6000-s8-a9bbaf565a89` with two other shards. After both Blackwells
 were deleted, Etude attributed an estimated USD 0.35 to the parity wave,
 including about USD 0.08 for the hosted Blackwell whose bootstrap failed
-before scoring. RunPod refused the initial L40S requests and Etude recorded
-USD 0.00 for those shards.
+before scoring. The hosted controller later settled at USD 0.05. RunPod
+refused the initial L40S requests and Etude recorded USD 0.00 for those shards.
 
 | Matchup | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -157,3 +205,22 @@ three FDN shards ran together on the next available Blackwell.
 | Full turn cycle | `evals-a10038b90413-mini-heart` | `evals-d77059443407-mini-heart` | `evals-37ac7a317dbf` | `evals-fa0549bb99e2` |
 
 The held manual runs are under `search_u1868_meta`.
+
+Confirmation used the same scoring revision as the screen and scheduled 32
+deals per set and matchup, TLA `404..435` and FDN `224..255`. All six shards
+shared `rp-pro6000-s8-aec2b53db1ea`. The TLA direct duel hit its time limit.
+Etude reported 27 completed matches, and the artifact store contained 24
+four-leg replay-verified deliveries. The retry used the same frozen revision
+and benchmark settings for the eight missing TLA deals. All **768 games**
+replayed with zero truncations and zero engine failures. Etude confirmed
+both rentals deleted and recorded about USD 0.59 for the first rental and
+USD 0.56 for the retry (`rp-pro6000-s8-bb74bd3deb67`). The controller totals
+were about USD 2.66 via mini-heart and USD 0.05 via hosted, with zero USD
+reserved against the USD 15 experiment cap.
+
+| Confirmation matchup | TLA held run | FDN held run |
+| --- | --- | --- |
+| Auto vs matched manual | `evals-b6fc570db2b6-mini-heart` | `evals-a827e2b4a35a-mini-heart` |
+| Auto vs native-v4 | `evals-2796d08dcb7e-mini-heart` | `evals-a87e886e432e-mini-heart` |
+| Raw vs native-v4 | `evals-d6eed02d29d3-mini-heart` | `evals-74ce5cd883c1-mini-heart` |
+| Auto vs matched manual, missing deals | `evals-6749637e47fa-mini-heart` | |

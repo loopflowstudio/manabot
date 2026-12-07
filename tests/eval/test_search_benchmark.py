@@ -251,15 +251,16 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
 
     monkeypatch.setattr(search, "physical_search_worlds", same_world)
     deadline = perf_counter() + 10
+    bucket = search.classify_decision(env.observation_for_player(frame.actor))
     skip = np.zeros_like(prior)
     skip[0] = 1.0
     skipped = search.decision_context(
-        env, frame, resident.active, layout, skip, seed, deadline
+        env, frame, resident.active, layout, skip, seed, deadline, bucket=bucket
     )
     assert search.flat_mirror_choice(skipped, FLAT).reason == "floor-skip"
     assert not calls
     original = search.decision_context(
-        env, frame, resident.active, layout, prior, seed, deadline
+        env, frame, resident.active, layout, prior, seed, deadline, bucket=bucket
     )
     other = search.decision_context(
         altered,
@@ -269,6 +270,7 @@ def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
         projected,
         seed,
         deadline,
+        bucket=search.classify_decision(altered.observation_for_player(frame.actor)),
     )
     assert original.offers == other.offers and original.actor == other.actor
     assert not any(isinstance(value, managym.Env) for value in vars(original).values())
@@ -290,7 +292,9 @@ def test_filtering_and_ladder_keep_the_same_seeded_flat_choice(
     assert len(prior) == len(frame.offers)
     filtering = search_filtering.CONTROL.model_copy(update={"budget": 4, "depth": 2})
     ladder = search.SearchArm(
-        algorithm="flat_mirror", budget=4, params={"depth": 2, "beta": 1.0}
+        algorithm="flat_mirror",
+        budget=4,
+        params={"depth": 2, "beta": 1.0, "gate": "all", "rollout_mana_payment": None},
     )
 
     def compare(weights: np.ndarray, seed: int) -> search.SearchChoice:
@@ -352,7 +356,14 @@ def test_builtin_choosers_default_to_beta_002_and_frozen_carries_params(
     resident, space, env, frame, prior, _ = _root_state(checkpoint, "beta-test")
     uniform = np.full_like(prior, 1 / len(prior))
     ctx = search.decision_context(
-        env, frame, resident.active, space.layout, uniform, 37, perf_counter() + 10
+        env,
+        frame,
+        resident.active,
+        space.layout,
+        uniform,
+        37,
+        perf_counter() + 10,
+        bucket=search.classify_decision(env.observation_for_player(frame.actor)),
     )
 
     seen_flat: list[float] = []
@@ -1516,23 +1527,23 @@ def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
         )
 
     monkeypatch.setattr(search.DecisionContext, "forward", forward)
-    for mode in ("manual", "auto"):
+    for payment in (
+        {"rollout_mana_payment": "manual"},
+        {"rollout_mana_payment": "auto"},
+        {},
+    ):
         choice = search.flat_mirror_choice(
             ctx,
             search.SearchArm(
                 algorithm="flat_mirror",
-                params={
-                    "worlds": 1,
-                    "depth": 1,
-                    "gate": "no_mana_payment",
-                    "rollout_mana_payment": mode,
-                },
+                params={"worlds": 1, "depth": 1, **payment},
             ),
         )
         assert choice.commands == 2 and choice.truncated_decisions == 0
-    manual, auto = rows
+    manual, auto, default = rows
     assert manual[0] > auto[0] == 1
     assert manual[1:] == auto[1:]
+    assert default == auto
     assert env.state_digest() == root.state_digest
 
 
@@ -1569,6 +1580,7 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
         37,
         perf_counter() + 10,
         "first-legal",
+        bucket=search.classify_decision(obs),
     )
     assert ctx.offers == frame.offers[:cap]
     assert prior.shape == (cap,)

@@ -336,8 +336,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 def report() -> Report:
     return Report(
         title="Automatic mana payment in live play and search",
-        summary="Live payment parity and rollout strength and cost on held-out TLA and FDN deals.",
+        summary=(
+            "Auto scored 50.4% against matched manual rollouts and used 9% fewer "
+            "forward rows per searched root. Flat mirror now defaults to auto rollouts."
+        ),
         tier="experiment",
+        verdict="promoted",
         tags=("evaluation", "search", "mana-payment", "tla", "fdn"),
         revisit=(
             "Measure held-out strength per training hour when policies learn with automatic payment.",
