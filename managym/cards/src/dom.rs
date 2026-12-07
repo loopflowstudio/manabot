@@ -54,7 +54,7 @@ fn grow_from_the_ashes() -> CardDefinition {
             name: "Grow from the Ashes".into(),
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}"))],
+            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}"))],
             spell_effects: vec![Effect::If {
                 condition: Condition::Kicked,
                 then: search(2),

@@ -56,10 +56,17 @@ fn massacre_wurm() -> CardDefinition {
             power: Some(6),
             toughness: Some(5),
             abilities: vec![
-                Ability::enters(vec![Effect::until_end_of_turn(
-                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
-                    Modification::pump(-2, -2),
-                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each(ObjectClause::creature_opponent_controls()),
+                        Modification::pump(-2, -2),
+                    )]
+                    .into(),
+                },
                 // "That player" is the dying creature's controller as it
                 // last existed, not its owner.
                 Ability::Triggered {

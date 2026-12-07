@@ -396,7 +396,6 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
             },
             multiplier: 0,
             additional: 0,
-            who: managym::state::ability::Actor::AnyPlayer,
         });
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = library_card(&s, 0, "Plains");

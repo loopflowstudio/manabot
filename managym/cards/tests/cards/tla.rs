@@ -7658,7 +7658,6 @@ fn day_of_black_sun_strips_and_destroys_creatures_with_mana_value_x_or_less() {
                         ..Default::default()
                     },
                     except_from: None,
-                    per: managym_state::ability::Per::Object,
                 }),
             },
             intervening_if: None,
@@ -21932,9 +21931,8 @@ fn oracle_foretell_combines_with_additional_costs_but_not_cleave() {
             count: 1,
             predicate: CardPredicate::creature(),
             another: false,
-            attached_to_source: false,
         })),
-        AdditionalCost::kicker(ManaCost::parse("{2}")),
+        AdditionalCost::Kicker(ManaCost::parse("{2}")),
     ]);
     let target = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
     s.set_player_mana_pool(0, "3UU");
@@ -23166,7 +23164,6 @@ fn oracle_battle_fan_token_enters_as_one_one_before_becoming_equipped() {
             Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(predicate),
-                    per: managym_state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(amount)].into(),

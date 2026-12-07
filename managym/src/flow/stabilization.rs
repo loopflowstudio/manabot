@@ -26,7 +26,6 @@ impl Game {
 
         loop {
             self.refresh_control();
-            self.prune_lost_control_play_grants();
             self.sync_day_night();
             self.sync_enduring_story();
             self.refresh_visible_cards();

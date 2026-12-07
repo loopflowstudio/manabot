@@ -4426,7 +4426,6 @@ impl CharacteristicView<'_> {
                 && !p.put_into_graveyard_this_turn
                 && p.accepts_name(self.name)
                 && p.keyword.is_none_or(|k| self.keywords.has(k))
-                && !p.has_flashback
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())

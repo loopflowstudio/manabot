@@ -2483,11 +2483,6 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                         out.object_id("cast from exile", *object);
                     }
                 }
-                OfferedCards::Objects(objects) => {
-                    for object in objects {
-                        out.object_id("cast from graveyard", *object);
-                    }
-                }
                 OfferedCards::LibraryTop(object_id) => {
                     out.object_id("cast from library", *object_id)
                 }

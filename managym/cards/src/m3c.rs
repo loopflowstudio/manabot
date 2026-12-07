@@ -33,7 +33,8 @@ fn disa_the_restless() -> CardDefinition {
                             subtype: Some("Lhurgoyf".into()),
                             ..CardPredicate::permanent()
                         },
-                        except_from: Some(ZoneType::Battlefield), per: managym_state::ability::Per::Object, },
+                        except_from: Some(ZoneType::Battlefield),
+                    },
                     intervening_if: None,
                     program: vec![Effect::put_onto_battlefield(ObjectSelector::Triggering, false)].into(),
                 },

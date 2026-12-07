@@ -73,11 +73,20 @@ fn agent_of_treachery() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![
-                Ability::enters(vec![Effect::GainControl {
-                    player: PlayerSelector::You,
-                    what: ObjectSelector::Target(TargetSpec::permanent(CardPredicate::default())),
-                    duration: EffectDuration::Indefinite,
-                }]),
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    program: vec![Effect::GainControl {
+                        player: PlayerSelector::You,
+                        what: ObjectSelector::Target(TargetSpec::permanent(
+                            CardPredicate::default(),
+                        )),
+                        duration: EffectDuration::Indefinite,
+                    }]
+                    .into(),
+                },
                 Ability::Triggered {
                     intervening_if: Some(Condition::at_least(
                         ObjectSelector::each(ObjectClause {
@@ -177,7 +186,6 @@ fn gnarlback_rhino() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
-                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,

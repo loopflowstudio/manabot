@@ -50,7 +50,6 @@ fn ayli_eternal_pilgrim() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::creature(),
             another: true,
-            attached_to_source: false,
         })
     };
     let nonland = TargetSpec::permanent(CardPredicate::nonland());

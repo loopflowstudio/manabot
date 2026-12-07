@@ -1,6 +1,9 @@
 //! Visions.
 use managym_state::{
-    ability::{Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
+    ability::{
+        Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject,
+    },
     card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
     effect::{EffectDuration, Modification},
     mana::ManaCost,
@@ -52,9 +55,16 @@ fn man_o_war() -> CardDefinition {
             subtypes: vec!["Jellyfish".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::enters(vec![Effect::return_to_hand(
-                ObjectSelector::Target(TargetSpec::creature()),
-            )])],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                program: vec![Effect::return_to_hand(ObjectSelector::Target(
+                    TargetSpec::creature(),
+                ))]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

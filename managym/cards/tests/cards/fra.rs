@@ -9482,7 +9482,6 @@ fn titanbones_discard_trigger_is_one_discard_event_by_subject() {
                 whose: Actor::You,
                 predicate: CardPredicate::default(),
                 except_from: None,
-                per: managym_state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(100)].into(),

@@ -184,7 +184,6 @@ fn every_player_quantity_reaches_tokens_and_description() {
         LifeTotal => LifeTotal, "each opponent's life total";
         StartingLife => StartingLife, "each opponent's starting life total";
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
-        CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {

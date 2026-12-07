@@ -85,10 +85,17 @@ fn volley_veteran() -> CardDefinition {
             subtypes: vec!["Goblin".into(), "Warrior".into()],
             power: Some(4),
             toughness: Some(2),
-            abilities: vec![Ability::enters(vec![Effect::deal_damage(
-                ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
-                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-            )])],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                program: vec![Effect::deal_damage(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Goblin")).count(),
+                    ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                )]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

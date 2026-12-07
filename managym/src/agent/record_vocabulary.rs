@@ -314,7 +314,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         count: 2,
         predicate: creature(),
         another: true,
-        attached_to_source: false,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));
@@ -382,8 +381,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Proliferate,
     );
     witnesses!(out, Restriction;
-        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBecomeUntapped, CantBeBlocked,
-        CantBeBlockedByMoreThanOne, MinBlockers(3), CantBeAttackedByMoreThanOne, AttacksEachCombat,
+        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
+        CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
         CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
     );
 
@@ -433,7 +432,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             abilities: Some(AbilityTarget {
                 controller: Actor::Opponent,
                 kind: Some(StackAbilityKind::Triggered),
-                source: None,
             }),
             single_target: true,
             ..Default::default()
@@ -472,7 +470,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAll,
         RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
-        HealPriorDamage,
     );
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,
@@ -496,7 +493,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
 
     witnesses!(out, EventBinding;
         None,
-        CountersPut,
         ThisWay,
         Surveil,
         Connive,
@@ -528,7 +524,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 additional_costs: vec![PaymentCost::Life(1)],
                 spending: Some(ManaSpending::AnyType),
                 leave_stack: LeaveStack::Exile,
-                enters_with: Some(CounterKind::Finality),
             }),
         },
         Milled,
@@ -546,7 +541,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Reveal(predicate()),
         DiscardMatching(predicate()),
         Sacrifice(sacrifice(), toward),
-        ReturnToHand(sacrifice()),
         Forage { exiled: 1 },
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
@@ -567,7 +561,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Mana(ManaCost::parse("{1}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
-        LifeValue(Box::new(EffectValue::Fixed(1))),
         Discard,
         DiscardMatching(predicate()),
         Reveal(creature()),
@@ -575,7 +568,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
-        ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         Exile { what: this.clone() },
         Behold(creature()),
@@ -618,7 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap, CantBecomeUntapped,
+            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
             Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
@@ -662,7 +654,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         UnspentManaBecomesRed,
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
-            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
+            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },
         MultiplyTokens { multiplier: 2 },
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
@@ -687,10 +679,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kicked: true,
             x: 1,
             additional_cost: Some(0),
-            tiered_mode: Some(0),
             hybrid: Some(hybrid),
             free: true,
-            spending: Some(ManaSpending::AnyType),
             resolving: true,
             origin: None,
         },

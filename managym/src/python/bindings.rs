@@ -2940,6 +2940,46 @@ pub struct PyEnv {
     prepared_lease: Option<PreparedBranchLease>,
 }
 
+#[pyfunction]
+#[pyo3(signature = (decision, setup=None, *, seed=0))]
+fn _build_external_position(
+    py: Python<'_>,
+    decision: &Bound<'_, PyAny>,
+    setup: Option<&Bound<'_, PyAny>>,
+    seed: u64,
+) -> PyResult<(PyEnv, crate::flow::external_position::PositionPublicIds)> {
+    if let Ok(source) = decision.extract::<PyRef<'_, PyEnv>>() {
+        if setup.is_some() {
+            return Err(PyValueError::new_err(
+                "a live Env supplies its own deck setup",
+            ));
+        }
+        let source = Arc::clone(&source.inner);
+        let (env, ids) = py.allow_threads(|| {
+            source
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .reconstruct_external_decision(seed)
+                .map_err(map_agent_err)
+        })?;
+        return Ok((PyEnv::from_live(env), ids));
+    }
+    let decision = decision.extract::<String>()?;
+    if decision.len() > 4 * 1024 * 1024 {
+        return Err(PyValueError::new_err("external decision exceeds 4 MiB"));
+    }
+    let setup = game_setup(
+        setup.ok_or_else(|| PyValueError::new_err("a Forge decision needs a deck setup"))?,
+    )?;
+    let (env, ids) = py.allow_threads(|| {
+        let decision = serde_json::from_str(&decision).map_err(|error| {
+            PyAgentError::new_err(format!("invalid external decision: {error}"))
+        })?;
+        Env::from_external_position(decision, setup, seed).map_err(map_agent_err)
+    })?;
+    Ok((PyEnv::from_live(env), ids))
+}
+
 #[derive(Debug, Default)]
 struct PreparedBranchLeaseCounters {
     current: AtomicUsize,
@@ -5296,6 +5336,10 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     // add_function also appends to __all__, which managym re-exports.
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
+    m.setattr(
+        "_build_external_position",
+        wrap_pyfunction!(_build_external_position, m)?,
+    )?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     m.setattr(
         "_observation_for_player_with_events",

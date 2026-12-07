@@ -33,10 +33,6 @@ pub struct PlayTerms {
     pub spending: Option<ManaSpending>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: LeaveStack,
-    /// A permanent spell cast under these terms enters with one counter of
-    /// this kind (CR 614.1c).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enters_with: Option<CounterKind>,
 }
 
 impl PlayTerms {

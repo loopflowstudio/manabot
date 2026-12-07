@@ -38,7 +38,6 @@ fn koma_cosmos_serpent() -> CardDefinition {
             count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
-            attached_to_source: false,
         })],
         effects,
         ..Default::default()
@@ -105,7 +104,6 @@ fn immersturm_predator() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                     toward: None,
-                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
@@ -121,7 +119,6 @@ fn immersturm_predator() -> CardDefinition {
                     count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
-                    attached_to_source: false,
                 })],
                 effects: vec![
                     Effect::ApplyContinuous {

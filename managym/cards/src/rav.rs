@@ -38,7 +38,6 @@ fn doubling_season() -> CardDefinition {
                     predicate: CardPredicate::default(),
                     multiplier: 2,
                     additional: 0,
-                    who: Actor::AnyPlayer,
                 },
             ],
             text_box: text_box.into(),

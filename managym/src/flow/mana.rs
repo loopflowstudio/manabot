@@ -3993,11 +3993,7 @@ impl Game {
                 // A source that lost its abilities offers no zero-mana tap.
                 let can_tap = !source.tapped
                     && (!source.summoning_sick
-                        || !self.summoning_sick_for_activation(
-                            &board,
-                            permanent,
-                            &characteristics,
-                        ));
+                        || !characteristics.restricted_by_summoning_sickness());
                 // Only a source with abilities can have them prohibited.
                 let prohibited = (!characteristics.mana_abilities.is_empty()
                     || !characteristics.activated_abilities.is_empty())
@@ -4019,9 +4015,7 @@ impl Game {
                         let (output, suffix) = ability.mana_parts()?;
                         let tap_source = ability.taps_source();
                         if (tap_source && !can_tap)
-                            || self
-                                .check_activation_terms(player, source.object, ability)
-                                .is_err()
+                            || self.check_activation_terms(player, ability).is_err()
                             || source.activation_used(index, ability, limits)
                             || !source.can_pay_counters(ability, 0)
                         {
@@ -4166,7 +4160,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed | How::Returned => Some((paid.object, false)),
+                How::Sacrificed => Some((paid.object, false)),
                 How::Tapped if matches!(paid.toward, Toward::Printed | Toward::Station) => {
                     Some((paid.object, true))
                 }
@@ -5339,7 +5333,7 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
+            CostComponent::Sacrifice(cost, _) => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -5389,12 +5383,11 @@ impl Game {
         toward: Toward,
     ) -> Vec<PermanentId> {
         let candidates = self.tap_component_candidates(player, &payment.operation, cost, toward);
-        if payment.owed.iter().any(|cost| {
-            matches!(
-                cost,
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)
-            )
-        }) {
+        if payment
+            .owed
+            .iter()
+            .any(|cost| matches!(cost, CostComponent::Sacrifice(..)))
+        {
             return candidates
                 .into_iter()
                 .filter(|&id| self.activation_payment_possible(player, payment, Some(id)))
@@ -7022,8 +7015,7 @@ impl Game {
             }
             let view = self.finalized_view(&board, player, source.permanent, raw);
             let can_tap = !permanent.tapped
-                && (!permanent.summoning_sick
-                    || !self.summoning_sick_for_activation(&board, source.permanent, &view));
+                && (!permanent.summoning_sick || !view.restricted_by_summoning_sickness());
             for (ability_index, ability) in view.activated_abilities.iter().enumerate() {
                 if probe.followups.len() == autotapper::FOLLOWUPS {
                     return probe;
@@ -7039,9 +7031,7 @@ impl Game {
                         ability,
                         self.activation_limits(player),
                     )
-                    || self
-                        .check_activation_terms(player, permanent.object, ability)
-                        .is_err()
+                    || self.check_activation_terms(player, ability).is_err()
                     || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)
                 {
@@ -7261,7 +7251,7 @@ impl Game {
         let triggers = self.mana_triggers();
         for (permanent_id, view) in self.layer_views(self.iter_battlefield_permanents(player)) {
             if view.mana_abilities.is_empty()
-                || !self.permanent_can_pay_tap_cost(permanent_id)
+                || !self.permanent_can_tap(permanent_id)
                 || self.activations_prohibited(permanent_id)
             {
                 continue;

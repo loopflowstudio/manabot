@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction, ManaSpending};
+use super::mana::{Color, Colors, Mana, ManaCost, ManaRestriction};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -31,10 +31,7 @@ impl Ability {
 
     pub fn when_enters(subject: TriggerSubject, effects: impl Into<TriggerProgram>) -> Self {
         Self::Triggered {
-            condition: TriggerCondition::EntersTheBattlefield {
-                subject,
-                per: Per::Object,
-            },
+            condition: TriggerCondition::EntersTheBattlefield { subject },
             intervening_if: None,
             program: effects.into(),
         }
@@ -477,8 +474,6 @@ pub enum TriggerCondition {
     /// "When [subject] enters the battlefield."
     EntersTheBattlefield {
         subject: TriggerSubject,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
     },
     /// The subject turns to its other face (CR 701.27), optionally matching
     /// its resulting characteristics. Some abilities also trigger on entry.
@@ -567,8 +562,6 @@ pub enum TriggerCondition {
         /// teamwork cost"); `None` matches any tap.
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -623,8 +616,6 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         kind: Option<CounterKind>,
         subject: TriggerSubject,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -637,10 +628,6 @@ pub enum TriggerCondition {
         /// this creature").
         #[serde(skip_serializing_if = "SpellTargetFilter::is_any")]
         targets: SpellTargetFilter,
-        /// Whose card the spell is, relative to the trigger's controller
-        /// ("a spell you don't own").
-        #[serde(skip_serializing_if = "Actor::is_any")]
-        owner: Actor,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -708,8 +695,6 @@ pub enum TriggerCondition {
         predicate: CardPredicate,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         except_from: Option<ZoneType>,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
     },
     /// "Whenever a [predicate] card leaves [whose] graveyard" (`Per::Object`)
     /// or "whenever one or more [predicate] cards leave [whose] graveyard"
@@ -749,8 +734,6 @@ pub enum TriggerCondition {
         kind: DamageKind,
         source: TriggerSubject,
         to: DamageRecipientFilter,
-        #[serde(skip_serializing_if = "Per::is_object")]
-        per: Per,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -973,9 +956,6 @@ pub enum Condition {
     /// Resolution only: the scope's latest coin flip was won by the player
     /// who flipped it ("If you win the flip", CR 705.2).
     WonFlip,
-    /// Resolution only: the scope's latest `PutCounters` placed at least one
-    /// counter ("When you do" after putting counters, CR 603.12).
-    CountersPut,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -998,7 +978,6 @@ impl TriggerCondition {
             predicate,
             nth: None,
             targets: SpellTargetFilter::Any,
-            owner: Actor::AnyPlayer,
         }
     }
 
@@ -1240,11 +1219,9 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::AllTargetsLegal
-            | Self::Moved
-            | Self::WonFlip
-            | Self::CountersPut
-            | Self::TargetControlledByYou => Needs::FRAME,
+            Self::AllTargetsLegal | Self::Moved | Self::WonFlip | Self::TargetControlledByYou => {
+                Needs::FRAME
+            }
             Self::TargetIsSource => Needs::FRAME.union(Needs::SOURCE),
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
@@ -1871,7 +1848,6 @@ pub enum PlayerQuantity {
     LifeTotal,
     StartingLife,
     CardsInHand,
-    CardsInLibrary,
     /// Turns this player has begun, including the current one ("your first,
     /// second, or third turn of the game").
     TurnsTaken,
@@ -2055,10 +2031,6 @@ pub enum PaymentCost {
         x: u8,
     },
     Life(u32),
-    /// "Pay life equal to [value]", read when the ability resolves (ward's
-    /// "Pay life equal to this creature's power"); a negative value owes
-    /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
-    LifeValue(Box<EffectValue>),
     Discard,
     /// Discard a card from hand matching the predicate.
     DiscardMatching(Box<CardPredicate>),
@@ -2072,9 +2044,6 @@ pub enum PaymentCost {
     /// Choose one complete way to pay the stated cost.
     AnyOf(Vec<PaymentCost>),
     Sacrifice(crate::card::SacrificeCost),
-    /// "Return [predicate] you control to its owner's hand" (CR 118.3):
-    /// chosen like a sacrifice, moved to hand instead.
-    ReturnToHand(crate::card::SacrificeCost),
     RemoveCounters {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -2127,20 +2096,6 @@ pub enum PaymentCost {
 }
 
 impl PaymentCost {
-    /// This cost with each `LifeValue` read as a fixed `Life` by `read`.
-    pub fn with_life_read(&self, read: &mut impl FnMut(&EffectValue) -> i32) -> Self {
-        match self {
-            Self::LifeValue(value) => Self::Life(u32::try_from(read(value).max(0)).unwrap_or(0)),
-            Self::All(parts) => {
-                Self::All(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            Self::AnyOf(parts) => {
-                Self::AnyOf(parts.iter().map(|part| part.with_life_read(read)).collect())
-            }
-            other => other.clone(),
-        }
-    }
-
     /// This cost with each mana {X} at `x`, the value announced for X
     /// (CR 107.3a): "unless its controller pays {X}" owes that much generic.
     pub fn with_x(&self, x: u8) -> Self {
@@ -2225,7 +2180,6 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
-            | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -2233,7 +2187,6 @@ impl PaymentCost {
             | Self::ExileFromGraveyard { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
-            | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
@@ -2701,10 +2654,6 @@ pub struct Modes {
     /// What a kicked cast (teamwork) does to the choice of bullets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_kicked: Option<WhenKicked>,
-    /// Tiered (CR 702.183): the additional mana cost of each bullet, aligned
-    /// with `modes`; empty for an ordinary modal spell.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub costs: Vec<ManaCost>,
 }
 
 /// How a kicked cast changes which bullets a spell chooses.
@@ -2767,13 +2716,6 @@ pub struct CastWindow {
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub if_none_cast: Vec<Effect>,
-    /// "Mana of any type can be spent to cast that spell" (CR 609.4b).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spending: Option<ManaSpending>,
-    /// Land cards offered may be played instead (CR 305.2): only by their
-    /// controller during their own turn with a land play available.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub play_lands: bool,
 }
 
 impl CastWindow {
@@ -2787,8 +2729,6 @@ impl CastWindow {
             free: false,
             leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
-            spending: None,
-            play_lands: false,
         }
     }
 
@@ -2805,8 +2745,6 @@ pub enum CastFrom {
     Graveyard,
     /// The exact exiled objects `what` names.
     Exiled(ObjectSelector),
-    /// The exact cards `what` names, still in a graveyard or in exile.
-    Objects(ObjectSelector),
     /// Copies of the exiled cards `what` names, made in exile as the
     /// instruction begins (CR 707.12).
     CopiesOf(ObjectSelector),
@@ -3972,16 +3910,13 @@ impl ObjectClause {
 }
 
 /// A stack ability has a controller but no owner (CR 112.2).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct AbilityTarget {
     #[serde(skip_serializing_if = "Actor::is_any")]
     pub controller: Actor,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<StackAbilityKind>,
-    /// The ability's source as it is now, or as it last existed (CR 113.7a).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<Box<CardPredicate>>,
 }
 
 /// The admissible players, objects and stack abilities of one targeting clause.
@@ -4070,14 +4005,10 @@ impl TargetSpec {
         }
     }
 
-    pub fn exile_predicates(
-        &self,
-        you: PlayerId,
-        owner: PlayerId,
-    ) -> impl Iterator<Item = &CardPredicate> {
+    pub fn exile_predicates(&self) -> impl Iterator<Item = &CardPredicate> {
         self.object_clause(ZoneType::Exile)
             .into_iter()
-            .flat_map(move |clause| clause.zone_predicates(ZoneType::Exile, you, owner))
+            .flat_map(|clause| clause.branches_in(ZoneType::Exile).map(|b| &b.predicate))
     }
 
     pub fn player() -> Self {
@@ -4246,7 +4177,7 @@ impl TargetSpec {
         targets: usize,
     ) -> bool {
         self.matches_stack_target_count(targets)
-            && self.abilities.as_ref().is_some_and(|ability| {
+            && self.abilities.is_some_and(|ability| {
                 ability.kind.is_none_or(|required| required == kind)
                     && ability.controller.includes(you, controller)
             })
@@ -4273,7 +4204,7 @@ impl TargetSpec {
             .player_selector()
             .into_iter()
             .chain(object_actors)
-            .chain(self.abilities.as_ref().map(|ability| ability.controller));
+            .chain(self.abilities.map(|ability| ability.controller));
         let actor = actors.next()?;
         (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }
@@ -4369,9 +4300,6 @@ pub struct TargetRequirement {
     /// (CR 601.2c, 608.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<Box<EffectValue>>,
-    /// "With mana value X" (exactly), read like `max_mana_value`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub exact_mana_value: Option<Box<EffectValue>>,
 }
 
 /// A rule joining a clause's targets to an earlier clause's (CR 115.3).
@@ -4531,7 +4459,6 @@ impl TargetRequirement {
             division: None,
             relation: None,
             max_mana_value: None,
-            exact_mana_value: None,
         }
     }
 
@@ -4830,10 +4757,7 @@ impl Effect {
             | Effect::ShuffleIntoLibrary { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
             | Effect::MayCast(CastWindow {
-                from:
-                    CastFrom::Exiled(selector)
-                    | CastFrom::Objects(selector)
-                    | CastFrom::CopiesOf(selector),
+                from: CastFrom::Exiled(selector) | CastFrom::CopiesOf(selector),
                 ..
             })
             | Effect::Prepare { what: selector }
@@ -5766,32 +5690,6 @@ impl Effect {
             linked: Some(linked),
             attach_to: None,
         }
-    }
-
-    /// "Exile [what] face down. You may look at that card for as long as it
-    /// remains exiled", linked to this permanent.
-    pub fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
-        vec![
-            Effect::Move {
-                unrevealed: false,
-                face_down: true,
-                library_end: None,
-                what,
-                to: ZoneType::Exile,
-                tapped: false,
-                transformed: false,
-                attacking: false,
-                under: None,
-                with_counter: None,
-                entry_modifications: Vec::new(),
-                linked: Some(LinkedExile::WithSource),
-                attach_to: None,
-            },
-            Effect::MayLookAtWhileExiled {
-                what: ObjectSelector::Moved,
-                condition: None,
-            },
-        ]
     }
 
     pub fn tap(what: ObjectSelector) -> Self {

@@ -630,10 +630,8 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             additional_cost: _,
-            tiered_mode: _,
             hybrid: _,
             free: _,
-            spending: _,
             resolving: _,
             origin: _,
         } = cast;
@@ -1035,12 +1033,6 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
-            GameEvent::Simultaneous { events } => {
-                for event in events {
-                    self.walk_game_event(event);
-                }
-            }
-            GameEvent::BatchBreak => {}
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
@@ -1244,7 +1236,6 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)
@@ -1348,7 +1339,6 @@ impl<'a> ReferenceCensus<'a> {
             selected_revealed: _,
             selected_library_top: _,
             won_flip: _,
-            counters_put: _,
             chosen,
             created,
             amassed,
@@ -1553,7 +1543,6 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
-            | EventBinding::CountersPut
             | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Milled
@@ -1947,8 +1936,6 @@ impl<'a> ReferenceCensus<'a> {
                         leave_stack: _,
                         if_none_cast: _,
                         leftover,
-                        spending: _,
-                        play_lands: _,
                     },
                 spends,
             } => {
@@ -1958,14 +1945,12 @@ impl<'a> ReferenceCensus<'a> {
                     OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
                     // Cards with somewhere to go afterwards stay marked while
                     // their decision is current; others fold alike copies.
-                    OfferedCards::Exiled(objects) | OfferedCards::Objects(objects)
-                        if !is_current || !leftover.is_stay() =>
-                    {
+                    OfferedCards::Exiled(objects) if !is_current || !leftover.is_stay() => {
                         for &object in objects {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::Exiled(_) | OfferedCards::Objects(_) => {}
+                    OfferedCards::Exiled(_) => {}
                 }
                 if let Leftover::Bottom(exiled) = leftover {
                     for &item in exiled {

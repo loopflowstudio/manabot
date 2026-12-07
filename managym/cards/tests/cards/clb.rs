@@ -208,9 +208,7 @@ fn carnelian_orb_haste_can_come_from_alternative_or_additional_payment() {
         } else {
             s.game_mut().state[dragon]
                 .additional_costs
-                .push(AdditionalCost::Kicker(
-                    managym::state::ability::PaymentCost::Mana(ManaCost::parse("{R}")),
-                ));
+                .push(AdditionalCost::Kicker(ManaCost::parse("{R}")));
             s.set_player_mana_pool(0, "4RR");
         }
         cast_card(&mut s, dragon);

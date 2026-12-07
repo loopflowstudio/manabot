@@ -101,7 +101,6 @@ fn austere_command() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 when_kicked: None,
-                costs: Vec::new(),
             })],
             text_box: text_box.into(),
             ..Default::default()

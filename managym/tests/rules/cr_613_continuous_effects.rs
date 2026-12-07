@@ -801,7 +801,6 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         condition: TriggerCondition::OnceEachTurn {
             condition: Box::new(TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::any(CardPredicate::card_type(CardType::Land)),
-                per: managym::state::ability::Per::Object,
             }),
         },
         intervening_if: None,
@@ -1466,7 +1465,6 @@ fn cr_613_dress_down_enters_animated_without_draw_or_end_step_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
-                per: managym::state::ability::Per::Object,
             },
             intervening_if: None,
             program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
@@ -2194,7 +2192,6 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
                         max_power: Some(max_power),
                         ..CardPredicate::creature()
                     }),
-                    per: managym::state::ability::Per::Object,
                 },
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),

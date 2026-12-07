@@ -294,17 +294,7 @@ impl Game {
                 context.x,
                 context.follows_departure,
             )
-            .filter(|target| {
-                // CR 601.2a/c: the card being cast is already on the stack, so
-                // it cannot be chosen from its former graveyard or exile zone.
-                spell.is_none_or(|(object, _)| match *target {
-                    Target::StackSpell(other) => other != object,
-                    Target::GraveyardCard(other) | Target::ExiledCard(other) => {
-                        other != object && self.state.card_id(other) != self.state.card_id(object)
-                    }
-                    _ => true,
-                })
-            })
+            .filter(|target| spell.is_none_or(|(object, _)| *target != Target::StackSpell(object)))
         };
         let pricing = match context.producer {
             TargetProducer::Activation {

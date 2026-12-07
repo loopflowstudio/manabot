@@ -38,7 +38,6 @@ fn deadly_dispute() -> CardDefinition {
                     ..Default::default()
                 },
                 another: false,
-                attached_to_source: false,
             }))],
             spell_effects: vec![
                 Effect::draw_cards(EffectValue::Fixed(2)),

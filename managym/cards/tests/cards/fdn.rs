@@ -2991,7 +2991,6 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
-                costs: Vec::new(),
             }),
         },
     );
@@ -8460,7 +8459,6 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             up_to: None,
             unchosen: false,
             when_kicked: None,
-            costs: Vec::new(),
         }),
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);

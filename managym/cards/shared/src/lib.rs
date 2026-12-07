@@ -117,7 +117,6 @@ pub fn temple(
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
-                    per: managym_state::ability::Per::Object,
                 },
                 program: vec![Effect::Scry { count: 1 }].into(),
             }],

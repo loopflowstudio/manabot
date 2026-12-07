@@ -60,12 +60,16 @@ fn intruder_alarm() -> CardDefinition {
                 kind: Restriction::DoesntUntap,
                 unless: None,
             })],
-            abilities: vec![Ability::when_enters(
-                TriggerSubject::another(CardPredicate::creature()),
-                vec![Effect::untap(
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another(CardPredicate::creature()),
+                },
+                program: vec![Effect::untap(
                     ObjectSelector::each(ObjectClause::creature()),
-                )],
-            )],
+                )]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -116,7 +120,6 @@ fn fling() -> CardDefinition {
                 predicate: CardPredicate::creature(),
                 another: false,
                 count: 1,
-                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::deal_damage(
                 ObjectSelector::Paid(How::Sacrificed)

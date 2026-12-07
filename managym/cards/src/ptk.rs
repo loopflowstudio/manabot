@@ -1,7 +1,10 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
+    ability::{
+        Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject,
+    },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         PrintedCharacteristics,
@@ -32,10 +35,17 @@ fn corrupt_court_official() -> CardDefinition {
             subtypes: vec!["Human".into(), "Advisor".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::enters(vec![Effect::Discard {
-                what: ObjectSelector::Target(TargetSpec::opponent()),
-                count: 1,
-            }])],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                },
+                program: vec![Effect::Discard {
+                    what: ObjectSelector::Target(TargetSpec::opponent()),
+                    count: 1,
+                }]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

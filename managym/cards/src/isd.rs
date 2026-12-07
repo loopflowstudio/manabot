@@ -126,17 +126,21 @@ fn mentor_of_the_meek() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(2),
-            abilities: vec![Ability::when_enters(
-                TriggerSubject::another_you_control(CardPredicate {
-                    max_power: Some(2),
-                    ..CardPredicate::creature()
-                }),
-                vec![Effect::OptionalPayment {
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another_you_control(CardPredicate {
+                        max_power: Some(2),
+                        ..CardPredicate::creature()
+                    }),
+                },
+                program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                     if_paid: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     if_declined: vec![],
-                }],
-            )],
+                }]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -309,7 +313,6 @@ fn altar_s_reap() -> CardDefinition {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
-                attached_to_source: false,
             }))],
             spell_effects: vec![Effect::draw_cards(2.into())],
             text_box:

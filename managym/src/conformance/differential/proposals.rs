@@ -473,7 +473,6 @@ mod tests {
             predicate: CardPredicate::default(),
             multiplier: 1,
             additional: 1,
-            who: Actor::AnyPlayer,
         }
     }
 

@@ -697,7 +697,6 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             up_to: None,
             unchosen: false,
             when_kicked: None,
-            costs: Vec::new(),
         }),
         0,
     );
@@ -1687,7 +1686,6 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             intervening_if: None,
             condition: TriggerCondition::EntersTheBattlefield {
                 subject: TriggerSubject::This,
-                per: managym_state::ability::Per::Object,
             },
             program: vec![Effect::gain_life(3)].into(),
         },
@@ -1872,7 +1870,6 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         up_to: None,
         unchosen: false,
         when_kicked: None,
-        costs: Vec::new(),
     });
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
@@ -3099,39 +3096,6 @@ fn main_phase_game(deck: &[(&str, usize)], seed: u64) -> Game {
     game
 }
 
-#[test]
-fn tier_announcement_rejects_invalid_choices_and_keeps_the_payable_tier() {
-    let mut game = main_phase_game(&[("Mountain", 12), ("Fire Magic", 28)], 715);
-    let player = PlayerId(0);
-    game.scenario_force_battlefield(player, "Mountain", true)
-        .unwrap();
-    game.scenario_force_card_in_hand(player, "Fire Magic")
-        .unwrap();
-    game.scenario_refresh_priority().unwrap();
-    let cast = game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .find(|action| matches!(action, Action::CastSpell { .. }))
-        .unwrap()
-        .clone();
-    step_action(&mut game, &cast);
-
-    let choose = |player, mode| Action::ChooseMode { player, mode };
-    let first = choose(player, 0);
-    assert_eq!(game.action_space().unwrap().actions, [first.clone()]);
-    for invalid in [
-        choose(PlayerId(1), 0),
-        choose(player, 1),
-        choose(player, usize::MAX),
-        Action::Decline { player },
-    ] {
-        assert!(game.execute_action(&invalid).is_err(), "{invalid:?}");
-    }
-    step_action(&mut game, &first);
-}
-
 fn grant_activated(
     game: &mut Game,
     id: PermanentId,
@@ -3492,7 +3456,6 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         })
         .into();
     let condition = TriggerCondition::Casts {
-        owner: Default::default(),
         who: Actor::AnyPlayer,
         predicate: CardPredicate::namesake(),
         nth: Some(2),
