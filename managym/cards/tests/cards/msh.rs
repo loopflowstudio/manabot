@@ -6541,3 +6541,78 @@ fn mar_vell_grants_flash_after_an_opponent_casts_a_spell() {
     s.set_player_mana_pool(1, "RRR");
     assert!(crate::support::play::castable(&mut s, ogre));
 }
+
+/// Dependable Quinjet pays for a spell the turn it enters as a noncreature
+/// artifact; once crewed it is a summoning-sick creature and cannot.
+#[test]
+fn dependable_quinjet_taps_for_mana_until_crewed_while_summoning_sick() {
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Dependable Quinjet", "Hill Giant", "Lightning Bolt"]);
+    let jet = s.force_permanent_on_battlefield(0, "Dependable Quinjet");
+    let giants: Vec<_> = (0..2)
+        .map(|_| {
+            let g = s.force_permanent_on_battlefield(0, "Hill Giant");
+            crate::support::game::clear_summoning_sickness(&mut s, g);
+            g
+        })
+        .collect();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt), "uncrewed jet makes {{R}} at once");
+    // Crew 4: two Hill Giants (3 + 3) tap and the jet becomes a creature.
+    activate(&mut s, jet, 1);
+    for g in &giants {
+        let object = card_of(&s, *g);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+            );
+        }
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(&mut s);
+    assert!(s.game().characteristics(jet).is_creature());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, bolt), "crewed jet is summoning sick");
+}
+
+/// Baxter Building's {4},{T} turns four generic mana into four mana of any
+/// colors: with it, a pool of {4} pays {2}{U}.
+#[test]
+fn baxter_building_makes_four_mana_for_four() {
+    let mut s = five_color_unfunded_setup(&["Baxter Building", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Baxter Building");
+    let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "{{3}} cannot pay for the {{4}}");
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+}
+
+/// Punishing Punch deals damage equal to twice the power: a 2-power creature
+/// kills a 4-toughness one.
+#[test]
+fn punishing_punch_deals_twice_the_creatures_power() {
+    use crate::support::play::spend_colorless;
+    let mut s = five_color_unfunded_setup(&["Punishing Punch", "Gray Ogre", "Serra Angel"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let punch = force_new_card_in_hand(&mut s, 0, "Punishing Punch");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, punch);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(angel)));
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(
+        s.game().state.permanents[angel].is_none(),
+        "4 damage kills the Angel"
+    );
+}
