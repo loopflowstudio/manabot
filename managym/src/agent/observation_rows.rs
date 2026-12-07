@@ -6,7 +6,10 @@
 //! benchmarks that inspect a column.
 
 use super::{
-    observation::{visible_sideboard, visit_decklist, Observation},
+    observation::{
+        permanent::{PackedDetail, PermanentData},
+        visible_sideboard, visit_decklist, Observation,
+    },
     observation_encoder::{
         encode_board_rows, encode_rows, DecklistRows, ObservationEncodeError,
         ObservationEncoderConfig, ProjectedCard, SideboardSlot,
@@ -250,6 +253,7 @@ fn offset_overflow() -> ObservationEncodeError {
 pub struct ProjectedRows {
     board: Observation,
     cards: [Vec<ProjectedCard>; 2],
+    permanents: [Vec<PermanentData<PackedDetail>>; 2],
     sideboard: Vec<SideboardSlot>,
     decklists: [DecklistRows; 2],
 }
@@ -271,6 +275,7 @@ impl ProjectedRows {
     ) -> Result<Self, super::action::AgentError> {
         let visible = game.visible_objects(viewer);
         let mut board = Observation::project_board(&visible, events, expose_actions)?;
+        let permanents = Observation::project_permanents(game, viewer, Some(viewer));
         let cards = board.project_cards(&visible, ProjectedCard::project);
         let sideboard = visible_sideboard(game, viewer)
             .map(|id| {
@@ -292,6 +297,7 @@ impl ProjectedRows {
         Ok(Self {
             board,
             cards,
+            permanents,
             sideboard,
             decklists,
         })
@@ -306,6 +312,7 @@ impl ProjectedRows {
             encode_board_rows(
                 &self.board,
                 self.cards.each_ref().map(Vec::as_slice),
+                self.permanents.each_ref().map(Vec::as_slice),
                 self.sideboard.iter().copied(),
                 config,
                 out,

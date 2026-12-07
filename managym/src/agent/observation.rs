@@ -1,3 +1,5 @@
+pub(super) mod permanent;
+
 use crate::cards::names::NameOption;
 use crate::flow::decision::SelectionDomain;
 use crate::state::card::SpellProfile;
@@ -365,33 +367,8 @@ impl CardTypeData {
     }
 }
 
-/// Viewer-safe characteristics, effective on the battlefield. Rules text and
-/// mana cost describe the definition; this is not the engine's full layered view.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CharacteristicsData {
-    pub printed_loyalty: Option<i32>,
-    pub name: String,
-    /// Printed rules text, not a rendering of effective abilities.
-    pub text_box: Arc<str>,
-    /// Effective P/T, including counters and continuous effects on the battlefield.
-    pub power: i32,
-    pub toughness: i32,
-    pub is_legendary: bool,
-    pub is_ally: bool,
-    pub is_lesson: bool,
-    /// Mana value of ward (zero without ward and for a ward paid in life).
-    pub ward_cost: i32,
-    /// The life ward costs ("Ward—Pay 7 life."); zero otherwise.
-    pub ward_life: i32,
-    /// A ward price `ward_cost` cannot state, in the learning-token
-    /// vocabulary its definition uses; empty otherwise.
-    pub ward_program: Vec<(u16, i32)>,
-    /// Printed optional kicker cost; payment is stack state.
-    pub kicker_cost: i32,
-    pub card_types: CardTypeData,
-    pub keywords: KeywordData,
-    pub mana_cost: ManaCost,
-}
+/// Viewer-safe characteristics, including the displayed name and printed rules text.
+pub type CharacteristicsData = permanent::CharacteristicsData<permanent::ScalarDetail>;
 
 /// A visible card outside the battlefield and stack. Historical card-list
 /// records are normalized at the JSON boundary; legacy encoders synthesize
@@ -666,18 +643,6 @@ pub struct ContinuousEffectData {
     /// Timestamp order (CR 613.7); larger is later, comparable across
     /// records and permanents in one observation.
     pub timestamp: i32,
-}
-
-impl PermanentData {
-    pub fn mana_value(&self) -> u8 {
-        self.front_mana_value
-            .unwrap_or(self.characteristics.mana_cost.mana_value)
-    }
-
-    /// Its timestamp: renewed by an attachment, otherwise its id.
-    pub fn timestamp(&self) -> i32 {
-        self.timestamp.unwrap_or(self.id)
-    }
 }
 
 /// The copy effect that made a permanent a copy (CR 707.2). The
@@ -1004,111 +969,13 @@ impl ContinuousEffectData {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(from = "super::observation_json::WirePermanentData")]
-pub struct PermanentData {
-    pub chosen: Option<crate::state::permanent::EntryChoice>,
-    /// Mana value from the front of a transformed permanent (CR 202.3b).
-    pub front_mana_value: Option<u8>,
-    /// Which physical face is up, when the object shows one of two faces.
-    pub back_face_up: Option<bool>,
-    pub characteristics: CharacteristicsData,
-    /// Underlying object identity; absent only during historical decoding.
-    pub object_id: Option<i32>,
-    pub owner_id: i32,
-    pub is_token: bool,
-    /// Effective colors when a layer changes the copiable colors.
-    pub colors: Option<Vec<String>>,
-    pub keyword_counter_timestamps: BTreeMap<String, i32>,
-    /// Transformations of this exact permanent; repeated flips still count.
-    pub transforms: u32,
-    pub id: i32,
-    /// Definition of the backing card, in the match's bound content pack.
-    pub registry_key: i32,
-    pub controller_id: i32,
-    pub tapped: bool,
-    pub damage: i32,
-    pub is_summoning_sick: bool,
-    pub plus1_counters: i32,
-    pub cant_be_blocked_this_turn: bool,
-    /// A creature only through an effect: earthbend (a land that's also a
-    /// 0/0 creature), crew, or another type-changing effect.
-    pub is_animated: bool,
-    /// This permanent holds cards in exile until it leaves (Jailer).
-    pub has_exile_link: bool,
-    pub exile_if_dies_this_turn: bool,
-    /// Declared as an attacker in the current combat. Omitted when false, so
-    /// observations retained before this field stay canonical.
-    pub attacking: bool,
-    pub blocked: bool,
-    /// Public player ID of the controller this permanent entered under
-    /// (CR 110.2), present only when it differs from `controller_id`.
-    pub entry_controller_id: Option<i32>,
-    pub first_strike_participant: bool,
-    pub dealt_combat_damage: bool,
-    /// Exhaust abilities this object has activated at least once.
-    pub exhausted_abilities: i32,
-    /// "Once each turn" abilities this object has used this turn: activated
-    /// abilities, once-each-turn triggers that fired and "do this only once
-    /// each turn" options taken.
-    pub once_each_turn_used: i32,
-    pub loyalty_activated_this_turn: bool,
-    /// Firebending granted until end of turn, summed over grants.
-    pub granted_firebending: i32,
-    pub temp_subtypes: Vec<String>,
-    /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
-    /// snake case), only the kinds present.
-    pub counters: BTreeMap<String, i32>,
-    /// Counter kinds (`CounterKind` names in snake case) this permanent's
-    /// controller put on this appearance this turn (CR 122.6, 400.7).
-    pub counters_put_this_turn: Vec<String>,
-    /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
-    /// 303.4); a player is named by its player id.
-    pub attached_to: Option<i32>,
-    /// The name a layer 1 effect set (Honest Work, Witness Protection);
-    /// absent while the printed one applies.
-    pub name: Option<String>,
-    /// The creature types a layer 4 effect set (Eaten by Piranhas), each
-    /// independent of the name; absent while the printed ones apply.
-    pub creature_types: Option<Vec<String>>,
-    /// A land only through an effect (a static land-type grant).
-    pub is_granted_land: bool,
-    /// The attacking creature this one blocks (CR 509.1).
-    pub blocking: Option<i32>,
-    pub attacked_permanent: Option<i32>,
-    /// It has lost all abilities (CR 613.1f), until end of turn or while an
-    /// Aura sets its characteristics.
-    pub abilities_lost: bool,
-    pub hexproof_from: Vec<String>,
-    pub protection_from: Vec<String>,
-    /// Face down (CR 708.2): a manifest, even one an effect names. A face-up
-    /// copy of a manifest is nameless but not face down.
-    pub face_down: bool,
-    /// Activated abilities (indices in its ability list) whose limit is
-    /// spent: once per object (exhaust CR 702.177a, power-up, "activate
-    /// only once") or once each turn (CR 602.5b).
-    pub used_abilities: Vec<usize>,
-    pub combat_damage_to_players: Vec<usize>,
-    pub damaged_permanents: Vec<i32>,
-    /// The live Vehicles this exact permanent crewed this turn (CR 702.122a).
-    pub crewed_vehicles: Vec<i32>,
-    /// The live permanents this one chose, for its linked abilities (CR 607.2).
-    pub chosen_permanents: Vec<i32>,
-    pub ability_resolutions: Vec<(usize, u32)>,
-    /// It was dealt damage this turn, whether or not that damage is still
-    /// marked.
-    pub dealt_damage_this_turn: bool,
-    pub entered_this_turn: bool,
-    pub attacked_this_turn: bool,
-    /// Continuous effects on this permanent, in timestamp order; the
-    /// effective values above already apply them.
-    pub effects: Vec<ContinuousEffectData>,
-    /// Its timestamp (CR 613.7d/e), the order its static abilities apply in
-    /// among the records; absent while it is `id`, the timestamp it entered
-    /// with (an attachment renews it).
-    pub timestamp: Option<i32>,
-    /// The copy effect that made it a copy; absent for an original.
-    pub copy: Option<CopyData>,
+/// A permanent in a scalar observation, including its applied continuous effects.
+pub type PermanentData = permanent::PermanentData<permanent::ScalarDetail>;
+
+impl<'de> serde::Deserialize<'de> for PermanentData {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        super::observation_json::WirePermanentData::deserialize(deserializer).map(Into::into)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1492,7 +1359,10 @@ impl Observation {
                 }
             }
         }
-        observation.populate_permanents(game, first, None);
+        [
+            observation.agent_permanents,
+            observation.opponent_permanents,
+        ] = Self::project_permanents(game, first, None);
         observation.populate_stack_objects(game, None);
         observation
     }
@@ -1550,6 +1420,8 @@ impl Observation {
     {
         let visible = game.visible_objects(agent_player);
         let mut obs = Self::project_board(&visible, recent_events, expose_actions)?;
+        [obs.agent_permanents, obs.opponent_permanents] =
+            Self::project_permanents(game, agent_player, Some(agent_player));
         [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
         obs.agent_sideboard = visible_sideboard(game, agent_player)
             .map(|card| {
@@ -1588,8 +1460,8 @@ impl Observation {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    /// Project shared board and decision records. Each destination adds visible
-    /// zone cards and decklists from this viewer's ledger.
+    /// Project players, stack, effects, decisions and events. Each destination
+    /// adds the viewer's cards, permanents and decklists in its own row shape.
     pub(super) fn project_board<'a>(
         visible: &VisibleObjects<'_>,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
@@ -1658,7 +1530,6 @@ impl Observation {
                 .collect(),
         };
 
-        obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
     }
@@ -1915,25 +1786,29 @@ impl Observation {
         }
     }
 
-    fn populate_permanents(
-        &mut self,
+    pub(super) fn project_permanents<D: permanent::Detail>(
         game: &Game,
         agent_player: PlayerId,
         viewer: Option<PlayerId>,
-    ) {
+    ) -> [Vec<permanent::PermanentData<D>>; 2] {
         let sides = [agent_player, PlayerId((agent_player.0 + 1) % 2)];
-        // Rows are large; size each side's list once for its battlefield.
-        let [agent_rows, opponent_rows] =
-            sides.map(|player| game.state.zones.size(ZoneType::Battlefield, player));
-        self.agent_permanents.reserve(agent_rows);
-        self.opponent_permanents.reserve(opponent_rows);
+        let mut rows = sides
+            .map(|player| Vec::with_capacity(game.state.zones.size(ZoneType::Battlefield, player)));
         let ids = sides
             .into_iter()
             .flat_map(|player| game.iter_battlefield_including_phased_out(player));
         for (perm_id, characteristics) in game.characteristics_many(ids) {
             let permanent = game.state.permanents[perm_id].as_ref().unwrap();
-            self.add_permanent(game, perm_id, permanent, &characteristics, viewer);
+            let side = usize::from(permanent.controller != agent_player);
+            rows[side].push(Self::permanent_data(
+                game,
+                perm_id,
+                permanent,
+                &characteristics,
+                viewer,
+            ));
         }
+        rows
     }
 
     fn populate_stack_objects(&mut self, game: &Game, viewer: Option<PlayerId>) {
@@ -1955,20 +1830,19 @@ impl Observation {
         cards.push(Self::card_data(game, id, zone, card));
     }
 
-    fn add_permanent(
-        &mut self,
+    fn permanent_data<D: permanent::Detail>(
         game: &Game,
         perm_id: crate::state::game_object::PermanentId,
         permanent: &Permanent,
         characteristics: &Characteristics,
         viewer: Option<PlayerId>,
-    ) {
+    ) -> permanent::PermanentData<D> {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
-        let pdat = PermanentData {
+        permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
                 choice => choice.cloned(),
@@ -2192,7 +2066,7 @@ impl Observation {
                 })
                 .map(|(index, _)| index)
                 .collect(),
-            effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
+            effects: D::effects(game, perm_id),
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
             copy: (viewer.is_some() || !face_down)
@@ -2207,9 +2081,9 @@ impl Observation {
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
             characteristics: {
-                CharacteristicsData {
-                    name: characteristics.name.clone(),
-                    text_box: Arc::clone(&object.text_box),
+                permanent::CharacteristicsData {
+                    name: D::name(&characteristics.name),
+                    text_box: D::text(&object.text_box),
                     power: characteristics.power,
                     toughness: characteristics.toughness,
                     printed_loyalty: object.loyalty,
@@ -2225,15 +2099,9 @@ impl Observation {
                         .unwrap_or(0),
                     card_types: CardTypeData::from_types(&characteristics.types),
                     keywords: KeywordData::from_keywords(&characteristics.keywords),
-                    mana_cost: object.mana_cost.clone().unwrap_or_default(),
+                    mana_cost: D::cost(object.mana_cost.as_ref()),
                 }
             },
-        };
-
-        if permanent.controller.0 == self.agent.player_index as usize {
-            self.agent_permanents.push(pdat);
-        } else {
-            self.opponent_permanents.push(pdat);
         }
     }
 
@@ -3324,6 +3192,120 @@ mod characteristics_tests {
         assert_eq!(row.combat_damage_to_players, [0, 1]);
         assert_eq!(row.plus1_counters, 3);
         assert_eq!(row.counters, [("charge".into(), 2)].into());
+    }
+
+    #[test]
+    fn packed_permanents_join_attachments_history_and_timestamps_for_both_viewers() {
+        use crate::agent::{
+            observation_encoder::FactKind,
+            observation_layout::{configured_arrays, effect, fact, history, permanent, relation},
+            observation_rows::PackedRows,
+        };
+        use crate::flow::proposed_event::ProposedDamageTarget;
+
+        let (a, b) = (PlayerId(0), PlayerId(1));
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", [("Angelic Destiny".into(), 20)].into()),
+                PlayerConfig::new("b", [("Gray Ogre".into(), 20)].into()),
+            ],
+            111,
+            false,
+        );
+        game.keep_opening_hands();
+        game.record_viewer_history = true;
+        let aura = game
+            .scenario_force_battlefield(a, "Angelic Destiny", true)
+            .unwrap();
+        let host = game
+            .scenario_force_battlefield(b, "Gray Ogre", true)
+            .unwrap();
+        let hidden = game.state.zones.zone_objects(ZoneType::Library, a)[0];
+        let manifest = game.manifest(hidden, a);
+        game.state.change_counters(host, CounterKind::Trample, 1);
+        game.apply_continuous(
+            None,
+            b,
+            [game.affected_permanent(host).unwrap()],
+            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+            crate::state::effect::EffectDuration::EndOfTurn,
+        );
+        assert!(game.attach_permanent_to(aura, host));
+        let object = game.permanent_object(host).unwrap();
+        assert!(
+            game.commit_damage(
+                Some(manifest),
+                ProposedDamageTarget::Object(object),
+                1,
+                false
+            )
+            .committed
+        );
+
+        let mut config = ObservationEncoderConfig::default();
+        config.layout.policy_history = true;
+        config.layout.limits.events = 8;
+        let arrays = configured_arrays(&config.layout).unwrap();
+        let mut expected = PackedRows::new(&arrays);
+        let mut actual = PackedRows::new(&arrays);
+        for viewer in [a, b] {
+            let obs = Observation::for_player(&game, viewer);
+            let rows = InputRows::read(&obs, &config).unwrap();
+            let (aura_side, host_side) = if viewer == a {
+                ("agent_permanents", "opponent_permanents")
+            } else {
+                ("opponent_permanents", "agent_permanents")
+            };
+            let limits = config.layout.limits;
+            let host_index = (2
+                + 2 * limits.cards_per_player
+                + usize::from(viewer != b) * limits.permanents_per_player)
+                as f32;
+            let aura_row = rows.row(aura_side, 0);
+            let hidden_row = rows.row(aura_side, 1);
+            let host_row = rows.row(host_side, 0);
+            assert_eq!(aura_row[permanent::ATTACHED_TO], host_index + 1.0);
+            assert_eq!(host_row[permanent::POWER], 0.6);
+            assert_eq!(hidden_row[permanent::FACE_DOWN], 1.0);
+            assert_eq!(hidden_row[permanent::DEFINITION] > 0.0, viewer == a);
+            let stamp = rows
+                .seat("facts", 0)
+                .iter()
+                .find(|row| row[fact::KIND] == FactKind::KeywordCounterTimestamp as u8 as f32)
+                .unwrap();
+            assert!(host_row[permanent::TIMESTAMP] < stamp[fact::TIMESTAMP]);
+            assert_eq!(host_row[permanent::LIFELINK], 1.0);
+            let effect_stamp = rows.row("effects", 0)[effect::TIMESTAMP];
+            assert!(stamp[fact::TIMESTAMP] < effect_stamp);
+            assert!(effect_stamp < aura_row[permanent::TIMESTAMP]);
+            // History targets the underlying object. Damage relations target the permanent.
+            assert_ne!(
+                game.observed_object_id(object),
+                game.state.permanents[host].as_ref().unwrap().id
+            );
+            assert_eq!(
+                rows.seat("events", 0).last().unwrap()[history::TARGET_CONTEXT],
+                host_index
+            );
+            assert!(rows
+                .seat("relations", 0)
+                .iter()
+                .any(|row| row[relation::KIND] == 11.0
+                    && row[relation::REFERENCE] == host_index + 1.0));
+
+            expected.append(&obs, &config).unwrap();
+            actual.append_game(&game, viewer, &config).unwrap();
+            for (name, table) in &expected.tables {
+                assert_eq!(
+                    actual.tables[name].offsets, table.offsets,
+                    "{name} {viewer:?}"
+                );
+                assert_eq!(
+                    actual.tables[name].values, table.values,
+                    "{name} {viewer:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! Writes live rows through a `RowWriter` (`PackedRows` for policies,
 //! `InputRows` for engine tests).
 
+use super::observation::permanent::{Detail, PermanentData as ObservedPermanent};
 use super::observation_layout::{
     action, card, decklist, event, fact, name, permanent, player, relation, stack, turn_state,
     ObservationLayoutConfig,
@@ -19,8 +20,8 @@ use std::{
 use crate::{
     agent::observation::{
         ward_life, ward_program, ward_value, CardData, CardTypeData, CastPermissionData,
-        ContinuousEffectData, EventData, KeywordData, Observation, PermanentData, PlayerData,
-        RestrictedManaData, StackObjectData, StackObjectKindData, TurnData, VisibleCard,
+        ContinuousEffectData, EventData, KeywordData, Observation, PlayerData, RestrictedManaData,
+        StackObjectData, StackObjectKindData, TurnData, VisibleCard,
     },
     cards::{
         content_pack::default_content_pack,
@@ -261,18 +262,22 @@ pub(super) fn object_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,
 ) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
-    coordinates_with_cards(
+    board_coordinates(
         obs,
         limits,
         [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        [&obs.agent_permanents, &obs.opponent_permanents],
         observed_sideboard(obs),
     )
 }
 
-fn coordinates_with_cards(
+type Battlefield<'a, D> = [&'a [ObservedPermanent<D>]; 2];
+
+fn board_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,
     cards: [&[impl EncodingCard]; 2],
+    permanents: Battlefield<'_, impl Detail>,
     sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
 ) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
     // Every link addresses the checkpoint's configured object coordinates, even
@@ -288,16 +293,11 @@ fn coordinates_with_cards(
         2 + cards[0].len()
             + sideboard.len()
             + cards[1].len()
-            + 2 * (obs.agent_permanents.len()
-                + obs.opponent_permanents.len()
-                + obs.stack_objects.len()),
+            + 2 * (permanents[0].len() + permanents[1].len() + obs.stack_objects.len()),
     );
     let permanent_start = 2 + 2 * limits.cards_per_player;
     let stack_start = permanent_start + 2 * limits.permanents_per_player;
-    let seats = [
-        (&obs.agent, &obs.agent_permanents),
-        (&obs.opponent, &obs.opponent_permanents),
-    ];
+    let seats = [(&obs.agent, permanents[0]), (&obs.opponent, permanents[1])];
     let agent_cards = cards[0].len();
     for (seat, ((player, permanents), cards)) in seats.into_iter().zip(cards).enumerate() {
         objects.insert(player.id, seat as i32);
@@ -336,6 +336,7 @@ pub fn encode_rows(
     encode_board_rows(
         obs,
         [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        [&obs.agent_permanents, &obs.opponent_permanents],
         observed_sideboard(obs),
         config,
         out,
@@ -362,6 +363,7 @@ pub(super) type DecklistRows = BTreeMap<u32, [u32; 4]>;
 pub(super) fn encode_board_rows(
     obs: &Observation,
     cards: [&[impl EncodingCard]; 2],
+    permanents: Battlefield<'_, impl Detail>,
     sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
@@ -389,12 +391,12 @@ pub(super) fn encode_board_rows(
         ("opponent_cards", cards[1].len(), limits.cards_per_player),
         (
             "agent_permanents",
-            obs.agent_permanents.len(),
+            permanents[0].len(),
             limits.permanents_per_player,
         ),
         (
             "opponent_permanents",
-            obs.opponent_permanents.len(),
+            permanents[1].len(),
             limits.permanents_per_player,
         ),
         ("stack", obs.stack_objects.len(), limits.stack_objects),
@@ -472,18 +474,18 @@ pub(super) fn encode_board_rows(
         super::decision_memory::write(log, out)?;
     }
 
-    let objects = coordinates_with_cards(obs, limits, cards, sideboard.clone())?;
+    let objects = board_coordinates(obs, limits, cards, permanents, sideboard.clone())?;
     let seats = [
         (
             &obs.agent,
-            &obs.agent_permanents,
+            permanents[0],
             Table::AgentPlayer,
             Table::AgentCards,
             Table::AgentPermanents,
         ),
         (
             &obs.opponent,
-            &obs.opponent_permanents,
+            permanents[1],
             Table::OpponentPlayer,
             Table::OpponentCards,
             Table::OpponentPermanents,
@@ -495,7 +497,7 @@ pub(super) fn encode_board_rows(
                 .map_or(0, |n| i64::from(*n) + 1),
         )
     };
-    let ranks = timestamp_ranks(obs);
+    let ranks = timestamp_ranks(obs, permanents);
     let combat_damage_flags = |seats: &[usize]| {
         [obs.agent.player_index, obs.opponent.player_index]
             .map(|seat| flag(seats.contains(&(seat as usize))))
@@ -620,6 +622,7 @@ pub(super) fn encode_board_rows(
     encode_facts(
         obs,
         cards.into_iter().flatten().map(EncodingCard::facts),
+        permanents,
         &objects,
         &ranks,
         limits.facts,
@@ -635,7 +638,7 @@ pub(super) fn encode_board_rows(
     )?;
 
     let mut next = continuation_rows;
-    for source in obs.agent_permanents.iter().chain(&obs.opponent_permanents) {
+    for source in permanents.into_iter().flatten() {
         let pairs = (source.damaged_permanents.iter().map(|&target| (11, target)))
             .chain(source.crewed_vehicles.iter().map(|&vehicle| (12, vehicle)))
             .chain(source.chosen_permanents.iter().map(|&chosen| (13, chosen)));
@@ -1042,34 +1045,39 @@ fn encode_card_features(
     out[card::PRINTED_LOYALTY] = Integer(i64::from(card.printed_loyalty.unwrap_or_default()));
 }
 
-fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut [Cell]) {
+fn encode_permanent_features(
+    permanent: &ObservedPermanent<impl Detail>,
+    is_mine: Cell,
+    out: &mut [Cell],
+) {
+    let card = &permanent.characteristics;
     out[permanent::IS_MINE] = is_mine;
     out[permanent::TAPPED] = flag(permanent.tapped);
     out[permanent::DAMAGE] = Scalar(permanent.damage as f32 / 10.0);
     out[permanent::SUMMONING_SICK] = flag(permanent.is_summoning_sick);
     out[permanent::PLUS_ONE_COUNTERS] = Scalar(permanent.plus1_counters as f32 / 10.0);
     out[permanent::CANT_BE_BLOCKED_THIS_TURN] = flag(permanent.cant_be_blocked_this_turn);
-    out[permanent::POWER] = Scalar(permanent.power as f32 / 10.0);
-    out[permanent::TOUGHNESS] = Scalar(permanent.toughness as f32 / 10.0);
+    out[permanent::POWER] = Scalar(card.power as f32 / 10.0);
+    out[permanent::TOUGHNESS] = Scalar(card.toughness as f32 / 10.0);
     out[permanent::ANIMATED] = flag(permanent.is_animated);
     out[permanent::HAS_EXILE_LINK] = flag(permanent.has_exile_link);
     // Effective keywords (printed + until-EOT grants) — agents see what the
     // permanent can do right now, not just what's printed on the card.
-    out[permanent::FLYING] = flag(permanent.keywords.has(Keyword::Flying));
-    out[permanent::REACH] = flag(permanent.keywords.has(Keyword::Reach));
-    out[permanent::HASTE] = flag(permanent.keywords.has(Keyword::Haste));
-    out[permanent::FLASH] = flag(permanent.keywords.has(Keyword::Flash));
-    out[permanent::VIGILANCE] = flag(permanent.keywords.has(Keyword::Vigilance));
-    out[permanent::TRAMPLE] = flag(permanent.keywords.has(Keyword::Trample));
-    out[permanent::FIRST_STRIKE] = flag(permanent.keywords.has(Keyword::FirstStrike));
-    out[permanent::DOUBLE_STRIKE] = flag(permanent.keywords.has(Keyword::DoubleStrike));
-    out[permanent::DEATHTOUCH] = flag(permanent.keywords.has(Keyword::Deathtouch));
-    out[permanent::LIFELINK] = flag(permanent.keywords.has(Keyword::Lifelink));
-    out[permanent::DEFENDER] = flag(permanent.keywords.has(Keyword::Defender));
-    out[permanent::MENACE] = flag(permanent.keywords.has(Keyword::Menace));
-    out[permanent::HEXPROOF] = flag(permanent.keywords.has(Keyword::Hexproof));
+    out[permanent::FLYING] = flag(card.keywords.has(Keyword::Flying));
+    out[permanent::REACH] = flag(card.keywords.has(Keyword::Reach));
+    out[permanent::HASTE] = flag(card.keywords.has(Keyword::Haste));
+    out[permanent::FLASH] = flag(card.keywords.has(Keyword::Flash));
+    out[permanent::VIGILANCE] = flag(card.keywords.has(Keyword::Vigilance));
+    out[permanent::TRAMPLE] = flag(card.keywords.has(Keyword::Trample));
+    out[permanent::FIRST_STRIKE] = flag(card.keywords.has(Keyword::FirstStrike));
+    out[permanent::DOUBLE_STRIKE] = flag(card.keywords.has(Keyword::DoubleStrike));
+    out[permanent::DEATHTOUCH] = flag(card.keywords.has(Keyword::Deathtouch));
+    out[permanent::LIFELINK] = flag(card.keywords.has(Keyword::Lifelink));
+    out[permanent::DEFENDER] = flag(card.keywords.has(Keyword::Defender));
+    out[permanent::MENACE] = flag(card.keywords.has(Keyword::Menace));
+    out[permanent::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
     out[permanent::EXILE_IF_DIES_THIS_TURN] = flag(permanent.exile_if_dies_this_turn);
-    out[permanent::INDESTRUCTIBLE] = flag(permanent.keywords.has(Keyword::Indestructible));
+    out[permanent::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[permanent::ADDED_AVATAR] = flag(permanent.temp_subtypes.iter().any(|s| s == "Avatar"));
     out[permanent::ATTACKING] = flag(permanent.attacking);
     out[permanent::DEFINITION] = Integer(i64::from(permanent.registry_key) + 1);
@@ -1082,7 +1090,6 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
     out[permanent::GRANTED_LAND] = flag(permanent.is_granted_land);
     out[permanent::ABILITIES_LOST] = flag(permanent.abilities_lost);
     out[permanent::DEALT_DAMAGE_THIS_TURN] = flag(permanent.dealt_damage_this_turn);
-    let card = &permanent.characteristics;
     out[permanent::PRINTED_LOYALTY] = Integer(i64::from(card.printed_loyalty.unwrap_or_default()));
     out[permanent::LOYALTY_ACTIVATED_THIS_TURN] = flag(permanent.loyalty_activated_this_turn);
     out[permanent::ATTACKED_THIS_TURN] = flag(permanent.attacked_this_turn);
@@ -1209,7 +1216,11 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts<'a>(obs: &Observation, cards: impl Iterator<Item = CardFacts<'a>> + Clone) -> Vec<Fact> {
+fn facts<'a>(
+    obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    battlefield: Battlefield<'_, impl Detail>,
+) -> Vec<Fact> {
     let mut out = Vec::new();
     for player in [&obs.agent, &obs.opponent] {
         for &(definition, legendary) in &player.combat_damage_sources {
@@ -1276,10 +1287,10 @@ fn facts<'a>(obs: &Observation, cards: impl Iterator<Item = CardFacts<'a>> + Clo
             );
         }
     }
-    let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+    let permanents = || battlefield.into_iter().flatten();
     for permanent in permanents() {
         let object = permanent.id;
-        for name in permanent.keywords.open_keywords() {
+        for name in permanent.characteristics.keywords.open_keywords() {
             push(object, FactKind::Keyword, name_value(name), 1);
         }
         if permanent.plus1_counters > 0 {
@@ -1622,9 +1633,15 @@ fn copy_exception_facts(object: i32, effect: &ContinuousEffectData, out: &mut Ve
 
 /// Rank of each timestamp among the observation's permanents and effect
 /// records (1-based), so order is visible without exposing raw ids.
-fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
-    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
-    let mut stamps: Vec<i32> = permanents.map(PermanentData::timestamp).collect();
+fn timestamp_ranks(
+    obs: &Observation,
+    battlefield: Battlefield<'_, impl Detail>,
+) -> BTreeMap<i32, i64> {
+    let mut stamps: Vec<i32> = battlefield
+        .into_iter()
+        .flatten()
+        .map(ObservedPermanent::timestamp)
+        .collect();
     stamps.extend(
         obs.shared_effects
             .iter()
@@ -1632,9 +1649,9 @@ fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
             .map(|record| record.effect.timestamp),
     );
     stamps.extend(
-        obs.agent_permanents
-            .iter()
-            .chain(&obs.opponent_permanents)
+        battlefield
+            .into_iter()
+            .flatten()
             .flat_map(|p| p.keyword_counter_timestamps.values().copied()),
     );
     stamps.sort_unstable();
@@ -1649,12 +1666,13 @@ fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
 fn encode_facts<'a>(
     obs: &Observation,
     cards: impl Iterator<Item = CardFacts<'a>> + Clone,
+    permanents: Battlefield<'_, impl Detail>,
     object_to_index: &HashMap<i32, i32>,
     ranks: &BTreeMap<i32, i64>,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    let facts = facts(obs, cards);
+    let facts = facts(obs, cards, permanents);
     check_capacity("facts", facts.len(), capacity)?;
     for (slot, fact) in facts.iter().enumerate() {
         let mut row = [Cell::ZERO; FACT_DIM];
