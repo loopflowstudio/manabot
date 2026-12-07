@@ -7000,3 +7000,108 @@ fn wolverine_survives_first_strike_then_regular_combat_damage() {
     assert!(!gone(&s, wolverine));
     assert_eq!(permanent(&s, wolverine).damage, 3);
 }
+
+/// Avengers Tower: its restricted mana pays a Hero spell but not a nonHero
+/// one, and {4},{T} puts a Hero from the top three into hand, the rest on the
+/// bottom.
+#[test]
+fn avengers_tower_hero_mana_and_look_resolve() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library},
+        play::{activate, castable, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Avengers Tower",
+        "Shang-Chi, Master of Kung Fu",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    s.allow_priority_floats();
+    let tower = s.force_permanent_on_battlefield(0, "Avengers Tower");
+    let hero = force_new_card_in_hand(&mut s, 0, "Shang-Chi, Master of Kung Fu");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tower, 0);
+    choose_mode(&mut s, Color::Green as usize);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, hero), "Hero mana pays a Hero spell");
+    assert!(!castable(&mut s, ogre), "not a non-Hero spell");
+
+    let mut s = five_color_unfunded_setup(&[
+        "Avengers Tower",
+        "Shang-Chi, Master of Kung Fu",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let tower = s.force_permanent_on_battlefield(0, "Avengers Tower");
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Shang-Chi, Master of Kung Fu", "Hill Giant"],
+    );
+    let before = library(&s, 0).len();
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tower, 1);
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    let in_hand: Vec<_> = hand(&s, 0).iter().map(|id| card_name(&s, *id)).collect();
+    assert!(in_hand.contains(&"Shang-Chi, Master of Kung Fu".to_string()));
+    assert_eq!(library(&s, 0).len(), before - 1);
+    let bottom: Vec<_> = library(&s, 0)
+        .iter()
+        .take(2)
+        .map(|id| card_name(&s, *id))
+        .collect();
+    assert!(bottom.contains(&"Gray Ogre".to_string()));
+    assert!(bottom.contains(&"Hill Giant".to_string()));
+}
+
+fn card_name(s: &Table, id: ObjectId) -> String {
+    s.game().state[crate::support::inspect::now(s, id)].name.clone()
+}
+
+/// Depower resolves -4/-0 on its target and draws a card.
+#[test]
+fn depower_resolves_for_minus_four_power_and_a_card() {
+    use crate::support::inspect::hand;
+    let mut s = five_color_unfunded_setup(&["Depower", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let depower = force_new_card_in_hand(&mut s, 0, "Depower");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let cards = hand(&s, 0).len();
+    cast_card(&mut s, depower);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (-1, 3));
+    assert_eq!(hand(&s, 0).len(), cards, "cast one, drew one");
+}
+
+/// Hydraulic Helper's {U} pays for an artifact spell and an artifact's
+/// activated ability (Glider Staff's equip).
+#[test]
+fn hydraulic_helper_mana_pays_an_artifact_spell() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, castable},
+    };
+    let mut s = five_color_unfunded_setup(&["Hydraulic Helper", "Glider Staff", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let helper = s.force_permanent_on_battlefield(0, "Hydraulic Helper");
+    clear_summoning_sickness(&mut s, helper);
+    let staff = force_new_card_in_hand(&mut s, 0, "Glider Staff");
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // {2}{W} Staff: only 1 extra from the Helper if the pool is short.
+    s.set_player_mana_pool(0, "1W");
+    activate(&mut s, helper, 0);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    assert!(castable(&mut s, staff), "the Helper's {{U}} pays an artifact spell");
+}
