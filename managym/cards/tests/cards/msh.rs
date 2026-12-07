@@ -5227,6 +5227,29 @@ fn mister_fantastic_draws_once_for_a_batch_of_tokens() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
 
+/// CR 603.2g: with Karn, Argent Defender on the battlefield the batch of
+/// tokens entering together causes no Mister Fantastic trigger at all.
+#[test]
+fn karn_suppresses_mister_fantastic_batch_trigger() {
+    let mut s = five_color_unfunded_setup(&[
+        "Mister Fantastic, Reed Richards",
+        "Karn, Argent Defender",
+        "Dragon Fodder",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mister Fantastic, Reed Richards");
+    s.force_permanent_on_battlefield(0, "Karn, Argent Defender");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "entry triggers are suppressed inside the simultaneous batch"
+    );
+}
+
 /// Two Heroes dealing combat damage together are one "one or more" trigger
 /// (CR 603.2c): The Thing gets two counters, not four.
 #[test]
@@ -5307,6 +5330,28 @@ fn robot_domination_pays_out_three_robots_on_the_third_counter() {
     assert!(s
         .battlefield_permanents_named(0, "Robot Domination")
         .is_empty());
+}
+
+/// CR 111.6: a token dying is not a creature card reaching the graveyard, so
+/// Robot Domination neither draws nor costs life.
+#[test]
+fn robot_domination_ignores_dying_tokens() {
+    use crate::support::play::move_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Robot Domination", "Dragon Fodder"]);
+    s.force_permanent_on_battlefield(0, "Robot Domination");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let life = s.game().state.players[0].life;
+    let goblin = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    let goblin = s.game().permanent_object(goblin).unwrap();
+    let _ = move_and_settle(&mut s, goblin, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].life, life);
 }
 
 /// Wolverine heals damage already marked when new damage is dealt (CR 120.3):
