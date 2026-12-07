@@ -2,6 +2,7 @@ import forge.LobbyPlayer;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilCost;
 import forge.ai.PlayerControllerAi;
+import forge.card.ColorSet;
 import forge.game.Game;
 import forge.game.GameEntity;
 import forge.game.card.Card;
@@ -9,15 +10,22 @@ import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
+import forge.game.cost.Cost;
+import forge.game.keyword.Keyword;
+import forge.game.player.DelayedReveal;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
+import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.AbilitySub;
+import forge.game.spellability.Spell;
 import forge.game.spellability.SpellAbility;
 import forge.game.trigger.WrappedAbility;
 import forge.game.zone.ZoneType;
+import forge.util.collect.FCollectionView;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -348,10 +356,103 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public Map<Card, Integer> assignCombatDamage(Card attacker, CardCollectionView blockers,
             CardCollectionView remaining, int damage, GameEntity defender, boolean overrideOrder) {
-        if (blockers.size() > 1 || (!blockers.isEmpty() && defender != null)) {
+        var assigned = super.assignCombatDamage(attacker, blockers, remaining, damage, defender, overrideOrder);
+        // A blocked nontrampler also receives the defending entity from Forge.
+        // Null means Forge deferred this attacker until another assignment, not a policy decision.
+        if (assigned != null && damage > 0 && (blockers.size() > 1
+                || (blockers.size() == 1 && defender != null && attacker.hasKeyword(Keyword.TRAMPLE)
+                    && damage > lethalForAssignment(attacker, blockers.getFirst())))) {
             decisions.fallback(player, "assignCombatDamage", name(attacker), "unsupported_prompt");
         }
-        return super.assignCombatDamage(attacker, blockers, remaining, damage, defender, overrideOrder);
+        return assigned;
+    }
+
+    private static int lethalForAssignment(Card attacker, Card blocker) {
+        int lethal = Math.max(0, blocker.getLethalDamage());
+        return attacker.hasKeyword(Keyword.DEATHTOUCH) ? Math.min(1, lethal) : lethal;
+    }
+
+    @Override
+    public CardCollectionView chooseCardsForEffect(CardCollectionView cards, SpellAbility sa, String title,
+            int min, int max, boolean optional, Map<String, Object> params) {
+        if (max > 0 && !cards.isEmpty() && (optional || min < cards.size())) {
+            return unsupported("chooseCardsForEffect", sa,
+                () -> super.chooseCardsForEffect(cards, sa, title, min, max, optional, params));
+        }
+        return super.chooseCardsForEffect(cards, sa, title, min, max, optional, params);
+    }
+
+    @Override
+    public <T extends GameEntity> T chooseSingleEntityForEffect(FCollectionView<T> options, DelayedReveal reveal,
+            SpellAbility sa, String title, boolean optional, Player related, Map<String, Object> params) {
+        if (options.size() > (optional ? 0 : 1)) {
+            return unsupported("chooseSingleEntityForEffect", sa,
+                () -> super.chooseSingleEntityForEffect(options, reveal, sa, title, optional, related, params));
+        }
+        return super.chooseSingleEntityForEffect(options, reveal, sa, title, optional, related, params);
+    }
+
+    @Override
+    public Card chooseSingleCardForZoneChange(ZoneType destination, List<ZoneType> origin, SpellAbility sa,
+            CardCollection cards, DelayedReveal reveal, String title, boolean optional, Player related) {
+        if (!cards.isEmpty() && (cards.size() > 1 || optional || origin.contains(ZoneType.Library))) {
+            return unsupported("chooseSingleCardForZoneChange", sa,
+                () -> super.chooseSingleCardForZoneChange(destination, origin, sa, cards, reveal, title, optional, related));
+        }
+        return super.chooseSingleCardForZoneChange(destination, origin, sa, cards, reveal, title, optional, related);
+    }
+
+    @Override
+    public CardCollectionView orderMoveToZoneList(CardCollectionView cards, ZoneType zone, SpellAbility sa) {
+        if (zone == ZoneType.Library && cards.size() > 1) {
+            return unsupported("orderMoveToZoneList", sa, () -> super.orderMoveToZoneList(cards, zone, sa));
+        }
+        return super.orderMoveToZoneList(cards, zone, sa);
+    }
+
+    @Override
+    public String chooseSomeType(String kind, SpellAbility sa, Collection<String> options, boolean optional) {
+        return unsupported("chooseSomeType", sa, () -> super.chooseSomeType(kind, sa, options, optional));
+    }
+
+    @Override
+    public byte chooseColor(String title, SpellAbility sa, ColorSet colors) {
+        return unsupported("chooseColor", sa, () -> super.chooseColor(title, sa, colors));
+    }
+
+    @Override
+    public boolean chooseCardsPile(SpellAbility sa, CardCollectionView first, CardCollectionView second,
+            String title) {
+        return unsupported("chooseCardsPile", sa, () -> super.chooseCardsPile(sa, first, second, title));
+    }
+
+    @Override
+    public boolean playSaFromPlayEffect(SpellAbility ability) {
+        if (ability instanceof Spell && (!ability.getPayCosts().isMandatory() || targetingPart(ability) != null)) {
+            return unsupported("playSaFromPlayEffect", ability, () -> super.playSaFromPlayEffect(ability));
+        }
+        return super.playSaFromPlayEffect(ability);
+    }
+
+    @Override
+    public boolean payCostToPreventEffect(Cost cost, SpellAbility sa, boolean alreadyPaid,
+            FCollectionView<Player> payers) {
+        return unsupported("payCostToPreventEffect", sa, () -> super.payCostToPreventEffect(cost, sa, alreadyPaid, payers));
+    }
+
+    @Override
+    public ReplacementEffect chooseSingleReplacementEffect(List<ReplacementEffect> replacements) {
+        if (replacements.size() > 1) {
+            decisions.fallback(player, "chooseSingleReplacementEffect", null, "unsupported_prompt");
+        }
+        return super.chooseSingleReplacementEffect(replacements);
+    }
+
+    @Override
+    public boolean confirmReplacementEffect(ReplacementEffect replacement, SpellAbility sa, GameEntity affected,
+            String question) {
+        return unsupported("confirmReplacementEffect", sa,
+            () -> super.confirmReplacementEffect(replacement, sa, affected, question));
     }
 
     @Override
@@ -365,14 +466,26 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> abilities) {
         for (var ability : abilities) {
-            var part = targetingPart(ability);
-            if (part != null && ability.isTrigger() && !ability.isCopied()
-                    && !ability.hasParam("TargetingPlayer")) {
-                // Stock Forge picks these trigger targets internally, bypassing chooseTargetsFor.
-                decisions.fallback(player, "orderAndPlaySimultaneousSa", name(ability.getHostCard()), "unsupported_prompt");
+            if (ability.isCopied() && ability.isMayChooseNewTargets() && !ability.getAllTargetChoices().isEmpty()) {
+                decisions.fallback(player, "chooseNewTargetsForCopy", name(ability.getHostCard()), "unsupported_prompt");
+            } else if (ability.isTrigger() && !ability.isCopied()) {
+                noteStockTrigger("orderAndPlaySimultaneousSa", ability);
             }
         }
         super.orderAndPlaySimultaneousSa(abilities);
+    }
+
+    @Override
+    public boolean playTrigger(Card card, WrappedAbility trigger, boolean mandatory) {
+        noteStockTrigger("playTrigger", trigger);
+        return super.playTrigger(card, trigger, mandatory);
+    }
+
+    private void noteStockTrigger(String method, SpellAbility trigger) {
+        // Stock AI chooses targets here without calling chooseTargetsFor unless TargetingPlayer is set.
+        if (targetingPart(trigger) != null && !trigger.hasParam("TargetingPlayer")) {
+            decisions.fallback(player, method, name(trigger.getHostCard()), "unsupported_trigger_targets");
+        }
     }
 
     @Override

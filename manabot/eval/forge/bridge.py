@@ -25,7 +25,7 @@ from manabot.eval.forge.protocol import (
     Result,
     Wire,
 )
-from manabot.eval.forge.setup import JAR, launch_files
+from manabot.eval.forge.setup import bridge_command, launch_files
 
 STARTUP_SECONDS = 60
 # Forge scores at 120s. A larger transport limit leaves room for the terminal message.
@@ -84,12 +84,7 @@ def forge_worker(
         token = secrets.token_hex(16)
         process = subprocess.Popen(
             [
-                java,
-                "-Xmx1536m",
-                f"-Duser.home={home}",
-                "-cp",
-                os.pathsep.join(map(str, (classes, dist / JAR))),
-                "BridgeRunner",
+                *bridge_command(java, dist, classes, Path(home)),
                 str(listener.getsockname()[1]),
             ],
             cwd=dist,

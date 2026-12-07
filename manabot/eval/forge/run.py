@@ -14,7 +14,7 @@ import numpy as np
 
 from manabot.eval.forge.bridge import forge_worker
 from manabot.eval.forge.control import play_control
-from manabot.eval.forge.decks import smoke_fdn_deck
+from manabot.eval.forge.decks import ScheduledPair, smoke_fdn_deck, trophy_main_decks
 from manabot.eval.forge.protocol import Decision, GameRequest, Reply, Result, SeatId
 from manabot.eval.forge.seats import EvaluationSeat, checkpoint_seat
 from manabot.eval.forge.translate import Agreement, DecisionMetrics, translate
@@ -26,6 +26,7 @@ _SCORE = {"win": 1.0, "loss": 0.0, "draw": 0.5}
 
 @dataclass
 class Leg:
+    deck_id: str
     seed: int
     seat: SeatId
     result: Result
@@ -104,6 +105,7 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
         "games_per_minute": 60.0 * len(scores) / elapsed,
         "legs": [
             {
+                "deck_id": leg.deck_id,
                 "seed": leg.seed,
                 "seat": leg.seat,
                 **leg.result.model_dump(exclude={"type"}),
@@ -115,16 +117,17 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
 
 
 def play_forge(
-    request: GameRequest, pairs: int, log_path: Path, policy: EvaluationSeat
+    pairs: Sequence[ScheduledPair], log_path: Path, policy: EvaluationSeat
 ) -> dict:
-    setups = tuple(policy.setup(request, seat, control=False) for seat in (0, 1))
     started = perf_counter()
     legs: list[Leg] = []
     with ExitStack() as worker:
         play = worker.enter_context(forge_worker(log_path))
-        for pair in range(pairs):
-            seed = request.seed + pair
+        for pair in pairs:
+            request = pair.request
+            seed = request.seed
             for seat in (0, 1):
+                setup = policy.setup(request, seat, control=False)
                 metrics = DecisionMetrics()
                 choose_native = policy.open_game()
                 rng = random.Random(seed % 2**64)
@@ -135,14 +138,12 @@ def play_forge(
 
                 def respond(prompt: Decision) -> Reply:
                     return translate(
-                        prompt, setups[seat], choose, metrics, seed=rng.getrandbits(64)
+                        prompt, setup, choose, metrics, seed=rng.getrandbits(64)
                     )
 
-                result = play(
-                    request.model_copy(update={"seed": seed, "seat": seat}), respond
-                )
-                legs.append(Leg(seed, seat, result, metrics))
-                if result.outcome == "timeout_draw" and len(legs) < 2 * pairs:
+                result = play(request.model_copy(update={"seat": seat}), respond)
+                legs.append(Leg(pair.deck_id, seed, seat, result, metrics))
+                if result.outcome == "timeout_draw" and len(legs) < 2 * len(pairs):
                     worker.close()
                     timeout_log = log_path.with_name(f"{log_path.name}.{len(legs)}")
                     play = worker.enter_context(forge_worker(timeout_log))
@@ -158,7 +159,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--deterministic", action="store_true")
     parser.add_argument("--decklists", choices=["closed", "open"], default="closed")
     parser.add_argument("--control", action="store_true")
-    parser.add_argument("--deck-suite", choices=["smoke-fdn"], default="smoke-fdn")
+    parser.add_argument(
+        "--deck-suite", choices=["smoke-fdn", "fdn-trophies"], default="smoke-fdn"
+    )
     parser.add_argument("--pairs", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--forge-mc", choices=["off", "on", "max"], default="off")
@@ -179,20 +182,32 @@ def main(argv: Sequence[str] | None = None) -> None:
         if args.checkpoint
         else EvaluationSeat(decklists=args.decklists)
     )
-    deck = smoke_fdn_deck()
-    request = GameRequest(
-        seed=args.seed, seat=0, decks=(deck, deck), forge_mc=args.forge_mc
-    )
+    screening = None
+    if args.deck_suite == "fdn-trophies":
+        decks, screening = trophy_main_decks(args.pairs, args.seed)
+        scheduled_decks = list(decks.items())
+    else:
+        scheduled_decks = [("smoke-fdn", smoke_fdn_deck())] * args.pairs
+    pairs = [
+        ScheduledPair(
+            deck_id,
+            GameRequest(
+                seed=args.seed + i, seat=0, decks=(deck, deck), forge_mc=args.forge_mc
+            ),
+        )
+        for i, (deck_id, deck) in enumerate(scheduled_decks)
+    ]
     args.out.parent.mkdir(parents=True, exist_ok=True)
     report = (
-        play_control(request, args.pairs, policy)
+        play_control(pairs, policy)
         if args.control
-        else play_forge(request, args.pairs, args.out.with_suffix(".forge.log"), policy)
+        else play_forge(pairs, args.out.with_suffix(".forge.log"), policy)
     )
     report.update(
         **policy.receipt(),
         seat=args.seat,
         deck_suite=args.deck_suite,
+        deck_screening=screening,
         seed=args.seed,
         forge_mc=None if args.control else args.forge_mc,
         control=args.control,

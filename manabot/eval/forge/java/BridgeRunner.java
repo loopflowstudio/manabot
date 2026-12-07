@@ -1,6 +1,7 @@
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import forge.GuiDesktop;
+import forge.StaticData;
 import forge.ai.LobbyPlayerAi;
 import forge.deck.Deck;
 import forge.game.Game;
@@ -11,6 +12,7 @@ import forge.game.player.Player;
 import forge.game.player.RegisteredPlayer;
 import forge.game.zone.ZoneType;
 import forge.gui.GuiBase;
+import forge.item.PaperCard;
 import forge.model.FModel;
 import forge.util.MyRandom;
 import forge.view.TimeLimitedCodeBlock;
@@ -23,6 +25,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -224,9 +228,6 @@ public final class BridgeRunner {
             throw new IllegalStateException("Missing MANABOT_BRIDGE_TOKEN");
         }
 
-        System.setProperty("java.awt.headless", "true");
-        GuiBase.setInterface(new GuiDesktop());
-        FModel.initialize(null, null);
         try (var socket = new Socket("127.0.0.1", Integer.parseInt(port))) {
             socket.setTcpNoDelay(true);
             var runner = new BridgeRunner(socket);
@@ -238,7 +239,16 @@ public final class BridgeRunner {
     public static void main(String[] args) {
         int exit = 0;
         try {
-            connect(args[0]);
+            System.setProperty("java.awt.headless", "true");
+            GuiBase.setInterface(new GuiDesktop());
+            FModel.initialize(null, null);
+            if (args.length == 2 && "--card-catalog".equals(args[0])) {
+                var names = StaticData.instance().getCommonCards().streamUniqueCards()
+                    .map(PaperCard::getName).distinct().sorted().toList();
+                Files.writeString(Path.of(args[1]), JSON.toJson(names));
+            } else {
+                connect(args[0]);
+            }
         } catch (Exception | Error failure) {
             failure.printStackTrace(System.err);
             exit = 1;

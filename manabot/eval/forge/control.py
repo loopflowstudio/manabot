@@ -1,11 +1,13 @@
 """Measure position loss before comparing seats across rules engines."""
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 import random
 from time import perf_counter
 
-from manabot.eval.forge.protocol import GameRequest, SeatId
+from manabot.eval.forge.decks import ScheduledPair
+from manabot.eval.forge.protocol import SeatId
 from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
 from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds
 from manabot.eval.results import wilson_interval
@@ -284,6 +286,7 @@ def _combat_choice(
 
 @dataclass
 class ControlGame:
+    deck_id: str
     seed: int
     seat: SeatId
     arm: str
@@ -293,6 +296,7 @@ class ControlGame:
 
     def receipt(self) -> dict:
         return {
+            "deck_id": self.deck_id,
             "seed": self.seed,
             "seat": self.seat,
             "arm": self.arm,
@@ -306,6 +310,7 @@ def _game(
     setup: GameSetup,
     seed: int,
     seat: SeatId,
+    deck_id: str,
     *,
     reconstruct: bool,
 ) -> ControlGame:
@@ -361,18 +366,25 @@ def _game(
         else "loss"
     )
     return ControlGame(
-        seed, seat, "rebuilt" if reconstruct else "live", outcome, counts, opening
+        deck_id,
+        seed,
+        seat,
+        "rebuilt" if reconstruct else "live",
+        outcome,
+        counts,
+        opening,
     )
 
 
-def play_control(request: GameRequest, pairs: int, policy: EvaluationSeat) -> dict:
+def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict:
     started = perf_counter()
     games: list[ControlGame] = []
-    for seat in (0, 1):
-        setup = policy.setup(request, seat, control=True)
-        for seed in range(request.seed, request.seed + pairs):
-            live = _game(policy, setup, seed, seat, reconstruct=False)
-            rebuilt = _game(policy, setup, seed, seat, reconstruct=True)
+    for pair in pairs:
+        seed = pair.request.seed
+        for seat in (0, 1):
+            setup = policy.setup(pair.request, seat, control=True)
+            live = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=False)
+            rebuilt = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=True)
             if live.opening != rebuilt.opening:
                 raise RuntimeError(
                     f"control opening did not reproduce for {seed=} {seat=}"
@@ -404,7 +416,7 @@ def play_control(request: GameRequest, pairs: int, policy: EvaluationSeat) -> di
         if live.outcome in scores and branch.outcome in scores
     ]
     return {
-        "pairs": pairs,
+        "pairs": len(pairs),
         **arms,
         "matched_terminal_deals": len(deltas),
         "rebuilt_minus_live_win_rate": sum(deltas) / len(deltas) if deltas else None,

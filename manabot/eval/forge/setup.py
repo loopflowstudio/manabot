@@ -104,6 +104,21 @@ def _classes(cache: Path, sources: list[Path]) -> Path:
     return cache / f"classes-{digest.hexdigest()[:16]}"
 
 
+def card_catalog_path() -> Path:
+    return cache_dir() / f"cards-{SHA256[:16]}.json"
+
+
+def bridge_command(java: Path, dist: Path, classes: Path, home: Path) -> list[str]:
+    return [
+        str(java),
+        "-Xmx1536m",
+        f"-Duser.home={home}",
+        "-cp",
+        os.pathsep.join(map(str, (classes, dist / JAR))),
+        "BridgeRunner",
+    ]
+
+
 def provision() -> Path:
     bin_dir = jdk_bin()
     cache = cache_dir()
@@ -130,6 +145,22 @@ def provision() -> Path:
                 check=True,
             )
             compiled.rename(classes)
+    catalog = card_catalog_path()
+    if not catalog.is_file():
+        with TemporaryDirectory(dir=cache, prefix="catalog-") as directory:
+            home = Path(directory)
+            staged = home / "cards.json"
+            subprocess.run(
+                [
+                    *bridge_command(bin_dir / "java", dist, classes, home),
+                    "--card-catalog",
+                    str(staged),
+                ],
+                cwd=dist,
+                timeout=60,
+                check=True,
+            )
+            staged.replace(catalog)
     return dist
 
 

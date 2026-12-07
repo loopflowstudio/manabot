@@ -12,6 +12,7 @@ from manabot.eval.forge import bridge
 from manabot.eval.forge.bridge import BridgeError, _line, forge_worker
 from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import MAX_LINE, Decision, GameRequest, Reply
+from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import _extract, launch_files
 
 
@@ -163,3 +164,18 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
         )
         + "\n"
     )
+
+
+def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    path = tmp_path / "smoke.json"
+    main(["--pairs", "1", "--seed", "42", "--out", str(path)])
+    receipt = json.loads(path.read_text())
+    # Four one-recipient damage assignments in the second leg used to count as choices.
+    assert receipt["games"] == {"wins": 1, "losses": 1, "draws": 0, "timeout_draws": 0}
+    assert receipt["fallback_breakdown"] == []
+    assert receipt["translation_errors"] == 0

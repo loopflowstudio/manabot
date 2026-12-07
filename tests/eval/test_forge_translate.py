@@ -192,10 +192,10 @@ def test_summary_excludes_timeout_scores_and_does_not_claim_unverified_pairing()
 
     report = summarize(
         [
-            Leg(42, 0, result("win", None), DecisionMetrics()),
-            Leg(42, 1, result("timeout_draw", None), DecisionMetrics()),
-            Leg(43, 0, result("draw", None), DecisionMetrics()),
-            Leg(43, 1, result("loss", False), DecisionMetrics()),
+            Leg("first", 42, 0, result("win", None), DecisionMetrics()),
+            Leg("first", 42, 1, result("timeout_draw", None), DecisionMetrics()),
+            Leg("second", 43, 0, result("draw", None), DecisionMetrics()),
+            Leg("second", 43, 1, result("loss", False), DecisionMetrics()),
         ],
         elapsed=60,
     )

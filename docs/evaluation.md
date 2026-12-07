@@ -1320,8 +1320,8 @@ self-heal on the next decision instead of desyncing the match. This bridge is an
 internal evaluation harness outside `PUBLIC_MODULES` and Etude's tournament
 schema.
 
-The `smoke-fdn` suite supports both seats and the native reconstruction control.
-Held-out deck loading and PIMC are pending.
+Both `smoke-fdn` and `fdn-trophies` support both seats and the native
+reconstruction control. PIMC is pending.
 
 First-time setup requires JDK 17 (`java`/`javac`, e.g. `brew install openjdk@17`
 or `JAVA_HOME`) and network access to download and SHA-256-verify the pinned
@@ -1355,16 +1355,16 @@ bridge, but they are too few to compare playing strength.
   "games": {"wins": 1, "losses": 3, "draws": 0, "timeout_draws": 0},
   "win_rate": 0.25,
   "wilson_95_ci": [0.0456, 0.6994],
-  "zero_fallback_win_rate": 0.0,
+  "zero_fallback_win_rate": 0.25,
   "bridged_decisions": 201,
   "auto_pass_no_options": 426,
   "legal_set_agreement": {"forge_in_managym": 1.0, "managym_in_forge": 1.0},
-  "fallback_count": 5,
-  "fallback_rate": 0.0243,
-  "fallbacks_per_game": 1.25,
+  "fallback_count": 0,
+  "fallback_rate": 0.0,
+  "fallbacks_per_game": 0.0,
   "delegated_payments": 0,
   "translation_errors": 0,
-  "games_per_minute": 39.4
+  "games_per_minute": 41.6
 }
 ```
 
@@ -1387,13 +1387,22 @@ uv run python -m manabot.eval.forge.run \
 | `--seat` | `heuristic` (`managym` `native-v4`) or `checkpoint`. |
 | `--checkpoint` | Local `.safetensors` policy (required with `--seat checkpoint`). Uses its saved `mana_payment` and `mana_floats`. Samples with seeded NumPy PCG64 by default (matching standing FDN evals). Pass `--deterministic` for greedy argmax. |
 | `--decklists` | Deck disclosure for both seats. Defaults to `closed`, matching the champion run. Portable policy files do not necessarily record disclosure. Use `open` only to measure an open-decklist matchup. |
-| `--deck-suite` | `smoke-fdn`, an offline Foundations deck played by both seats. `fdn-trophies` is planned for the held-out pilot. |
+| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` samples distinct held-out trophy mains from the pinned mtg540 corpus. Each pair uses the same main in both seats. |
 | `--pairs` | Swapped-seat pairs to play (two games per pair: `(Manabot, ForgeAI)` and `(ForgeAI, Manabot)`). |
 | `--seed` | Base RNG seed for Forge and the Manabot seat. |
 | `--forge-mc` | Forge AI Monte Carlo setting: `off` (default heuristic AI, matching Forge `SimulateMatch`), `on`, or `max`. |
 | PIMC search (planned) | Optional search via `manabot.eval.search_seat`, requiring open decklists and executable continuations. |
 | `--control` | Run the `managym`-only reconstruction control instead of launching Forge (see below). |
 | `--out` | Output path for the JSON summary report. |
+
+`fdn-trophies` fetches the manifest-pinned corpus through `manabot.data`, then
+screens the human mains against both `managym` and the Forge card database
+indexed by setup. It does not use the rest of the draft pool or sideboard.
+On a cold data cache, run with `uv run --extra artifacts` and the repository's
+artifact-store credentials.
+The JSON records the source digest, exclusions and their missing cards or main
+sizes, and the deck ID for each leg. Use the same `--seed` and `--pairs` in the
+Forge and control runs to select the same decks.
 
 ### Reconstruction control
 
@@ -1415,9 +1424,11 @@ uv run python -m manabot.eval.forge.run \
   --out .runs/forge-fdn-control.json
 ```
 
-The control needs no JVM or Forge cache. It reports the win-rate gap over deals
-that finish in both arms, and action and legal-menu agreement on the rebuilt
-arm's positions. Both policies use the same sampling seed at a comparison.
+The control launches no JVM. `smoke-fdn` needs no Forge cache, and
+`fdn-trophies` only reads the card catalog written by setup. The control reports
+the win-rate gap over deals that finish in both arms, plus action and legal-menu
+agreement on the rebuilt arm's positions. Both policies use the same sampling
+seed at a comparison.
 Unavailable or unmatched choices use the live policy on that decision and
 are counted in `decisions.live_only`, including standalone payment or targeting
 continuations without a Forge prompt. `action_agreement` counts unmatched
@@ -1439,6 +1450,8 @@ could not be projected, so read it alongside `decisions.live_only`.
   `fallback_rate`. Unsupported or rejected prompts delegate to Forge's
   `PlayerControllerAi` with a structured `{method, card, phase, reason}` record;
   `fallback_rate` is `fallback_count / (bridged_decisions + fallback_count)`.
+  A forced combat-damage assignment is not a fallback. A split among blockers or
+  a choice to trample through a blocker still uses Forge's AI and is counted.
   Because fallbacks mean Forge's AI acted for Manabot's seat, report
   `fallbacks_per_game` and `zero_fallback_win_rate` beside `win_rate`.
 - **Legal-set agreement.** `legal_set_agreement` measures per bridged decision
