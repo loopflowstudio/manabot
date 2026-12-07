@@ -4,40 +4,45 @@ import argparse
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from contextlib import closing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import partial
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.records import Code, Match, TournamentRun, assemble
-from etude.eval.result import Result, Row
+from etude.eval.records import Code, TournamentRun, assemble
+from etude.eval.result import Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
 from etude.report import Report, Score, markdown_file
 from etude.run import RunListing
 from etude.spec import Input, Resources
 from etude.storage import storage_from_uri
+import numpy as np
 
 from experiments.search_ladder import (
     held_members,
     retained_allocations,
     smoke_checkpoint,
 )
-from manabot.data import load_manifest
 from manabot.eval.agents import resident_policies
-from manabot.eval.pairing import PairingSpec
-from manabot.eval.root_attribution import attribute_root
+from manabot.eval.root_attribution import RootAttribution, attribute_root
+from manabot.eval.search_attribution_play import (
+    fdn_input,
+    fdn_pairing,
+    play_fdn,
+    play_tla,
+    require_full_offers,
+)
 from manabot.eval.search_benchmark import (
     END_OF_TURN_SEARCH,
     RAW,
     DealResult,
     SearchArm,
-    SearchDeal,
     SearchDeliverySource,
     SearchDeployment,
     SearchExecution,
@@ -51,13 +56,10 @@ from manabot.eval.search_benchmark import (
     search_results,
 )
 from manabot.eval.tla_trophy_deals import Deal, held_out_deal
-from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, corpus_path
+from manabot.recipes.tla_trophy_pools import corpus_input
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.decision_bucket import SEARCH_GATES
 from manabot.sim.search.flat_mirror import RootEvidence
-
-if TYPE_CHECKING:
-    from duckdb import DuckDBPyConnection
 
 EXPERIMENT = "search_u1868_meta"
 CHECKPOINT_FILE = "out/policies/00000200-raw.safetensors"
@@ -77,7 +79,6 @@ type Population = Literal["tla", "fdn"]
 POPULATIONS: tuple[Population, ...] = ("tla", "fdn")
 SCREEN = {"tla": range(380, 404), "fdn": range(200, 224)}
 CONFIRM = {"tla": range(404, 436), "fdn": range(224, 256)}
-FDN_POOLS = "experiments/data/mtg540/pools-v1/corpus.json"
 BETAS = (0.02, 0.05, 0.1, 0.25, 0.5)
 RAW_GREEDY = SearchArm(algorithm="raw", params={"greedy": True})
 TURN_HORIZONS = {"end-of-turn": (1, 48), "full-turn-cycle": (2, 64)}
@@ -86,14 +87,7 @@ TURN_HORIZONS = {"end-of-turn": (1, 48), "full-turn-cycle": (2, 64)}
 def population_input(population: Population) -> Input:
     if population == "tla":
         return corpus_input()
-    entry = load_manifest().files[FDN_POOLS]
-    return Input(
-        name="fdn_pools.json",
-        key=f"sha256/{entry.sha256}",
-        sha256=entry.sha256,
-        size_bytes=entry.bytes,
-        uri=(ROOT / FDN_POOLS).as_uri(),
-    )
+    return fdn_input()
 
 
 def population_deal(
@@ -103,40 +97,6 @@ def population_deal(
         return held_out_deal(index, precision)
     return Deal(
         first=2 * index, second=2 * index + 1, seed=54000 + index, precision=precision
-    )
-
-
-def pairing(deal: SearchDeal, population: Population) -> PairingSpec:
-    source = population_input(population)
-    if population == "tla":
-        path = corpus_path()
-    elif directory := os.environ.get("ETUDE_INPUTS_DIR"):
-        path = Path(directory) / source.name
-    else:
-        path = ROOT / FDN_POOLS
-    return search_pairing(deal, corpus=source, path=path)
-
-
-def require_full_offers(result: Result) -> Result:
-    if any(
-        row["root_truncated"] or row["truncated_decisions"]
-        for row in result.tables["search_decisions"]
-    ):
-        raise ValueError(
-            "search attribution requires every native offer at roots and rollout steps"
-        )
-    return result
-
-
-def play_tla(match: Match[SearchDeal]) -> Result:
-    return require_full_offers(
-        play_search_match(match, pairing=partial(pairing, population="tla"))
-    )
-
-
-def play_fdn(match: Match[SearchDeal]) -> Result:
-    return require_full_offers(
-        play_search_match(match, pairing=partial(pairing, population="fdn"))
     )
 
 
@@ -158,12 +118,15 @@ def incumbent(beta: float = 0.02) -> SearchArm:
     )
 
 
+def gated(arm: SearchArm, gate: str) -> SearchArm:
+    return arm.model_copy(update={"params": arm.params | {"gate": gate}})
+
+
 @dataclass(frozen=True)
 class Comparison:
     label: str
     arm: SearchArm
     opponents: tuple[SearchArm | None, ...] = (RAW,)
-    cap: str = "0.40"
 
 
 def comparisons(wave: str) -> tuple[Comparison, ...]:
@@ -229,10 +192,7 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
             Comparison("winner", winner, (RAW, None)),
         )
     return tuple(
-        Comparison(
-            gate.replace("_", "-"),
-            winner.model_copy(update={"params": {**winner.params, "gate": gate}}),
-        )
+        Comparison(gate.replace("_", "-"), gated(winner, gate))
         for gate in SEARCH_GATES
         if gate != "all"
     )
@@ -247,11 +207,9 @@ def jobs_for(
     confirm = wave in ("confirm", "gates")
     panel = "confirm" if confirm else "screen"
     eligible = CONFIRM[population] if confirm else SCREEN[population]
-    default = eligible[
-        : {"beta": 16, "allocation": 16, "horizons": 16, "confirm": 32, "gates": 24}[
-            wave
-        ]
-    ]
+    if positions is None:
+        count = {"confirm": 32, "gates": 24}.get(wave, 16)
+        positions = eligible[:count]
     corpus = population_input(population)
     environment = search_environment(corpus=corpus, extra_sources=(Path(__file__),))
     # Reserve the full two-hour slot and startup for each screen shard.
@@ -281,12 +239,12 @@ def jobs_for(
             opponents=comparison.opponents,
             panel=panel,
             pass_id=f"{wave}-{comparison.label}",
-            positions=default if positions is None else positions,
+            positions=positions,
             eligible=eligible,
             deal=partial(population_deal, population),
             corpus=corpus,
             max_hours=2,
-            max_usd=Decimal(screen_caps.get(wave, comparison.cap)),
+            max_usd=Decimal(screen_caps.get(wave, "0.40")),
         )
     ]
 
@@ -314,15 +272,27 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 @dataclass(frozen=True)
+class LegEvidence:
+    score: float
+    decisions: list[Row] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class SearchEvidence:
     population: Population
     run: SearchRun
-    decisions: dict[tuple[int, int], list[Row]]
-    scores: dict[tuple[int, int], float]
+    legs: dict[tuple[int, int], LegEvidence] = field(default_factory=dict)
+
+    def candidate_decisions(self) -> list[Row]:
+        return [
+            row
+            for leg in self.legs.values()
+            for row in leg.decisions
+            if row["seat"] == 0
+        ]
 
 
 def read_member(
-    db: "DuckDBPyConnection",
     held: TournamentRun,
     source: SearchDeliverySource,
     population: Population,
@@ -332,7 +302,7 @@ def read_member(
 ) -> SearchEvidence:
     run = search_results(held, [source], allocations=allocations)
     if not evidence:
-        return SearchEvidence(population, run, {}, {})
+        return SearchEvidence(population, run)
     complete = {deal.seed for deal in run.deals if deal.score is not None}
     keys = {
         call.match.key: int(call.match.config["seed"])
@@ -340,21 +310,26 @@ def read_member(
         if call.match.config["seed"] in complete
     }
     if not keys:
-        return SearchEvidence(population, run, {}, {})
+        return SearchEvidence(population, run)
+    db = source.db
     member = source.member or source.name
     filters = [member, member, held.tournament.environment.identity, list(keys)]
-    columns = {
+    stored_columns = {
         item[1]
         for item in db.execute("pragma table_info('search_decisions')").fetchall()
     }
-    evidence_column = "d.evidence" if "evidence" in columns else "null as evidence"
+    evidence_column = (
+        "d.evidence" if "evidence" in stored_columns else "null as evidence"
+    )
     query = db.execute(
         f"""
         select d.match, d.game, d.seat, d.offer_id, d.turn_phase, d.decision_kind,
                d.turn_number, d.retained_offers, d.seconds, d.reason, d.skipped,
                d.action, d.raw_action, d.greedy_action, {evidence_column},
-               d.root_branches, d.seed, d.mean_leaf_ply
+               d.root_branches, d.seed, d.mean_leaf_ply, p.score
         from search_decisions d join matches m using (run, match) join runs r using (run)
+        join plays p on (p.run, p.match, p.game) = (d.run, d.match, d.game) and p.seat = 0
+        join blobs b on (b.run, b.match, b.sha256) = (p.run, p.match, p.replay_sha256)
         where (d.run = ? or r.name = ?) and r.environment = ?
               and d.match = any(?) and m.state = 'done'
         order by d.match, d.game, d.revision
@@ -362,23 +337,15 @@ def read_member(
         filters,
     )
     columns = [desc[0] for desc in query.description]
-    decisions: dict[tuple[int, int], list[Row]] = defaultdict(list)
+    legs: dict[tuple[int, int], LegEvidence] = {}
     for values in query.fetchall():
         row = dict(zip(columns, values, strict=True))
-        decisions[keys[row["match"]], row["game"]].append(row)
-    scores = {
-        (keys[key], game): float(score)
-        for key, game, score in db.execute(
-            """
-            select p.match, p.game, p.score
-            from plays p join matches m using (run, match) join runs r using (run)
-            where (p.run = ? or r.name = ?) and r.environment = ?
-                  and p.match = any(?) and m.state = 'done' and p.seat = 0
-            """,
-            filters,
-        ).fetchall()
-    }
-    return SearchEvidence(population, run, dict(decisions), scores)
+        key = keys[row["match"]], row["game"]
+        score = row.pop("score")
+        if key not in legs:
+            legs[key] = LegEvidence(float(score))
+        legs[key].decisions.append(row)
+    return SearchEvidence(population, run, legs)
 
 
 def read_runs(
@@ -419,7 +386,6 @@ def read_runs(
                 )
                 results.append(
                     read_member(
-                        db,
                         held,
                         delivery,
                         population,
@@ -466,12 +432,8 @@ def merge_retries(records: Sequence[SearchEvidence]) -> list[SearchEvidence]:
         tournaments[key] = SearchEvidence(
             record.population,
             replace(previous.run, deals=tuple(deals.values())),
-            previous.decisions
-            | {
-                leg: rows for leg, rows in record.decisions.items() if leg[0] in updated
-            },
-            previous.scores
-            | {leg: score for leg, score in record.scores.items() if leg[0] in updated},
+            previous.legs
+            | {key: leg for key, leg in record.legs.items() if key[0] in updated},
         )
     return list(tournaments.values())
 
@@ -524,34 +486,29 @@ def paired_control(
     allocation_anchor: str = "worlds32",
 ) -> SearchEvidence | None:
     run = record.run
+
+    def is_control(other: SearchRun) -> bool:
+        if (
+            isinstance(run.opponent, Code)
+            and run.candidate != RAW
+            and other.candidate == RAW
+        ):
+            return True
+        if run.pass_id.startswith("gates-") and other.pass_id == "confirm-winner":
+            arm = other.candidate
+            return arm.params.get("gate", "all") == "all" and run.candidate == gated(
+                arm, run.candidate.params["gate"]
+            )
+        return (
+            run.pass_id.startswith("allocation-")
+            and run.pass_id != other.pass_id
+            and other.pass_id == f"allocation-{allocation_anchor}"
+        )
+
     controls = [
         other
         for other in records
-        if comparable(record, other)
-        and (
-            (
-                isinstance(run.opponent, Code)
-                and run.candidate != RAW
-                and other.run.candidate == RAW
-            )
-            or (
-                run.pass_id.startswith("gates-")
-                and other.run.pass_id == "confirm-winner"
-                and other.run.candidate.params.get("gate", "all") == "all"
-                and run.candidate
-                == other.run.candidate.model_copy(
-                    update={
-                        "params": other.run.candidate.params
-                        | {"gate": run.candidate.params["gate"]}
-                    }
-                )
-            )
-            or (
-                run.pass_id.startswith("allocation-")
-                and run.pass_id != other.run.pass_id
-                and other.run.pass_id == f"allocation-{allocation_anchor}"
-            )
-        )
+        if comparable(record, other) and is_control(other.run)
     ]
     if len(controls) > 1:
         raise ValueError(f"{run.name}: select one held control tournament")
@@ -685,57 +642,58 @@ def first_divergence(search: Sequence[Row], raw: Sequence[Row]) -> tuple[str, st
 
 
 def paired_flips(
-    record: SearchEvidence, control: SearchEvidence | None
+    record: SearchEvidence, control: SearchEvidence
 ) -> tuple[Counter[tuple[str, str]], Counter[tuple[str, str]]]:
     positive: Counter[tuple[str, str]] = Counter()
     negative: Counter[tuple[str, str]] = Counter()
-    if control is not None:
-        for key in record.scores.keys() & control.scores.keys():
-            a, b = record.scores[key], control.scores[key]
-            if (a, b) not in ((1, 0), (0, 1)):
-                continue
-            bucket = first_divergence(record.decisions[key], control.decisions[key])
-            (positive if a == 1 else negative)[bucket] += 1
+    for key in record.legs.keys() & control.legs.keys():
+        search, raw = record.legs[key], control.legs[key]
+        if (search.score, raw.score) in ((1, 0), (0, 1)):
+            bucket = first_divergence(search.decisions, raw.decisions)
+            (positive if search.score == 1 else negative)[bucket] += 1
     return positive, negative
 
 
 @dataclass
-class BucketStats:
+class WidthStats:
     roots: int = 0
-    skipped: int = 0
     seconds: float = 0
+    q_noise: float = 0
+    split_roots: int = 0
+
+
+@dataclass
+class PolicyStats:
     searched: int = 0
     overrides: int = 0
     argmax_overrides: int = 0
     lift: float = 0
     lift_roots: int = 0
     agreement: int = 0
-    q_noise: float = 0
     split_roots: int = 0
-    branch_count: int = 0
-    live_branches: int = 0
-    horizon: float = 0
-
-    def add(self, row: Row) -> None:
-        self.roots += 1
-        self.skipped += bool(row["skipped"])
-        self.seconds += float(row["seconds"])
 
     def add_policy(self, override: bool, argmax_override: bool) -> None:
         self.searched += 1
         self.overrides += override
         self.argmax_overrides += argmax_override
 
-    def add_split(
-        self, lift: float | None, agreement: bool | None, q_noise: float | None
-    ) -> None:
-        if lift is not None:
-            self.lift += lift
+    def add_split(self, attribution: RootAttribution) -> None:
+        if attribution.q_lift is not None:
+            self.lift += attribution.q_lift
             self.lift_roots += 1
-        if agreement is not None and q_noise is not None:
-            self.agreement += agreement
-            self.q_noise += q_noise
+        if attribution.split_agreement is not None:
+            self.agreement += attribution.split_agreement
             self.split_roots += 1
+
+
+@dataclass
+class BucketStats(PolicyStats):
+    roots: int = 0
+    skipped: int = 0
+    seconds: float = 0
+    branch_count: int = 0
+    live_branches: int = 0
+    horizon: float = 0
 
     def add_leaf(self, row: Row, evidence: RootEvidence) -> None:
         branches = int(row["root_branches"])
@@ -759,56 +717,53 @@ def attribute_decisions(
     negative: Counter | None = None,
 ) -> str:
     buckets: dict[tuple[str, str], BucketStats] = defaultdict(BucketStats)
-    widths: dict[int, BucketStats] = defaultdict(BucketStats)
-    betas = {value: BucketStats() for value in BETAS}
+    widths: dict[int, WidthStats] = defaultdict(WidthStats)
+    betas = {value: PolicyStats() for value in BETAS}
+    replay_betas = sorted({beta, *BETAS})
     phase_plies: Counter[str] = Counter()
     phase_roots: Counter[str] = Counter()
     for row in rows:
         key = str(row["turn_phase"]), str(row["decision_kind"])
         bucket = buckets[key]
-        bucket.add(row)
+        bucket.roots += 1
+        bucket.skipped += bool(row["skipped"])
+        bucket.seconds += float(row["seconds"])
         if row["reason"] != "search":
             continue
         phase_plies[key[0]] += float(row["mean_leaf_ply"])
         phase_roots[key[0]] += 1
         width = widths[int(row["retained_offers"])]
-        width.add(row)
-        for group in (bucket, width):
-            group.add_policy(
-                row["action"] != row["raw_action"],
-                row["action"] != row["greedy_action"],
-            )
+        width.roots += 1
+        width.seconds += float(row["seconds"])
+        bucket.add_policy(
+            row["action"] != row["raw_action"], row["action"] != row["greedy_action"]
+        )
         stored = row["evidence"]
         if not isinstance(stored, str):
             continue
         evidence = RootEvidence(**json.loads(stored))
         worlds = int(row["root_branches"]) // len(evidence.actions)
         seed = int(row["seed"])
-        for value in sorted({beta, *BETAS}):
+        bucket.add_leaf(row, evidence)
+        if evidence.q_odd is not None:
+            width.q_noise += float(
+                np.sqrt(np.mean(np.subtract(evidence.q_even, evidence.q_odd) ** 2))
+            )
+            width.split_roots += 1
+        for value in replay_betas:
             attribution = attribute_root(evidence, worlds=worlds, beta=value, seed=seed)
             if value in betas:
                 counterfactual = betas[value]
-                counterfactual.add(row)
                 counterfactual.add_policy(
                     attribution.override, attribution.argmax_override
                 )
-                counterfactual.add_split(
-                    attribution.q_lift,
-                    attribution.split_agreement,
-                    attribution.split_q_rms,
-                )
+                counterfactual.add_split(attribution)
             if value == beta:
                 if attribution.action != row["action"]:
                     raise ValueError(
                         "stored flat search choice does not replay at the played beta"
                     )
-                for group in (bucket, width):
-                    group.add_split(
-                        attribution.q_lift,
-                        attribution.split_agreement,
-                        attribution.split_q_rms,
-                    )
-                    group.add_leaf(row, evidence)
+                bucket.add_split(attribution)
 
     show_flips = positive is not None
     positive = positive or Counter()
@@ -855,10 +810,10 @@ def attribute_decisions(
         "| ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for value, b in betas.items():
-        if b.roots:
+        if b.searched:
             lines.append(
-                f"| {value:g} | {b.roots} | {fmt_average(b.overrides, b.roots, '.1%')} | "
-                f"{fmt_average(b.argmax_overrides, b.roots, '.1%')} | {fmt_average(b.lift, b.lift_roots, '+.3f')} ({b.lift_roots}) | "
+                f"| {value:g} | {b.searched} | {fmt_average(b.overrides, b.searched, '.1%')} | "
+                f"{fmt_average(b.argmax_overrides, b.searched, '.1%')} | {fmt_average(b.lift, b.lift_roots, '+.3f')} ({b.lift_roots}) | "
                 f"{fmt_average(b.agreement, b.split_roots, '.1%')} |"
             )
     return "\n".join(lines)
@@ -872,12 +827,7 @@ def attribute(records: Sequence[SearchEvidence]) -> str:
         vs_heuristic = isinstance(record.run.opponent, Code)
         control = paired_control(record, records) if vs_heuristic else None
         positive, negative = paired_flips(record, control) if control else (None, None)
-        rows = [
-            row
-            for game in record.decisions.values()
-            for row in game
-            if row["seat"] == 0
-        ]
+        rows = record.candidate_decisions()
         opponent = opponent_name(record.run.opponent)
         sections.append(
             f"### {record.population.upper()} {record.run.pass_id} vs {opponent}"
@@ -932,10 +882,7 @@ def smoke(population: Population, deals: int, horizon: str = "fixed-depth") -> s
             checkpoint = smoke_checkpoint(root / "fixture.safetensors")
             corpus = population_input(population)
             if horizon == "fixed-depth":
-                arm = flat(0.05, worlds=2, depth=2)
-                arm = arm.model_copy(
-                    update={"params": {**arm.params, "gate": "no_mana_payment"}}
-                )
+                arm = gated(flat(0.05, worlds=2, depth=2), "no_mana_payment")
             else:
                 arm = turn_boundary(0.05, horizon, worlds=2)
             (job,) = search_eval_jobs(
@@ -963,20 +910,14 @@ def smoke(population: Population, deals: int, horizon: str = "fixed-depth") -> s
                     result = play_search_match(
                         match,
                         policies=policies,
-                        pairing=partial(pairing, population=population),
+                        pairing=search_pairing if population == "tla" else fdn_pairing,
                     )
                     evaluation.store(match, require_full_offers(result))
             (stored,) = read_runs(track, ("smoke",), evidence=True)
-            verified = len(stored.scores)
+            verified = len(stored.legs)
             if verified != 4 * deals:
                 raise ValueError(f"{verified}/{4 * deals} replay-verified legs")
-            decisions = [
-                row
-                for game in stored.decisions.values()
-                for row in game
-                if row["seat"] == 0
-            ]
-            table = attribute_decisions(decisions, beta=0.05)
+            table = attribute_decisions(stored.candidate_decisions(), beta=0.05)
             return f"{population.upper()} · {verified}/{4 * deals} replay-verified legs · 0 truncated games\n\n{table}"
     finally:
         torch.set_num_threads(threads)
