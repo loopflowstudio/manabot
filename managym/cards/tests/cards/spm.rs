@@ -1606,7 +1606,7 @@ fn raging_goblinoids_attacks_the_turn_it_enters() {
     use crate::support::{
         game::five_color_setup,
         inspect::keywords,
-        play::{attack_with, enter_and_settle, settle},
+        play::{attack_with, enter_and_settle},
     };
     use managym::{flow::turn::StepKind, state::card::Keyword};
     let mut s = five_color_setup(&["Raging Goblinoids"]);
