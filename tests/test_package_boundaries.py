@@ -256,6 +256,7 @@ _TORCH_FREE_MODULES = (
         if path.stem != "__init__"
     ),
     "manabot.eval.tla_trophy_deals",
+    "manabot.eval.forge.run",
     "manabot.verify.games",
 )
 
