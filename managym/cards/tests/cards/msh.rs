@@ -6044,3 +6044,19 @@ fn roxxon_brutes_counters_a_creature_on_the_second_draw_only() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+/// Crossbones triggers on only the first other Villain to enter each turn.
+#[test]
+fn crossbones_triggers_once_each_turn() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["Crossbones, Malicious Mercenary", "Knight of Wundagore"]);
+    let crossbones = s.force_permanent_on_battlefield(0, "Crossbones, Malicious Mercenary");
+    enter_and_settle(&mut s, "Knight of Wundagore");
+    settle(&mut s);
+    assert_eq!(pt(&s, crossbones), (4, 4));
+    assert_eq!(s.life(1), 18);
+    enter_and_settle(&mut s, "Knight of Wundagore");
+    settle(&mut s);
+    assert_eq!(pt(&s, crossbones), (4, 4));
+    assert_eq!(s.life(1), 18);
+}
