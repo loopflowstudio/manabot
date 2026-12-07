@@ -303,7 +303,9 @@ fn obliterating_bolt() -> CardDefinition {
 }
 
 fn loran_of_the_third_path() -> CardDefinition {
-    use managym_state::ability::{Ability, PlayerSelector, TargetRequirement, TargetSpec, TriggerSubject};
+    use managym_state::ability::{
+        Ability, PlayerSelector, TargetRequirement, TargetSpec, TriggerSubject,
+    };
     use managym_state::card::{ActivatedAbilityDefinition, Keyword, Keywords};
     use managym_state::payment::How;
     let text_box = "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.";

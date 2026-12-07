@@ -3345,14 +3345,7 @@ impl Game {
             ManaProduction::Bonus { source, .. } => Some(*source),
         }
         .map(|source| self.mana_origin(source));
-        let multiplied = match production {
-            ManaProduction::Output {
-                tapped: Some(tapped),
-                ..
-            } => mana.times(tapped.multiplier),
-            _ => mana.clone(),
-        };
-        self.state.mana_pool_mut(player).add(&multiplied, origin);
+        self.state.mana_pool_mut(player).add(mana, origin);
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
                 ManaProduction::Output { source, .. } => {
@@ -3372,7 +3365,7 @@ impl Game {
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, &multiplied, bonuses, resume.take())
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
             }
             ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {

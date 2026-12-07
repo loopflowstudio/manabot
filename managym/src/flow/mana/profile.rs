@@ -13,6 +13,7 @@ use crate::state::{
 pub(in crate::flow) struct BoardArithmeticProfile {
     pub(super) triggers: bool,
     pub(super) stateful_triggers: bool,
+    pub(super) mana_multipliers: bool,
     pub(super) writes_non_pt: bool,
     stateful_abilities: bool,
     damage_replacements: bool,
@@ -277,6 +278,7 @@ impl BoardArithmeticProfile {
             // abilities add to it, so taps read the board the same way.
             ReplacementEffect::MultiplyTappedMana { predicate, .. } => {
                 self.triggers = true;
+                self.mana_multipliers = true;
                 self.stateful_triggers |= *predicate
                     != (CardPredicate {
                         card_type: predicate.card_type,
@@ -318,6 +320,7 @@ impl BoardArithmeticProfile {
     pub(in crate::flow) fn merge(&mut self, other: Self) {
         self.triggers |= other.triggers;
         self.stateful_triggers |= other.stateful_triggers;
+        self.mana_multipliers |= other.mana_multipliers;
         self.writes_non_pt |= other.writes_non_pt;
         self.stateful_abilities |= other.stateful_abilities;
         self.damage_replacements |= other.damage_replacements;

@@ -7,7 +7,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope, TriggeredManaAbility, TriggeredManaOutput,
+        Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
+        TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::Modification,
     mana::ManaCost,

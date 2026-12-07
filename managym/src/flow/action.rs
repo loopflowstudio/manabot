@@ -263,9 +263,15 @@ impl Game {
                 }
                 if ability.is_simple_mana_tap() {
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
+                    let factor = self.tap_multiplier(*player, *permanent);
+                    let choices: Vec<_> = ability
+                        .mana_choices()?
+                        .iter()
+                        .map(|choice| choice.times(factor))
+                        .collect();
                     return Some(format!(
                         "Tap {name} for {}",
-                        mana_choices_description(&ability.mana_choices()?)
+                        mana_choices_description(&choices)
                     ));
                 }
                 if !ability.has_grantor_cost() {
@@ -324,7 +330,7 @@ impl Game {
                 Some(format!("Tap {name} to pay {}", tap_payments_text(&options)))
             }
             // A fixed source tapped while an announced or resolution mana cost is paid.
-            Action::TapForMana { permanent, .. }
+            Action::TapForMana { player, permanent }
                 if (self.state.suspended_decision.is_none()
                     && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))))
                     || matches!(
@@ -334,7 +340,8 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let output = crate::flow::mana::fixed_output(&self.characteristics(*permanent));
+                let output = crate::flow::mana::fixed_output(&self.characteristics(*permanent))
+                    .times(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
             Action::TurnFaceUp { object, .. } => Some(format!(

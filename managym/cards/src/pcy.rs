@@ -1,8 +1,6 @@
 //! Prophecy.
 use managym_state::{
-    ability::{
-        Ability, Actor, Effect, EffectValue, PaymentCost, PlayerSelector, TriggerCondition,
-    },
+    ability::{Ability, Actor, Effect, EffectValue, PaymentCost, PlayerSelector, TriggerCondition},
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     mana::ManaCost,
     predicate::CardPredicate,
@@ -13,7 +11,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 }
 
 fn rhystic_study() -> CardDefinition {
-    let text_box = "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.";
+    let text_box =
+        "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.";
     let you_may_draw = Effect::choose_one(vec![
         vec![Effect::draw_cards(EffectValue::Fixed(1))],
         vec![],

@@ -5791,10 +5791,15 @@ impl Game {
         let view = self.characteristics(permanent);
         // A ManaChoice retains the output, not the ability index. If the
         // source could have paid an additional cost for these modes, ask.
-        let mut candidates = view
-            .activated_abilities
-            .iter()
-            .filter(|ability| ability.mana_choices().as_ref() == Some(choices));
+        let mut candidates = view.activated_abilities.iter().filter(|ability| {
+            ability.mana_choices().is_some_and(|printed| {
+                printed.len() == choices.len()
+                    && printed
+                        .iter()
+                        .zip(choices)
+                        .all(|(printed, scaled)| &printed.times(tapped.multiplier) == scaled)
+            })
+        });
         if !candidates
             .next()
             .is_some_and(|ability| ability.is_simple_mana_tap())
@@ -5888,18 +5893,6 @@ impl Game {
 
     fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> (Mana, Vec<Obligation>) {
         let mut pool = self.pooled_mana(player);
-        let multiplied = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
-            Some(Decision::ManaChoice {
-                production:
-                    ManaProduction::Output {
-                        tapped: Some(tapped),
-                        ..
-                    },
-                ..
-            }) => mana.times(tapped.multiplier),
-            _ => mana.clone(),
-        };
-        let mana = &multiplied;
         pool.add(mana);
         let mut obligations = self.payment_obligations(player);
         if let Some(SuspendedResolution {
@@ -6362,11 +6355,19 @@ impl Game {
             caller,
             resume,
         } = pending;
+        // The choices hold the replaced mana (CR 614.1), so every consumer
+        // reads what the tap actually produces.
+        let mut choices = self.upfront_mana_outputs(player, source, &output, chosen.as_deref());
+        if let Some(tapped) = &tapped {
+            for choice in &mut choices {
+                *choice = choice.times(tapped.multiplier);
+            }
+        }
         let caller = SuspendedResolution {
             frame: caller,
             decision: Decision::ManaChoice {
                 player,
-                choices: self.upfront_mana_outputs(player, source, &output, chosen.as_deref()),
+                choices,
                 production: ManaProduction::Output { source, tapped },
                 resume,
             },
@@ -6396,6 +6397,7 @@ impl Game {
     fn produce_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> Option<Box<Decision>> {
         let permanent = tap.permanent;
         let activation = tap.activated_index;
+        let prescaled = tap.output.is_some();
         let produced = tap
             .output
             .unwrap_or_else(|| fixed_output(&self.characteristics(permanent)));
@@ -6422,7 +6424,12 @@ impl Game {
         self.emit_ability_activated(player, source);
         let origin = self.mana_origin(source);
         let tapped = self.tapped_for_mana(player, permanent);
-        let produced = produced.times(tapped.multiplier);
+        // A witness's activation output already carries the multiplier.
+        let produced = if prescaled {
+            produced
+        } else {
+            produced.times(tapped.multiplier)
+        };
         self.state
             .mana_pool_mut(player)
             .add(&produced, Some(origin));
@@ -6577,7 +6584,10 @@ impl Game {
     /// The product of every production replacement `producer` tapping
     /// `permanent` for mana meets (CR 614.1): Nyxbloom Ancient's triple,
     /// compounding across copies. Bonus mana added afterward is never scaled.
-    fn tap_multiplier(&self, producer: PlayerId, permanent: PermanentId) -> u8 {
+    pub(crate) fn tap_multiplier(&self, producer: PlayerId, permanent: PermanentId) -> u8 {
+        if !self.with_layer_board(|board| board.arithmetic.mana_multipliers) {
+            return 1;
+        }
         self.functioning_replacements(None)
             .filter_map(|(_, controller, _, effect)| match effect {
                 ReplacementEffect::MultiplyTappedMana {
@@ -6585,7 +6595,11 @@ impl Game {
                     predicate,
                     multiplier,
                 } if who.includes(controller, producer)
-                    && self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept) =>
+                    && self.permanent_matches_predicate(
+                        permanent,
+                        predicate,
+                        Asker::SourceNotKept,
+                    ) =>
                 {
                     Some(*multiplier)
                 }

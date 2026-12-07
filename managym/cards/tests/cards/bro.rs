@@ -739,9 +739,10 @@ fn loran_destroys_an_artifact_on_entry_then_taps_for_a_shared_draw() {
     assert!(!offered_targets(&s).contains(&Target::Permanent(
         s.battlefield_permanents_named(1, "Gray Ogre")[0]
     )));
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ring)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == ring),
+    );
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
     let loran = s.battlefield_permanents_named(0, "Loran of the Third Path")[0];

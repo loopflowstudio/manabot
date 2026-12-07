@@ -2,8 +2,8 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector, TargetRequirement,
-        TargetSpec,
+        Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
+        TargetRequirement, TargetSpec,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
@@ -13,7 +13,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![druid_of_the_cowl(), heroic_intervention(), fatal_push(), sram_senior_edificer()]
+    vec![
+        druid_of_the_cowl(),
+        heroic_intervention(),
+        fatal_push(),
+        sram_senior_edificer(),
+    ]
 }
 
 fn heroic_intervention() -> CardDefinition {

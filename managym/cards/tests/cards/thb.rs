@@ -183,7 +183,10 @@ fn two_nyxbloom_ancients_multiply_a_tap_ninefold() {
         &mut s,
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
     );
-    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGGGGGGGG"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("GGGGGGGGG")
+    );
 }
 
 /// Kinnan's bonus is added after the tap's mana is tripled and is not
@@ -211,4 +214,29 @@ fn nyxbloom_ancient_triples_before_kinnan_adds_its_bonus() {
         |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
     );
     assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+}
+
+/// CR 614.1: an automatic payment that taps a choice-mana source scales its
+/// output once. One Nyxbloom Ancient turns Chromatic Lantern's mana into three,
+/// so paying {G} leaves two, never eight.
+#[test]
+fn nyxbloom_ancient_scales_an_automatic_payment_once() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::{cast, pay_rest};
+    let mut s =
+        five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern", "Llanowar Elves"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let birds = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    s.game_mut().state.permanents[birds]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Llanowar Elves");
+    pay_rest(&mut s);
+    assert!(s.game().state.permanents[birds].as_ref().unwrap().tapped);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
