@@ -4266,7 +4266,7 @@ fn squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself() {
 fn okoye_gives_first_strike_to_attacking_tokens_only() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{attack_with, enter_and_settle, pass_until},
     };
     use managym::{
@@ -4328,7 +4328,7 @@ fn ready(s: &mut Table, id: PermanentId) {
 fn luke_cage_attacking_alone_pumps_and_becomes_indestructible() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{attack_with, attack_with_group, pass_until},
     };
     use managym::state::card::Keyword;
@@ -4514,7 +4514,7 @@ fn super_skrull_makes_a_wall_and_pumps_itself() {
 fn patriot_gives_another_creature_power_and_hexproof() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{activate, enter_and_settle, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -4576,7 +4576,7 @@ fn panther_pounce_investigates_when_the_creature_target_is_gone() {
 fn falcon_winged_wonder_creates_a_legendary_flying_redwing() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{cast, spend_colorless},
     };
     let mut s = five_color_setup(&["Falcon, Winged Wonder"]);
@@ -4939,7 +4939,7 @@ fn guerrilla_gorilla_destroys_noncreature_artifacts_and_enchantments() {
 fn ghost_spectral_saboteur_has_flash_and_cannot_be_blocked() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{attack_with, pass_until},
     };
     for name in ["Ghost, Spectral Saboteur", "Gray Ogre"] {
@@ -5019,7 +5019,7 @@ fn avengers_under_siege_spares_villains_and_counts_them_for_treasure() {
 fn captain_americas_shield_grants_vigilance_and_taps_a_defender_on_attack() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{activate, attack_with, pass_until, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -5107,7 +5107,7 @@ fn stark_industries_executive_taps_for_a_treasure() {
 fn vibranium_energy_daggers_equip_pumps_two_two() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, permanent},
+        inspect::keywords,
         play::{activate, spend_colorless},
     };
     use managym::state::card::Keyword;
@@ -7304,9 +7304,7 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
 fn opponent_counters_do_not_grant_beast_flying_or_kid_loki_hexproof() {
     use crate::support::{game::five_color_setup, inspect::keywords};
     use managym::state::{
-        card::Keyword,
-        game_object::PlayerId,
-        permanent::CounterKind::PlusOnePlusOne,
+        card::Keyword, game_object::PlayerId, permanent::CounterKind::PlusOnePlusOne,
     };
     let mut s = five_color_setup(&["Beast, Erudite Aerialist", "Kid Loki", "Gray Ogre"]);
     let beast = s.force_permanent_on_battlefield(0, "Beast, Erudite Aerialist");
@@ -7711,6 +7709,68 @@ fn the_ruinous_wrecking_crew_chooses_up_to_x_modes() {
     }
 }
 
+/// X = 5 is capped at the four modes, each chosen once; destroying a token
+/// and the symmetric sacrifice both resolve.
+#[test]
+fn the_ruinous_wrecking_crew_caps_at_four_modes_and_resolves_token_and_sacrifice() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+        play::cast,
+    };
+    let mut s = five_color_setup(&["The Ruinous Wrecking Crew", "Gray Ogre", "Heroic Feast"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.game_mut().state.players[1].life = 20;
+    cast(&mut s, "Heroic Feast");
+    resolve_top(&mut s);
+    settle(&mut s);
+    let food = permanent_named(&s, "Food Token");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "The Ruinous Wrecking Crew");
+    choose_mode(&mut s, 5);
+    resolve_top(&mut s);
+    let crew = permanent_named(&s, "The Ruinous Wrecking Crew");
+    assert_eq!(counters(&s, crew), 5);
+    assert_eq!(modes_offered(&s), [0, 1, 2, 3]);
+    use managym::state::game_object::Target;
+    for mode in [0, 1, 2, 3] {
+        choose_mode(&mut s, mode);
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(
+                s.choose_target(Target::Permanent(food))
+                    || s.choose_target(Target::Player(PlayerId(1)))
+            );
+        }
+    }
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::Modal,
+        "four modes max"
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[food].is_none(), "token destroyed");
+    assert_eq!(s.game().state.players[1].life, 18);
+    // The opponent sacrificed Gray Ogre (their only creature).
+    assert!(s.game().state.permanents[ogre].is_none());
+    // Mode 3 made the Crew's controller sacrifice the Crew itself.
+    assert!(s.game().state.permanents[crew].is_none());
+}
+
+/// Entering without being cast has X = 0: no counters and no modes.
+#[test]
+fn the_ruinous_wrecking_crew_entering_uncast_has_no_counters_or_modes() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, permanent_named},
+    };
+    let mut s = five_color_setup(&["The Ruinous Wrecking Crew"]);
+    s.force_permanent_on_battlefield(0, "The Ruinous Wrecking Crew");
+    settle(&mut s);
+    let crew = permanent_named(&s, "The Ruinous Wrecking Crew");
+    assert_eq!(counters(&s, crew), 0);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+}
+
 #[test]
 fn heroic_feast_bounds_its_targets_by_life_gained() {
     use crate::support::{
@@ -7784,11 +7844,7 @@ fn settle_with_targets(
 /// modes are bounded by the number of payments.
 #[test]
 fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::hand,
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman", "Gray Ogre", "Mountain"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -7830,10 +7886,7 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
 /// payment to choose and no reflexive trigger (CR 603.12).
 #[test]
 fn hawkeye_without_mana_makes_no_prompt_and_no_trigger() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman"]);
     let hawkeye = s.force_permanent_on_battlefield(0, "Hawkeye, Master Marksman");
@@ -7851,11 +7904,7 @@ fn hawkeye_without_mana_makes_no_prompt_and_no_trigger() {
 /// Hawkeye's Explosive mode targets a player with an ability; run it with
 /// `loki_seat` owning Loki and return (Loki owner's hand before, after).
 fn hawkeye_explosive_with_loki(loki_seat: usize) -> (usize, usize) {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        inspect::hand,
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, inspect::hand, play::attack_with};
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&[
         "Hawkeye, Master Marksman",
@@ -7898,10 +7947,7 @@ fn loki_ignores_an_opponents_ability_that_targets_a_player() {
 /// Declining the payment makes no reflexive trigger.
 #[test]
 fn hawkeye_declining_the_payment_makes_no_trigger() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup},
-        play::attack_with,
-    };
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
     use managym::flow::turn::StepKind;
     let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman", "Mountain"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -7986,6 +8032,127 @@ fn cosmic_cube_offers_only_cards_within_the_greatest_attacking_power() {
         .iter()
         .enumerate()
         .all(|(i, o)| i == 2 || bottom.contains(o)));
+}
+
+/// Every `id` number anywhere in `value`.
+fn json_ids(value: &serde_json::Value, out: &mut Vec<i64>) {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (key, v) in map {
+                if key == "id" {
+                    out.extend(v.as_i64());
+                }
+                json_ids(v, out);
+            }
+        }
+        serde_json::Value::Array(items) => items.iter().for_each(|v| json_ids(v, out)),
+        _ => {}
+    }
+}
+
+fn opponent_sees(
+    s: &crate::support::game::Scenario,
+    objects: &[managym::state::game_object::ObjectId],
+) -> bool {
+    let json: serde_json::Value = serde_json::from_str(
+        &managym::agent::observation::Observation::for_player(s.game(), PlayerId(1)).to_json(),
+    )
+    .unwrap();
+    let mut ids = Vec::new();
+    json_ids(&json, &mut ids);
+    objects
+        .iter()
+        .any(|o| ids.contains(&(s.game().state[*o].id.0 as i64)))
+}
+
+/// The opponent's viewer never contains the six looked-at cards, before,
+/// during or after the window.
+#[test]
+fn cosmic_cube_hides_the_six_cards_from_the_opponent() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Cosmic Cube", "Hill Giant", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Cosmic Cube");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Craw Wurm",
+            "Craw Wurm",
+            "Craw Wurm",
+            "Craw Wurm",
+            "Hill Giant",
+        ],
+    );
+    assert!(!opponent_sees(&s, &top));
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(!opponent_sees(&s, &top), "hidden during the window");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(!opponent_sees(&s, &top), "hidden after the window");
+}
+
+/// CR 608.2h: if every attacker is gone before the trigger resolves, the
+/// greatest attacking power is 0, so nothing nonzero-valued is offered and
+/// all six go to the bottom.
+#[test]
+fn cosmic_cube_with_no_attackers_left_offers_nothing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{library, zone_of},
+        play::{attack_with, bolt},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Cosmic Cube",
+        "Hill Giant",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Hill Giant",
+        "Hill Giant",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Cosmic Cube");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Gray Ogre",
+            "Hill Giant",
+            "Gray Ogre",
+            "Hill Giant",
+        ],
+    );
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, giant);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected Cosmic Cube's attack trigger".into(),
+    );
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    bolt(&mut s, giant);
+    assert!(
+        s.game().state.permanents[giant].is_none(),
+        "Hill Giant died"
+    );
+    settle(&mut s);
+    assert!(top
+        .iter()
+        .all(|o| zone_of(&s, *o) == Some(ZoneType::Library)));
+    assert_eq!(s.game().state.stack_objects.len(), 0);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(6).collect();
+    assert!(top.iter().all(|o| bottom.contains(o)));
 }
 
 /// Declining leaves all six on the bottom.
@@ -8621,7 +8788,7 @@ fn decoy_ploy_returns_a_villain_and_a_hero() {
 
 #[test]
 fn epic_fight_doubles_before_fighting_when_both_modes_are_chosen() {
-    use crate::support::{game::five_color_setup, inspect::permanent};
+    use crate::support::game::five_color_setup;
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Epic Fight", "Gray Ogre", "Hill Giant"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
@@ -8817,7 +8984,7 @@ fn k_un_lun_warrior_draws_only_when_it_discards() {
 fn super_strength_grants_pump_trample_and_ward_only_while_attached() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{keywords, observed, permanent_of},
+        inspect::{keywords, permanent_of},
         play::cast,
     };
     use managym::state::{card::Keyword, game_object::Target};
@@ -8835,11 +9002,7 @@ fn super_strength_grants_pump_trample_and_ward_only_while_attached() {
 
 #[test]
 fn super_speed_gives_first_strike_this_turn_and_lasting_haste() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{keywords, observed},
-        play::cast,
-    };
+    use crate::support::{game::five_color_setup, inspect::keywords, play::cast};
     use managym::state::{card::Keyword, game_object::Target};
     let mut s = five_color_setup(&["Super Speed", "Gray Ogre"]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
