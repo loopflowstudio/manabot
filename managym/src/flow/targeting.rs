@@ -133,6 +133,7 @@ struct TargetContext<'a> {
     identity: Option<AbilitySource>,
     x: i32,
     kicked: bool,
+    follows_departure: bool,
     producer: TargetProducer<'a>,
 }
 
@@ -143,6 +144,7 @@ impl TargetContext<'_> {
             identity: Some(AbilitySource::new(object, None)),
             x: i32::from(cast.x),
             kicked: cast.kicked,
+            follows_departure: false,
             producer: TargetProducer::Spell { object, cast },
         }
     }
@@ -153,6 +155,7 @@ impl TargetContext<'_> {
             identity: Some(trigger.source_identity),
             x: trigger.x,
             kicked: trigger.kicked,
+            follows_departure: trigger.follows_departure,
             producer: TargetProducer::Trigger,
         }
     }
@@ -248,6 +251,7 @@ impl Game {
                 .map(|object| AbilitySource::new(object, Some(object))),
             x,
             kicked: false,
+            follows_departure: false,
             producer: TargetProducer::Activation {
                 source,
                 index,
@@ -283,10 +287,14 @@ impl Game {
             None => self.targeting_source(player, identity.object()),
         };
         let raw = |requirement| {
-            self.targets_for_characteristics(requirement, identity, targeting, context.x)
-                .filter(|target| {
-                    spell.is_none_or(|(object, _)| *target != Target::StackSpell(object))
-                })
+            self.targets_for_characteristics(
+                requirement,
+                identity,
+                targeting,
+                context.x,
+                context.follows_departure,
+            )
+            .filter(|target| spell.is_none_or(|(object, _)| *target != Target::StackSpell(object)))
         };
         let pricing = match context.producer {
             TargetProducer::Activation {
@@ -509,6 +517,7 @@ impl Game {
                     .identity
                     .map(|source| AbilitySource::exact(source.object())),
                 context.x,
+                context.follows_departure,
             );
             self.effect_value(amount, &frame).max(0)
         });
@@ -924,7 +933,7 @@ impl Game {
                 .total_mana_value_at_most
                 .as_ref()
                 .is_none_or(|limit| {
-                    let frame = EffectFrame::at_announcement(controller, None, x);
+                    let frame = EffectFrame::at_announcement(controller, None, x, false);
                     let total: u32 = chosen
                         .clone()
                         .chain([target])

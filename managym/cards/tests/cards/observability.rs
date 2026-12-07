@@ -613,7 +613,6 @@ fn duration_code(duration: EffectDuration) -> f32 {
 /// The token each `ObjectSelector` contributes; no wildcard.
 fn selector_token(selector: &ObjectSelector) -> &'static str {
     match selector {
-        ObjectSelector::ExactSource => "ObjectSelector::ExactSource",
         ObjectSelector::This => "ObjectSelector::This",
         ObjectSelector::Affected => "ObjectSelector::Affected",
         ObjectSelector::ClauseTarget(_) => "ObjectSelector::ClauseTarget",
@@ -650,10 +649,9 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 34] {
+fn selector_witnesses() -> [ObjectSelector; 33] {
     [
         ObjectSelector::Affected,
-        ObjectSelector::ExactSource,
         ObjectSelector::This,
         ObjectSelector::Target(TargetSpec::creature()),
         ObjectSelector::Targets(TargetSpec::creature()),
