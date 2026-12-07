@@ -1661,7 +1661,12 @@ impl Game {
         // Sneak is forced when it is the only timing; with flash or another
         // timely permission it is an ordinary optional cost (CR 702.190a).
         if cast.spell(&self.state[object]).sneak_cost().is_some()
-            && (cast.kicked || cast.free || !self.can_sneak(player))
+            && (cast.kicked
+                || cast.free
+                || self
+                    .cast_play_permission(object, cast)
+                    .is_some_and(|permission| permission.terms.cost.is_alternative())
+                || !self.can_sneak(player))
         {
             return Some(cast);
         }
@@ -1671,7 +1676,11 @@ impl Game {
             return if self.can_pay_cast(player, object, cast) {
                 None
             } else {
-                Some(CastChoices { free: true, ..cast })
+                Some(CastChoices {
+                    free: true,
+                    x: 0,
+                    ..cast
+                })
             };
         }
         let kicked = CastChoices {
@@ -1733,13 +1742,14 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        if cast.free || cast.resolving || cast.spell(&self.state[object]).cast_option().is_some()
-        {
+        if cast.free || cast.resolving || cast.spell(&self.state[object]).cast_option().is_some() {
             return false;
         }
         let permission = self.cast_play_permission(object, cast);
         !permission.is_some_and(|permission| permission.terms.cost.is_alternative())
-            && !self.matching_free_cast_grants(player, object, cast).is_empty()
+            && !self
+                .matching_free_cast_grants(player, object, cast)
+                .is_empty()
     }
 
     /// Whether `object` has an alternative cost `player` may choose now: an
@@ -1819,7 +1829,12 @@ impl Game {
         }
         self.pending_choice = None;
         let cast = if self.free_cast_offered(player, object, cast) {
-            CastChoices { free: pay, ..cast }
+            CastChoices {
+                free: pay,
+                // CR 107.3b: a free cast fixes X at zero.
+                x: if pay { 0 } else { cast.x },
+                ..cast
+            }
         } else {
             cast.with_optional_cost(&self.state[object], pay)
         };

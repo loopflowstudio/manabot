@@ -2607,9 +2607,7 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 // host is the source, whoever controls them.
                 let host = self.source.and_then(|source| source.permanent);
                 for &id in eval.live {
-                    if host.is_some()
-                        && eval.input.attached(id) == host
-                        && eval.input.phased_in(id)
+                    if host.is_some() && eval.input.attached(id) == host && eval.input.phased_in(id)
                     {
                         visit(eval.input.permanent(id).object, Some(id));
                     }

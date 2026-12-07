@@ -659,6 +659,10 @@ pub enum TriggerCondition {
         /// ("a spell you don't own").
         #[serde(skip_serializing_if = "Actor::is_any")]
         owner: Actor,
+        /// The zone the spell was cast from ("from your hand"), read as it
+        /// is cast so a later counter or exile can't change the answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cast_from: Option<ZoneType>,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -978,9 +982,6 @@ pub enum Condition {
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
-    /// Resolution only: the spell whose casting triggered the ability was
-    /// cast (not copied) from `zone` ("cast a black spell from your hand").
-    TriggeringSpellCastFrom(ZoneType),
     /// The spell whose casting triggered the ability, as it is or last
     /// existed on the stack, was cast with mana an object matching
     /// [predicate] produced ("if mana from a Treasure was spent to cast
@@ -1032,7 +1033,16 @@ impl TriggerCondition {
             nth: None,
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
+            cast_from: None,
         }
+    }
+
+    /// Restrict a cast trigger to spells cast from `zone`.
+    pub fn from_zone(mut self, zone: ZoneType) -> Self {
+        if let Self::Casts { cast_from, .. } = &mut self {
+            *cast_from = Some(zone);
+        }
+        self
     }
 
     /// "At the beginning of [whose] [step]".
@@ -1240,8 +1250,7 @@ impl Condition {
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
-            | Self::TriggeringSpellMatches(_)
-            | Self::TriggeringSpellCastFrom(_) => read == ContextRead::TriggeringObject,
+            | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::AttachedMatches(_) => read == ContextRead::SourceAttachment,
             Self::Kicked => read == ContextRead::SourceCastPayment,
             Self::TriggeringSpellManaFrom(_) => matches!(
@@ -1293,7 +1302,6 @@ impl Condition {
             Self::TriggeringSpellManaFrom(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
-            Self::TriggeringSpellCastFrom(_) => Needs::FRAME.union(Needs::TRIGGERING),
             Self::TriggeringSpellMatches(predicate) => Needs::FRAME
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(predicate)),
@@ -2550,10 +2558,7 @@ pub enum ObjectSelector {
     },
     /// Cards a player target of an earlier or the active clause owns in a
     /// zone ("that player's hand"); the clause declares that player target.
-    ClausePlayersZone {
-        clause: usize,
-        zone: ZoneType,
-    },
+    ClausePlayersZone { clause: usize, zone: ZoneType },
     /// Every object any member selects ("a card in their hand or that
     /// creature"), without duplicates.
     Union(Vec<ObjectSelector>),
@@ -4621,9 +4626,9 @@ impl ObjectSelector {
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
-            Self::Union(members) => members
-                .iter()
-                .fold(Needs::default(), |needs, member| needs.union(member.needs())),
+            Self::Union(members) => members.iter().fold(Needs::default(), |needs, member| {
+                needs.union(member.needs())
+            }),
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }

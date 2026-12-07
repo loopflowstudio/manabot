@@ -495,8 +495,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             who,
             predicate,
             nth,
-            targets,
-        } => {
+            targets, .. } => {
             let spell = predicate_description(predicate, "spell");
             let spell = match owner {
                 Actor::AnyPlayer => spell,
@@ -1255,9 +1254,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "that spell is a {}",
             predicate_description(predicate, "spell")
         ),
-        Condition::TriggeringSpellCastFrom(zone) => {
-            format!("it was cast from {}", zone_phrase(*zone))
-        }
         Condition::TargetCardExiled(predicate) => format!(
             "a {} was exiled this way",
             predicate_description(predicate, "card")
@@ -1603,7 +1599,9 @@ fn relation_description(relation: Option<crate::state::ability::TargetRelation>)
                 clause + 1
             )
         }
-        Some(TargetRelation::OtherThanHost) => " other than the enchanted or equipped permanent".into(),
+        Some(TargetRelation::OtherThanHost) => {
+            " other than the enchanted or equipped permanent".into()
+        }
         Some(TargetRelation::OwnedByEarlier(clause)) => {
             format!(" owned by the player targeted in clause {}", clause + 1)
         }
@@ -2164,7 +2162,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {
-                    format!("number of {} mana symbols in the mana cost", color_word(*color))
+                    format!(
+                        "number of {} mana symbols in the mana cost",
+                        color_word(*color)
+                    )
                 }
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
@@ -3600,7 +3601,9 @@ fn continuous_description_in(
         }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");
-            format!("the next {spells} {subject} cast can be cast without paying its mana cost{until}")
+            format!(
+                "the next {spells} {subject} cast can be cast without paying its mana cost{until}"
+            )
         }
         Modification::CombatRule(rule) => {
             format!("{subject} {}{until}", combat_rule_description(*rule))
@@ -4028,6 +4031,7 @@ mod tests {
                     who: Actor::Opponent,
                     predicate: CardPredicate::creature(),
                     nth: Some(2),
+                    cast_from: None,
                 },
                 "Whenever an opponent casts their second creature spell each turn",
             ),
@@ -4310,6 +4314,7 @@ mod tests {
                     predicate: CardPredicate::default(),
                     nth: None,
                     targets: SpellTargetFilter::Any,
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![
@@ -4368,13 +4373,17 @@ mod tests {
 
 fn combat_rule_description(rule: crate::state::card::CombatRule) -> &'static str {
     match rule {
-        crate::state::card::CombatRule::AttacksDespiteDefender => "can attack as though they didn't have defender",
+        crate::state::card::CombatRule::AttacksDespiteDefender => {
+            "can attack as though they didn't have defender"
+        }
         crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
             "assign combat damage equal to toughness rather than power when toughness is greater"
         }
         crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
             "assign combat damage equal to the absolute value of negative power"
         }
-        crate::state::card::CombatRule::StationWithToughnessWhenGreater => "station with toughness when it is greater",
+        crate::state::card::CombatRule::StationWithToughnessWhenGreater => {
+            "station with toughness when it is greater"
+        }
     }
 }

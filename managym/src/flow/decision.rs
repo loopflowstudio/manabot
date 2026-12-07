@@ -2392,14 +2392,13 @@ impl Game {
                                         // the returned creature's defender if it is
                                         // still there to be attacked.
                                         tapped: sneak_defender.is_some(),
-                                        attack_target: sneak_defender
-                                            .filter(|&defender| {
-                                                self.state.combat.is_some()
-                                                    && self.is_active_player(frame.controller)
-                                                    && self
-                                                        .attack_targets(frame.controller)
-                                                        .any(|target| target == defender)
-                                            }),
+                                        attack_target: sneak_defender.filter(|&defender| {
+                                            self.state.combat.is_some()
+                                                && self.is_active_player(frame.controller)
+                                                && self
+                                                    .attack_targets(frame.controller)
+                                                    .any(|target| target == defender)
+                                        }),
                                         face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(
                                             frame.controller,

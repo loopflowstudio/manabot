@@ -7097,6 +7097,7 @@ fn torgal_a_fine_hound() -> CardDefinition {
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
                     owner: Actor::AnyPlayer,
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
@@ -10525,8 +10526,7 @@ fn vaan_street_thief() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         nth: None,
                         targets: managym_state::ability::SpellTargetFilter::Any,
-                        owner: Actor::Opponent,
-                    },
+                        owner: Actor::Opponent, cast_from: None, },
                     intervening_if: None,
                     program: vec![Effect::PutCounters {
                         on: ObjectSelector::each_you_control(thieves()),

@@ -3088,6 +3088,8 @@ pub enum CastOption<'a> {
     Gift(GiftKind),
     /// Tap creatures with total power N or more (CR 702.194a).
     Teamwork(u8),
+    /// Sneak (CR 702.190a): this mana, returning an unblocked attacker.
+    Sneak(&'a ManaCost),
 }
 
 impl CastOption<'_> {
@@ -3099,6 +3101,7 @@ impl CastOption<'_> {
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
+            Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
@@ -3219,6 +3222,8 @@ impl PrintedCharacteristics {
             Some(CastOption::Bargain)
         } else if let Some(gift) = self.gift() {
             Some(CastOption::Gift(gift))
+        } else if let Some(cost) = self.sneak_cost() {
+            Some(CastOption::Sneak(cost))
         } else {
             self.has_optional_cost().then_some(CastOption::Kicker)
         }

@@ -1280,4 +1280,3 @@ pub enum AttackTarget {
     Player(PlayerId),
     Permanent(#[serde(serialize_with = "exact")] ObjectId),
 }
-

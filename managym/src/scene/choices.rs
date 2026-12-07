@@ -542,6 +542,21 @@ impl<'game> Projection<'game> {
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
             }
+        } else if let CostComponent::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+            symbols,
+        } = component
+        {
+            // The running tally is state, not ask text: it goes in `remaining`.
+            self.ask_text = program(&CostComponent::ExileFromGraveyardSymbols {
+                predicate: predicate.clone(),
+                color: *color,
+                min_symbols: *min_symbols,
+                symbols: 0,
+            })?;
+            self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
         } else if matches!(component, CostComponent::ExileFromHand) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
@@ -570,6 +585,11 @@ impl<'game> Projection<'game> {
             }
             Action::Decline { .. } => {
                 Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+            }
+            Action::PayCost { .. }
+                if matches!(component, CostComponent::ExileFromGraveyardSymbols { .. }) =>
+            {
+                Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             _ => Err(unsupported(action)),
         })
@@ -1811,7 +1831,15 @@ impl<'game> Projection<'game> {
                         Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                         _ => return Err(unsupported(action)),
                     };
-                    let choice = cast.with_optional_cost(card, pay);
+                    let choice = if game.free_cast_offered(*player, *object, *cast) {
+                        crate::flow::game::CastChoices {
+                            free: pay,
+                            x: if pay { 0 } else { cast.x },
+                            ..*cast
+                        }
+                    } else {
+                        cast.with_optional_cost(card, pay)
+                    };
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
                         .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;

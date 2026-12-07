@@ -3515,6 +3515,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         predicate: CardPredicate::namesake(),
         nth: Some(2),
         targets: SpellTargetFilter::Any,
+        cast_from: None,
     };
     let event = GameEvent::SpellCast {
         object_id: second,

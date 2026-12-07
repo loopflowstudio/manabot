@@ -5,10 +5,10 @@ use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
-        EntryCounters, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
-        TurnStep, WhenKicked, Whose,
+        EntryCounters, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
+        SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerProgram, TriggerSubject, TurnCount, TurnStep, WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -3331,8 +3331,7 @@ fn madame_hydra() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::subtype("Villain"),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3522,8 +3521,7 @@ fn quake_agent_of_shield() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -5298,6 +5296,7 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             player: None,
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
+        cast_from: None,
     }
 }
 
@@ -7455,8 +7454,7 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer,
-                },
+                    owner: Actor::AnyPlayer, cast_from: None, },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -8278,13 +8276,12 @@ fn spell_targets_your_creature() -> TriggerCondition {
                 false,
             )),
         },
+        cast_from: None,
     }
 }
 
 fn wiccan_rising_magician() -> CardDefinition {
-    let spec = || {
-        TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()))
-    };
+    let spec = || TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()));
     legendary_creature(
         "msh.wiccan_rising_magician",
         "5d27ddec-716d-47e5-ac48-365e91b88ff1",
@@ -8530,29 +8527,31 @@ fn iron_man_armor() -> CardDefinition {
             ..Default::default()
         },
     );
-    card.printed.activated_abilities.push(ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("{2}"),
-        effects: vec![Effect::If {
-            condition: Condition::Not(Box::new(Condition::SourceMatches(
-                CardPredicate::creature(),
-            ))),
-            then: vec![
-                animate(Modification::AddTypes(vec![CardType::Creature])),
-                animate(Modification::AddSubtypes(vec![
-                    "Construct".into(),
-                    "Hero".into(),
-                ])),
-                animate(Modification::SetBasePt {
-                    power: Some(0.into()),
-                    toughness: Some(0.into()),
-                }),
-                animate(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
-                animate(Modification::GrantStatic(Box::new(grow))),
-            ],
-            otherwise: Vec::new(),
-        }],
-        ..Default::default()
-    });
+    card.printed
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![Effect::If {
+                condition: Condition::Not(Box::new(Condition::SourceMatches(
+                    CardPredicate::creature(),
+                ))),
+                then: vec![
+                    animate(Modification::AddTypes(vec![CardType::Creature])),
+                    animate(Modification::AddSubtypes(vec![
+                        "Construct".into(),
+                        "Hero".into(),
+                    ])),
+                    animate(Modification::SetBasePt {
+                        power: Some(0.into()),
+                        toughness: Some(0.into()),
+                    }),
+                    animate(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
+                    animate(Modification::GrantStatic(Box::new(grow))),
+                ],
+                otherwise: Vec::new(),
+            }],
+            ..Default::default()
+        });
     card
 }
 
@@ -8702,7 +8701,8 @@ fn the_mighty_thor_jane_foster() -> CardDefinition {
 }
 
 fn shuri_wakandan_inventor() -> CardDefinition {
-    let artifact = || TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let artifact =
+        || TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
     let mut card = legendary_creature(
         "msh.shuri_wakandan_inventor",
         "65005522-555e-4479-939c-be16e0262f6f",
@@ -8829,8 +8829,7 @@ fn absorbing_man() -> CardDefinition {
     let target = CardPredicate {
         any_of: vec![
             CardPredicate::card_type(CardType::Artifact),
-            CardPredicate::card_type(CardType::Enchantment)
-                .and_not(CardPredicate::subtype("Aura")),
+            CardPredicate::card_type(CardType::Enchantment).and_not(CardPredicate::subtype("Aura")),
             CardPredicate::card_type(CardType::Land),
         ],
         ..Default::default()
@@ -9125,8 +9124,7 @@ fn storm_windrider() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer,
-                },
+                    owner: Actor::AnyPlayer, cast_from: None, },
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -9157,8 +9155,7 @@ fn speedball_new_warrior() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
-                    owner: Actor::AnyPlayer,
-                },
+                    owner: Actor::AnyPlayer, cast_from: None, },
                 vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
@@ -9191,7 +9188,10 @@ fn namor_the_sub_mariner() -> CardDefinition {
                 toughness: None,
             }])],
             abilities: vec![trigger(
-                TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate { colors_any: vec![Color::Blue], ..CardPredicate::noncreature() },
+                ),
                 vec![Effect::create_tokens(
                     "token.merfolk_1_1_u",
                     ObjectSelector::Triggering.property(
@@ -9240,9 +9240,11 @@ fn the_astonishing_ant_man() -> CardDefinition {
 /// summoning sickness is no bar, CR 302.6); only then does the reflexive
 /// trigger shield another creature that is not attacking.
 fn spider_man_to_the_rescue() -> CardDefinition {
-    let shielded = TargetSpec::permanent_you_control(
-        CardPredicate::creature().and_not(CardPredicate { attacking: true, ..Default::default() }),
-    );
+    let shielded =
+        TargetSpec::permanent_you_control(CardPredicate::creature().and_not(CardPredicate {
+            attacking: true,
+            ..Default::default()
+        }));
     legendary_creature(
         "msh.spider_man_to_the_rescue",
         "e5db6968-1ca3-46bd-8cf9-e2c411ab29c1",
@@ -9287,20 +9289,9 @@ fn baron_helmut_zemo() -> CardDefinition {
         (3, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: black(),
-                    nth: None,
-                    targets: SpellTargetFilter::Any,
-                },
+                condition: TriggerCondition::casts(Actor::You, black()).from_zone(ZoneType::Hand),
                 intervening_if: None,
-                program: vec![Effect::If {
-                    condition: Condition::TriggeringSpellCastFrom(ZoneType::Hand),
-                    then: vec![Effect::connive(ObjectSelector::This)],
-                    otherwise: Vec::new(),
-                }]
-                .into(),
+                program: vec![Effect::connive(ObjectSelector::This)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::ExileFromGraveyardSymbols {

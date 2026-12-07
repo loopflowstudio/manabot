@@ -5515,6 +5515,7 @@ fn the_queen_of_dale() -> CardDefinition {
                     predicate: CardPredicate::noncreature(),
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: recruit().into(),

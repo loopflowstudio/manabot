@@ -1587,8 +1587,7 @@ fn ascendant_packleader() -> CardDefinition {
                     who: Actor::You,
                     predicate: mana_value_four(CardPredicate::default()),
                     nth: None,
-                    targets: SpellTargetFilter::Any,
-                },
+                    targets: SpellTargetFilter::Any, cast_from: None, },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -1661,6 +1660,7 @@ fn howling_moon() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         nth: Some(2),
                         targets: SpellTargetFilter::Any,
+                        cast_from: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::create_tokens("token.wolf_2_2_g", 1)].into(),

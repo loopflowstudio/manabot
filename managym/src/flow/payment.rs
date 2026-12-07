@@ -1567,18 +1567,22 @@ impl Game {
         source: Option<ObjectId>,
         returned: ObjectId,
     ) -> bool {
-        let sneak = source.is_some_and(|spell| {
-            let profile = self
-                .spell_on_stack(spell)
-                .map_or(crate::state::card::SpellProfile::Front, |on_stack| on_stack.profile);
-            crate::cards::content_pack::spell_face(&self.state[spell], profile)
-                .is_some_and(|face| face.sneak_cost().is_some())
-        });
+        let sneak = source.is_some_and(|spell| self.is_sneak_cast(spell));
         !sneak
             || self
                 .state
                 .permanent_of(returned)
                 .is_some_and(|id| self.is_unblocked_attacker(id))
+    }
+
+    /// Whether the spell on the stack was cast with its sneak cost, not
+    /// merely a spell that has sneak (CR 702.190a).
+    pub(crate) fn is_sneak_cast(&self, spell: ObjectId) -> bool {
+        self.spell_on_stack(spell).is_some_and(|on_stack| {
+            on_stack.kicked
+                && crate::cards::content_pack::spell_face(&self.state[spell], on_stack.profile)
+                    .is_some_and(|face| face.sneak_cost().is_some())
+        })
     }
 
     fn sneak_return_allows(
@@ -1738,8 +1742,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<ObjectId> {
-        if let CostComponent::ExileFromGraveyardSymbols { predicate, .. } = &payment.owed[0]
-        {
+        if let CostComponent::ExileFromGraveyardSymbols { predicate, .. } = &payment.owed[0] {
             let cost = self.graveyard_exile_cost(&payment.operation, predicate, 0);
             let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
             let mut cards: Vec<ObjectId> = self
@@ -2418,11 +2421,13 @@ impl Game {
                 if let (CostComponent::ReturnToHand(_), Operation::Spell { object: spell, .. }) =
                     (&component, &payment.operation)
                 {
-                    let defender = self
-                        .state
-                        .permanent_of(object)
-                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
-                    self.announced_spell_mut(*spell)?.sneak_defender = defender;
+                    if self.is_sneak_cast(*spell) {
+                        let defender = self
+                            .state
+                            .permanent_of(object)
+                            .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                        self.announced_spell_mut(*spell)?.sneak_defender = defender;
+                    }
                 }
                 if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
                 {
@@ -2516,7 +2521,8 @@ impl Game {
                 payment
                     .receipt
                     .contribute(object, How::Exiled, Toward::GraveyardExile);
-                let gained = u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
+                let gained =
+                    u16::try_from(self.graveyard_symbols(object, color)).unwrap_or(u16::MAX);
                 payment.owed[0] = CostComponent::ExileFromGraveyardSymbols {
                     predicate,
                     color,

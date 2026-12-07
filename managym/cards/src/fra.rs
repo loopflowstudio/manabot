@@ -1458,6 +1458,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                         predicate: CardPredicate::noncreature(),
                         nth: Some(1),
                         targets: managym_state::ability::SpellTargetFilter::Any,
+                        cast_from: None,
                     },
                     intervening_if: None,
                     program: Effect::empower_jace(1).into(),
@@ -6295,6 +6296,7 @@ fn danitha_sword_of_hope() -> CardDefinition {
                                     false,
                                 )),
                             },
+                            cast_from: None,
                         },
                     ])),
                 },
@@ -6337,6 +6339,7 @@ fn danitha_spear_of_agony() -> CardDefinition {
                             false,
                         )),
                     },
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(

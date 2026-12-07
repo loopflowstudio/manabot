@@ -66,7 +66,10 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
-        if self.player_has(controller, &crate::state::effect::Modification::CombatRule(wanted)) {
+        if self.player_has(
+            controller,
+            &crate::state::effect::Modification::CombatRule(wanted),
+        ) {
             return true;
         }
         if !self.layer_board().static_kinds.combat_rules {

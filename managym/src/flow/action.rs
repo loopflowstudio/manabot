@@ -380,6 +380,10 @@ impl Game {
                         CastOption::Teamwork(power) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
+                        CastOption::Sneak(cost) => Some(format!(
+                            "Sneak {}: return an unblocked attacker you control",
+                            cost_description(cost)
+                        )),
                         CastOption::Kicker => None,
                     }
                 }
@@ -392,6 +396,9 @@ impl Game {
                         }
                         .into(),
                     ),
+                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                        Some("Finish exiling cards".into())
+                    }
                     _ => None,
                 },
                 _ => None,

@@ -186,6 +186,7 @@ fn gnarlback_rhino() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

@@ -892,12 +892,14 @@ impl Game {
                     ObjectProperty::ColorsSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.colors())))
                     }
-                    ObjectProperty::ManaSymbols(color) => Some(PropertyValue::Number(
-                        Self::symbols_in(
-                            &self.recorded_spell_printing(object, spell.profile).mana_cost,
+                    ObjectProperty::ManaSymbols(color) => {
+                        Some(PropertyValue::Number(Self::symbols_in(
+                            &self
+                                .recorded_spell_printing(object, spell.profile)
+                                .mana_cost,
                             color,
-                        ),
-                    )),
+                        )))
+                    }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
                         &self.recorded_spell_printing(object, spell.profile).types,
@@ -941,7 +943,9 @@ impl Game {
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => PropertyValue::Number(Self::symbols_in(
-                &self.copiable_printed(self.live_permanent(id).object).mana_cost,
+                &self
+                    .copiable_printed(self.live_permanent(id).object)
+                    .mana_cost,
                 color,
             )),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),

@@ -597,7 +597,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::NextSpellFree(Box::default())),
         (
             true,
-            Modification::CombatRule(managym::state::card::CombatRule::AssignDamageWithAbsolutePower),
+            Modification::CombatRule(
+                managym::state::card::CombatRule::AssignDamageWithAbsolutePower,
+            ),
         ),
         permanent(Modification::CantBeBlockedBy(Box::default())),
         (
@@ -1797,6 +1799,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
+            cast_from: None,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1808,6 +1811,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 player: None,
                 permanent: Some(TriggerSubject::This),
             },
+            cast_from: None,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -2081,7 +2085,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CountersPut => "Condition::CountersPut",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
-        Condition::TriggeringSpellCastFrom(_) => "Condition::TriggeringSpellCastFrom",
     }
 }
 
@@ -2140,7 +2143,6 @@ fn condition_witnesses() -> Vec<Condition> {
             source: CardPredicate::creature(),
         },
         Condition::AnyOf(vec![Condition::YourTurn]),
-        Condition::TriggeringSpellCastFrom(ZoneType::Hand),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
             owner: Some(Actor::You),
@@ -3140,6 +3142,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 false,
             )),
         },
+        cast_from: None,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [

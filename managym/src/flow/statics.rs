@@ -2740,13 +2740,6 @@ impl Game {
                 triggering_target,
                 Some(Target::StackSpell(object_id)) if self.spell_matches_predicate(object_id, predicate, asker)
             ),
-            Condition::TriggeringSpellCastFrom(zone) => matches!(
-                triggering_target,
-                Some(Target::StackSpell(object_id))
-                    if self.spell_on_stack(object_id).is_some_and(|spell| {
-                        self.state[spell.object].is_card() && spell.cast_from == *zone
-                    })
-            ),
             Condition::TargetCardExiled(predicate) => {
                 let Some(Target::GraveyardCard(object)) =
                     frame.and_then(EffectFrame::primary_target)
