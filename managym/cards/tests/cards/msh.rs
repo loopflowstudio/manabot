@@ -235,7 +235,7 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
     s.game_mut().skip_trivial = false;
     // The chooser's payment setting applies, but the controlled seat pays.
     s.game_mut().mana_payment[0] = ManaPayment::Manual;
-    s.set_player_mana_pool(1, "2");
+    s.set_player_mana_pool(1, "RRR");
     s.set_player_mana_pool(0, "RRR");
     s.allow_priority_floats();
     cast_card(&mut s, ogre);
@@ -6234,4 +6234,169 @@ fn ant_man_pays_then_targets_and_counter_makes_insect() {
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
+}
+
+/// Attuma: two Merfolk attacking together draw one card, not two (one batch).
+#[test]
+fn attuma_draws_once_per_merfolk_attack_batch() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Attuma, Atlantean Warlord", "Kiora, the Rising Tide"]);
+    let attuma = s.force_permanent_on_battlefield(0, "Attuma, Atlantean Warlord");
+    let kiora = s.force_permanent_on_battlefield(0, "Kiora, the Rising Tide");
+    clear_summoning_sickness(&mut s, attuma);
+    clear_summoning_sickness(&mut s, kiora);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let before = s.zone_size(0, ZoneType::Hand);
+    attack_with_group(&mut s, &[attuma, kiora]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+/// Captain America, Wings of Freedom: other Heroes get +X/+X where X is his
+/// toughness (a +1/+1 counter raises it from 1 to 2).
+#[test]
+fn captain_america_wings_pumps_other_heroes_by_his_toughness() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::pt_modifications,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Captain America, Wings of Freedom", "Wonder Man, Hollywood Hero"]);
+    let cap = s.force_permanent_on_battlefield(0, "Captain America, Wings of Freedom");
+    let hero = s.force_permanent_on_battlefield(0, "Wonder Man, Hollywood Hero");
+    clear_summoning_sickness(&mut s, cap);
+    set_counters(&mut s, cap, CounterKind::PlusOnePlusOne, 1);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cap);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, hero), (2, 2));
+    assert_eq!(pt_modifications(&s, cap), (0, 0));
+}
+
+/// Colleen Wing and Mockingbird: casting a spell that targets a creature you
+/// control adds a counter; targeting an opposing creature does not.
+#[test]
+fn colleen_and_mockingbird_count_only_spells_targeting_your_creatures() {
+    use crate::support::{game::five_color_setup, inspect::counters_of, play::cast};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Colleen Wing, Street Samurai",
+        "Mockingbird, Ace Agent",
+        "Gray Ogre",
+        "Lightning Strike",
+    ]);
+    let colleen = s.force_permanent_on_battlefield(0, "Colleen Wing, Street Samurai");
+    let bird = s.force_permanent_on_battlefield(0, "Mockingbird, Ace Agent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, colleen, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, bird, CounterKind::PlusOnePlusOne), 0);
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, colleen, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bird, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Misty Knight: the discard cost counts toward "cards you've discarded this
+/// turn", so one discard draws one card.
+#[test]
+fn misty_knight_draws_for_each_card_discarded_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Misty Knight, Hero for Hire", "Gray Ogre"]);
+    let misty = s.force_permanent_on_battlefield(0, "Misty Knight, Hero for Hire");
+    clear_summoning_sickness(&mut s, misty);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, misty, 0);
+    select_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+/// Whiplash drains only while equipped; the life gain grows Tigra.
+#[test]
+fn whiplash_drains_only_when_equipped_and_tigra_grows_from_the_gain() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::counters_of,
+        play::{activate, attack_with, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Whiplash, Vengeful Engineer", "Tigra, Feline Fury", "Hawkeye's Bow"]);
+    let whiplash = s.force_permanent_on_battlefield(0, "Whiplash, Vengeful Engineer");
+    let tigra = s.force_permanent_on_battlefield(0, "Tigra, Feline Fury");
+    let bow = s.force_permanent_on_battlefield(0, "Hawkeye's Bow");
+    clear_summoning_sickness(&mut s, whiplash);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bow, 0);
+    assert!(s.choose_target(Target::Permanent(whiplash)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, whiplash);
+    settle(&mut s);
+    // Bow pings 1, Whiplash drains 1 (one Equipment) and gains 1 for Tigra.
+    assert_eq!(s.life(1), 18);
+    assert_eq!(s.life(0), 21);
+    assert_eq!(counters_of(&s, tigra, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// War Machine's trigger uses its last-known power if it dies in response.
+#[test]
+fn war_machine_trigger_uses_last_known_power() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::bolt,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["War Machine, Legacy of Iron", "Gray Ogre", "Lightning Bolt"]);
+    let wm = s.force_permanent_on_battlefield(0, "War Machine, Legacy of Iron");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    for _ in 0..4 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    bolt(&mut s, wm);
+    settle(&mut s);
+    assert!(s.game().state.permanents[wm].is_none());
+    assert_eq!(pt_modifications(&s, ogre), (1, 0));
+}
+
+/// Captain Mar-Vell grants flash once an opponent has cast a spell this turn.
+#[test]
+fn mar_vell_grants_flash_after_an_opponent_casts_a_spell() {
+    use crate::support::{game::five_color_unfunded_setup, play::cast_card};
+    let mut s = five_color_unfunded_setup(&["Captain Mar-Vell, Space-Born", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(1, "Captain Mar-Vell, Space-Born");
+    let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    s.set_player_mana_pool(1, "RRR");
+    assert!(crate::support::play::castable(&mut s, ogre));
 }
