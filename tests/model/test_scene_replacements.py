@@ -196,7 +196,9 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     (prevention,) = literal_parts(printed)
     assert word("variant", "DamageTransform::PreventAll") in prevention.text
     prevention, origin = literal_parts(shield)
-    assert word("variant", "ReplacementEffect::PreventCombatDamage") in prevention.text
+    assert word("variant", "ReplacementEffect::ModifyDamage") in prevention.text
+    assert word("variant", "DamageRecipient::This") in prevention.text
+    assert word("variant", "DamageTransform::PreventAll") in prevention.text
     ((kind, definition),) = origin.text
     assert (
         origin.word == word("field", "source") and kind == TOKEN_KINDS["definition_ref"]

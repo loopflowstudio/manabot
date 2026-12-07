@@ -23,6 +23,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::TriggerProgram;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -570,7 +571,16 @@ fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
     let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     clear_summoning_sickness(&mut s, loner);
-    until_end_of_turn(&mut s, loner, Modification::PreventCombatDamage);
+    until_end_of_turn(
+        &mut s,
+        loner,
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::PreventAll,
+        }),
+    );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, loner);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -849,7 +859,11 @@ fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
         .unwrap();
     clear_summoning_sickness(&mut two_treasures, token);
     let mut redirected = two_treasures.clone();
-    until_end_of_turn(&mut redirected, clone, Modification::ExileIfWouldDie);
+    until_end_of_turn(
+        &mut redirected,
+        clone,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+    );
     redirected.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         !can_activate(&redirected, wolfrider),

@@ -23,11 +23,10 @@ use super::{
     ability::{Ability, EffectValue},
     card::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
-        Restriction, StaticAbility,
+        ReplacementEffect, Restriction, StaticAbility,
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
-    permanent::CounterKind,
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -105,17 +104,13 @@ pub enum Modification<N = i32> {
     },
     /// A rules restriction on the affected permanent.
     Restriction(Restriction),
+    /// A replacement provided by the affected object or player (CR 614).
+    Replacement(Box<ReplacementEffect>),
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
     /// Layer 6: loses these keywords, whatever grants them.
     LoseKeywords(Keywords),
-    /// Replacement: if it would die, exile it instead.
-    ExileIfWouldDie,
-    /// Prevention: combat damage that would be dealt to it is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; damage the permanent deals is unaffected.
-    PreventCombatDamage,
     /// Replacement: if it would leave the battlefield, exile it instead of
     /// putting it anywhere else (unearth, CR 702.84a).
     ExileIfWouldLeave,
@@ -185,14 +180,6 @@ pub enum Modification<N = i32> {
     /// A later type change that replaces its creature types or removes
     /// Creature ends it; losing abilities does not.
     AllCreatureTypes,
-    /// Replacement on a player: tokens that would be created under their
-    /// control are created this many times over instead (CR 614.1a).
-    MultiplyTokens(i32),
-    /// Prevention: all damage the affected permanent would deal is prevented
-    /// (CR 615.1a). It is a record, not an ability, so losing all abilities
-    /// leaves it in place; "damage can't be prevented" overrides it
-    /// (CR 615.12).
-    PreventDamageDealtBy,
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
@@ -200,24 +187,13 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
-    /// Replacement on one permanent spell: the permanent it becomes enters
-    /// with these additional counters (CR 614.1c), evaluated as it enters
-    /// the battlefield (CR 608.2h).
-    EntersWithCounters {
-        kind: CounterKind,
-        count: Box<EffectValue>,
-    },
-    /// Prevention on a player: all damage that would be dealt to permanents
-    /// they control matching the predicate is prevented, read as the damage
-    /// is dealt (CR 611.2c, 615.1a).
-    PreventDamageTo(Box<crate::predicate::CardPredicate>),
-    /// Replacement on a player: damage that would be dealt to them or to a
-    /// permanent they control is doubled, read as the damage is dealt
-    /// (CR 614.1, 611.2c). Each record doubles once, so two stack.
-    DoubleDamageReceived,
 }
 
 impl<N> Modification<N> {
+    pub fn replacement(effect: ReplacementEffect) -> Self {
+        Self::Replacement(Box::new(effect))
+    }
+
     /// A fixed power/toughness bonus (layer 7c).
     pub fn pump(power: i32, toughness: i32) -> Self
     where
@@ -281,31 +257,23 @@ impl<N> Modification<N> {
                 toughness: amount(toughness),
             },
             Self::Restriction(kind) => Modification::Restriction(*kind),
+            Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
-            Self::ExileIfWouldDie => Modification::ExileIfWouldDie,
-            Self::PreventCombatDamage => Modification::PreventCombatDamage,
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
-            Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
-            Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
-                kind: *kind,
-                count: count.clone(),
-            },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
-            Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
-            Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
@@ -314,7 +282,6 @@ impl<N> Modification<N> {
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
             Self::HasAbilitiesOfSource => Modification::HasAbilitiesOfSource,
             Self::AllCreatureTypes => Modification::AllCreatureTypes,
-            Self::MultiplyTokens(multiplier) => Modification::MultiplyTokens(*multiplier),
         }
     }
 }
@@ -672,8 +639,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object a `WhileYouControlSource`,
-    /// `WhileSourceOnBattlefield` or `UntilSourceCastFromExile` duration follows.
+    /// The exact source object for a source-bound duration or a replacement
+    /// record on a player.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
@@ -705,6 +672,7 @@ pub struct EffectRecords {
     restriction_bits: u32,
     phased_out: bool,
     has_copy: bool,
+    has_replacement: bool,
 }
 
 impl EffectRecords {
@@ -719,6 +687,7 @@ impl EffectRecords {
             Modification::PhasedOut => self.phased_out = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::Restriction(kind) => self.restriction_bits |= kind.bit(),
+            Modification::Replacement(_) => self.has_replacement = true,
             _ => {}
         }
         self.records.push(record);
@@ -813,6 +782,12 @@ impl EffectRecords {
         self.restriction_bits & kind.bit() != 0
     }
 
+    /// Whether any record carries a replacement or prevention effect.
+    #[inline]
+    pub fn has_replacement(&self) -> bool {
+        self.has_replacement
+    }
+
     /// Keep the records `keep` accepts, in order, and rebuild the index.
     pub fn retain(&mut self, mut keep: impl FnMut(&ContinuousEffect) -> bool) {
         let records = std::mem::take(&mut self.records);
@@ -821,6 +796,7 @@ impl EffectRecords {
         self.next_spell = Default::default();
         self.phased_out = false;
         self.has_copy = false;
+        self.has_replacement = false;
         self.restriction_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }

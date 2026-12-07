@@ -702,6 +702,35 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    /// The variant's rules name, independent of its parameters.
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::AsEntersChoose { .. } => "AsEntersChoose",
+            Self::AdventureExile => "AdventureExile",
+            Self::ExileIfWouldDie { .. } => "ExileIfWouldDie",
+            Self::GraveyardInstead { .. } => "GraveyardInstead",
+            Self::DiscardedInstead { .. } => "DiscardedInstead",
+            Self::EntersPrepared => "EntersPrepared",
+            Self::DrawInstead { .. } => "DrawInstead",
+            Self::ConniveInstead { .. } => "ConniveInstead",
+            Self::AsTransforms(_) => "AsTransforms",
+            Self::ModifyLifeGain { .. } => "ModifyLifeGain",
+            Self::ModifyMill { .. } => "ModifyMill",
+            Self::EntersUntapped => "EntersUntapped",
+            Self::ModifyDamage { .. } => "ModifyDamage",
+            Self::EntersTapped { .. } => "EntersTapped",
+            Self::EntersTappedUnless(_) => "EntersTappedUnless",
+            Self::EntersWithCounters { .. } => "EntersWithCounters",
+            Self::UnspentManaBecomesRed => "UnspentManaBecomesRed",
+            Self::ModifyCounters { .. } => "ModifyCounters",
+            Self::MultiplyTappedMana { .. } => "MultiplyTappedMana",
+            Self::MultiplyTokens { .. } => "MultiplyTokens",
+            Self::AddTokens { .. } => "AddTokens",
+            Self::ReplaceTokenCreation { .. } => "ReplaceTokenCreation",
+            Self::EntersAsCopy { .. } => "EntersAsCopy",
+        }
+    }
+
     /// This object enters the battlefield tapped (CR 614.1c).
     pub fn enters_tapped() -> Self {
         Self::EntersTapped {
@@ -709,11 +738,18 @@ impl ReplacementEffect {
         }
     }
 
+    /// If this permanent would die, exile it instead (CR 700.4).
+    pub const fn exile_this_instead_of_dying() -> Self {
+        Self::GraveyardInstead {
+            what: GraveyardMover::ThisPermanent,
+            to: Redirect::Exile,
+        }
+    }
+
     /// Whether this replacement prevents damage (CR 615.1).
     pub fn prevents_damage(&self) -> bool {
         match self {
             Self::ModifyDamage { transform, .. } => transform.prevents(),
-            Self::PreventCombatDamage => true,
             _ => false,
         }
     }
@@ -1070,10 +1106,6 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
-    /// Combat damage that would be dealt to the protected permanent is
-    /// prevented (CR 615.1a). Only a resolved `Modification::PreventCombatDamage`
-    /// record offers it; no definition prints it.
-    PreventCombatDamage,
     /// "As this creature transforms into [this face], ..." (CR 614.1c): part
     /// of the transform of a permanent already on the battlefield, read from
     /// the face it turns to. Nothing uses the stack, and a permanent entering

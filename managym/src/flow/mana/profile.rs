@@ -185,16 +185,11 @@ impl BoardArithmeticProfile {
             }
             LifeTotalCantChange => self.life_replacements = true,
             CantActivatePowerUp => {}
-            DamageCantBePrevented
-            | ProtectionFromEverything
-            | ProtectionFromOpponents
-            | PreventCombatDamage
-            | PreventDamageDealtBy
-            | PreventDamageTo(_)
-            | DoubleDamageReceived => {
+            DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Replacement(effect) => self.add_replacement(effect),
             Restriction(kind) => {
                 use crate::state::card::Restriction::*;
 
@@ -238,9 +233,7 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
-            | EntersWithCounters { .. }
-            | ModeChosen { .. }
-            | MultiplyTokens(_) => {}
+            | ModeChosen { .. } => {}
         }
     }
 
@@ -295,7 +288,6 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
-            | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersUntapped
             | ReplacementEffect::EntersTappedUnless(_)
@@ -310,10 +302,11 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        self.counter_or_zone_replacements |= matches!(
-            modification,
-            Modification::ExileIfWouldDie | Modification::ExileIfWouldLeave
-        );
+        match modification {
+            Modification::Replacement(effect) => self.add_replacement(effect),
+            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            _ => {}
+        }
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {

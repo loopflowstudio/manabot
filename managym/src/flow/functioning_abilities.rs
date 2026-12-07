@@ -291,7 +291,6 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
-        | ReplacementEffect::PreventCombatDamage
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }

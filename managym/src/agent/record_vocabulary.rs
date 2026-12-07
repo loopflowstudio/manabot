@@ -155,6 +155,13 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     }
     for name in MODIFICATION_NAMES {
         let record = format!("Modification::{name}");
+        if matches!(
+            name,
+            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens"
+        ) {
+            out.record(Token, &record, None);
+            continue;
+        }
         match Restriction::ALL.iter().find(|kind| kind.name() == name) {
             // The old program and record shared this vector, and the program
             // has a single successor. Other restrictions had separate
@@ -637,19 +644,22 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         Restriction(Restriction::CantBeBlocked),
-        PreventDamageTo(predicate()),
-        DoubleDamageReceived,
-        EntersWithCounters { kind: counter, count: Box::new(EffectValue::Fixed(1)) },
+        Replacement(Box::new(ReplacementEffect::ModifyDamage {
+            source: DamageSource::This,
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::Prevent(1),
+        })),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
-            ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
+            ExileIfWouldLeave, KeepUnspentMana,
+            MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
-            HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
+            HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
         AsEntersChoose {
@@ -668,7 +678,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
-        PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDamage {
@@ -848,10 +857,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
-        (
-            "ReplacementEffect",
-            &["PreventCombatDamage", "AdventureExile"][..],
-        ),
+        ("ReplacementEffect", &["AdventureExile"][..]),
         ("EventCause", &["Effect", "Cost", "TurnAction"][..]),
         (
             "EventBinding",

@@ -2243,7 +2243,7 @@ fn combustion_technique() -> CardDefinition {
                 ),
                 Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::ExileIfWouldDie,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 ),
             ],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],

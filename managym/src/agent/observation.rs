@@ -24,7 +24,7 @@ use crate::{
             AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
             TurnCount,
         },
-        card::{CardDefId, CardType, CardTypes, Restriction},
+        card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 69] = [
+pub const MODIFICATION_NAMES: [&str; 66] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -715,8 +715,8 @@ pub const MODIFICATION_NAMES: [&str; 69] = [
     "CantActivateAbilities",
     "MustBeBlockedByAllAble",
     "LoseKeywords",
-    "ExileIfWouldDie",
     "ExileIfWouldLeave",
+    "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
     "SkipsCombatPhasesNextTurn",
@@ -729,7 +729,6 @@ pub const MODIFICATION_NAMES: [&str; 69] = [
     "Saddled",
     "AdditionalLandPlay",
     "SetName",
-    "PreventCombatDamage",
     "MustBeBlocked",
     "Hexproof",
     "AllCreatureTypes",
@@ -740,13 +739,11 @@ pub const MODIFICATION_NAMES: [&str; 69] = [
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
-    "PreventDamageDealtBy",
+    "ModifyDamage",
     "CantCast",
     "Prepared",
     "EntersWithCounters",
-    "PreventDamageTo",
     "CantActivatePowerUp",
-    "DoubleDamageReceived",
     "ProtectionFromOpponents",
     "LoseLandTypes",
     "Harnessed",
@@ -822,8 +819,6 @@ impl ContinuousEffectData {
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
-            | Modification::PreventDamageTo(_)
-            | Modification::DoubleDamageReceived
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -843,8 +838,6 @@ impl ContinuousEffectData {
                 match modification {
                     Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
                     Modification::CantCast(_) => "CantCast",
-                    Modification::PreventDamageTo(_) => "PreventDamageTo",
-                    Modification::DoubleDamageReceived => "DoubleDamageReceived",
                     Modification::SetName(_) => "SetName",
                     Modification::AddTypes(_) => "AddTypes",
                     Modification::SetTypes { .. } => "SetTypes",
@@ -896,8 +889,6 @@ impl ContinuousEffectData {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
                 "LoseKeywords"
             }
-            Modification::ExileIfWouldDie => "ExileIfWouldDie",
-            Modification::PreventCombatDamage => "PreventCombatDamage",
             Modification::ExileIfWouldLeave => "ExileIfWouldLeave",
             Modification::KeepUnspentMana(color) => {
                 data.color = Some(format!("{color:?}"));
@@ -919,10 +910,6 @@ impl ContinuousEffectData {
                 "ModeChosen"
             }
             Modification::HasAbilitiesOfSource => "HasAbilitiesOfSource",
-            Modification::MultiplyTokens(multiplier) => {
-                data.amount = Some(*multiplier);
-                "MultiplyTokens"
-            }
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
                     MaxHandSize::Set(size) => Some(i32::from(*size)),
@@ -940,21 +927,42 @@ impl ContinuousEffectData {
                 "MaxHandSize"
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
-            Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
-            Modification::EntersWithCounters { count, .. } => {
-                data.amount = match count.as_ref() {
-                    crate::state::ability::EffectValue::Fixed(n) => Some(*n),
+            Modification::Replacement(effect) => {
+                use crate::state::ability::{EffectValue, ObjectSelector};
+
+                data.amount = match effect.as_ref() {
+                    ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
+                    ReplacementEffect::EntersWithCounters {
+                        count: EffectValue::Fixed(n),
+                        ..
+                    } => Some(*n),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::Double,
+                        ..
+                    } => Some(2),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::Prevent(n),
+                        ..
+                    } => i32::try_from(*n).ok(),
                     _ => None,
+                };
+                let affected = if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::EntersWithCounters { .. }
+                ) {
+                    ObjectSelector::Triggering
+                } else {
+                    ObjectSelector::This
                 };
                 data.program =
                     crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered entry counter modification");
+                        .expect("registered replacement payload");
                 data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::Triggering,
+                    &affected,
                     &modification.map_amount(|n| (*n).into()),
                     crate::state::effect::EffectDuration::Indefinite,
                 ));
-                "EntersWithCounters"
+                effect.name()
             }
         };
         debug_assert!(

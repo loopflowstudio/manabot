@@ -1,4 +1,5 @@
 //! The Brothers' War.
+use managym_state::card::ReplacementEffect;
 use managym_state::{
     ability::{
         Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
@@ -293,7 +294,10 @@ fn obliterating_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::deal_damage(4, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

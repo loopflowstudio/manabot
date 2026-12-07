@@ -7531,7 +7531,9 @@ fn kaya_geist_hunter() -> CardDefinition {
                     -2,
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::You,
-                        Modification::MultiplyTokens(2),
+                        Modification::replacement(ReplacementEffect::MultiplyTokens {
+                            multiplier: 2,
+                        }),
                     )],
                 ),
                 loyalty(
@@ -9101,7 +9103,10 @@ fn bleed_dry() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(target(), Modification::pump(-13, -13)),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -9338,7 +9343,10 @@ fn flame_blessed_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::deal_damage(2, target()),
-                Effect::until_end_of_turn(target(), Modification::ExileIfWouldDie),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

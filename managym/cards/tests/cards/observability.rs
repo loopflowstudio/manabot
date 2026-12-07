@@ -88,7 +88,8 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost,
-            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType, GiftKind,
+            AdditionalTriggerEvent, AdditionalTriggers, BlockRestriction, CardType,
+            DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ObjectDefinition,
             PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
             SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
@@ -428,19 +429,37 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         Modification::Saddled => ("Modification::Saddled", Seen::Via("its effect fact row")),
         Modification::Prepared => ("Modification::Prepared", Seen::Via("its effect fact row")),
         Modification::Harnessed => ("Modification::Harnessed", Seen::Via("its effect fact row")),
-        Modification::Hexproof => ("Modification::Hexproof", Seen::Via("the player hexproof column and target offers")),
+        Modification::Hexproof => (
+            "Modification::Hexproof",
+            Seen::Via("the player hexproof column and target offers"),
+        ),
         Modification::LoseKeywords(_) => (
             "Modification::LoseKeywords",
             Seen::Via("keyword_columns: effective keywords"),
         ),
-        Modification::ExileIfWouldDie => (
-            "Modification::ExileIfWouldDie",
-            Seen::Permanent(permanent::EXILE_IF_DIES_THIS_TURN),
-        ),
-        Modification::PreventCombatDamage => (
-            "Modification::PreventCombatDamage",
-            Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the protected permanent"),
-        ),
+        Modification::Replacement(effect) => match effect.as_ref() {
+            ReplacementEffect::GraveyardInstead { .. } => (
+                "Modification::GraveyardInstead",
+                Seen::Permanent(permanent::EXILE_IF_DIES_THIS_TURN),
+            ),
+            ReplacementEffect::ModifyDamage { .. } => (
+                "Modification::ModifyDamage",
+                Seen::Via(
+                    "its shared-effect row, with the source, recipient and transform program",
+                ),
+            ),
+            ReplacementEffect::MultiplyTokens { .. } => (
+                "Modification::MultiplyTokens",
+                Seen::Via("its shared player-effect row with the multiplier as its amount"),
+            ),
+            ReplacementEffect::EntersWithCounters { .. } => (
+                "Modification::EntersWithCounters",
+                Seen::Via(
+                    "its shared-effect row on the spell, with the counter program and amount",
+                ),
+            ),
+            _ => panic!("no continuous replacement observation witness for {effect:?}"),
+        },
         Modification::ExileIfWouldLeave => (
             "Modification::ExileIfWouldLeave",
             Seen::Via("its shared-effect row (modification id)"),
@@ -457,8 +476,14 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::ModeChosen",
             Seen::Actions("a chosen mode is no longer offered"),
         ),
-        Modification::Copy(_) => ("Modification::Copy", Seen::Via("shared-effect row and copiable face")),
-        Modification::StateBasedActionDoesntApply(_) => ("Modification::StateBasedActionDoesntApply", Seen::Via("shared player effect")),
+        Modification::Copy(_) => (
+            "Modification::Copy",
+            Seen::Via("shared-effect row and copiable face"),
+        ),
+        Modification::StateBasedActionDoesntApply(_) => (
+            "Modification::StateBasedActionDoesntApply",
+            Seen::Via("shared player effect"),
+        ),
         Modification::HasAbilitiesOfSource => (
             "Modification::HasAbilitiesOfSource",
             Seen::Via("its shared-effect row"),
@@ -466,10 +491,6 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
         Modification::AllCreatureTypes => (
             "Modification::AllCreatureTypes",
             Seen::Via("its shared-effect row"),
-        ),
-        Modification::MultiplyTokens(_) => (
-            "Modification::MultiplyTokens",
-            Seen::Via("its shared player-effect row with the multiplier as its amount"),
         ),
         Modification::MaxHandSize(_) => (
             "Modification::MaxHandSize",
@@ -479,14 +500,9 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DamageCantBePrevented",
             Seen::Via("its shared player-effect row on the player who created it"),
         ),
-        Modification::PreventDamageDealtBy => (
-            "Modification::PreventDamageDealtBy",
-            Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the damage source"),
-        ),
-        Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
-        Modification::EntersWithCounters { .. } => (
-            "Modification::EntersWithCounters",
-            Seen::Via("its shared-effect row on the spell, with the counter program and amount"),
+        Modification::CantBeCountered => (
+            "Modification::CantBeCountered",
+            Seen::Via("its shared-effect row on the spell"),
         ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
@@ -508,21 +524,15 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::CantCast",
             Seen::Via("its shared-effect row with the prohibited spells as its program"),
         ),
-        Modification::PreventDamageTo(_) => (
-            "Modification::PreventDamageTo",
-            Seen::Via("its shared-effect row with the protected permanents as its program"),
-        ),
-        Modification::DoubleDamageReceived => (
-            "Modification::DoubleDamageReceived",
-            Seen::Via("its shared-effect row on the player; the doubled damage lands in life and damage columns"),
-        ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
         ),
         Modification::ProtectionFromOpponents => (
             "Modification::ProtectionFromOpponents",
-            Seen::Via("its shared-effect row; the action tensor omits opposing targets naming the player"),
+            Seen::Via(
+                "its shared-effect row; the action tensor omits opposing targets naming the player",
+            ),
         ),
         Modification::PhasedOut => (
             "Modification::PhasedOut",
@@ -530,7 +540,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
                 "its shared-effect row on the permanent's kept row; the action tensor omits it",
             ),
         ),
-        Modification::LoyaltyAtInstantSpeed(_) => ("Modification::LoyaltyAtInstantSpeed", Seen::Via("player effect program and legal loyalty activations")),
+        Modification::LoyaltyAtInstantSpeed(_) => (
+            "Modification::LoyaltyAtInstantSpeed",
+            Seen::Via("player effect program and legal loyalty activations"),
+        ),
         Modification::AdditionalLandPlay => (
             "Modification::AdditionalLandPlay",
             Seen::Via("shared player effect and an additional legal land play"),
@@ -602,8 +615,15 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
         ]))),
-        permanent(Modification::ExileIfWouldDie),
-        permanent(Modification::PreventCombatDamage),
+        permanent(Modification::replacement(
+            ReplacementEffect::exile_this_instead_of_dying(),
+        )),
+        permanent(Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::PreventAll,
+        })),
         permanent(Modification::ExileIfWouldLeave),
         (true, Modification::KeepUnspentMana(Color::Red)),
         (true, Modification::MaxHandSize(MaxHandSize::Unlimited)),
@@ -617,21 +637,25 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         (true, Modification::ProtectionFromOpponents),
-        (true, Modification::PreventDamageTo(Box::default())),
-        (true, Modification::DoubleDamageReceived),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
         permanent(Modification::ModeChosen { mode: 1 }),
         permanent(Modification::HasAbilitiesOfSource),
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
-        (true, Modification::MultiplyTokens(2)),
+        (
+            true,
+            Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
+        ),
         (true, Modification::DamageCantBePrevented),
-        permanent(Modification::PreventDamageDealtBy),
-        permanent(Modification::EntersWithCounters {
-            kind: CounterKind::PlusOnePlusOne,
-            count: Box::new(1.into()),
-        }),
+        permanent(Modification::replacement(
+            ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1.into(),
+                condition: None,
+            },
+        )),
     ];
     witnesses.extend(
         Restriction::ALL
@@ -3346,6 +3370,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         let tokens = tokens_of(&spell(vec![effect]));
         let expected = match modification {
             Modification::Restriction(kind) => format!("Restriction::{}", kind.name()),
+            Modification::Replacement(effect) => format!("ReplacementEffect::{}", effect.name()),
             _ => name.to_owned(),
         };
         assert!(
@@ -8231,7 +8256,10 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             "Eruth, Tormented Prophet",
             &["ReplacementEffect::DrawInstead", "Effect::GrantPlay"][..],
         ),
-        ("Kaya, Geist Hunter", &["Modification::MultiplyTokens"][..]),
+        (
+            "Kaya, Geist Hunter",
+            &["ReplacementEffect::MultiplyTokens"][..],
+        ),
         (
             "Myojin of Night's Reach",
             &["Condition::CastFrom", "Effect::DiscardHand"][..],

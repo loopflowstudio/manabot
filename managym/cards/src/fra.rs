@@ -2693,7 +2693,7 @@ fn essence_burn() -> CardDefinition {
                     Effect::deal_damage(5, ObjectSelector::Target(spec.clone())),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(spec),
-                        Modification::ExileIfWouldDie,
+                        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                     ),
                 ],
             }],

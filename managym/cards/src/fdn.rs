@@ -2088,7 +2088,15 @@ fn fleeting_flight() -> CardDefinition {
                     target(),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 ),
-                Effect::until_end_of_turn(target(), Modification::PreventCombatDamage),
+                Effect::until_end_of_turn(
+                    target(),
+                    Modification::replacement(ReplacementEffect::ModifyDamage {
+                        source: DamageSource::any(),
+                        recipient: DamageRecipient::This,
+                        combat: Some(true),
+                        transform: DamageTransform::PreventAll,
+                    }),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -4335,7 +4343,7 @@ fn fiery_annihilation() -> CardDefinition {
                 Effect::exile(ObjectSelector::ClauseTarget(1)),
                 Effect::until_end_of_turn(
                     ObjectSelector::ClauseTarget(0),
-                    Modification::ExileIfWouldDie,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 ),
             ],
             text_box: text_box.into(),

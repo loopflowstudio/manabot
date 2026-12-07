@@ -19,7 +19,10 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, Restriction, StaticAbility},
+        card::{
+            CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
+            StaticAbility,
+        },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
@@ -66,6 +69,7 @@ impl Game {
                 .filter(|&id| !self.is_phased_out(id))
                 .map(|id| self.live_permanent(id))
         };
+        let replacement_source = source_object.or(source);
         let source_object = match duration {
             EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
@@ -79,9 +83,6 @@ impl Game {
                 source_object
             }
             EffectDuration::UntilSourceCastFromExile => source_object,
-            _ if matches!(modification, Modification::MultiplyTokens(_)) => {
-                source_object.or(source)
-            }
             _ => None,
         };
         let affected: Vec<Affected> = match duration {
@@ -129,7 +130,13 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object,
+                source_object: if matches!(affected, Affected::Player(_))
+                    && matches!(modification, Modification::Replacement(_))
+                {
+                    source_object.or(replacement_source)
+                } else {
+                    source_object
+                },
             }
         }));
         if let Some((power, toughness)) = pt_delta {
@@ -296,7 +303,14 @@ impl Game {
 
     /// "If it would die this turn, exile it instead."
     pub fn exiled_if_it_would_die(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::ExileIfWouldDie)
+        self.state.effects.has_replacement()
+            && self.effects_on(permanent_id).any(|record| {
+                matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                    to: Redirect::Exile,
+                }))
+            })
     }
 
     /// The modes the permanent's "choose one that hasn't been chosen"

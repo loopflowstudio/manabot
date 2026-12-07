@@ -18,7 +18,10 @@ use crate::state::{
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
-    card::{CardType, Keyword, Keywords, Restriction},
+    card::{
+        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
+        ReplacementEffect, Restriction,
+    },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
@@ -3518,45 +3521,8 @@ fn continuous_description_in(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
         ),
-        Modification::PreventCombatDamage => format!(
-            "Prevent all combat damage that would be dealt to {}{until}",
-            subject.to_lowercase()
-        ),
-        Modification::EntersWithCounters { kind, count } => format!(
-            "{subject} enters with additional {} counters: {}",
-            kind.name(),
-            base(&Some((**count).clone()))
-        ),
-        Modification::DoubleDamageReceived => format!(
-            "Damage that would be dealt to {} or a permanent {} would be doubled{until}",
-            match affected {
-                ObjectSelector::You => "you",
-                _ => "that player",
-            },
-            match affected {
-                ObjectSelector::You => "you control",
-                _ => "they control",
-            },
-        ),
-        Modification::PreventDamageTo(permanents) => {
-            let whose = match affected {
-                ObjectSelector::You => "you control",
-                _ => "they control",
-            };
-            format!(
-                "Prevent all damage that would be dealt to {} {whose}{until}",
-                predicate_description(permanents, "permanents")
-            )
-        }
-        Modification::PreventDamageDealtBy => format!(
-            "Prevent all damage that would be dealt by {}{until}",
-            subject.to_lowercase()
-        ),
-        Modification::ExileIfWouldDie => {
-            format!(
-                "If {} would die{until}, exile it instead",
-                subject.to_lowercase()
-            )
+        Modification::Replacement(replacement) => {
+            continuous_replacement_description(triggering, affected, replacement, &subject, until)
         }
         Modification::KeepUnspentMana(color) => format!(
             "{subject} don't lose unspent {} mana as steps and phases end{until}",
@@ -3633,7 +3599,51 @@ fn continuous_description_in(
             }
         }
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
-        Modification::MultiplyTokens(multiplier) => {
+    }
+}
+
+fn continuous_replacement_description(
+    triggering: TriggerText,
+    affected: &ObjectSelector,
+    replacement: &ReplacementEffect,
+    subject: &str,
+    until: &str,
+) -> String {
+    let (player, control) = if *affected == ObjectSelector::You {
+        ("you", "you control")
+    } else {
+        ("that player", "they control")
+    };
+    match replacement {
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
+            "Prevent all damage that would be dealt by {}{until}",
+            subject.to_lowercase()
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, recipient: DamageRecipient::This, combat, .. } => {
+            let combat = if *combat == Some(true) { "combat " } else { "" };
+            format!("Prevent all {combat}damage that would be dealt to {}{until}", subject.to_lowercase())
+        }
+        ReplacementEffect::ModifyDamage {
+            transform: DamageTransform::PreventAll,
+            recipient: DamageRecipient::Matching { permanents: Some(permanents), .. },
+            ..
+        } => format!(
+            "Prevent all damage that would be dealt to {} {control}{until}",
+            predicate_description(permanents, "permanents")
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
+        ),
+        ReplacementEffect::EntersWithCounters { kind, count, .. } => format!(
+            "{subject} enters with additional {} counters: {}",
+            kind.name(),
+            value_description(triggering, count)
+        ),
+        ReplacementEffect::GraveyardInstead { to: Redirect::Exile, .. } => format!(
+            "If {} would die{until}, exile it instead",
+            subject.to_lowercase()
+        ),
+        ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
                 n => format!("{n} times"),
@@ -3648,6 +3658,7 @@ fn continuous_description_in(
                 None => format!("If {rule}"),
             }
         }
+        _ => format!("{subject} has {}{until}", replacement.name()),
     }
 }
 

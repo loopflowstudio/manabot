@@ -22,6 +22,19 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "Modification::MustBeBlockedByAllAble",
         Some("Restriction::MustBeBlockedByAllAble"),
     ),
+    // Their canonical replacement programs already have their own vectors.
+    (Variant, "Modification::ExileIfWouldDie", None),
+    (Variant, "Modification::PreventCombatDamage", None),
+    (Variant, "Modification::PreventDamageDealtBy", None),
+    (Variant, "Modification::PreventDamageTo", None),
+    (Structure, "/Modification::PreventDamageTo", None),
+    (Variant, "Modification::DoubleDamageReceived", None),
+    (Variant, "Modification::MultiplyTokens", None),
+    (Structure, "/Modification::MultiplyTokens", None),
+    (Variant, "Modification::EntersWithCounters", None),
+    (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "ReplacementEffect::PreventCombatDamage", None),
+    (Structure, "/ReplacementEffect::PreventCombatDamage", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
@@ -950,6 +963,15 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    (
+        "token",
+        "Modification::ExileIfWouldDie",
+        Some("Modification::GraveyardInstead"),
+    ),
+    ("token", "Modification::PreventCombatDamage", None),
+    ("token", "Modification::PreventDamageDealtBy", None),
+    ("token", "Modification::PreventDamageTo", None),
+    ("token", "Modification::DoubleDamageReceived", None),
     ("token", "Modification::ControlChanged", None),
     ("token", "Modification::NoMaximumHandSize", None),
     (

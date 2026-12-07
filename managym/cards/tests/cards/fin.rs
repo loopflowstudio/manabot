@@ -17,6 +17,7 @@ use crate::support::{
     },
 };
 use managym::flow::zones::TransformCause;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind, ActionType},
@@ -31,7 +32,7 @@ use managym::{
         turn::StepKind,
     },
     state::{
-        ability::{CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
+        ability::{Actor, CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -13079,20 +13080,23 @@ fn lightning_stagger_doubles_damage_until_its_controllers_next_turn() {
     s.assert_life(1, 11);
     bolt_at(&mut s, Target::Permanent(wall));
     assert_eq!(permanent(&s, wall).damage, 6);
+    let stagger = Modification::replacement(ReplacementEffect::ModifyDamage {
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+        combat: None,
+        transform: DamageTransform::Double,
+    });
+    let affected_has_stagger = |s: &Scenario| {
+        s.game()
+            .state
+            .effects
+            .on_player(PlayerId(1))
+            .any(|effect| effect.modification == stagger)
+    };
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(s
-        .game()
-        .state
-        .effects
-        .on_player(PlayerId(1))
-        .any(|e| e.modification == Modification::DoubleDamageReceived));
+    assert!(affected_has_stagger(&s));
     s.advance_to_active_step(0, StepKind::Upkeep);
-    assert!(s
-        .game()
-        .state
-        .effects
-        .on_player(PlayerId(1))
-        .all(|e| e.modification != Modification::DoubleDamageReceived));
+    assert!(!affected_has_stagger(&s));
 }
 
 /// Ultima blights the land it targets: the land loses its land types and

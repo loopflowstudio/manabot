@@ -1641,10 +1641,12 @@ fn summon_fenrir() -> CardDefinition {
                 &[2],
                 vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
-                    Modification::EntersWithCounters {
+                    Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
-                        count: Box::new(1.into()),
-                    },
+                        count: 1.into(),
+                        condition: None,
+                    }),
                 )])],
             ),
             (
@@ -1696,7 +1698,16 @@ fn crystal_fragments() -> CardDefinition {
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
     let shelter = vec![Effect::until_end_of_turn(
         ObjectSelector::You,
-        Modification::PreventDamageTo(Box::new(CardPredicate::creature())),
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::permanents(
+                Whose::controlled_by(Actor::You),
+                CardPredicate::creature(),
+                false,
+            ),
+            combat: None,
+            transform: DamageTransform::PreventAll,
+        }),
     )];
     CardDefinition {
         key: "fin.crystal_fragments",
@@ -4300,7 +4311,10 @@ fn suplex() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![
                     Effect::deal_damage(3, creature()),
-                    Effect::until_end_of_turn(creature(), Modification::ExileIfWouldDie),
+                    Effect::until_end_of_turn(
+                        creature(),
+                        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                    ),
                 ],
                 vec![Effect::exile(ObjectSelector::Target(
                     TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact)),
@@ -7099,10 +7113,12 @@ fn torgal_a_fine_hound() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
-                    Modification::EntersWithCounters {
+                    Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
-                        count: Box::new(dogs_and_wolves.count()),
-                    },
+                        count: dogs_and_wolves.count(),
+                        condition: None,
+                    }),
                 )]
                 .into(),
             }],
@@ -10260,7 +10276,12 @@ fn lightning_army_of_one() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
                     affected: ObjectSelector::TriggeringPlayer,
-                    modification: Modification::DoubleDamageReceived,
+                    modification: Modification::replacement(ReplacementEffect::ModifyDamage {
+                        source: DamageSource::any(),
+                        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+                        combat: None,
+                        transform: DamageTransform::Double,
+                    }),
                     duration: EffectDuration::UntilYourNextTurn,
                 }]
                 .into(),
