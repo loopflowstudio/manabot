@@ -1094,6 +1094,8 @@ pub enum Decision {
     /// Select the generic X of an optional resolution payment, or decline.
     ChoosePaymentX {
         player: PlayerId,
+        /// The smallest X offered.
+        min: u8,
         /// The largest X offered.
         max: Option<u8>,
         if_paid: Vec<Effect>,
@@ -2754,10 +2756,10 @@ impl Game {
                     .collect(),
                 focus: entry_focus(*object_id),
             },
-            Decision::ChoosePaymentX { player, max, .. } => ActionSpace {
+            Decision::ChoosePaymentX { player, min, max, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (0..=max.unwrap_or(u8::MAX))
+                actions: (*min..=max.unwrap_or(u8::MAX))
                     .take_while(|x| {
                         self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
                     })
@@ -3668,10 +3670,10 @@ impl Game {
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
             }
-            (Decision::ChoosePaymentX { player, max, if_paid }, Action::ChooseMode { mode, .. }) => {
+            (Decision::ChoosePaymentX { player, min, max, if_paid }, Action::ChooseMode { mode, .. }) => {
                 let x = u8::try_from(*mode).ok();
                 let Some(x) = x.filter(|x| {
-                    max.is_none_or(|max| *x <= max) && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
+                    *x >= *min && max.is_none_or(|max| *x <= max) && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
                 }) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable X".into()));

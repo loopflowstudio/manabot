@@ -9322,6 +9322,7 @@ fn the_rise_of_sozin() -> CardDefinition {
                         per: Per::Object,
                     },
                     program: vec![Effect::OptionalManaPaymentX {
+                    min: 0,
                     max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,

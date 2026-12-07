@@ -7767,7 +7767,11 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
     s.advance_to_step(StepKind::DeclareAttackers);
     attack_with(&mut s, hawkeye);
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
-    assert_eq!(modes_offered(&s), [0, 1, 2, 3], "X never exceeds three");
+    assert_eq!(
+        modes_offered(&s),
+        [1, 2, 3],
+        "X is at least one and never exceeds three"
+    );
     let before = hand(&s, 0).len();
     choose_mode(&mut s, 2);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
@@ -7788,7 +7792,29 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
     );
 }
 
-/// Declining the payment (X = 0) makes no reflexive trigger.
+/// With no mana to pay, Hawkeye's trigger offers nothing: there is no zero
+/// payment to choose and no reflexive trigger (CR 603.12).
+#[test]
+fn hawkeye_without_mana_makes_no_prompt_and_no_trigger() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Hawkeye, Master Marksman"]);
+    let hawkeye = s.force_permanent_on_battlefield(0, "Hawkeye, Master Marksman");
+    clear_summoning_sickness(&mut s, hawkeye);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, hawkeye);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
+}
+
+/// Declining the payment makes no reflexive trigger.
 #[test]
 fn hawkeye_declining_the_payment_makes_no_trigger() {
     use crate::support::{
@@ -8567,7 +8593,9 @@ fn avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land() {
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     let forests = s.battlefield_permanents_named(1, "Forest");
     assert_eq!(forests.len(), lands, "one destroyed, one fetched");
-    assert!(forests.iter().any(|&f| crate::support::inspect::tapped(&s, f)));
+    assert!(forests
+        .iter()
+        .any(|&f| crate::support::inspect::tapped(&s, f)));
 }
 
 #[test]

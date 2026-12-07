@@ -3240,6 +3240,9 @@ pub enum Effect {
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
     OptionalManaPaymentX {
+        /// "Pay {1} one to N times": the smallest X offered (default 0).
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        min: u8,
         /// "Pay {1} up to N times": the largest X offered.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max: Option<u8>,

@@ -5738,6 +5738,7 @@ fn hawkeye_master_marksman() -> CardDefinition {
                     first_this_turn: false,
                 },
                 vec![Effect::OptionalManaPaymentX {
+                    min: 1,
                     max: Some(3),
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,

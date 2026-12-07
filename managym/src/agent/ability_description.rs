@@ -3029,8 +3029,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             player_description(triggering, player),
             selector_description(triggering, named),
         ),
-        OptionalManaPaymentX { max: None, if_paid } => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
-        OptionalManaPaymentX { max: Some(max), if_paid } => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
+        OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
+        OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
+        OptionalManaPaymentX { min, max, if_paid } => format!(
+            "Choose X, at least {min}{}. You may pay {{X}}. If you do, {}",
+            max.map(|max| format!(" and at most {max}")).unwrap_or_default(),
+            effects_description_in(triggering, if_paid)
+        ),
         EachPlayerChooses { from, own, starting_with_you, per_chooser, min, max, max_total_power, effects } => format!(
             "{}ach player chooses {}{} from among {}{}{}. Then: {}",
             if *starting_with_you { "Starting with you, e" } else { "E" },

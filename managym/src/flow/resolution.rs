@@ -4197,8 +4197,9 @@ impl Game {
                     });
                 self.search_and_exile_named(frame.controller, owner, name, None, false)
             }
-            Effect::OptionalManaPaymentX { max, if_paid } => Some(Decision::ChoosePaymentX {
+            Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
+                min: *min,
                 max: *max,
                 if_paid: if_paid.clone(),
             }),
