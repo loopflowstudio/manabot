@@ -24,12 +24,34 @@ On December 7 UTC, Etude submission `2b22cd0df3b5` ran both jobs on one L4.
 Raw open against Forge scored 56–44 (56.0%, Wilson 95% interval 46.2–65.3%)
 with zero timeouts. The receipt matches all 100 seat/deck/seed keys and both
 input digests from the closed pilot. Forge handled 15.5% of nontrivial
-prompts and made 1,183 delegated payments. The search arm did not score. A
+prompts and made 1,183 delegated payments. The initial search run failed. A
 rollout exposed the anonymous token definition sentinel as a catalog ID in
 a continuation target after the token departed. Adding the one-based column
 offset made the value too large for the packed observation. The recovery
-job plays only search on the same schedule. Neither the completed raw-open
-games nor the closed pilot are rerun.
+job played only search on the same schedule. Neither the completed raw-open
+games nor the closed pilot were rerun.
+
+The recovery scored 54–46 with zero timeouts (54.0%, Wilson 95% interval
+44.3–63.4%). Search was **−2.0 percentage points** against matched raw open
+(unpaired 95% interval −15.5 to +11.6 pp). The seat, deck and seed keys match,
+but Forge did not establish identical opening deals across arms. Throughput
+fell from 14.05 to 3.37 games/min. Search ran on 3,526 of 10,826 recorded
+decisions. The floor skipped 6,287, opaque stacks skipped 526, and
+delegated payments skipped 487. Forge took over 15.5% of nontrivial prompts
+in both arms. These games do not establish a strength gain from search.
+
+The native-v4 control completed all 50 paired deals per arm, with matching
+opening digests and no timeouts. Search improved the live score from 68% to
+70% (+2 pp, paired 95% interval −7 to +11 pp) and the rebuilt score from 66%
+to 67% (+1 pp, −8 to +10 pp). The reconstruction gap was −2 pp for raw
+open and −3 pp for search. The live arm searched 3,415 decisions and recorded
+no opaque-stack skips. The rebuilt arm searched 2,629 decisions and skipped
+362 opaque stacks. Throughput across both control arms fell from 20.17 to
+2.57 games/min. The native point estimates are more favorable than Forge's,
+but the intervals do not distinguish a reconstruction penalty on search lift.
+
+Etude confirmed delivery and the L4 was deleted on December 7 UTC. The
+launcher still reports an estimated charge, not the settled RunPod bill.
 
 ## TLA and random-pool schedule
 
