@@ -77,6 +77,203 @@ fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
         .unwrap()
 }
 
+fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object: ObjectId) {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{ability::PlayerSelector, effect::EffectDuration},
+    };
+    let mut frame = EffectFrame::new(
+        controller,
+        vec![Effect::GainControl {
+            player: PlayerSelector::You,
+            what: ObjectSelector::Selected,
+            duration: EffectDuration::EndOfTurn,
+        }],
+    );
+    frame.selected.push(object);
+    game.run_frame(frame);
+}
+
+#[test]
+fn scene_and_text_show_reserved_returns_until_payment_completes() {
+    use crate::{
+        agent::continuation::kind,
+        state::{
+            ability::PaymentCost,
+            card::{AdditionalCost, CardType, SacrificeCost},
+            predicate::CardPredicate,
+        },
+    };
+
+    let [payer, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Gray Ogre", "Mountain", "Forest"]);
+    let spell = hand_card(&mut game, payer, "Gray Ogre");
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::ReturnToHand(
+        SacrificeCost {
+            count: 2,
+            predicate: CardPredicate::card_type(CardType::Land),
+            another: false,
+            attached_to_source: false,
+        },
+    ))];
+    let stolen = game
+        .scenario_force_battlefield(opponent, "Mountain", true)
+        .unwrap();
+    let owned = game
+        .scenario_force_battlefield(payer, "Forest", true)
+        .unwrap();
+    game.scenario_force_battlefield(payer, "Island", true)
+        .unwrap();
+    let [stolen, owned] = [stolen, owned].map(|id| game.permanent_object(id).unwrap());
+    let [stolen_card, owned_card] = [stolen, owned].map(|id| game.state.card_of(id).unwrap());
+    gain_control_until_end_of_turn(&mut game, payer, stolen);
+    game.state
+        .mana_pool_mut(payer)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    for (remaining, pick) in [(2, stolen), (1, owned)] {
+        let scene = project(&game).unwrap().admit().unwrap();
+        assert!(ask_text(&scene).contains(&AskTerm::ReturnToHand.word()));
+        assert_eq!(scene.ask.remaining, Some(remaining));
+        let context = game.decision_context(payer).unwrap();
+        assert!(context
+            .instruction
+            .contains(&format!("{remaining} still owed, including this one")));
+        let frames = game.continuation_frames(payer);
+        let announcement = frames
+            .iter()
+            .find(|frame| frame.kind == kind::ANNOUNCEMENT)
+            .unwrap();
+        let balance = (TokenKind::Text as u16, name_value("returns remaining"));
+        assert!(announcement
+            .effect_execution
+            .windows(2)
+            .any(|words| { words == [balance, (TokenKind::Integer as u16, remaining)] }));
+        assert!(context
+            .pending
+            .contains(&format!("{remaining} still to return to hand.")));
+
+        let returned: Vec<_> = answers(&scene, "returned").collect();
+        if remaining == 2 {
+            assert!(returned.is_empty());
+            assert!(context.paid.is_empty());
+        } else {
+            let [edge] = returned[..] else {
+                panic!("expected one reserved return")
+            };
+            assert_eq!(edge.source, scene.ask.holder);
+            assert_eq!(
+                scene.nodes[edge.target].definition,
+                Some(game.state[stolen].definition_id.0)
+            );
+            assert!(!game.action_space().unwrap().actions.iter().any(|action| {
+                matches!(action, Action::SelectCard { object, .. } if *object == stolen)
+            }));
+            let phrase = "Mountain, returned to its owner's hand when the payment completes";
+            assert!(context.pending.iter().any(|line| line.contains(phrase)));
+            assert_eq!(context.paid.len(), 1);
+            assert_eq!(context.paid[0].phrase, phrase);
+        }
+        for permanent in [stolen, owned] {
+            assert_eq!(
+                game.state.zones.zone_of(permanent),
+                Some(ZoneType::Battlefield)
+            );
+        }
+        step_offer(
+            &mut game,
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(!game.state.stack_objects.is_empty());
+    assert!(game.pending_choice.is_none());
+    assert_eq!(scene.ask.remaining, None);
+    assert_eq!(answers(&scene, "returned").count(), 0);
+    for (owner, card) in [(opponent, stolen_card), (payer, owned_card)] {
+        assert!(game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, owner)
+            .contains(game.state.object_of(card)));
+    }
+}
+
+#[test]
+fn cast_from_objects_projects_each_live_zone() {
+    use crate::{
+        agent::{
+            continuation::kind, observation::Observation,
+            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+        },
+        flow::decision::EffectFrame,
+        state::ability::{CastFrom, CastWindow},
+    };
+
+    let player = PlayerId(0);
+    for (exile, graveyard) in [(true, false), (false, true), (true, true)] {
+        let mut game = priority_fixture(&["Gray Ogre", "Lightning Bolt", "Giant Growth"]);
+        let ogre = hand_card(&mut game, player, "Gray Ogre");
+        let bolt = hand_card(&mut game, player, "Lightning Bolt");
+        let growth = hand_card(&mut game, player, "Giant Growth");
+        let mut frame = EffectFrame::new(
+            player,
+            vec![Effect::MayCast(
+                CastWindow::new(CastFrom::Objects(ObjectSelector::Selected)).free(),
+            )],
+        );
+        let departed = game.move_object(growth, ZoneType::Exile);
+        game.move_object(departed, ZoneType::Hand);
+        frame.selected.push(departed);
+        if exile {
+            frame.selected.push(game.move_object(ogre, ZoneType::Exile));
+        }
+        if graveyard {
+            frame
+                .selected
+                .push(game.move_object(bolt, ZoneType::Graveyard));
+        }
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+        let scene = project(&game).unwrap().admit().unwrap();
+        let observation = Observation::for_player(&game, player);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        let frames = game.build_continuation_frames(player, true);
+        let decision = frames
+            .iter()
+            .find(|frame| frame.kind == kind::OBLIGATION)
+            .unwrap();
+        let description = decision.effect_execution_description.as_deref().unwrap();
+        for (zone, name, expected) in [
+            (ZoneType::Exile, "cast from exile", exile),
+            (ZoneType::Graveyard, "cast from graveyard", graveyard),
+        ] {
+            let zone = program(&zone).unwrap();
+            assert_eq!(
+                ask_text(&scene)
+                    .windows(zone.len())
+                    .any(|part| part == zone),
+                expected
+            );
+            let token = (TokenKind::Text as u16, name_value(name));
+            let references = decision
+                .effect_execution
+                .iter()
+                .filter(|word| **word == token)
+                .count();
+            assert_eq!(references, usize::from(expected));
+            assert_eq!(description.contains(name), expected);
+        }
+    }
+}
+
 fn flashback_fixture(card: &str, mana: &str, iroh: bool) -> (Game, ObjectId) {
     let player = PlayerId(0);
     let mut game = priority_fixture(&[card, "Iroh, Grand Lotus", "Forest"]);
@@ -290,6 +487,140 @@ fn scene_binds_each_force_of_negation_payment_and_keeps_the_hand_private() {
         );
         assert_eq!(branch.state[exiled(active)[0]].name, "Lightning Bolt");
     }
+}
+
+#[test]
+fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
+    use crate::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
+        },
+        state::player::DecklistDisclosure,
+    };
+
+    let [owner, thief] = [PlayerId(0), PlayerId(1)];
+    let legends = [
+        "Quistis Trepe",
+        "Seifer Almasy",
+        "Vaan, Street Thief",
+        "Reno and Rude",
+    ];
+    let mut game = priority_fixture(&[
+        "Clive's Hideaway",
+        "Gray Ogre",
+        legends[0],
+        legends[1],
+        legends[2],
+        legends[3],
+    ]);
+    for name in legends {
+        game.scenario_force_battlefield(thief, name, true).unwrap();
+    }
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let ogre = game.move_object(ogre, ZoneType::Library);
+    let physical_ogre = game.state.card_of(ogre).unwrap();
+    let definition = game.state[ogre].definition_id.0;
+    let hideaway = hand_card(&mut game, owner, "Clive's Hideaway");
+    let physical_hideaway = game.state.card_of(hideaway).unwrap();
+    game.refresh_priority_actions(owner);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == hideaway),
+    );
+    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
+    let exiled = game.state.object_of(physical_ogre);
+    let source = game.state.object_of(physical_hideaway);
+    let land = game.state.permanent_of(source).unwrap();
+    assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+
+    let assert_visible = |game: &mut Game, viewer, visible| {
+        game.refresh_priority_actions(viewer);
+        let scene = project(game).unwrap().admit().unwrap();
+        assert_eq!(scene.viewer, viewer);
+        assert_eq!(
+            scene.nodes.iter().any(|node| {
+                node.definition == Some(definition)
+                    && matches!(&node.data, NodeData::Object(data) if data.zone == ZoneType::Exile as i32 + 1)
+            }),
+            visible,
+            "exiled identity for {viewer:?}"
+        );
+        let observation = Observation::for_player(game, viewer);
+        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+        assert_eq!(
+            observation
+                .agent_cards
+                .iter()
+                .chain(&observation.opponent_cards)
+                .any(|card| card.zone == ZoneType::Exile && card.face_down),
+            visible,
+            "exiled observation for {viewer:?}"
+        );
+    };
+    assert_visible(&mut game, owner, true);
+    assert_visible(&mut game, thief, false);
+
+    let mut departed = game.clone();
+    departed.move_object(source, ZoneType::Graveyard);
+    assert_visible(&mut departed, owner, true);
+    assert_visible(&mut departed, thief, false);
+
+    gain_control_until_end_of_turn(&mut game, thief, source);
+    assert_eq!(
+        game.state.permanents[land].as_ref().unwrap().controller,
+        thief
+    );
+
+    let mut departed = game.clone();
+    departed.move_object(source, ZoneType::Graveyard);
+    for viewer in [owner, thief] {
+        assert_visible(&mut game, viewer, true);
+        assert_visible(&mut departed, viewer, true);
+        let mut sample = game.clone();
+        sample.state.disclosure = DecklistDisclosure::Open;
+        sample.determinize(viewer, 17).unwrap();
+        assert_eq!(sample.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+        assert_visible(&mut sample, viewer, true);
+    }
+
+    *game.state.mana_pool_mut(thief) = Mana::parse("RR").into();
+    let holder = game.state.priority.holder;
+    game.refresh_priority_actions(holder);
+    if holder != thief {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == land),
+    );
+    while !game.state.stack_objects.is_empty() && game.state.suspended_decision.is_none() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(scene.viewer, thief);
+    let observation = Observation::for_player(&game, thief);
+    InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    let offer = offers(&scene)
+        .find(|offer| scene.nodes[offer.target].definition == Some(definition))
+        .unwrap();
+    game.step(offer.offered.unwrap()).unwrap();
+    while !game.state.stack_objects.is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let ogre = game.state.object_of(physical_ogre);
+    let creature = game.state.permanent_of(ogre).unwrap();
+    assert_eq!(game.state[ogre].owner, owner);
+    assert_eq!(
+        game.state.permanents[creature].as_ref().unwrap().controller,
+        thief
+    );
 }
 
 #[test]

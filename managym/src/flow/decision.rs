@@ -37,7 +37,9 @@ use crate::{
         statics::Asker,
     },
     state::{
-        ability::{Condition, Effect, LibraryEnd, ObjectClause, ObjectSelector},
+        ability::{
+            Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause, ObjectSelector,
+        },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -787,16 +789,16 @@ pub struct CastOffer {
 pub enum OfferedCards {
     /// The deciding player's hand or graveyard.
     Zone(ZoneType),
-    /// Exact appearances in exile.
-    Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// Exact appearances in a graveyard or in exile.
     Objects(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// The top card of the deciding player's library, which they have looked
     /// at and which stays there if not cast.
     LibraryTop(ObjectId),
-    /// Cards the deciding player owns exiled with the exact linked `source`
-    /// (CR 607).
-    ExiledWith(crate::state::ability::LinkedAbilitySource),
+    /// Cards exiled with the exact linked source (CR 607), filtered by owner.
+    ExiledWith {
+        source: LinkedAbilitySource,
+        owner: Actor,
+    },
 }
 
 /// What happens to offered exiled cards that were not cast.
@@ -813,7 +815,7 @@ pub enum Leftover {
 
 impl CastOffer {
     fn record_play(&mut self, object: ObjectId) {
-        if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = &mut self.cards {
+        if let OfferedCards::Objects(objects) = &mut self.cards {
             objects.retain(|offered| *offered != object);
         }
         if let Some(remaining) = &mut self.remaining {
@@ -4962,6 +4964,19 @@ impl Game {
             || !self.resolution_land_candidates(player, offer).is_empty()
     }
 
+    /// Exact appearances a resolution cast window can still offer, in selector order.
+    pub(crate) fn live_cast_objects<'a>(
+        &'a self,
+        objects: &'a [ObjectId],
+    ) -> impl Iterator<Item = (ObjectId, ZoneType)> + 'a {
+        objects
+            .iter()
+            .filter_map(|&object| match self.state.zones.zone_of(object) {
+                Some(zone @ (ZoneType::Exile | ZoneType::Graveyard)) => Some((object, zone)),
+                _ => None,
+            })
+    }
+
     fn resolution_offered_objects(&self, player: PlayerId, offer: &CastOffer) -> Vec<ObjectId> {
         let mut objects: Vec<ObjectId> = match &offer.cards {
             OfferedCards::Zone(zone) => self
@@ -4969,25 +4984,14 @@ impl Game {
                 .zone_cards(*zone, player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
-            OfferedCards::Exiled(objects) => objects
-                .iter()
-                .copied()
-                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
+            OfferedCards::Objects(objects) => self
+                .live_cast_objects(objects)
+                .map(|(object, _)| object)
                 .collect(),
-            OfferedCards::Objects(objects) => objects
-                .iter()
-                .copied()
-                .filter(|object| {
-                    matches!(
-                        self.state.zones.zone_of(*object),
-                        Some(ZoneType::Exile | ZoneType::Graveyard)
-                    )
-                })
-                .collect(),
-            OfferedCards::ExiledWith(source) => self
+            OfferedCards::ExiledWith { source, owner } => self
                 .state
                 .exiled_with(*source)
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
+                .filter(|object| owner.includes(player, self.state[*object].owner))
                 .collect(),
             OfferedCards::LibraryTop(object) => self
                 .library_top_card(player)
@@ -5319,8 +5323,7 @@ impl Game {
         match offer.leftover {
             Leftover::Stay => {}
             Leftover::Hand => {
-                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = offer.cards
-                {
+                if let OfferedCards::Objects(objects) = offer.cards {
                     for object in objects {
                         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
                             let owner = self.state[object].owner;

@@ -2168,8 +2168,10 @@ of the pending decision, `decision_context.paid`, one phrase per object in the
 order committed ("Gray Ogre will tap when you finish") with the current
 object. Same-name reserved creatures include the board number from that object
 reference. It is there at every payment step, including one with no Pay offer. A
-chosen sacrifice leaves as the payment completes, so until then its phrase is
-"Gray Ogre, sacrificed when the payment completes". A waterbend paid as an
+chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
+until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
+"Gray Ogre, returned to its owner's hand when the payment completes". A
+waterbend paid as an
 effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
 mana route like any other: automatic payment pays mana with mana and never
 picks a creature, artifact or card. When mana alone cannot pay, the state is
