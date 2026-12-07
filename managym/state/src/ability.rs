@@ -80,6 +80,8 @@ impl Ability {
                 subject: TriggerSubject::This,
                 by: Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 x: None,
@@ -513,6 +515,9 @@ pub enum TriggerCondition {
     /// back in time (CR 603.10a).
     LeavesTheBattlefield {
         subject: TriggerSubject,
+        /// Destination zone ("is put into a hand from the battlefield").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<ZoneType>,
     },
     /// "Whenever [subject] attacks" (CR 508.1, after the declare-attackers
     /// turn-based action). `per` says whether it triggers once for each
@@ -571,6 +576,10 @@ pub enum TriggerCondition {
         toward: Option<Toward>,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// "...for the first time each turn": only a permanent's first tap
+        /// of the turn (entering tapped is no tap).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead
@@ -594,6 +603,13 @@ pub enum TriggerCondition {
         by: Actor,
         #[serde(skip_serializing_if = "Option::is_none")]
         spell: Option<CardPredicate>,
+        /// "Whenever a player or permanent becomes the target": players
+        /// are targets too, whichever player (CR 115.1).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
+        /// Only an ability on the stack matches, never a spell.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        abilities_only: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the
@@ -841,6 +857,14 @@ pub enum Condition {
     AttackedThisTurn,
     /// "if a land entered the battlefield under your control this turn".
     LandEnteredThisTurn,
+    /// "if a [quality] entered the battlefield under your control this
+    /// turn": judged on the permanent as it entered, or its LKI once gone
+    /// (CR 603.10a).
+    PermanentEnteredThisTurn(CardPredicate),
+    /// "if you attacked with a [quality] this turn": a creature put onto the
+    /// battlefield attacking was never declared and does not count
+    /// (CR 508.4). Judged on the attacker's LKI once it is gone.
+    AttackedWithThisTurn(CardPredicate),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -1282,6 +1306,8 @@ impl Condition {
             }
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
+            | Self::PermanentEnteredThisTurn(predicate)
+            | Self::AttackedWithThisTurn(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
             } => Needs::predicate(predicate),
@@ -2116,6 +2142,13 @@ pub enum PaymentCost {
         x: u8,
     },
     Life(u32),
+    /// "Get N [kind] counters" (CR 122.1): the paying player gets the
+    /// counters, through counter replacements. Only a resolving payment
+    /// (ward's "Ward—Get five poison counters") owes it.
+    GetCounters {
+        kind: CounterKind,
+        count: u16,
+    },
     /// "Pay life equal to [value]", read when the ability resolves (ward's
     /// "Pay life equal to this creature's power"); a negative value owes
     /// nothing (CR 107.1b). Resolving costs only: fixed prices use `Life`.
@@ -2286,6 +2319,7 @@ impl PaymentCost {
                 ..ManaCost::default().with_generic(*generic)
             }),
             Self::Life(_)
+            | Self::GetCounters { .. }
             | Self::LifeValue(_)
             | Self::Discard
             | Self::DiscardMatching(_)
@@ -2759,6 +2793,10 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// "Choose one that hasn't been chosen this turn" (CR 700.2): the same
+    /// record as `unchosen`, forgotten at end of turn.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unchosen_this_turn: bool,
     /// What a kicked cast (teamwork) does to the choice of bullets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_kicked: Option<WhenKicked>,
@@ -2835,6 +2873,9 @@ pub struct CastWindow {
     /// controller during their own turn with a land play available.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub play_lands: bool,
+    /// "Up to N spells": the most casts offered. Unset, `any_number` decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_casts: Option<u8>,
 }
 
 impl CastWindow {
@@ -2850,6 +2891,7 @@ impl CastWindow {
             if_none_cast: Vec::new(),
             spending: None,
             play_lands: false,
+            max_casts: None,
         }
     }
 
@@ -2875,6 +2917,9 @@ pub enum CastFrom {
     },
     /// The top card of your library, which you look at; it stays if not cast.
     LibraryTop,
+    /// The top `count` cards of your library, which you look at; each not
+    /// cast goes on the bottom in a random order.
+    LookLibraryTop(Box<EffectValue>),
     /// The top card of each player's library, exiled.
     EachLibraryTop,
     /// Cards exiled from the top of your library until a nonland card is
@@ -3238,6 +3283,12 @@ pub enum Effect {
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
     OptionalManaPaymentX {
+        /// "Pay {1} one to N times": the smallest X offered (default 0).
+        #[serde(default, skip_serializing_if = "crate::is_zero")]
+        min: u8,
+        /// "Pay {1} up to N times": the largest X offered.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<u8>,
         if_paid: Vec<Effect>,
     },
     /// "You may exile it": the card the triggering creature became in its
@@ -3610,6 +3661,14 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
+    /// "For each kind of counter on target permanent or player, give that
+    /// permanent or player another counter of that kind" (CR 122.1): the
+    /// `what`, chosen from targets that may be permanents or players. Not
+    /// proliferate (CR 701.34), so it does not announce
+    /// `KeywordAction::Proliferate`.
+    AddCounterOfEachKind {
+        what: ObjectSelector,
+    },
     /// The controller flips a coin (CR 705.1). Calling heads or tails is
     /// symmetric while nothing cares which face lands, so the flip is one
     /// fair draw from the game's random source; a following
@@ -4178,6 +4237,14 @@ impl TargetSpec {
                 card_types_any: vec![CardType::Creature, CardType::Planeswalker, CardType::Battle],
                 ..CardPredicate::default()
             })
+        }
+    }
+
+    /// "Target permanent or player."
+    pub fn permanent_or_player() -> Self {
+        Self {
+            players: Some(Actor::AnyPlayer),
+            ..Self::permanent(CardPredicate::default())
         }
     }
 
@@ -4917,7 +4984,9 @@ impl Effect {
                 if_declined: otherwise,
                 ..
             } => then.iter().chain(otherwise).any(test),
-            Self::OptionalManaPaymentX { if_paid: effects }
+            Self::OptionalManaPaymentX {
+                if_paid: effects, ..
+            }
             | Self::MayCast(CastWindow {
                 if_none_cast: effects,
                 ..
@@ -4966,6 +5035,7 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::AddCounterOfEachKind { what: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
             }
@@ -5198,6 +5268,7 @@ impl Effect {
             Effect::BecomeCopy { .. }
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
+            | Effect::AddCounterOfEachKind { .. }
             | Effect::AddSpellEntryCounters { .. }
             | Effect::MoveCounters { .. }
             | Effect::Train
@@ -6378,7 +6449,7 @@ impl TriggerCondition {
     pub fn departure_subject(&self) -> Option<&TriggerSubject> {
         match self {
             Self::Dies { subject, .. }
-            | Self::LeavesTheBattlefield { subject }
+            | Self::LeavesTheBattlefield { subject, .. }
             | Self::Sacrificed { subject } => Some(subject),
             _ => None,
         }

@@ -232,6 +232,11 @@ impl Game {
             }
         }
 
+        if let Some(source) = source {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_damage_dealt(permanent);
+            }
+        }
         if let Some(source) = source.filter(|_| combat) {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_combat_damage_dealt(permanent);
@@ -409,7 +414,7 @@ impl Game {
                 .is_some_and(|permanent| {
                     permanent.loyalty_activated_this_turn
                         || !permanent.activated_this_turn.is_empty()
-                        || permanent.damage_history.taken_this_turn()
+                        || permanent.damage_history.any_this_turn()
                 })
             {
                 self.state.clear_permanent_turn_history(permanent_id);

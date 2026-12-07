@@ -5,6 +5,7 @@ use crate::{
     experience::PresentationRule,
     flow::{
         decision::{EffectFrame, FrameCompletion},
+        event::GameEvent,
         game::{Game, GameOutcome, GameProcedure, LossCauses},
         proposed_event::{EventBinding, ProposedEvent},
         statics::{Asker, Characteristics},
@@ -79,13 +80,39 @@ impl Game {
             self.presentation_lost(player, None);
             let mut losses = [LossCauses::default(); 2];
             losses[player.0].instructed = true;
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Losses { losses });
+            self.finish_game(GameOutcome::Losses { losses });
         }
     }
 
     pub fn win_game(&mut self, winner: PlayerId) {
         if !self.is_game_over() && !self.protected_from_loss(PlayerId(1 - winner.0)) {
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Victory { winner });
+            self.finish_game(GameOutcome::Victory { winner });
+        }
+    }
+
+    pub(super) fn finish_game(&mut self, outcome: GameOutcome) {
+        if self.is_game_over() {
+            return;
+        }
+        self.state.procedure = GameProcedure::Finished(outcome);
+
+        // CR 708.9: reveal the retained printing, leaving the permanent face down.
+        let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .flat_map(|player| self.state.zones.battlefield_objects(player))
+            .filter_map(|&id| {
+                let object = &self.state[id];
+                if !object.is_face_down() {
+                    return None;
+                }
+                Some(GameEvent::CardRevealed {
+                    owner: object.owner,
+                    definition: object.retained_base().0.catalog_id()?,
+                })
+            })
+            .collect();
+        for reveal in reveals {
+            self.emit(reveal);
         }
     }
 
@@ -125,7 +152,7 @@ impl Game {
                 };
                 self.presentation_lost(PlayerId(seat), Some(rule));
             }
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Losses { losses });
+            self.finish_game(GameOutcome::Losses { losses });
             return true;
         }
         false
@@ -522,19 +549,187 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        flow::{game::Game, sba::SbaProgress},
+        agent::observation::Observation,
+        flow::{
+            decision::EffectFrame,
+            event::GameEvent,
+            game::{Game, GameOutcome},
+            proposed_event::ZoneEntry,
+            sba::SbaProgress,
+        },
         state::{
+            ability::Effect,
             card::{
                 CardType, PrintedCharacteristics, StateBasedAction, StaticAbility, StaticScope,
             },
             effect::{EffectDuration, Modification},
             game_object::{Object, ObjectKind, PermanentId, PlayerId},
             permanent::CounterKind,
-            player::PlayerConfig,
+            player::{DecklistDisclosure, PlayerConfig},
             predicate::CardPredicate,
             zone::ZoneType,
         },
     };
+
+    #[test]
+    fn terminal_face_down_reveals_show_only_battlefield_printings_to_both_viewers() {
+        let seats = [PlayerId(0), PlayerId(1)];
+        for instruction in [
+            None,
+            Some((seats[0], Effect::WinGame)),
+            Some((seats[1], Effect::LoseGame)),
+        ] {
+            let mut game = Game::new(
+                vec![
+                    PlayerConfig::new("p0", [("Forest".into(), 30)].into()),
+                    PlayerConfig::new("p1", [("Island".into(), 30)].into()),
+                ],
+                708_009,
+                false,
+            );
+            game.keep_opening_hands();
+            game.state.disclosure = DecklistDisclosure::Open;
+            let manifests = [
+                (seats[0], seats[0]),
+                (seats[0], seats[1]),
+                (seats[1], seats[1]),
+            ]
+            .map(|(owner, controller)| {
+                let card = game.library_from_top(owner).next().unwrap();
+                let definition = game.state[card].definition_id;
+                let object = game.manifest(card, controller);
+                (object, owner, definition)
+            });
+            let phased = game.lookup_current_permanent(manifests[2].0).unwrap();
+            game.phase_out(None, seats[1], [game.affected_permanent(phased).unwrap()]);
+            let hidden = seats.map(|owner| {
+                let top = game.library_from_top(owner).next().unwrap();
+                let exile = game
+                    .move_object_with_entry(
+                        game.latest_appearance(top).unwrap(),
+                        ZoneType::Exile,
+                        ZoneEntry {
+                            face_down: true,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap()
+                    .arrival
+                    .into_id();
+                let hand = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+                let library = game.library_from_top(owner).next().unwrap();
+                [hand, library, exile]
+            });
+            let before = seats.map(|viewer| Observation::for_player(&game, viewer));
+            assert!(!game.sees_printing(manifests[2].0, seats[0]));
+            assert!(!game.sees_printing(manifests[0].0, seats[1]));
+            game.take_observation_events();
+
+            if let Some((player, effect)) = instruction {
+                game.run_frame(EffectFrame::new(player, vec![effect]));
+            } else {
+                game.scenario_set_life(seats[1], 0);
+                game.tick().unwrap();
+            }
+            assert!(game.is_game_over());
+            assert_eq!(game.winner_index(), Some(0));
+            assert!(game.is_phased_out(phased));
+            let events = game.take_observation_events();
+            assert_eq!(
+                events
+                    .iter()
+                    .filter_map(|event| match event {
+                        GameEvent::CardRevealed { owner, definition } =>
+                            Some((*owner, *definition)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                manifests.map(|(_, owner, definition)| (owner, definition))
+            );
+            assert!(!events
+                .iter()
+                .any(|event| matches!(event, GameEvent::AbilityTriggered { .. })));
+
+            for viewer in seats {
+                let opponent = 1 - viewer.0;
+                let observation = Observation::for_player(&game, viewer);
+                for (object, _, definition) in manifests {
+                    let public_id = game.observed_object_id(object).0 as i32;
+                    let row = observation
+                        .agent_permanents
+                        .iter()
+                        .chain(&observation.opponent_permanents)
+                        .find(|row| row.id == public_id)
+                        .unwrap();
+                    assert_eq!(row.registry_key, definition.0 as i32);
+                    assert!(row.face_down);
+                    assert!(row.characteristics.name.is_empty());
+                    assert_eq!(
+                        (row.characteristics.power, row.characteristics.toughness),
+                        (2, 2)
+                    );
+                }
+                assert!(observation.opponent_cards.is_empty());
+                for object in hidden[opponent] {
+                    let reference = game.visible_reference(object, viewer);
+                    assert!(reference.definition.is_none() && reference.object.is_none());
+                }
+                let opposing_printing = [manifests[0].2, manifests[2].2][opponent];
+                let previously_unseen = before[viewer.0].opponent.unseen_counts.as_ref().unwrap();
+                let unseen = observation.opponent.unseen_counts.as_ref().unwrap();
+                assert_eq!(
+                    unseen[&opposing_printing.0],
+                    previously_unseen[&opposing_printing.0] - 1
+                );
+                let (name, count) = if opponent == 0 {
+                    ("Forest", 2)
+                } else {
+                    ("Island", 1)
+                };
+                assert_eq!(
+                    game.known_decklist(viewer).unwrap().known_main,
+                    BTreeMap::from([(name.to_string(), count)])
+                );
+            }
+            game.finish_game(GameOutcome::Victory { winner: seats[1] });
+            assert_eq!(game.winner_index(), Some(0));
+            assert!(game.take_observation_events().is_empty());
+        }
+    }
+
+    #[test]
+    fn terminal_face_down_reveals_wait_for_an_outcome_when_loss_is_prevented() {
+        let protected = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "p0",
+                    [("Herald of Eternal Dawn".into(), 4), ("Forest".into(), 26)].into(),
+                ),
+                PlayerConfig::new("p1", [("Island".into(), 30)].into()),
+            ],
+            708_009,
+            false,
+        );
+        game.keep_opening_hands();
+        game.scenario_force_battlefield(protected, "Herald of Eternal Dawn", false)
+            .unwrap();
+        let card = game.library_from_top(protected).next().unwrap();
+        let manifest = game.manifest(card, protected);
+        game.take_observation_events();
+
+        game.lose_game(protected);
+        game.win_game(opponent);
+        game.scenario_set_life(protected, 0);
+        game.tick().unwrap();
+        assert!(!game.is_game_over());
+        assert!(!game.sees_printing(manifest, opponent));
+        assert!(!game
+            .take_observation_events()
+            .iter()
+            .any(|event| { matches!(event, GameEvent::CardRevealed { .. }) }));
+    }
 
     #[test]
     fn one_sba_check_detaches_cancels_counters_and_removes_a_token() {

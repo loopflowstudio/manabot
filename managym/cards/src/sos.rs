@@ -1062,6 +1062,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                 min: 0,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -2187,6 +2188,8 @@ fn tester_of_the_tangential() -> CardDefinition {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
                     program: vec![Effect::OptionalManaPaymentX {
+                        min: 0,
+                        max: None,
                         if_paid: vec![Effect::WhenYouDo {
                             x: None,
                             program: vec![Effect::another_target(
@@ -2862,6 +2865,8 @@ fn tenured_concocter() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::Opponent,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::choose_one(vec![

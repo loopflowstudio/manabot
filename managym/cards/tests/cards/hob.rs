@@ -11228,6 +11228,8 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     subject: TriggerSubject::This,
                     by: Actor::You,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 }),
             },
             intervening_if: None,

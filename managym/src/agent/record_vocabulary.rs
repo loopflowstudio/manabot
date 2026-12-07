@@ -556,6 +556,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice(), toward),
         ReturnToHand(sacrifice()),
         Forage { exiled: 1 },
+        GetCounters(counter, 1),
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
@@ -575,6 +576,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Mana(ManaCost::parse("{1}")),
         Waterbend { generic: 1, x: 1 },
         Life(1),
+        GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
         Discard,
         DiscardMatching(predicate()),
