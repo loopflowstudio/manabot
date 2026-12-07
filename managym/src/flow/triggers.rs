@@ -1982,6 +1982,9 @@ impl Game {
             GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
+            GameEvent::PermanentTapped { permanent, .. } if reads_triggering => {
+                Some(Target::Permanent(*permanent))
+            }
             GameEvent::PermanentTransformed { permanent } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
             }
@@ -2850,6 +2853,7 @@ impl Game {
                 permanent,
                 for_mana: true,
                 toward: None,
+                first_this_turn: false,
             };
             let fires = |event: &GameEvent| {
                 !self
@@ -3380,12 +3384,16 @@ impl Game {
                 TriggerCondition::BecomesTapped {
                     subject,
                     toward: wanted,
+                    first_this_turn: only_first,
                     ..
                 },
                 GameEvent::PermanentTapped {
-                    permanent, toward, ..
+                    permanent,
+                    toward,
+                    first_this_turn,
+                    ..
                 },
-            ) if wanted.is_none() || wanted == toward => self.subject_matches_permanent(
+            ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => self.subject_matches_permanent(
                 subject,
                 source_object,
                 source_controller,

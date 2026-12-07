@@ -574,6 +574,10 @@ pub enum TriggerCondition {
         toward: Option<Toward>,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// "...for the first time each turn": only a permanent's first tap
+        /// of the turn (entering tapped is no tap).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// "Whenever [subject] becomes untapped": a tapped permanent untaps,
     /// in its untap step or otherwise; a stun counter removed instead

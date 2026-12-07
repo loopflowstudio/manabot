@@ -599,6 +599,7 @@ impl Game {
     /// Tap a permanent as part of the open simultaneous batch: a declaration or
     /// one multi-permanent instruction taps everything at once (CR 603.2c).
     pub(crate) fn tap_in_batch(&mut self, permanent_id: PermanentId, for_mana: bool) -> bool {
+        let first_this_turn = !self.state.tapped_this_turn(permanent_id);
         if !self.state.tap(permanent_id) {
             return false;
         }
@@ -606,6 +607,7 @@ impl Game {
             permanent: permanent_id,
             for_mana,
             toward: None,
+            first_this_turn,
         });
         true
     }

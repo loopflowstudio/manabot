@@ -212,6 +212,9 @@ pub enum GameEvent {
         /// The cost this tap paid, when it paid one (crew, saddle, teamwork).
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        /// It had not become tapped yet this turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {

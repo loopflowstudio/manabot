@@ -1885,6 +1885,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             toward: None,
             per: managym_state::ability::Per::Object,
+            first_this_turn: false,
         },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,

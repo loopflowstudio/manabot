@@ -2299,16 +2299,21 @@ impl Game {
     }
 
     pub(super) fn commit_cost_taps(&mut self, tapped: Vec<PermanentId>, toward: Option<Toward>) {
+        let firsts: Vec<bool> = tapped
+            .iter()
+            .map(|&permanent| !self.state.tapped_this_turn(permanent))
+            .collect();
         for &permanent in &tapped {
             assert!(self.state.tap(permanent), "selected tap payer is untapped");
         }
         self.break_simultaneous_batch();
         // Every tap has happened before any observer sees the event.
-        for permanent in tapped {
+        for (permanent, first_this_turn) in tapped.into_iter().zip(firsts) {
             self.emit(GameEvent::PermanentTapped {
                 permanent,
                 for_mana: false,
                 toward,
+                first_this_turn,
             });
         }
     }

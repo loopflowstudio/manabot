@@ -108,6 +108,7 @@ fn cr_603_2e_entering_tapped_is_not_becoming_tapped() {
             subject: TriggerSubject::any(CardPredicate::default()),
             toward: None,
             per: managym::state::ability::Per::Object,
+            first_this_turn: false,
         },
     );
     let land = play_land(&mut s, "Scoured Barrens");

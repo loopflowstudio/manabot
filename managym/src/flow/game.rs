@@ -1086,6 +1086,15 @@ impl TrackedState {
             .and_then(Option::as_mut)
     }
 
+    /// Whether the permanent has become tapped this turn.
+    pub(crate) fn tapped_this_turn(&self, permanent_id: PermanentId) -> bool {
+        self.state
+            .permanents
+            .get(permanent_id.0)
+            .and_then(Option::as_ref)
+            .is_some_and(|permanent| permanent.damage_history.tapped_this_turn())
+    }
+
     /// Returns whether the permanent was untapped.
     pub(crate) fn tap(&mut self, permanent_id: PermanentId) -> bool {
         self.note_write();

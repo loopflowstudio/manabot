@@ -7266,11 +7266,7 @@ fn justice_counts_only_your_other_permanents_returned_to_hand() {
 /// if the counter is later gone; counters on others or by the opponent don't count.
 #[test]
 fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::keywords,
-        play::cast,
-    };
+    use crate::support::{game::five_color_setup, inspect::keywords, play::cast};
     use managym::state::{card::Keyword, game_object::Target};
     let mut s = five_color_setup(&[
         "Beast, Erudite Aerialist",
@@ -7284,13 +7280,22 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
     cast(&mut s, "Take Up the Shield");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert!(!keywords(&s, beast).has(Keyword::Flying), "counter on another creature");
+    assert!(
+        !keywords(&s, beast).has(Keyword::Flying),
+        "counter on another creature"
+    );
     cast(&mut s, "Take Up the Shield");
     assert!(s.choose_target(Target::Permanent(beast)));
     settle(&mut s);
     assert!(keywords(&s, beast).has(Keyword::Flying));
-    s.game_mut().state.permanents[beast].as_mut().unwrap().counters = Default::default();
-    assert!(keywords(&s, beast).has(Keyword::Flying), "history outlives the counter");
+    s.game_mut().state.permanents[beast]
+        .as_mut()
+        .unwrap()
+        .counters = Default::default();
+    assert!(
+        keywords(&s, beast).has(Keyword::Flying),
+        "history outlives the counter"
+    );
 }
 
 /// Kid Loki gives hexproof only to your creatures you put a +1/+1 counter on.
@@ -7321,14 +7326,70 @@ fn red_guardian_destroys_only_an_opposing_creature_that_dealt_damage() {
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for (id, dealt) in [(dealer, true), (mine, true)] {
-        let history = &mut s.game_mut().state.permanents[id].as_mut().unwrap().damage_history;
+        let history = &mut s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .damage_history;
         assert!(dealt && history.record_dealt());
     }
-    s.game_mut().state.permanents[victim].as_mut().unwrap().damage_history.record_taken();
+    s.game_mut().state.permanents[victim]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_taken();
     enter_until_target(&mut s, "Red Guardian, Super-Soldier");
-    assert!(!s.choose_target(Target::Permanent(victim)), "was dealt damage only");
+    assert!(
+        !s.choose_target(Target::Permanent(victim)),
+        "was dealt damage only"
+    );
     assert!(!s.choose_target(Target::Permanent(mine)), "you control it");
     assert!(s.choose_target(Target::Permanent(dealer)));
     settle(&mut s);
     assert!(s.game().state.permanents[dealer].is_none());
+}
+
+/// Captain America untaps a creature the first time it becomes tapped each turn
+/// (CR 701.26a); a later tap that turn is left alone.
+#[test]
+fn captain_america_untaps_a_creature_on_its_first_tap_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Captain America, Living Legend", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Captain America, Living Legend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre), "first tap this turn is undone");
+    assert!(s.game().state.permanents[ogre]
+        .as_ref()
+        .unwrap()
+        .damage_history
+        .tapped_this_turn());
+}
+
+#[test]
+fn captain_america_ignores_a_second_attack_tap_in_one_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Captain America, Living Legend", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Captain America, Living Legend");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let permanent = s.game_mut().state.permanents[ogre].as_mut().unwrap();
+    permanent.tap();
+    permanent.tapped = false;
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(tapped(&s, ogre), "already tapped once this turn");
 }

@@ -406,11 +406,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::Prepared { condition } => {
             format!("{} (a prepared spell)", condition_description(condition, attached))
         }
-        TriggerCondition::BecomesTapped { subject, toward, per } => {
+        TriggerCondition::BecomesTapped { subject, toward, per, first_this_turn } => {
             let paying = match toward {
                 None => String::new(),
                 Some(Toward::Teamwork) => " to pay a teamwork cost".into(),
                 Some(other) => format!(" to pay a {} cost", format!("{other:?}").to_lowercase()),
+            };
+            let paying = if *first_this_turn {
+                format!("{paying} for the first time each turn")
+            } else {
+                paying
             };
             match per {
                 Per::Object => format!(
@@ -3636,6 +3641,7 @@ mod tests {
             subject: TriggerSubject::This,
             toward: Some(Toward::Teamwork),
             per: managym_state::ability::Per::Object,
+first_this_turn: false,
         };
         assert!(condition_description(&tapped, "it").ends_with("to pay a teamwork cost"));
         let both = Modes {

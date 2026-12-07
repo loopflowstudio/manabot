@@ -1625,7 +1625,8 @@ fn agent_maria_hill() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
-                    toward: Some(Toward::Teamwork), per: managym_state::ability::Per::Object, },
+                    toward: Some(Toward::Teamwork), per: managym_state::ability::Per::Object,
+first_this_turn: false, },
                 program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::draw_cards(1.into()),
@@ -4446,6 +4447,7 @@ fn rewrite_history() -> CardDefinition {
                 subject: TriggerSubject::you_control(CardPredicate::creature()),
                 toward: None,
                 per: Per::Batch,
+first_this_turn: false,
             },
             vec![Effect::draw_cards(1.into()), Effect::discard(), plan_counter()],
         ),
@@ -4972,6 +4974,7 @@ fn events_cards() -> Vec<CardDefinition> {
         justice_vance_astrovik(),
         kid_loki(),
         red_guardian_super_soldier(),
+        captain_america_living_legend(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5299,6 +5302,7 @@ fn hawkeyes_bow() -> CardDefinition {
                     subject: TriggerSubject::Attached,
                     toward: None,
                     per: Per::Object,
+first_this_turn: false,
                 },
                 vec![Effect::DealDamageToPlayer {
                     player: PlayerSelector::EachOpponent,
@@ -5432,6 +5436,34 @@ fn kid_loki() -> CardDefinition {
             })],
             abilities: vec![Ability::on_second_draw(vec![plus_one(ObjectSelector::This)])],
             text_box: "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.\nWhenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn captain_america_living_legend() -> CardDefinition {
+    legendary_creature(
+        "msh.captain_america_living_legend",
+        "6516f292-469d-4092-b099-97c698f373cd",
+        "Captain America, Living Legend",
+        "{1}{W}{U}",
+        &["Human", "Soldier", "Hero"],
+        (3, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![trigger(
+                TriggerCondition::ActiveIf {
+                    active_if: Condition::YourTurn,
+                    condition: Box::new(TriggerCondition::BecomesTapped {
+                        subject: TriggerSubject::you_control(CardPredicate::creature()),
+                        toward: None,
+                        per: Per::Object,
+                        first_this_turn: true,
+                    }),
+                },
+                vec![Effect::untap(ObjectSelector::Triggering)],
+            )],
+            text_box: "Vigilance\nWhenever a creature you control becomes tapped during your turn, if it's the first time that creature has become tapped this turn, untap it.".into(),
             ..Default::default()
         },
     )

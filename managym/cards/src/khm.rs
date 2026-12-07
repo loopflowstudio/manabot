@@ -106,6 +106,7 @@ fn immersturm_predator() -> CardDefinition {
                     subject: TriggerSubject::This,
                     toward: None,
                     per: managym_state::ability::Per::Object,
+first_this_turn: false,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
