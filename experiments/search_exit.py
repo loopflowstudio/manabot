@@ -1,8 +1,15 @@
 """Calibrate search distillation, then compare it with hot-LR self-play."""
 
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import asdict
 from decimal import Decimal
+from hashlib import sha256
 from itertools import product
+from math import isfinite
+from pathlib import Path
 import resource
+from statistics import fmean
 import sys
 from time import perf_counter
 from typing import Literal, get_args
@@ -14,22 +21,37 @@ from etude.eval.records import (
     Code,
     Environment,
     Line,
+    Match,
     Seating,
+    TournamentRun,
+    assemble,
+    restore,
 )
+from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.records import RUNNING_HOURS, ArtifactRef
 from etude.report import Report
+from etude.run import RunListing
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
+from etude.storage import storage_from_uri
 from etude.train.tracking import track
 import numpy as np
 from pydantic import Field
 
+from manabot.backends.inference import load_evaluator, select_device
 from manabot.backends.torch import runtime
 from manabot.backends.torch.policy import ActorCritic
 from manabot.eval import search_benchmark, tla_trophy_deals
+from manabot.eval.agents import checkpoint_digest
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.eval.results import bootstrap_mean_interval
+from manabot.eval.tla_control import read_endpoint_deals
+from manabot.eval.value_lens import LensCapture, capture_root_pack, score_root_pack
 from manabot.experiment.setup import machine_setup
+from manabot.infra.identity import StrictModel
+from manabot.infra.provenance import source_bundle_sha256
+from manabot.policy.inference import PolicyEvaluator, V11Policy
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.sim.heuristic import HEURISTIC_VERSION
@@ -50,6 +72,7 @@ from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState
 from manabot.training.state.policy_sources import admit_policies
 from manabot.training.updates.search_target import SearchTargetLearning
+import managym
 
 Arm = Literal["pure-rl", "exit-pure", "exit-hybrid"]
 ARMS: tuple[Arm, ...] = get_args(Arm)
@@ -58,6 +81,8 @@ ACTIVE_SECONDS = 9000.0
 RAW_DEALS = range(64)
 RAW_SHARD_USD = Decimal("0.45")
 SEARCH_SHARD_USD = Decimal("0.40")
+LENS_USD = Decimal("1.00")
+LENS = "value-lens"
 PROBE_ENTROPY_BETAS = (0.02, 0.1, 0.3, 1.0)
 WARM_SHA256 = "71c317f6796c133c38cc3b9107aa528200661f24fd9af5060ba53478ae9cdbba"
 WARM = Input(
@@ -414,6 +439,153 @@ def raw_strength_job(
     )
 
 
+class LensEndpoints(StrictModel):
+    checkpoints: tuple[CheckpointPlayer, ...]
+
+
+def play_value_lens(match: Match[LensCapture]) -> Result:
+    """A single delivery holds one shared pack and every endpoint's score."""
+    parent, candidates = map(restore, match.players)
+    assert isinstance(parent, CheckpointPlayer) and isinstance(
+        candidates, LensEndpoints
+    )
+    capture = LensCapture.model_validate(match.config)
+    decks = tuple(map(tla_trophy.deck, tla_trophy.playable("held_out")))
+    device = select_device()
+    precision = "bf16" if device == "cuda" else "float32"
+
+    def load(player: CheckpointPlayer) -> PolicyEvaluator[V11Policy]:
+        return load_evaluator(
+            player.checkpoint.path, precision, device=device, compiled=False
+        )
+
+    policy = load(parent)
+    execution = policy.execution
+    pack, failures = capture_root_pack(
+        policy, checkpoint_digest(parent.checkpoint), (decks,), capture
+    )
+    if len(pack.roots) != capture.roots:
+        raise ValueError(
+            f"captured {len(pack.roots)}/{capture.roots} roots: {dict(failures)}"
+        )
+    body = pack.model_dump_json().encode()
+    pack_sha = sha256(body).hexdigest()
+    (warm,) = score_root_pack(
+        policy, pack, streams=capture.streams, continuations=("parent",)
+    ).values()
+    del policy
+    # For warm, the fixed halves already came from its own raw policy.
+    reports = [
+        (parent, {"parent": warm, "self": warm}),
+        *(
+            (
+                player,
+                score_root_pack(
+                    load(player),
+                    pack,
+                    streams=capture.streams,
+                    continuations=("parent", "self"),
+                ),
+            )
+            for player in candidates.checkpoints
+        ),
+    ]
+    rows: list[Row] = [
+        {
+            "seat": 0 if player is parent else 1,
+            "arm": player.name,
+            "seed": player.checkpoint.policy.seed,
+            "update": player.checkpoint.at["updates"],
+            "training_seconds": player.checkpoint.at.get("training_seconds", 0),
+            "checkpoint_sha256": checkpoint_digest(player.checkpoint),
+            "pack_sha256": pack_sha,
+            "continuations": mode,
+            "slice": name,
+            "roots": report.roots,
+            "critic_reads": report.critic_reads,
+            "pilot_rollouts": report.pilot_rollouts,
+            "scoring_rollouts": report.scoring_rollouts,
+            "failed_pilot_rollouts": report.failed_pilot_rollouts,
+            "failed_scoring_rollouts": report.failed_scoring_rollouts,
+            "n": metrics.n,
+            **{
+                key: float(value) if isfinite(value) else None
+                for key, value in asdict(metrics).items()
+                if key != "n"
+            },
+        }
+        for player, modes in reports
+        for mode, report in modes.items()
+        for name, metrics in report.slices.items()
+    ]
+    return Result(
+        tables={"value_lens": rows},
+        blobs=(body,),
+        execution={"inference": asdict(execution), "capture_failures": dict(failures)},
+    )
+
+
+def value_lens_job(refs: dict[tuple[str, int], CheckpointRef], pools: Input) -> EvalJob:
+    # An authored seat carries the six checkpoint leaves. Etude verifies and
+    # relocates them together with the separately seated parent.
+    from experiments.search_exit import LensEndpoints, play_value_lens
+
+    eval_dir = Path(tla_trophy_deals.__file__).parent
+    sources = [
+        *tla_trophy_deals.scoring_sources(),
+        Path(__file__).resolve(),
+        eval_dir / "policy_games.py",
+        eval_dir / "value_lens.py",
+    ]
+    return EvalJob(
+        play=play_value_lens,
+        workers=1,
+        tournament=Benchmark(
+            name=LENS,
+            environment=Environment(
+                name=LENS,
+                files=source_bundle_sha256(sources),
+                config={
+                    "pools": pools.sha256,
+                    "decklists": "closed",
+                    "precision": "bf16",
+                    "card_digest": managym.world_identity()["card_digest"],
+                },
+            ),
+            seatings=(
+                Seating(
+                    name=LENS,
+                    players=(
+                        CheckpointPlayer(name="warm", checkpoint=WARM_CHECKPOINT),
+                        LensEndpoints(
+                            checkpoints=tuple(
+                                CheckpointPlayer(name=arm, checkpoint=refs[arm, seed])
+                                for arm in ARMS
+                                for seed in SEEDS
+                            )
+                        ),
+                    ),
+                    config=LensCapture(games=160, roots=128, streams=32),
+                    games=1,
+                ),
+            ),
+        ),
+        inputs=(pools,),
+        environment=(
+            Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
+            Variable(name="RAYON_NUM_THREADS", value="1"),
+            Variable(name="OMP_NUM_THREADS", value="1"),
+            Variable(name="MKL_NUM_THREADS", value="1"),
+            Variable(name="MANABOT_EXIT_LENS_SHARD", value=LENS),
+        ),
+        setup=machine_setup(" --extra artifacts --extra evaluation"),
+        extras=("artifacts", "evaluation"),
+        max_hours=2.0,
+        max_usd=LENS_USD,
+        max_attempts=1,
+    )
+
+
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Freeze same-seed raw comparisons and each endpoint's own search lift."""
     grid = study_lines(state)
@@ -445,6 +617,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         )
         if seconds != ACTIVE_SECONDS:
             continue
+        jobs.append(value_lens_job(selected, pools))
         environment = search_benchmark.search_environment()
         for arm, ref in (
             *((arm, selected[arm, SEEDS[0]]) for arm in ARMS),
@@ -480,4 +653,229 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    return Report(clock="training_seconds", perf=PERF, ml=ML, other_metrics=True)
+    # The held-deal readout handles scores. Default Etude curves would draw
+    # partial panels and would not pool the same deal index across seeds.
+    return Report(
+        clock="training_seconds", evals=(), perf=PERF, ml=ML, other_metrics=True
+    )
+
+
+def strength_cell(scores: Sequence[dict[int, float]], deals: range) -> str:
+    """Count and resample complete deal blocks, averaging seeds within a block."""
+    complete = [
+        fmean(row[deal] for row in scores)
+        for deal in deals
+        if all(deal in row for row in scores)
+    ]
+    if len(complete) != len(deals):
+        return f"Pending ({len(complete)}/{len(deals)})"
+    draws = np.random.default_rng(269660).integers(
+        len(deals), size=(10_000, len(deals))
+    )
+    ci = bootstrap_mean_interval(complete, draws)
+    return f"{ci.mean:.1%} [{ci.lower:.1%}, {ci.upper:.1%}]"
+
+
+def held_readout(*, source: str, folders: Sequence[str]) -> str:
+    """Read only named physical deliveries, never a newer run of the same match."""
+    from etude.eval.query import statsdb
+
+    storage = storage_from_uri(source)
+    objects = defaultdict(dict)
+    held = defaultdict(dict)
+    names = set()
+    for raw_folder in folders:
+        folder = raw_folder.rstrip("/") + "/"
+        parent, _, member = folder.rstrip("/").rpartition("/")
+        scope = f"{parent}/" if parent else ""
+        versioned = storage.versions(folder)
+        if folder + "tournament.json" not in versioned:
+            raise ValueError(f"no held tournament in {folder}")
+        tournament = TournamentRun.model_validate_json(
+            storage.get(folder + "tournament.json")
+        )
+        name = tournament.tournament.name
+        if name in names:
+            raise ValueError(f"choose only one physical delivery for {name} ({member})")
+        names.add(name)
+        held[scope][name] = (member, tournament)
+        objects[scope].update(
+            (key.removeprefix(scope), value) for key, value in versioned.items()
+        )
+
+    raw = defaultdict(dict)
+    search = {}
+    checkpoints = {}
+    lens = []
+    # A member name can repeat in two launches. Build each query index
+    # inside its physical parent so a cached delivery cannot cross launches.
+    for scope, tournaments in held.items():
+        scoped = storage_from_uri(storage.uri(scope)) if scope else storage
+        score_source = RunListing(scoped, objects[scope])
+        with statsdb("search_exit", score_source) as db:
+            for name, (member, tournament) in sorted(tournaments.items()):
+                schedule = assemble([tournament]).schedule()
+                if name == LENS:
+                    if ("value_lens",) not in db.execute("show tables").fetchall():
+                        continue
+                    (call,) = schedule
+                    columns = {
+                        row[0] for row in db.execute("describe value_lens").fetchall()
+                    }
+                    # Etude omits a column if every value in it is null.
+                    gap, se = (
+                        key if key in columns else "null"
+                        for key in ("gap_mse", "gap_mse_se")
+                    )
+                    lens = db.execute(
+                        f"""
+                        select arm, seed, training_seconds, continuations, n, {gap}, {se},
+                               critic_reads, roots, failed_pilot_rollouts, pilot_rollouts,
+                               failed_scoring_rollouts, scoring_rollouts, pack_sha256
+                        from value_lens lens
+                        where run = ? and match = ? and slice = ? and exists (
+                            select 1 from matches m
+                            where m.run = lens.run and m.match = lens.match and m.state = 'done'
+                        )
+                        order by arm, seed, continuations
+                        """,
+                        [member, call.match.key, "contested midgame (T2-7)"],
+                    ).fetchall()
+                    continue
+                if not (name.startswith("raw-") or "-screen-exit-" in name):
+                    raise ValueError(f"not an ExIt comparison: {name}")
+                deliveries = read_endpoint_deals(
+                    [call.match for call in schedule],
+                    db=db,
+                    run=member,
+                    environment=tournament.tournament.environment,
+                )
+                if name.startswith("raw-"):
+                    _, time, seed = name.split("-")
+                for deal in deliveries:
+                    first, second = deal.match.players
+                    index = (
+                        deal.match.config["seed"]
+                        - tla_trophy_deals.held_out_deal(0).seed
+                    )
+                    for player in (first, second):
+                        if isinstance(player, CheckpointPlayer):
+                            ref = player.checkpoint
+                            checkpoints[
+                                (ref.policy.job, ref.policy.seed, ref.at["updates"])
+                            ] = ref
+                    if name.startswith("raw-"):
+                        panel = raw[time, first.name, second.name].setdefault(
+                            int(seed[1:]), {}
+                        )
+                    else:
+                        panel = search.setdefault(name, {})
+                    if deal.score is not None:
+                        panel[index] = deal.score
+
+    lines = [
+        "## Closed-deck raw strength",
+        "",
+        "Score of the first player, with 95% intervals over whole deals.",
+        "",
+        "| Target | First | Rival | Seed 79101 | Seed 79102 | Pooled |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for (time, first, rival), seeds in sorted(raw.items()):
+        a, b = (seeds.get(seed, {}) for seed in SEEDS)
+        if first == "warm":
+            lines.append(
+                f"| {time} | {first} | {rival} | {strength_cell([a], RAW_DEALS)} | — | — |"
+            )
+        else:
+            one = strength_cell([a], RAW_DEALS)
+            two = strength_cell([b], RAW_DEALS)
+            pooled = strength_cell([a, b], RAW_DEALS)
+            if all(deal in a and deal in b for deal in RAW_DEALS) and (
+                (fmean(a[deal] for deal in RAW_DEALS) - 0.5)
+                * (fmean(b[deal] for deal in RAW_DEALS) - 0.5)
+                < 0
+            ):
+                pooled += " (preliminary, seeds disagree)"
+            lines.append(f"| {time} | {first} | {rival} | {one} | {two} | {pooled} |")
+    if not raw:
+        lines.append("\nNo raw tournaments selected.")
+
+    lines.extend(
+        (
+            "",
+            "## Open-deck search screen (preliminary)",
+            "",
+            "| Comparison | Score [95% interval] |",
+            "| --- | --- |",
+            *(
+                f"| {name} | {strength_cell([scores], search_benchmark.SCREEN)} |"
+                for name, scores in sorted(search.items())
+            ),
+        )
+    )
+    if not search:
+        lines.append("\nNo search tournaments selected.")
+
+    lines.extend(
+        (
+            "",
+            "## Value Lens on contested turns 2–7",
+            "",
+            "| Arm | Seed | Active s | Continuations | n | GapMSE | SE | Critic reads | Censored pilot | Censored scoring |",
+            "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        )
+    )
+    for (
+        arm,
+        seed,
+        active,
+        mode,
+        n,
+        gap,
+        se,
+        reads,
+        roots,
+        failed_pilot,
+        pilot,
+        failed_score,
+        scoring,
+        _,
+    ) in lens:
+        mean, error = ("—" if value is None else f"{value:.5f}" for value in (gap, se))
+        lines.append(
+            f"| {arm} | {seed} | {active:.1f} | {mode} | {n} | {mean} | {error} | "
+            f"{reads}/{roots} | {failed_pilot}/{pilot} | {failed_score}/{scoring} |"
+        )
+    if lens:
+        (pack_sha,) = {row[-1] for row in lens}
+        lines.extend(("", f"RootPack SHA-256 `{pack_sha}`."))
+    else:
+        lines.append("\nNo Value Lens delivery selected.")
+
+    lines.extend(
+        (
+            "",
+            "## Seated strength checkpoints",
+            "",
+            "| Job | Seed | Update | Active s | Raw checkpoint SHA-256 |",
+            "| --- | ---: | ---: | ---: | --- |",
+            *(
+                f"| {job} | {seed} | {update} | {ref.at.get('training_seconds', 0):.1f} | `{ref.artifact.sha256}` |"
+                for (job, seed, update), ref in sorted(checkpoints.items())
+            ),
+        )
+    )
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=held_readout.__doc__)
+    parser.add_argument("--source", required=True, help="Etude store root")
+    parser.add_argument(
+        "folders", nargs="+", help="physical tournament folders relative to the store"
+    )
+    args = parser.parse_args()
+    print(held_readout(source=args.source, folders=args.folders))

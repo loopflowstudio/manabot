@@ -260,9 +260,12 @@ uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --f
   each seed-79101 endpoint's own raw policy and against `native-v4`, with the
   same two comparisons for warm start. This screen measures search lift
   under open-deck information, separately from closed-deck raw strength.
-- The planned Real-Game Value Lens uses a shared 128-root stratified held-out
-  `RootPack`. To check active-time selection and replay one raw and one search
-  fixture deal offline, run `uv run --no-sync python -m pytest -q tests/eval/test_search_exit.py`.
+- The Real-Game Value Lens appears with the full-time endpoints. One job captures
+  a shared 128-root stratified held-out `RootPack` from warm and scores all six
+  endpoints against both warm and own-policy continuations. See the
+  [report and readout command](reports/search_exit.md#how-to-read-the-comparison).
+  To check active-time selection and exercise all three instruments offline,
+  run `uv run --no-sync python -m pytest -q tests/eval/test_search_exit.py`.
 - The search teacher determinizes with the opponent's true decklist while
   keeping hands and libraries hidden (privileged over the closed-deck student),
   and `exit-pure`'s critic estimates search-mixed policy values while

@@ -2,28 +2,21 @@
 """Capture or re-score a held-out value lens root pack."""
 
 import argparse
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
-import numpy as np
-
 from manabot.backends.inference import load_evaluator
-from manabot.eval.policy_games import PolicyGame
 from manabot.eval.probe_decks import deck_populations
 from manabot.eval.value_lens import (
     MAX_GAME_STEPS,
-    RootPack,
+    LensCapture,
     ValueLensReport,
-    capture_stratified_roots,
+    capture_root_pack,
     load_root_pack,
-    run_split_half_rollouts,
     save_root_pack,
-    score_critic_on_roots,
-    summarize_value_lens,
+    score_root_pack,
 )
 from manabot.infra.identity import file_sha256
-from manabot.model.world import validate_agent_decks
-from manabot.policy.inference import PolicyEvaluator, V11Policy
 import managym
 
 PACK_NAME = "root-pack.json"
@@ -90,70 +83,6 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     return args
 
 
-def _games(
-    policy: PolicyEvaluator[V11Policy],
-    args: argparse.Namespace,
-    rng: np.random.Generator,
-) -> Iterator[PolicyGame]:
-    config = policy.policy.observation_space.config
-    groups = [] if args.match else deck_populations(args.population)
-    if groups:
-        # Balance the budget without making set and progress-decile parity agree.
-        schedule = rng.permutation(np.arange(args.games) % len(groups))
-    else:
-        ogres = managym.Deck({"Mountain": 8, "Gray Ogre": 8})
-    for i in range(args.games):
-        if groups:
-            group = groups[schedule[i]]
-            a, b = rng.choice(len(group), size=2, replace=False)
-            players = (group[a].player(), group[b].player())
-        else:
-            players = (ogres.player(), ogres.player())
-        validate_agent_decks(policy.policy, players)
-        yield PolicyGame(
-            managym.GameSetup(
-                players,
-                decklists="closed",
-                mana_floats=(config.mana_floats,) * 2,
-                mana_payment=(config.mana_payment,) * 2,
-            ),
-            int(rng.bit_generator.random_raw()),
-        )
-
-
-def _capture(
-    policy: PolicyEvaluator[V11Policy], parent_sha256: str, args: argparse.Namespace
-) -> RootPack:
-    deal_seed, capture_seed, branch_seed = np.random.SeedSequence(args.seed).spawn(3)
-    roots, failures = capture_stratified_roots(
-        policy,
-        _games(policy, args, np.random.default_rng(deal_seed)),
-        count=args.roots,
-        streams=args.streams,
-        rng=np.random.default_rng(capture_seed),
-        max_steps=args.max_steps,
-    )
-    print(f"Captured {len(roots)}/{args.roots} roots. Failed games: {dict(failures)}.")
-    if not roots:
-        raise ValueError("no completed held-out decisions to branch")
-    seed = int(branch_seed.generate_state(1, np.uint64)[0])
-    results = run_split_half_rollouts(
-        policy,
-        roots,
-        pilot=args.pilot,
-        half=args.half,
-        streams=args.streams,
-        seed=seed,
-        max_steps=args.max_steps,
-    )
-    return RootPack(
-        parent_sha256=parent_sha256,
-        seed=seed,
-        max_steps=args.max_steps,
-        roots=results,
-    )
-
-
 def _print_report(report: ValueLensReport) -> None:
     print(
         f"Critic reads {report.critic_reads}/{report.roots}. "
@@ -188,34 +117,39 @@ def main(argv: Sequence[str] | None = None) -> None:
         # Create the destination before spending the rollouts.
         args.out_dir.mkdir(parents=True, exist_ok=True)
         assert parent_sha256 is not None
-        pack = _capture(policy, parent_sha256, args)
+        if args.match:
+            ogre = managym.Deck({"Mountain": 8, "Gray Ogre": 8})
+            groups = [(ogre, ogre)]
+        else:
+            groups = deck_populations(args.population)
+        pack, failures = capture_root_pack(
+            policy,
+            parent_sha256,
+            groups,
+            LensCapture(
+                games=args.games,
+                roots=args.roots,
+                streams=args.streams,
+                pilot=args.pilot,
+                half=args.half,
+                max_steps=args.max_steps,
+                seed=args.seed,
+            ),
+        )
+        print(
+            f"Captured {len(pack.roots)}/{args.roots} roots. Failed games: {dict(failures)}."
+        )
         path = args.out_dir / PACK_NAME
         save_root_pack(path, pack)
         print(f"Root pack: {path}")
     else:
         pack = load_root_pack(args.cache / PACK_NAME)
     print(f"Pilot and roots: parent {pack.parent_sha256}")
-    roots = [row.root for row in pack.roots]
-    results = pack.roots
-    if args.verb == "score" and args.self_rollouts:
-        scoring = run_split_half_rollouts(
-            policy,
-            roots,
-            pilot=0,
-            half=len(results[0].half_a),
-            streams=args.streams,
-            seed=pack.seed,
-            max_steps=pack.max_steps,
-        )
-        results = tuple(
-            rerun.model_copy(update={"pilot": parent.pilot})
-            for parent, rerun in zip(results, scoring, strict=True)
-        )
-        print("Scoring continuations: candidate")
-    else:
-        print("Scoring continuations: parent")
-    predictions = score_critic_on_roots(policy, roots, streams=args.streams)
-    _print_report(summarize_value_lens(predictions, results))
+    mode = "self" if args.verb == "score" and args.self_rollouts else "parent"
+    print(f"Scoring continuations: {'candidate' if mode == 'self' else mode}")
+    _print_report(
+        score_root_pack(policy, pack, streams=args.streams, continuations=(mode,))[mode]
+    )
 
 
 if __name__ == "__main__":

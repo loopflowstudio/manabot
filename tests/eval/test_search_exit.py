@@ -3,12 +3,23 @@
 from collections import Counter
 from dataclasses import replace
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.controller.declarations import asked, read_experiment
-from etude.eval.records import CheckpointPlayer, Code, Match, Scheduled, assemble
+from etude.eval.query import read_blobs, statsdb
+from etude.eval.records import (
+    CheckpointPlayer,
+    Code,
+    Match,
+    Scheduled,
+    Seating,
+    assemble,
+    restore,
+)
 from etude.eval.result import Result
+from etude.eval.tournament import evaluating
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
 import pytest
@@ -19,6 +30,7 @@ from manabot.eval import tla_trophy_deals
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.search_benchmark import SearchDeal
+from manabot.eval.value_lens import LensCapture, RootPack
 import managym
 
 
@@ -116,14 +128,15 @@ def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
     assert asked(discover, replace(state, runs=state.runs[:-1])) == []
     jobs = asked(discover, state)
     raw = [job for job in jobs if job.play_batch is not None]
-    screen = [job for job in jobs if job.play is not None]
+    (lens,) = (job for job in jobs if job.name == search_exit.LENS)
+    screen = [job for job in jobs if job.play is not None and job != lens]
 
     assert len(raw) == 4 and len(screen) == 8
-    assert sum(job.max_usd for job in jobs) == 5
+    assert sum(job.max_usd for job in jobs) == 6
     assert all(job.max_attempts == job.workers == 1 for job in jobs)
     assert len({job.name for job in jobs}) == len(jobs)
     all_matches = [call.match.key for job in jobs for call in scheduled(job)]
-    assert len(all_matches) == len(set(all_matches)) == 37 * 64 + 8 * 16
+    assert len(all_matches) == len(set(all_matches)) == 37 * 64 + 8 * 16 + 1
     expected_seconds = {
         "raw-4500s": {"pure-rl": 4580, "exit-pure": 4460, "exit-hybrid": 4510},
         "raw-9000s": {"pure-rl": 8910, "exit-pure": 9000, "exit-hybrid": 9090},
@@ -187,6 +200,145 @@ def test_etude_declares_paired_deals_on_the_matched_saves() -> None:
         lowered = job.lower(state)
         digests = {item.sha256 for item in lowered.inputs}
         assert {"1" * 64, search_exit.tla_trophy.corpus_input().sha256} <= digests
+
+    (call,) = scheduled(lens)
+    warm, endpoints = map(restore, call.match.players)
+    assert warm.checkpoint == search_exit.WARM_CHECKPOINT
+    assert isinstance(endpoints, search_exit.LensEndpoints)
+    assert LensCapture.model_validate(call.match.config) == LensCapture(
+        games=160, roots=128, streams=32
+    )
+    assert {
+        (player.name, player.checkpoint.policy.seed): player.checkpoint.at[
+            "training_seconds"
+        ]
+        for player in endpoints.checkpoints
+    } == {
+        (arm, seed): seconds
+        for arm, seconds in expected_seconds["raw-9000s"].items()
+        for seed in search_exit.SEEDS
+    }
+    assert (
+        len(lens.lower(state).inputs) == 8
+    )  # corpus and seven distinct checkpoint seats
+
+
+def test_value_lens_publishes_one_pack_and_scores_both_modes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
+    previous = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        ref = search_ladder.smoke_checkpoint(
+            tmp_path / "fixture.safetensors"
+        ).model_copy(update={"at": {"updates": 1600}})
+        monkeypatch.setattr(search_exit, "WARM_CHECKPOINT", ref)
+        deck = managym.Deck({"Mountain": 8, "Gray Ogre": 8})
+        monkeypatch.setattr(
+            search_exit.tla_trophy, "playable", lambda split: (deck, deck)
+        )
+        monkeypatch.setattr(search_exit.tla_trophy, "deck", lambda deck: deck)
+        state = full_state(ref.artifact)
+        lens = next(
+            job for job in search_exit.eval_jobs(state) if job.name == search_exit.LENS
+        )
+        (seating,) = lens.tournament.seatings
+        warm, candidates = map(restore, seating.players)
+        cfg = LensCapture(games=2, roots=2, streams=2, pilot=2, half=1)
+        tiny = Seating(
+            name=seating.name,
+            players=(
+                warm,
+                search_exit.LensEndpoints(checkpoints=candidates.checkpoints[:1]),
+            ),
+            config=cfg,
+            games=1,
+        )
+        tournament = lens.tournament.model_copy(update={"seatings": (tiny,)})
+        store = tmp_path / "scores"
+        with evaluating(
+            tournament, experiment=state.experiment, directory=store, run="lens-fixture"
+        ) as run:
+            (match,) = run.matches
+            result = lens.play(match)
+            (body,) = result.blobs
+            run.store(match, result)
+        pack = RootPack.model_validate_json(body)
+        assert pack.parent_sha256 == ref.artifact.sha256
+        assert len(pack.roots) == 2
+        assert all(row.root.match.decklists == "closed" for row in pack.roots)
+        digest = sha256(body).hexdigest()
+        rows = [row for row in result.tables["value_lens"] if row["slice"] == "overall"]
+        assert {(row["arm"], row["continuations"]) for row in rows} == {
+            (arm, mode) for arm in ("warm", "pure-rl") for mode in ("parent", "self")
+        }
+        assert {row["pack_sha256"] for row in rows} == {digest}
+        assert {row["n"] for row in rows} == {2}
+        # Both loaded policies have the same bytes and therefore use the same
+        # halves and pilot slices, including through the self-rollout path.
+        assert len({row["gap_mse"] for row in rows}) == 1
+        with statsdb("search_exit", store) as db:
+            assert list(read_blobs(db, store, [digest])) == [(digest, body)]
+        (manifest,) = store.rglob("tournament.json")
+        table = search_exit.held_readout(
+            source=str(store), folders=[str(manifest.parent.relative_to(store))]
+        )
+        assert "| pure-rl | 79101 | 8910.0 | self |" in table
+        assert f"RootPack SHA-256 `{digest}`" in table
+    finally:
+        torch.set_num_threads(previous)
+
+
+def test_readout_counts_only_complete_crossed_deals_and_pools_by_deal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(search_exit, "RAW_DEALS", range(2))
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
+    store = tmp_path / "scores"
+    for job in search_exit.eval_jobs(full_state()):
+        if job.name not in ("raw-9000s-s79101", "raw-9000s-s79102"):
+            continue
+        other_seed = job.name.endswith("79102")
+        with evaluating(
+            job.tournament, experiment="search_exit", directory=store, run=job.name
+        ) as run:
+            for match in run.matches:
+                if match.players[1].name != "pure-rl":
+                    continue
+                for_rejection = match.players[0].name == "exit-hybrid"
+                second_deal = match.config["seed"] == 40901
+                run.store(
+                    match,
+                    Result(
+                        tables={
+                            "plays": [
+                                {
+                                    "seat": 0,
+                                    "game": leg,
+                                    "score": float(second_deal != other_seed),
+                                    "valid": not (
+                                        for_rejection and second_deal and leg == 3
+                                    ),
+                                }
+                                for leg in range(4)
+                            ]
+                        }
+                    ),
+                )
+    folders = [
+        str(path.parent.relative_to(store)) for path in store.rglob("tournament.json")
+    ]
+    table = search_exit.held_readout(source=str(store), folders=folders)
+    assert (
+        "| 9000s | exit-pure | pure-rl | 50.0% [0.0%, 100.0%] | 50.0% [0.0%, 100.0%] | 50.0% [50.0%, 50.0%] |"
+        in table
+    )
+    assert (
+        "| 9000s | exit-hybrid | pure-rl | Pending (1/2) | Pending (1/2) | Pending (1/2) |"
+        in table
+    )
 
 
 def test_selected_raw_and_search_seats_replay_four_cpu_legs(
