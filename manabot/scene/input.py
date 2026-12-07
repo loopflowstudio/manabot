@@ -463,7 +463,10 @@ def prepare_nodes[A](
         zip(node_kinds, printings, starts, ends, strict=True)
     ):
         refs = (
-            [ranges.native_reference(batch, p) for p in batch.node_programs[start:end]]
+            [
+                ranges.native_reference(batch, p)
+                for p in batch.node_programs[start:end].tolist()
+            ]
             if start != end
             else []
         )
@@ -475,15 +478,21 @@ def prepare_nodes[A](
     edges = scene.edges
     offered = edges["offered"] >= 0
     offer_edges = np.flatnonzero(offered)
+    # Convert native columns in bulk before Python program and word lookups.
     # Native spans address the holder's complete program. Pool the indicated
     # token states after encoding that program, including any surrounding text.
     edge_span = [
         0 if program < 0 else ranges.native_reference(batch, program, (start, end))
         for program, start, end in zip(
-            edges["program"], edges["start"], edges["end"], strict=True
+            edges["program"].tolist(),
+            edges["start"].tolist(),
+            edges["end"].tolist(),
+            strict=True,
         )
     ]
-    edge_literal = [ranges.native_reference(batch, row) for row in edges["literal"]]
+    edge_literal = [
+        ranges.native_reference(batch, row) for row in edges["literal"].tolist()
+    ]
     values = []
     for kind, readings in vocabulary.columns.items():
         selected = by_kind[kind]
@@ -518,13 +527,20 @@ def prepare_nodes[A](
             [
                 ranges.reference(((kind, value),)) if kind else 0
                 for kind, value in zip(
-                    edges["label_kind"], edges["label_value"], strict=True
+                    edges["label_kind"].tolist(),
+                    edges["label_value"].tolist(),
+                    strict=True,
                 )
             ]
         ),
         edge_literal=indices(edge_literal),
         edge_kind=indices(
-            [words[k, v] for k, v in zip(edges["kind"], edges["value"], strict=True)]
+            [
+                words[k, v]
+                for k, v in zip(
+                    edges["kind"].tolist(), edges["value"].tolist(), strict=True
+                )
+            ]
         ),
         edge_slot=array(edges["slot"].astype(np.float32) / 128),
         edge_offered=array(offered),
