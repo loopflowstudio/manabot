@@ -1450,6 +1450,34 @@ fn silk_makes_a_citizen_for_each_creature_spell_cast() {
     );
 }
 
+/// Silk's {3}{G}{W} ability gives each creature you control +2/+2 and
+/// vigilance, and leaves the opponent's creatures alone.
+#[test]
+fn silk_pump_covers_only_your_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, pt_modifications},
+        play::{activate, pay_rest, resolve_top, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Silk, Web Weaver", "Gray Ogre"]);
+    let silk = s.force_permanent_on_battlefield(0, "Silk, Web Weaver");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "GGWWW");
+    activate(&mut s, silk, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    for creature in [silk, mine] {
+        assert_eq!(pt_modifications(&s, creature), (2, 2));
+        assert!(keywords(&s, creature).has(Keyword::Vigilance));
+    }
+    assert_eq!(pt_modifications(&s, theirs), (0, 0));
+    assert!(!keywords(&s, theirs).has(Keyword::Vigilance));
+}
+
 /// Scorpion's Sting gives -3/-3 until end of turn: it kills a 2/2 Gray Ogre.
 #[test]
 fn scorpions_sting_kills_a_gray_ogre() {
