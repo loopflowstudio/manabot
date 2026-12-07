@@ -127,25 +127,20 @@
 
 - **Slice 8 (done: `b314a6171`):** Rebuilt & atomically installed native extension (`scripts/build_managym_extension.py`), refreshed `oracle_ids.tsv` (+54), `reprints.tsv` (+16), `boosters.tsv` (+48), and `managym/tests/fixtures/scryfall_cards.json` (+54 / 2199 printings) from live Scryfall `default-cards.jsonl.gz`, removed all 54 admitted Oracle IDs from `.lf/wave/coverage/review.jsonl`, added 80 WotC rulings (76 `tested`, 4 `out-of-scope`, 0 `needs`, 0 ignored) to `oracle_rulings.jsonl` + 18 zero-ruling keys to `oracle_rulings_none.txt`, updated `CLOSED_SETS` `fin: 615 -> 695` in `oracle_rulings_ledger.rs`, re-recorded conformance & authored-match parity receipts in place (`./scripts/record-conformance`), and refreshed all 5 Academy fixtures (`scripts/refresh_academy_fixtures.py`).
 
-### Card-batch handoff check record (tested commit: `90b2cde1a`)
+### Card-batch handoff check record (tested commit: `9260424d7`)
 
+- `CARGO_BUILD_JOBS=2 uv run --no-sync python scripts/build_managym_extension.py` — **PASS** (release extension rebuilt and atomically installed)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- flow::mana flow::layers flow::resolution --test-threads=2)` — **PASS** (302/302)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin -- ether cid bartz self_destruct nibelheim judgment_bolt slash_of_light --test-threads=2)` — **PASS** (13/13)
+- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests -- --test-threads=2)` — **PASS** (5/5)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog scryfall:: -- --test-threads=2)` — **PASS** (15/15)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test catalog definitions:: -- --test-threads=2)` — **PASS** (20/20)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin -- --test-threads=2)` — **PASS** (473/473)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test n_r rav:: -- --test-threads=2)` — **PASS** (13/13)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test observability -- --test-threads=2)` — **PASS** (109/109)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests oracle_rulings -- --test-threads=2)` — **PASS** (1/1)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test rules_tests mechanic_rulings -- --nocapture --test-threads=2)` — **PASS** (2/2)
 - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib state_edit -- --test-threads=2)` — **PASS** (25/25)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib flow::mana -- --test-threads=2)` — **PASS** (152/152)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib flow::resolution -- --test-threads=2)` — **PASS** (147/147)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo test --test conformance_tests --test semantic_conformance_tests --test authored_match_tests -- --test-threads=2)` — **PASS** (5/5, 24/24, 2/2)
-- `(cd managym && CARGO_BUILD_JOBS=2 cargo check -p managym --features python)` — **PASS**
+- `uv run --no-sync python -m pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py tests/infra/test_context_docs.py -q` — **PASS** (62/62)
 - `uv run --no-project python scripts/rulings_census.py --set fin` — **PASS** (261 cards: 179 with 829 rulings, 82 with none; ledger rows: 774 tested, 0 ignored, 13 needs, 42 out-of-scope; 0 missing, 0 stale)
-- `uv run python scripts/cards/coverage.py report --set fin` — **PASS** (254/305 Standard, 252/357 Limited collation; Problems: None)
-- `uv run python scripts/public_api.py check` — **PASS**
-- `uv run --extra dev pytest tests/academy/test_choice_navigation.py tests/academy/test_learn_setup.py tests/academy/test_decision_surface.py tests/academy/test_academy_drift_gates.py tests/academy/test_authored_match_parity.py tests/academy/test_authored_match_authority.py tests/training/test_pack_collation.py tests/infra/test_card_coverage_audit.py tests/infra/test_check_scryfall.py tests/infra/test_conformance_inventory.py tests/model/test_input_scales.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py -q` — **PASS** (188/188)
-- `uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q` — **PASS** (18/18)
+- `uv run --no-sync python -m pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q` — **PASS** (18/18)
+- `uv run --no-sync python -m pytest tests/model/test_input_scales.py -q` — **PASS** (14/14)
 
 ---
 
@@ -160,7 +155,6 @@ All review targets met on `90b2cde1a` (native extension rebuilt and all 5 Academ
 Below-bar items for `ship-review` / separate follow-ups:
 
 - `managym/src/flow/mana.rs:7016` (`followup_probe`, pre-existing non-mana activated ability helper) checks `ability.sacrifices_source()` instead of `ability.source_leaves()`.
-- `ActivatedAbilityDefinition::source_departure()` doc comment (`managym/state/src/card.rs:1488`) describes removing the source from the battlefield in general while only returning `How::Sacrificed` / `How::Exiled` (not `How::Returned`).
 - Speculative note: Cloud equipped with an Equipment granting a triggered *mana* ability ("Whenever equipped creature is tapped for mana…") routes through `mana.rs::tap_bonuses` rather than `triggers.rs::additional_trigger_times`; no such Equipment exists in FIN or Standard.
 - Host-unavailable tooling deferred to CI: `cargo-nextest` (`scripts/card_tests.py`), `cargo clippy --all-targets --all-features -- -D warnings`, `cargo fmt --all -- --check`, and `scripts/judge_qa_census.py check` (requires `.cache/judge_qa/`).
 
@@ -264,3 +258,31 @@ All 7 boards added in `managym/examples/bench_states/fin_history.rs` and measure
   - `bench_steps`: `113,735` steps, `capped: 0`, `36,220,066,800` retired instructions (`+0.70%` vs pre-`#863` base `35.97B`), `44.8 MB` max RSS, digest `4384023519714133525` (**exact match** to `managym/perf/baseline.json`).
   - `bench_search`: `806,347,134,206` retired instructions (`-0.06%` vs base `806.81B`), `44.5 MB` max RSS, all 3 seed digests (`5846306511490100383`, `6849724801651806960`, `874563612510166907`) **exact match** to `managym/perf/baseline.json`.
   - All planned optimization slices complete; ready to advance.
+
+---
+
+## Engine-performance review (`f059215d0`, decision: `advance`)
+
+### What held
+
+- **Uninstrumented release `bench_steps` (same-machine ABBA vs pre-optimization `6e5eeb1c5` on the same merged base `38a991afd`):**
+  - Pre-opt (`6e5eeb1c5`): `36,631,910,064` / `36,665,706,317` -> mean `36.65B` retired instructions (`14.52B` cycles).
+  - HEAD (`f059215d0`): `36,263,259,415` / `36,258,343,568` -> mean `36.26B` retired instructions (`14.35B` cycles) -> **-1.06% retired instructions** (`-388M`), `113,735` steps, `capped: 0`, `43.7–44.7 MB` max RSS, exact digest `4384023519714133525` (`managym/perf/baseline.json`). The `+0.70%` delta against pre-merge `0d51f8883` (`35.97B`) came from merging `38a991afd` on `main`, not from these optimizations.
+- **Uninstrumented release `bench_search` (`f059215d0`):**
+  - `801,470,569,185` (`801.47B`) retired instructions (`-0.66%` vs `0d51f8883` `806.81B`), `cap_hits: 0`, `44.2 MB` max RSS, exact match on all 3 seed digests (`5846306511490100383`, `6849724801651806960`, `874563612510166907`) and BLAKE3 score digests.
+- **CPU profile (`sample`, 3s @ 1ms on warmed uninstrumented release `bench_steps`):**
+  - Top leaves: `Observation::populate_permanents` (75), `_platform_memmove` (66), `Game::priority_action_space` (56), `layers::evaluate_board` (36, down from 65), `mi_free` (29), `mi_malloc_aligned` (29), `Observation::printed_characteristics_data` (24), `check_triggers_for_event` (21). Zero branch-introduced symbols; remaining global hotspots are already tracked under `MTG-783`, `MTG-762`, `MTG-776`.
+- **`cid-artificer-layers` (`bench_states`, `N=4,8,16,32,64`, `6e5eeb1c5` vs `f059215d0`):**
+  - **Bit-for-bit identical digest:** `77c7d9e5daa4f1cd1881bdf17c9c757bc44e73c86d37cdb54da7d6f430965951`.
+  - Linear `O(N)` scaling at `N=64`: `after-cycle / characteristics` `0.5049 -> 0.0275 ms` (18.4x), `after-land / characteristics` `0.3407 -> 0.0182 ms` (18.8x), `after-land / triggers` `0.3603 -> 0.0168 ms` (21.5x), `priority / search` `77.03 -> 12.62 ms` (6.1x), `after-cycle / search` `60.87 -> 9.65 ms` (6.3x), `after-land / search` `62.00 -> 13.08 ms` (4.7x).
+- **`ether-mana-search` (`bench_states`, `N=4,8,16,32`, `6e5eeb1c5` vs `f059215d0`):**
+  - `coupled_forks` `2,130..11,725 -> 0` on `priority / search` (`279.5 -> 12.5 ms` at `N=32`, 22.3x; `boards: 5,732 -> 83`) and `923..4,149 -> 0` on `delayed-triggers / search` (`142.5 -> 7.9 ms` at `N=32`, 18.1x); allocations scale linearly (`priority / actions` `14.3 -> 50.9 KB`, `delayed-triggers / actions` `9.6 -> 25.3 KB`).
+  - `characteristics,triggers,observe,vector,clone` match bit-for-bit (`9b3c3b2748aa810f35bbcfdc476a6bd2863a2f66eaf00c99186d48f60cae8998`). Combined `actions`/`search` `bench_states` digests move (`1b9d7c79... -> 720992cc...`) because `bench_states.rs:3328` hashes `payment.witness_digest` (`0` under `CoupledSearch` vs nonzero under pure `PaymentSearch`) and exiting accidental `CoupledSearch` aligns `Ether` with other uncoupled non-automatic sources (like Treasure) under `ManaFloats::Off` when `missing == 0`, while keeping `automatic = false`, `TappedForMana` suffixes coupled, and departure observers (`The Darkness Crystal`) coupled.
+- **Other 5 FIN 5 stress boards (`N=4,8,16`, plus `fin-live-count-statics` allocations through `N=32`):** All linear; no hidden superlinear growth (`fin-live-count-statics` `step:activate` `28.6 -> 41.5 -> 58.0 KB`, `characteristics` `2.5 -> 3.1 -> 4.8 KB`).
+- **Debug invariants & semantic audit (`f059215d0`):** Debug tests pass (`flow::mana` 153/153, `flow::layers` 2/2 under independent debug oracle, `fin ether` 6/6, `fin cid` 1/1). Verified `mana.rs:6465` only reads `DelayedTriggerEvent::TappedForMana` during mana payment, `capture_bindings` is read-only, and `PlanLayerParts` / `operation_reads_affected` preserve per-target `ObjectSelector::Affected` evaluation and single-controller `instruction_range` invariants.
+
+### What was ruled out / deferred
+
+- **No further optimization pass warranted:** Both superlinear branch boards are now linear with 5–22x end-to-end speedups, curated `bench_steps` retired instructions dropped `-1.06%` on the same base, `bench_search` is `-0.66%` with matching digests, and CPU profiles show zero branch-introduced hotspots.
+- **Ruled out:** Hoisting an empty-zone guard ahead of `self.card_matcher(first)` in `LayerValueEnv::for_each_object` (`managym/src/flow/layers.rs:2631`) — does not show up in CPU profiles; pre-existing global hotspots (`Observation::populate_permanents`, `priority_action_space`, `evaluate_board`, `mi_malloc`/`memmove`) are already tracked in `MTG-783`, `MTG-762`, `MTG-776`.
+- **Deferred to CI:** Dedicated GitHub runner Engine Budget comparison (`.github/workflows/engine-budget.yml`).
