@@ -19,7 +19,7 @@ from etude.eval.records import Code, Match, TournamentRun, assemble
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
-from etude.report import Matches, Report, Score
+from etude.report import Report, Score
 from etude.run import RunListing
 from etude.spec import Input
 from etude.storage import storage_from_uri
@@ -704,7 +704,6 @@ def attribute(records: Sequence[SearchEvidence]) -> str:
 
 def report() -> Report:
     return Report(
-        evals=(Matches(),),
         score=Score(table="plays", value="score", reference=0.5, unit="legs"),
     )
 
