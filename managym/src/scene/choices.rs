@@ -417,6 +417,9 @@ impl<'game> Projection<'game> {
         for object in payment.receipt.paid_as(How::Sacrificed) {
             self.object_edge(node, object, answer(AnswerLabel::Sacrificed));
         }
+        for object in payment.receipt.paid_as(How::Returned) {
+            self.object_edge(node, object, answer(AnswerLabel::Returned));
+        }
         Ok(node)
     }
 
@@ -1830,7 +1833,8 @@ impl<'game> Projection<'game> {
                     CostComponent::Sacrifice(cost, toward) => {
                         self.ask_term = Some(AskTerm::Sacrifice);
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
-                        self.remaining = payment.sacrifices_remaining().map(|count| count as i32);
+                        self.remaining =
+                            payment.reserved_remaining().map(|(_, count)| count as i32);
                         self.payment_subject(*player, payment)?;
                         let (mana, _) = payment.mana();
                         let after_sacrifice = pips(mana)?;
@@ -1845,7 +1849,8 @@ impl<'game> Projection<'game> {
                     CostComponent::ReturnToHand(cost) => {
                         self.ask_term = Some(AskTerm::ReturnToHand);
                         self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
-                        self.remaining = (cost.count > 1).then_some(cost.count as i32);
+                        self.remaining =
+                            payment.reserved_remaining().map(|(_, count)| count as i32);
                         self.payment_subject(*player, payment)?;
                         let (mana, _) = payment.mana();
                         let after_return = pips(mana)?;

@@ -78,6 +78,128 @@ fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
 }
 
 #[test]
+fn scene_and_text_show_reserved_returns_until_payment_completes() {
+    use crate::{
+        agent::continuation::kind,
+        flow::decision::EffectFrame,
+        state::{
+            ability::{PaymentCost, PlayerSelector},
+            card::{AdditionalCost, CardType, SacrificeCost},
+            effect::EffectDuration,
+            predicate::CardPredicate,
+        },
+    };
+
+    let [payer, opponent] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Gray Ogre", "Mountain", "Forest"]);
+    let spell = hand_card(&mut game, payer, "Gray Ogre");
+    game.state[spell].additional_costs = vec![AdditionalCost::Pay(PaymentCost::ReturnToHand(
+        SacrificeCost {
+            count: 2,
+            predicate: CardPredicate::card_type(CardType::Land),
+            another: false,
+            attached_to_source: false,
+        },
+    ))];
+    let stolen = game
+        .scenario_force_battlefield(opponent, "Mountain", true)
+        .unwrap();
+    let owned = game
+        .scenario_force_battlefield(payer, "Forest", true)
+        .unwrap();
+    game.scenario_force_battlefield(payer, "Island", true)
+        .unwrap();
+    let [stolen, owned] = [stolen, owned].map(|id| game.permanent_object(id).unwrap());
+    let [stolen_card, owned_card] = [stolen, owned].map(|id| game.state.card_of(id).unwrap());
+    let mut steal = EffectFrame::new(
+        payer,
+        vec![Effect::GainControl {
+            player: PlayerSelector::You,
+            what: ObjectSelector::Selected,
+            duration: EffectDuration::EndOfTurn,
+        }],
+    );
+    steal.selected.push(stolen);
+    game.run_frame(steal);
+    game.state
+        .mana_pool_mut(payer)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == spell),
+    );
+
+    for (remaining, pick) in [(2, stolen), (1, owned)] {
+        let scene = project(&game).unwrap().admit().unwrap();
+        assert!(ask_text(&scene).contains(&AskTerm::ReturnToHand.word()));
+        assert_eq!(scene.ask.remaining, Some(remaining));
+        let context = game.decision_context(payer).unwrap();
+        assert!(context
+            .instruction
+            .contains(&format!("{remaining} still owed, including this one")));
+        let frames = game.continuation_frames(payer);
+        let announcement = frames
+            .iter()
+            .find(|frame| frame.kind == kind::ANNOUNCEMENT)
+            .unwrap();
+        let balance = (TokenKind::Text as u16, name_value("returns remaining"));
+        assert!(announcement
+            .effect_execution
+            .windows(2)
+            .any(|words| { words == [balance, (TokenKind::Integer as u16, remaining)] }));
+        assert!(context
+            .pending
+            .contains(&format!("{remaining} still to return to hand.")));
+
+        let returned: Vec<_> = answers(&scene, "returned").collect();
+        if remaining == 2 {
+            assert!(returned.is_empty());
+            assert!(context.paid.is_empty());
+        } else {
+            let [edge] = returned[..] else {
+                panic!("expected one reserved return")
+            };
+            assert_eq!(edge.source, scene.ask.holder);
+            assert_eq!(
+                scene.nodes[edge.target].definition,
+                Some(game.state[stolen].definition_id.0)
+            );
+            assert!(!game.action_space().unwrap().actions.iter().any(|action| {
+                matches!(action, Action::SelectCard { object, .. } if *object == stolen)
+            }));
+            let phrase = "Mountain, returned to its owner's hand when the payment completes";
+            assert!(context.pending.iter().any(|line| line.contains(phrase)));
+            assert_eq!(context.paid.len(), 1);
+            assert_eq!(context.paid[0].phrase, phrase);
+        }
+        for permanent in [stolen, owned] {
+            assert_eq!(
+                game.state.zones.zone_of(permanent),
+                Some(ZoneType::Battlefield)
+            );
+        }
+        step_offer(
+            &mut game,
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(!game.state.stack_objects.is_empty());
+    assert!(game.pending_choice.is_none());
+    assert_eq!(scene.ask.remaining, None);
+    assert_eq!(answers(&scene, "returned").count(), 0);
+    for (owner, card) in [(opponent, stolen_card), (payer, owned_card)] {
+        assert!(game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, owner)
+            .contains(game.state.object_of(card)));
+    }
+}
+
+#[test]
 fn cast_from_objects_projects_each_live_zone() {
     use crate::{
         agent::{
