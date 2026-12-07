@@ -176,11 +176,10 @@ impl Game {
             self.iter_battlefield_permanents(player)
                 .filter(|id| self.permanent_is_battlefield_creature(*id))
         };
-        creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped))
-            || {
-                let tappable = self.permanents_tappable_for_mana(player);
-                creatures().any(|id| tappable.contains(&id))
-            }
+        creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped)) || {
+            let tappable = self.permanents_tappable_for_mana(player);
+            creatures().any(|id| tappable.contains(&id))
+        }
     }
 
     /// Tapped creatures the opponent of `player` controls.

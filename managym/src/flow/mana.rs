@@ -4708,6 +4708,12 @@ impl Game {
             },
             _ => return Ok(None),
         };
+        // Which creature to tap and return is the player's pick (CR 702.188a).
+        if self.paying().is_some_and(|(player, payment, _)| {
+            payment.paying_mana() && self.awaiting_tapped_return(player, payment)
+        }) {
+            return Ok(None);
+        }
         if let Some(pay) = space
             .actions
             .iter()

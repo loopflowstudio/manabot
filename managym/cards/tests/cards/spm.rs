@@ -1998,11 +1998,77 @@ fn web_slinging_taps_an_unneeded_mana_creature_to_return_it() {
         if s.action_space().kind == ActionSpaceKind::Priority {
             break;
         }
-        assert!(!s.action_space().actions.is_empty(), "payment offers a choice");
+        assert!(
+            !s.action_space().actions.is_empty(),
+            "payment offers a choice"
+        );
         pay_rest(&mut s);
     }
     assert_eq!(top_spell(&s).spent.total(), 1);
     assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
+/// The return-a-tapped-creature payment never strands the caster, in either
+/// mana mode and whether the mana creature's mana is needed, unneeded, or
+/// partly needed (CR 702.188a, 601.2h).
+#[test]
+fn web_slinging_with_a_mana_creature_completes_in_both_mana_modes() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    // (spell, other creature-or-land permanents, returned creature, mana spent)
+    let cases: [(&str, &[&str], &str, u16); 2] = [
+        (
+            "Scarlet Spider, Ben Reilly",
+            &["Forest", "Mountain"],
+            "Llanowar Elves",
+            2,
+        ),
+        ("Spider-Man, Web-Slinger", &["Plains"], "Llanowar Elves", 1),
+    ];
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for (spell_name, lands, creature, spent) in cases {
+            let mut s = five_color_unfunded_setup(&[spell_name, creature]);
+            s.game_mut().mana_payment[0] = mode;
+            for land in lands {
+                s.force_permanent_on_battlefield(0, land);
+            }
+            let returned = s.force_permanent_on_battlefield(0, creature);
+            clear_summoning_sickness(&mut s, returned);
+            let returned_object = s.game().state.permanents[returned].as_ref().unwrap().object;
+            let spell = force_new_card_in_hand(&mut s, 0, spell_name);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let label = format!("{spell_name} with {creature} in {mode:?}");
+            assert!(can_cast(&s, spell), "{label}: not castable");
+            cast_card(&mut s, spell);
+            for _ in 0..10 {
+                if s.action_space().kind == ActionSpaceKind::Priority {
+                    break;
+                }
+                assert!(
+                    !s.action_space().actions.is_empty(),
+                    "{label}: empty action space"
+                );
+                let pay = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, managym::agent::action::Action::PayCost { .. }))
+                    .unwrap_or(0);
+                s.step_action(pay);
+            }
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{label}");
+            assert_eq!(top_spell(&s).spent.total(), spent, "{label}");
+            assert_eq!(
+                zone_of(&s, returned_object),
+                Some(ZoneType::Hand),
+                "{label}"
+            );
+        }
+    }
 }
 
 /// Release notes: a leaves-the-battlefield trigger from the returned creature

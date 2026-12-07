@@ -1826,16 +1826,14 @@ impl<'game> Projection<'game> {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
                     }
-                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
-                        let (term, action, toward) =
-                            if let CostComponent::Sacrifice(_, toward) = &payment.owed[0] {
-                                (AskTerm::Sacrifice, TextTerm::Sacrifice, *toward)
+                    CostComponent::Sacrifice(cost, toward)
+                    | CostComponent::ReturnToHand(cost, toward) => {
+                        let toward = *toward;
+                        let (term, action) =
+                            if matches!(payment.owed[0], CostComponent::Sacrifice(..)) {
+                                (AskTerm::Sacrifice, TextTerm::Sacrifice)
                             } else {
-                                (
-                                    AskTerm::ReturnToHand,
-                                    TextTerm::ReturnToHand,
-                                    Toward::Printed,
-                                )
+                                (AskTerm::ReturnToHand, TextTerm::ReturnToHand)
                             };
                         self.ask_term = Some(term);
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
