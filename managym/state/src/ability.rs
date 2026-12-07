@@ -2548,6 +2548,15 @@ pub enum ObjectSelector {
         spec: Box<TargetSpec>,
         zone: ZoneType,
     },
+    /// Cards a player target of an earlier or the active clause owns in a
+    /// zone ("that player's hand"); the clause declares that player target.
+    ClausePlayersZone {
+        clause: usize,
+        zone: ZoneType,
+    },
+    /// Every object any member selects ("a card in their hand or that
+    /// creature"), without duplicates.
+    Union(Vec<ObjectSelector>),
     /// The resolving player ("you"), as whom a continuous effect affects
     /// ("you have no maximum hand size"), damage, or discard. Object-only
     /// verbs find nothing because a player is not a card object.
@@ -2739,6 +2748,7 @@ impl ObjectSelector {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
             Self::TargetPlayersZone { spec, .. } => Some(spec),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
+            Self::Union(members) => members.iter().find_map(Self::target_spec),
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
@@ -2749,6 +2759,7 @@ impl ObjectSelector {
             Self::This
             | Self::Affected
             | Self::ClauseTarget(_)
+            | Self::ClausePlayersZone { .. }
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
@@ -4610,6 +4621,9 @@ impl ObjectSelector {
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
+            Self::Union(members) => members
+                .iter()
+                .fold(Needs::default(), |needs, member| needs.union(member.needs())),
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }
@@ -4658,6 +4672,7 @@ impl ObjectSelector {
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::TargetPlayersZone { .. }
+            | Self::ClausePlayersZone { .. }
             | Self::You
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,

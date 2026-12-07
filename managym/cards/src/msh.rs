@@ -5245,6 +5245,7 @@ fn events_cards() -> Vec<CardDefinition> {
         black_widow_super_spy(),
         klaw_sonic_subjugator(),
         worlds_within_worlds(),
+        cloak_and_dagger_entwined(),
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
@@ -5799,6 +5800,58 @@ fn klaw_sonic_subjugator() -> CardDefinition {
                 ],
             }])],
             text_box: "When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cloak_and_dagger_entwined() -> CardDefinition {
+    let their_hand = || ObjectSelector::ClausePlayersZone {
+        clause: 0,
+        zone: ZoneType::Hand,
+    };
+    legendary_creature(
+        "msh.cloak_and_dagger_entwined",
+        "fa01d35f-1064-4a7c-9475-4504566df850",
+        "Cloak and Dagger, Entwined",
+        "{1}{W}{B}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink]),
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
+                    effects: Vec::new(),
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        relation: Some(TargetRelation::SameControllerAs(0)),
+                        ..TargetRequirement::up_to(1, TargetSpec::creature())
+                    },
+                    effects: Vec::new(),
+                },
+                Effect::Reveal { what: their_hand() },
+                Effect::SelectCards {
+                    from: ObjectSelector::Union(vec![
+                        their_hand().matching(CardPredicate::nonland()),
+                        ObjectSelector::ClauseTarget(1),
+                    ]),
+                    predicate: CardPredicate::default(),
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![Effect::exile_linked(
+                        ObjectSelector::Selected,
+                        LinkedExile::UntilSourceLeaves,
+                    )],
+                    if_declined: Vec::new(),
+                    may: true,
+                    distinct_names: false,
+                    random: false,
+                    max_mana_value: None,
+                },
+            ])],
+            text_box: "Deathtouch, lifelink\nWhen Cloak and Dagger enter, choose target opponent and up to one target creature that player controls. That player reveals their hand. You may exile a nonland card from their hand or the chosen creature until Cloak and Dagger leave the battlefield.".into(),
             ..Default::default()
         },
     )

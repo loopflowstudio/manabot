@@ -11523,3 +11523,108 @@ fn worlds_within_worlds_swaps_creatures_for_hand_creatures_and_exiles_itself() {
     assert_eq!(hand(&s, 0).len(), 2, "Gray Ogre and Giant Growth");
     assert!(s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0)).len() == 1, "Worlds Within Worlds exiles itself");
 }
+
+/// Cloak and Dagger enters with the opponent's Gray Ogre in play and a land,
+/// Typhoid Rats and Giant Growth in their hand; stops on the exile choice.
+fn cloak_and_dagger_enters(with_creature: bool) -> (Table, Vec<ObjectId>, Option<PermanentId>) {
+    use crate::support::play::{enter_until_target, target_opponent};
+    let mut s = five_color_unfunded_setup(&[
+        "Cloak and Dagger, Entwined",
+        "Gray Ogre",
+        "Typhoid Rats",
+        "Giant Growth",
+        "Forest",
+    ]);
+    let ogre = with_creature.then(|| s.force_permanent_on_battlefield(1, "Gray Ogre"));
+    let hand: Vec<_> = ["Typhoid Rats", "Giant Growth", "Forest"]
+        .into_iter()
+        .map(|name| force_new_card_in_hand(&mut s, 1, name))
+        .collect();
+    enter_until_target(&mut s, "Cloak and Dagger, Entwined");
+    target_opponent(&mut s);
+    if let Some(ogre) = ogre {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    resolve_top(&mut s);
+    (s, hand, ogre)
+}
+
+/// A nonland card exiled from the opponent's hand returns to that hand when
+/// Cloak and Dagger leaves; lands are not offered (CR 610.3).
+#[test]
+fn cloak_and_dagger_exiles_a_nonland_hand_card_and_returns_it_to_hand() {
+    use crate::support::{inspect::{hand, zone_of}, play::select_card};
+    use managym::state::zone::ZoneType;
+    let (mut s, cards, _) = cloak_and_dagger_enters(true);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a { Action::SelectCard { object, .. } => Some(*object), _ => None })
+        .collect();
+    assert!(!offered.contains(&cards[2]), "lands are not offered: {offered:?}");
+    assert_eq!(offered.len(), 3, "two nonland hand cards and the creature: {offered:?}");
+    select_card(&mut s, cards[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Exile));
+    assert_eq!(hand(&s, 1).len(), 2);
+    let dagger = crate::support::inspect::permanent_named(&s, "Cloak and Dagger, Entwined");
+    let object = s.game().state.permanents[dagger].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    assert_eq!(hand(&s, 1).len(), 3, "the card went back to its owner's hand");
+}
+
+/// The chosen creature returns to the battlefield when Cloak and Dagger leaves.
+#[test]
+fn cloak_and_dagger_exiles_the_creature_and_returns_it_to_the_battlefield() {
+    use crate::support::{inspect::zone_of, play::select_card};
+    use managym::state::zone::ZoneType;
+    let (mut s, _, ogre) = cloak_and_dagger_enters(true);
+    let ogre_object = s.game().state.permanents[ogre.unwrap()].as_ref().unwrap().object;
+    select_card(&mut s, ogre_object);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Exile));
+    let dagger = crate::support::inspect::permanent_named(&s, "Cloak and Dagger, Entwined");
+    let object = s.game().state.permanents[dagger].as_ref().unwrap().object;
+    crate::support::play::move_and_settle(&mut s, object, managym::state::zone::ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// With no creature chosen a nonland hand card can still be exiled, and
+/// declining exiles nothing.
+#[test]
+fn cloak_and_dagger_without_a_creature_still_offers_the_hand() {
+    use crate::support::{inspect::hand, play::select_card};
+    let (mut s, cards, _) = cloak_and_dagger_enters(false);
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 2, "Typhoid Rats and Giant Growth");
+    select_card(&mut s, cards[0]);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 2);
+}
+
+/// CR 610.3a: if Cloak and Dagger left before its trigger resolves, the hand
+/// is still revealed but nothing is exiled.
+#[test]
+fn cloak_and_dagger_leaving_before_the_trigger_resolves_exiles_nothing() {
+    use crate::support::{inspect::{hand, permanent_named}, play::{enter_until_target, target_opponent}};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Cloak and Dagger, Entwined", "Typhoid Rats", "Giant Growth"]);
+    for name in ["Typhoid Rats", "Giant Growth"] {
+        force_new_card_in_hand(&mut s, 1, name);
+    }
+    enter_until_target(&mut s, "Cloak and Dagger, Entwined");
+    target_opponent(&mut s);
+    let dagger = permanent_named(&s, "Cloak and Dagger, Entwined");
+    let object = s.game().state.permanents[dagger].as_ref().unwrap().object;
+    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 2);
+    assert!(s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).is_empty());
+}

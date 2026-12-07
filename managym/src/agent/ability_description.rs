@@ -1887,6 +1887,16 @@ fn describe_selector(
             target_description(spec),
             format!("{zone:?}").to_lowercase()
         ),
+        ObjectSelector::ClausePlayersZone { clause, zone } => format!(
+            "clause {}'s player's {}",
+            clause + 1,
+            format!("{zone:?}").to_lowercase()
+        ),
+        ObjectSelector::Union(members) => members
+            .iter()
+            .map(|member| describe_selector(triggering, member, collection))
+            .collect::<Vec<_>>()
+            .join(" or "),
         ObjectSelector::You => "you".into(),
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {

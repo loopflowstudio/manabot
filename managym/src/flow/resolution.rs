@@ -1989,6 +1989,12 @@ impl Game {
                     _ => None,
                 }
             }
+            ObjectSelector::ClausePlayersZone { clause, zone } => {
+                match frame.legal_slots(Some(*clause)).next()?.target {
+                    Target::Player(player) => Some((player, *zone)),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -2010,7 +2016,9 @@ impl Game {
         };
         let searches_zone = matches!(
             from,
-            ObjectSelector::Zone(_) | ObjectSelector::TargetPlayersZone { .. }
+            ObjectSelector::Zone(_)
+                | ObjectSelector::TargetPlayersZone { .. }
+                | ObjectSelector::ClausePlayersZone { .. }
         );
         if searches_zone || pool.is_empty() || !pool.iter().all(in_library) {
             return None;
@@ -2777,6 +2785,7 @@ impl Game {
                     from,
                     ObjectSelector::Zone(_)
                         | ObjectSelector::TargetPlayersZone { .. }
+                        | ObjectSelector::ClausePlayersZone { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
                 );
@@ -5190,7 +5199,18 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.controller, count)
             }
-            ObjectSelector::Zone(_) | ObjectSelector::TargetPlayersZone { .. } => {
+            ObjectSelector::Union(members) => {
+                let mut objects = Vec::new();
+                for object in members.iter().flat_map(|member| self.select(member, frame)) {
+                    if !objects.contains(&object) {
+                        objects.push(object);
+                    }
+                }
+                objects
+            }
+            ObjectSelector::Zone(_)
+            | ObjectSelector::TargetPlayersZone { .. }
+            | ObjectSelector::ClausePlayersZone { .. } => {
                 let Some((owner, zone)) = self.selection_zone(what, frame) else {
                     return Vec::new();
                 };

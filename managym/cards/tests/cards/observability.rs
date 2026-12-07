@@ -680,6 +680,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
         ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
+        ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
+        ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::You => "ObjectSelector::You",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
@@ -687,7 +689,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 34] {
+fn selector_witnesses() -> [ObjectSelector; 36] {
     [
         ObjectSelector::Affected,
         ObjectSelector::This,
@@ -729,6 +731,11 @@ fn selector_witnesses() -> [ObjectSelector; 34] {
             spec: Box::new(TargetSpec::opponent()),
             zone: ZoneType::Library,
         },
+        ObjectSelector::ClausePlayersZone {
+            clause: 0,
+            zone: ZoneType::Hand,
+        },
+        ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
         ObjectSelector::You,
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
