@@ -1796,6 +1796,54 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
 }
 
 #[test]
+fn fixed_payment_sources_survive_pool_writes_and_only_the_other_seats_taps() {
+    let mut game = payment_game(490, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let seats = [PlayerId(0), PlayerId(1)];
+    let lands = seats.map(|player| {
+        game.scenario_force_battlefield(player, "Forest", true)
+            .unwrap()
+    });
+    let scans = seats.map(|player| Arc::clone(&game.shared_payment_sources(player).sources));
+
+    game.state
+        .mana_pool_mut(seats[0])
+        .add(&Mana::parse("U"), None);
+    for player in seats {
+        assert!(Arc::ptr_eq(
+            &scans[player.0],
+            &game.shared_payment_sources(player).sources
+        ));
+    }
+
+    let mut fork = game.clone();
+    fork.state.tap(lands[0]);
+    assert!(
+        !fork
+            .shared_payment_sources(seats[0])
+            .sources
+            .iter()
+            .find(|s| s.permanent == lands[0])
+            .unwrap()
+            .untapped
+    );
+    assert!(Arc::ptr_eq(
+        &scans[1],
+        &fork.shared_payment_sources(seats[1]).sources
+    ));
+    fork.state.untap(lands[0]);
+    assert_eq!(fork.shared_payment_sources(seats[0]).sources, scans[0]);
+    assert!(Arc::ptr_eq(
+        &scans[1],
+        &fork.shared_payment_sources(seats[1]).sources
+    ));
+    assert!(Arc::ptr_eq(
+        &scans[0],
+        &game.shared_payment_sources(seats[0]).sources
+    ));
+}
+
+#[test]
 fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     use crate::flow::turn::PhaseKind;
 
@@ -1822,7 +1870,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     let blue = |game: &Game| {
         assert_eq!(
             *game.shared_payment_sources(player).sources,
-            game.payment_sources(player)
+            *game.payment_sources(player).sources
         );
         game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None)
     };
