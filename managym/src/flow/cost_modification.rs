@@ -16,7 +16,7 @@ use crate::state::{
     permanent::CounterKind,
     zone::ZoneType,
 };
-use std::{iter, sync::Arc};
+use std::{borrow::Cow, iter, sync::Arc};
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -343,6 +343,7 @@ impl Game {
         id: PermanentId,
         view: &Characteristics,
         ability: &ActivatedAbilityDefinition,
+        cost: ManaCost,
         has_modifiers: bool,
     ) -> ManaCost {
         let permanent = self.live_permanent(id);
@@ -398,13 +399,37 @@ impl Game {
         .flatten()
         .map(|cost| (cost.clone(), 0));
         fold_mana_cost(
-            ability.mana_cost.clone(),
+            cost,
             iter::empty(),
             power_up
                 .into_iter()
                 .chain(self.own_activation_reductions(player, object, ability))
                 .chain(battlefield),
         )
+    }
+
+    pub(super) fn announced_activation<'a>(
+        &self,
+        id: PermanentId,
+        ability: &'a ActivatedAbilityDefinition,
+        x: u8,
+    ) -> Cow<'a, ActivatedAbilityDefinition> {
+        if ability.mana_cost.x == 0 {
+            return Cow::Borrowed(ability);
+        }
+        let cost = ability.mana_cost.with_x(x);
+        let cost = if let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref)
+        {
+            let board = self.layer_board();
+            let has_modifiers =
+                board.play_rules[permanent.controller.0].has_activation_price_modifiers();
+            self.price_activation_cost(id, board.view(id), ability, cost, has_modifiers)
+        } else {
+            cost
+        };
+        let mut announced = ability.clone();
+        announced.mana_cost = cost;
+        Cow::Owned(announced)
     }
 
     pub(crate) fn activation_priced_by_targets(

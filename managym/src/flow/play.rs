@@ -2544,13 +2544,21 @@ impl Game {
         let has_targets = ability.has_target_requirements();
         let source = ActivationSource::Permanent(permanent);
         bounds
-            .take_while(move |&x| {
+            .map(move |x| (x, self.announced_activation(permanent, ability, x as u8)))
+            .take_while(move |(x, announced)| {
                 !has_mana_x
-                    || self.activation_payable(player, source, ability_index, ability, x as u8)
+                    || self.activation_payable(player, source, ability_index, announced, *x as u8)
             })
-            .filter(move |&x| {
-                !has_targets
-                    || self.activation_targets_available(player, source, ability_index, ability, x)
+            .filter_map(move |(x, announced)| {
+                (!has_targets
+                    || self.activation_targets_available(
+                        player,
+                        source,
+                        ability_index,
+                        &announced,
+                        x,
+                    ))
+                .then_some(x)
             })
     }
 
@@ -2598,17 +2606,24 @@ impl Game {
         };
         let x = i32::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
         let source = ActivationSource::Permanent(*permanent);
-        let legal = *chooser == player
-            && self
+        if *chooser != player
+            || !self
                 .activation_x_bounds(player, *permanent, *ability_index, ability)
                 .contains(&x)
-            && (ability.mana_cost.x == 0
-                || self.activation_payable(player, source, *ability_index, ability, x as u8))
-            && (!ability.has_target_requirements()
-                || self.activation_targets_available(player, source, *ability_index, ability, x));
-        if !legal {
+        {
             return Err(AgentError("illegal value of X".into()));
         }
+        let announced = self.announced_activation(*permanent, ability, x as u8);
+        if (ability.mana_cost.x > 0
+            && !self.activation_payable(player, source, *ability_index, &announced, x as u8))
+            || !self.activation_targets_available(player, source, *ability_index, &announced, x)
+        {
+            return Err(AgentError("illegal value of X".into()));
+        }
+        let announced = match announced {
+            Cow::Owned(ability) => Some(Box::new(ability)),
+            Cow::Borrowed(_) => None,
+        };
         let Some(PendingChoice::ActivationX {
             ability_index,
             ability,
@@ -2616,9 +2631,16 @@ impl Game {
             ..
         }) = self.pending_choice.take()
         else {
-            unreachable!("validated activation X")
+            return Err(AgentError("no value of X is pending".into()));
         };
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.begin_activation_targets(
+            player,
+            source,
+            ability_index,
+            announced.unwrap_or(ability),
+            copiable_ability,
+            x,
+        )
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only

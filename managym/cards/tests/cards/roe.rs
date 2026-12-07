@@ -1165,39 +1165,169 @@ fn training_grounds_only_reduces_generic_mana_without_adding_a_fee() {
 }
 
 #[test]
-#[ignore = "c49852: activation discounts are applied before X is included in the cost"]
 fn training_grounds_reduces_announced_x_without_changing_x_or_colored_mana() {
     use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::{card_of, top_activation},
-        play::{activate, choose_mode, spend_colorless},
+        inspect::{mode_labels, top_activation},
+        play::offers_ability,
     };
-    use managym::state::{ability::Effect, card::ActivatedAbilityDefinition, mana::ManaCost};
+    use managym::{decision::Command, state::mana::Color};
 
-    let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre"]);
-    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let (mut s, ogre) = training_grounds_x_activation("{X}{B}{B}", 1);
+    s.set_player_mana_pool(0, "5");
+    assert!(!offers_ability(&mut s, ogre, 0));
+
+    // Issue an object address for the Ogre while it is a legal Bolt target.
+    let _bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let [address] = frame.object_candidates.as_slice() else {
+        panic!("expected the Ogre's object address");
+    };
+
+    s.set_player_mana_pool(0, "3BB");
+    activate(&mut s, ogre, 0);
+    assert_eq!(mode_labels(&s), x_labels(0..=5));
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let command = Command {
+        command_id: "training-grounds-x-five".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[5].id.0,
+        object_preconditions: vec![address.clone()],
+    };
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        spend_colorless(s);
+        let paid = &top_activation(s).paid;
+        assert_eq!(paid.total(), 5);
+        assert_eq!(
+            paid.mana()
+                .iter()
+                .filter(|unit| unit.color == Color::Black as u8)
+                .count(),
+            2
+        );
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        settle(s);
+        s.assert_life(0, 25);
+    });
+}
+
+fn training_grounds_x_activation(printed: &str, grounds: usize) -> (Scenario, PermanentId) {
+    use crate::support::{game::five_color_unfunded_setup, inspect::card_of};
+    use managym::state::{
+        ability::{Effect, EffectValue},
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Training Grounds", "Gray Ogre", "Lightning Bolt"]);
+    for _ in 0..grounds {
+        s.force_permanent_on_battlefield(0, "Training Grounds");
+    }
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let object = card_of(&s, ogre);
     s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("{X}{B}{B}"),
-        effects: vec![Effect::gain_life(managym::state::ability::EffectValue::X)],
+        mana_cost: ManaCost::parse(printed),
+        effects: vec![Effect::gain_life(EffectValue::X)],
         ..Default::default()
     }];
-    s.set_player_mana_pool(0, "3BB");
-    activate(&mut s, ogre, 0);
-    choose_mode(&mut s, 5);
-    spend_colorless(&mut s);
+    (s, ogre)
+}
+
+fn x_labels(values: std::ops::RangeInclusive<usize>) -> Vec<String> {
+    values.map(|x| format!("X = {x}")).collect()
+}
+
+#[test]
+fn training_grounds_floors_announced_generic_x_costs() {
+    use crate::support::inspect::{mode_labels, top_activation};
+
+    for (printed, grounds, pool, prices) in [
+        ("{X}", 1, "3", &[0, 1, 1, 1, 2, 3][..]),
+        ("{2}{X}", 1, "3", &[1, 1, 2, 3][..]),
+        ("{X}{X}", 2, "2", &[0, 1, 1, 2][..]),
+    ] {
+        let (mut s, ogre) = training_grounds_x_activation(printed, grounds);
+        s.set_player_mana_pool(0, pool);
+        activate(&mut s, ogre, 0);
+        assert_eq!(mode_labels(&s), x_labels(0..=prices.len() - 1), "{printed}");
+        for (x, &price) in prices.iter().enumerate() {
+            let mut line = s.clone();
+            choose_mode(&mut line, x);
+            spend_colorless(&mut line);
+            assert_eq!(
+                top_activation(&line).paid.total(),
+                price,
+                "{printed}, X={x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn training_grounds_preserves_constrained_mana_when_pricing_x() {
+    use crate::support::{
+        inspect::{mode_labels, top_activation},
+        play::offers_ability,
+    };
+    use managym::state::mana::Color;
+
+    for (printed, missing, pool, pip) in [
+        ("{X}{B/G}", "3", "2B", Color::Black),
+        ("{X}{B/G}", "3", "2G", Color::Green),
+        ("{X}{C}", "GGG", "3", Color::Colorless),
+    ] {
+        let (mut s, ogre) = training_grounds_x_activation(printed, 1);
+        s.set_player_mana_pool(0, missing);
+        assert!(!offers_ability(&mut s, ogre, 0), "{printed} with {missing}");
+        s.set_player_mana_pool(0, pool);
+        let restricted =
+            Mana::restricted_to(ManaRestriction::spell(["Lesson"]), [0, 0, 0, 0, 0, 2]);
+        s.game_mut().state.players[0]
+            .mana_pool
+            .add(&restricted, None);
+        activate(&mut s, ogre, 0);
+        assert_eq!(mode_labels(&s), x_labels(0..=4), "{printed} with {pool}");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        let paid = &top_activation(&s).paid;
+        assert_eq!(paid.total(), 3);
+        assert!(paid.mana().iter().any(|unit| unit.color == pip as u8));
+        let remaining = &s.game().state.players[0].mana_pool;
+        assert_eq!(remaining.total(), 2);
+        assert_eq!(remaining.classes(), restricted.classes());
+    }
+}
+
+#[test]
+fn training_grounds_reduces_announced_waterbend_x() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, mode_labels, tapped, top_activation},
+    };
+    use managym::state::payment::{How, Toward};
+
+    let katara = "Katara, Water Tribe's Hope";
+    let mut s = five_color_unfunded_setup(&["Training Grounds", katara, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Training Grounds");
+    let katara = s.force_permanent_on_battlefield(0, katara);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, katara, 0);
+    assert_eq!(mode_labels(&s), x_labels(1..=4));
+    choose_mode(&mut s, 4);
+    assert!(s.choose_waterbend_tap(ogre));
+    assert!(s.choose_waterbend_tap(katara));
     let paid = &top_activation(&s).paid;
-    assert_eq!(paid.total(), 5);
+    assert_eq!(paid.total(), 0);
     assert_eq!(
-        paid.mana()
-            .iter()
-            .filter(|unit| unit.color == managym::state::mana::Color::Black as u8)
-            .count(),
-        2
+        paid.contributed(How::Tapped, Toward::Waterbend)
+            .collect::<Vec<_>>(),
+        [card_of(&s, ogre), card_of(&s, katara)]
     );
+    assert!(tapped(&s, ogre) && tapped(&s, katara));
     settle(&mut s);
-    s.assert_life(0, 25);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
 }
 
 #[test]

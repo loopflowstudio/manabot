@@ -429,7 +429,7 @@ pub(super) struct PlayerPlayRules {
 }
 
 impl PlayerPlayRules {
-    fn has_activation_price_modifiers(&self) -> bool {
+    pub(super) fn has_activation_price_modifiers(&self) -> bool {
         self.activation_cost_modifiers.iter().any(|source| {
             source.modifier.target.is_none()
                 && matches!(source.modifier.change, CostChange::Reduce { .. })
@@ -1525,7 +1525,12 @@ impl Game {
 
         for index in 0..view.activated_abilities.len() {
             let ability = &view.activated_abilities[index];
-            let cost = self.price_activation_cost(id, &view, ability, price_modifiers);
+            let cost = ability.mana_cost.clone();
+            let cost = if cost.x == 0 {
+                self.price_activation_cost(id, &view, ability, cost, price_modifiers)
+            } else {
+                cost
+            };
             let output = if ability.has_dynamic_mana_output() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
