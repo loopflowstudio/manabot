@@ -474,7 +474,9 @@ pub enum TriggerCondition {
     SpellTargetsOnlyThis {
         predicate: CardPredicate,
     },
-    /// "When [subject] enters the battlefield."
+    /// "When [subject] enters the battlefield": once for each matching
+    /// permanent (`Object`), or once for one or more matching permanents that
+    /// enter simultaneously (`Batch`, CR 603.2c).
     EntersTheBattlefield {
         subject: TriggerSubject,
         #[serde(skip_serializing_if = "Per::is_object")]
@@ -811,10 +813,6 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
-    /// "During any turn you put a lore counter on this Saga": counters put as
-    /// it entered count (CR 714.3a), and the exact source still answers after
-    /// leaving the battlefield (CR 607.2a).
-    PutLoreCounterOnSourceThisTurn,
     DuringCombat,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
@@ -980,6 +978,14 @@ pub enum Condition {
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
     TargetControlledByYou,
+    /// You put a counter (of `kind`, or any kind when `None`) on this
+    /// permanent's current battlefield appearance this turn (CR 122.6, 400.7).
+    /// A Saga's lore counter counts as it enters (CR 714.3a), and the exact
+    /// source still answers after leaving the battlefield (CR 607.2a).
+    PutCounterOnSourceThisTurn {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
+    },
 }
 
 impl TriggerCondition {
@@ -1204,6 +1210,17 @@ impl Condition {
             _ => false,
         }
     }
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        match self {
+            Self::PutCounterOnSourceThisTurn { .. } => true,
+            Self::AllOf(items) | Self::AnyOf(items) => {
+                items.iter().any(Self::reads_counters_put_this_turn)
+            }
+            Self::Not(inner) => inner.reads_counters_put_this_turn(),
+            _ => false,
+        }
+    }
+
     pub fn needs(&self) -> ValueNeeds {
         use ValueNeeds as Needs;
         match self {
@@ -1223,7 +1240,7 @@ impl Condition {
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
             | Self::SourceDealtCombatDamage
-            | Self::PutLoreCounterOnSourceThisTurn
+            | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::AttachedMatches(predicate) => Needs::SOURCE.union(Needs::predicate(predicate)),
             Self::CastFrom { .. } => Needs::FRAME.union(Needs::SOURCE),
@@ -1387,8 +1404,9 @@ pub enum DamageRecipientFilter {
 }
 
 /// A step whose beginning triggers abilities (CR 503.1a, 504.2, 505.4,
-/// 507.1, 513.1). `FirstMain` is the precombat main phase; `Combat` is the
-/// beginning of combat step.
+/// 507.1, 513.1). `FirstMain` is the precombat main phase; `SecondMain` is
+/// the postcombat main phase (CR 505.1a); `Combat` is the beginning of combat
+/// step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TurnStep {
     Upkeep,
@@ -1397,6 +1415,7 @@ pub enum TurnStep {
     Combat,
     End,
     EndOfCombat,
+    SecondMain,
 }
 
 /// A per-player count of this turn's committed events, as
@@ -1662,6 +1681,8 @@ pub enum ObjectProperty {
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
     Keywords(Option<Keywords>),
+    /// How many distinct colors of mana were spent to cast this spell (`0..=5`, CR 601.2h).
+    ColorsSpent,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -3080,8 +3101,8 @@ pub enum Effect {
     /// them, as one event; `count` is not read.
     Discard {
         what: ObjectSelector,
-        #[serde(skip_serializing_if = "is_one")]
-        count: usize,
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
     },
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
@@ -3703,6 +3724,24 @@ pub enum Effect {
     /// controls, using their current colors (CR 105.2, 613.1e).
     AddManaPerColor {
         predicate: CardPredicate,
+    },
+    /// Grant `amount` additional entry counters of `kind` to the resolving
+    /// permanent spell(s) `spell` names (e.g., Wildgrowth Archaic). Non-copiable
+    /// (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    AddSpellEntryCounters {
+        spell: ObjectSelector,
+        kind: CounterKind,
+        amount: EffectValue,
+    },
+    /// Move `count` `kind` counters from `from` onto `to` (CR 122.5, 609.3).
+    /// Moving removes up to the available count from `from` and puts that many
+    /// onto `to`; if either permanent is absent or both are the same object,
+    /// nothing happens.
+    MoveCounters {
+        from: ObjectSelector,
+        to: ObjectSelector,
+        kind: CounterKind,
+        count: EffectValue,
     },
 }
 
@@ -4585,9 +4624,6 @@ impl TargetRequirement {
     }
 }
 
-fn is_one(value: &usize) -> bool {
-    *value == 1
-}
 fn is_fixed_one(value: &EffectValue) -> bool {
     *value == EffectValue::Fixed(1)
 }
@@ -4699,7 +4735,10 @@ impl Effect {
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
+            | Self::AddSpellEntryCounters { amount, .. }
+            | Self::MoveCounters { count: amount, .. }
             | Self::DrawCards { count: amount, .. }
+            | Self::Discard { count: amount, .. }
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::DrainLife { amount }
@@ -4744,6 +4783,41 @@ impl Effect {
                 .any(Modification::grants_creature_type),
             _ => self.any_child_effect(Self::may_become_creature),
         }
+    }
+
+    /// Whether this program reads `Condition::PutCounterOnSourceThisTurn`.
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        let own = match self {
+            Self::If { condition, .. } | Self::RepeatWhile { condition, .. } => {
+                condition.reads_counters_put_this_turn()
+            }
+            Self::MayLookAtWhileExiled { condition, .. } => condition
+                .as_ref()
+                .is_some_and(Condition::reads_counters_put_this_turn),
+            Self::GrantPlay { terms, .. } | Self::ExileLinked { terms, .. } => terms
+                .condition
+                .as_ref()
+                .is_some_and(Condition::reads_counters_put_this_turn),
+            Self::WhenYouDo { program, .. } => program
+                .all_effects()
+                .any(Self::reads_counters_put_this_turn),
+            Self::CreateDelayedTrigger {
+                intervening_if,
+                event,
+                program,
+                ..
+            } => {
+                intervening_if
+                    .as_deref()
+                    .is_some_and(Condition::reads_counters_put_this_turn)
+                    || matches!(event, DelayedEvent::Whenever(tc) if tc.reads_counters_put_this_turn())
+                    || program
+                        .all_effects()
+                        .any(Self::reads_counters_put_this_turn)
+            }
+            _ => false,
+        };
+        own || self.any_child_effect(Self::reads_counters_put_this_turn)
     }
 
     /// Instructions within this resolution. Delayed and reflexive triggers
@@ -4798,6 +4872,7 @@ impl Effect {
         match self {
             Effect::CreateDelayedTrigger { remember, .. } => remember.iter().find_map(f),
             Effect::PutCountersFrom { from, on }
+            | Effect::MoveCounters { from, to: on, .. }
             | Effect::Fight {
                 first: from,
                 second: on,
@@ -4814,6 +4889,9 @@ impl Effect {
             Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
+            | Effect::AddSpellEntryCounters {
+                spell: selector, ..
+            }
             | Effect::Connive { what: selector }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -5046,6 +5124,8 @@ impl Effect {
             Effect::BecomeCopy { .. }
             | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
+            | Effect::AddSpellEntryCounters { .. }
+            | Effect::MoveCounters { .. }
             | Effect::Train
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }
@@ -5270,11 +5350,9 @@ impl Effect {
 
     /// "Exile the top `count` cards of your library. You may play them
     /// [`until`]."
-    pub fn exile_top_to_play(count: usize, until: PlayDuration) -> Vec<Self> {
+    pub fn exile_top_to_play(count: impl Into<EffectValue>, until: PlayDuration) -> Vec<Self> {
         vec![
-            Self::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(
-                count as i32,
-            )))),
+            Self::exile(ObjectSelector::LibraryTop(Box::new(count.into()))),
             Self::GrantPlay {
                 what: ObjectSelector::Moved,
                 until,
@@ -5465,7 +5543,7 @@ impl Effect {
     pub fn discard() -> Self {
         Effect::Discard {
             what: ObjectSelector::You,
-            count: 1,
+            count: 1.into(),
         }
     }
 
@@ -6234,6 +6312,22 @@ impl TriggerCondition {
             Self::OnceEachTurn { .. } => true,
             Self::AnyOf(alternatives) => alternatives.iter().any(Self::once_each_turn),
             _ => self.inner().is_some_and(Self::once_each_turn),
+        }
+    }
+
+    pub fn reads_counters_put_this_turn(&self) -> bool {
+        match self {
+            Self::State(condition) => condition.reads_counters_put_this_turn(),
+            Self::ActiveIf {
+                active_if,
+                condition,
+            } => {
+                active_if.reads_counters_put_this_turn() || condition.reads_counters_put_this_turn()
+            }
+            Self::AnyOf(alternatives) => {
+                alternatives.iter().any(Self::reads_counters_put_this_turn)
+            }
+            _ => self.inner().is_some_and(Self::reads_counters_put_this_turn),
         }
     }
 }

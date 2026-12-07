@@ -703,6 +703,11 @@ snc.inspiring_overseer
 snc.involuntary_employment
 snc.venom_connoisseur
 som.arc_trail
+sos.efflorescence
+sos.follow_the_lumarets
+sos.thornfist_striker
+sos.ulna_alley_shopkeep
+sos.withering_curse
 spm.supportive_parents
 sth.mulch
 sth.wall_of_tears

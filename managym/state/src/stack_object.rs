@@ -43,6 +43,11 @@ pub struct SpellOnStack {
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+    /// Additional counters this spell enters with from resolved triggers or
+    /// effects targeting/referencing it on the stack (e.g., Wildgrowth Archaic).
+    /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.
@@ -317,6 +322,16 @@ impl StackObject {
             StackObject::Spell(_) => None,
             StackObject::ActivatedAbility(ability) => Some(ability.ability_index),
             StackObject::TriggeredAbility(triggered) => Some(triggered.ability_index),
+        }
+    }
+
+    /// The mana spent to cast the spell, or to cast the permanent whose
+    /// entering triggered this ability; empty for an activated ability.
+    pub fn spent(&self) -> &PaymentReceipt {
+        match self {
+            Self::Spell(spell) => &spell.spent,
+            Self::TriggeredAbility(trigger) => &trigger.spent,
+            Self::ActivatedAbility(_) => PaymentReceipt::none(),
         }
     }
 
