@@ -1,6 +1,6 @@
-//! Match payments funded by independent single-unit taps.
-//! Each permanent contributes one unit, however many mana modes or help
-//! options that tap has. Concrete steps and receipts still use the engine.
+//! Match payments funded by independent taps.
+//! A permanent can contribute its fixed bundle or one of its tap modes.
+//! Concrete steps and receipts still use the engine.
 
 use super::*;
 
@@ -128,13 +128,51 @@ impl TapSupply {
         supply
     }
 
+    /// An affordability proof can commit a fixed bundle in full, giving up
+    /// every other use of its tap. It can also promise one unit from any free
+    /// mode. Neither choice prescribes the taps in a real payment.
+    fn for_payment<'a>(
+        source: &ManaSource,
+        abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
+        pool: &mut Cow<'_, Mana>,
+    ) -> Self {
+        if let Some(fixed) = source.fixed.as_ref().filter(|out| out.total() > 1) {
+            pool.to_mut().add(fixed);
+            return Self {
+                incomplete: source.waterbend
+                    || source.keyword
+                    || !source.convoke_colors.is_empty()
+                    || abilities.clone().any(|a| a.tap_source),
+                ..Self::default()
+            };
+        }
+        let mut supply = Self::from_source(source, abilities.clone());
+        if supply.incomplete {
+            for ability in abilities.filter(|a| a.cost.mana_value == 0 && fixed_fee_tap(a)) {
+                for (color, restriction, _) in ability.outputs.iter().flat_map(pooled_units) {
+                    supply.include_unit(Unit {
+                        color,
+                        restriction: restriction.cloned(),
+                    });
+                }
+            }
+            supply.restricted.sort_unstable();
+            supply.restricted.dedup();
+        }
+        supply
+    }
+
+    fn include_unit(&mut self, unit: Unit) {
+        if unit.restriction.is_none() {
+            self.ordinary.insert(ManaTypeSet::bit(unit.color));
+        } else {
+            self.restricted.push(unit);
+        }
+    }
+
     fn include_output(&mut self, output: &Mana) {
         if let Some(unit) = Unit::from_output(output) {
-            if unit.restriction.is_none() {
-                self.ordinary.insert(ManaTypeSet::bit(unit.color));
-            } else {
-                self.restricted.push(unit);
-            }
+            self.include_unit(unit);
         } else {
             self.incomplete = true;
         }
@@ -158,9 +196,9 @@ fn pays_with(output: &Mana, pip: &Pip<'_>) -> bool {
     pooled_units(output).any(|(color, restriction, _)| pip.accepts(color, restriction))
 }
 
-/// A tap whose only other cost is a fixed mana fee (possibly zero), and
-/// whose output is one unit. Only use this on independent projections.
-fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+/// An independent tap whose only other cost is a fixed mana fee (possibly zero).
+/// Its output has no other resource effects. Only use this on independent projections.
+fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
@@ -176,7 +214,10 @@ fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
         && !ability.facts.unverified_suffix
         && ability.cost.monocolored_hybrid.is_none()
         && !ability.outputs.is_empty()
-        && ability.outputs.iter().all(|output| output.total() == 1)
+}
+
+fn fixed_fee_unit_tap(ability: &ManaActivation) -> bool {
+    fixed_fee_tap(ability) && ability.outputs.iter().all(|output| output.total() == 1)
 }
 
 /// A non-tapping ability whose mana is bounded by a shared set of chosen taps.
@@ -233,15 +274,37 @@ impl SupplyIndex {
         )
     }
 
-    pub(super) fn projected<'a>(
-        sources: impl Iterator<
-            Item = (
-                &'a ManaSource,
-                bool,
-                impl Iterator<Item = &'a ManaActivation> + Clone,
-            ),
-        >,
-    ) -> Self {
+    pub(super) fn projected<'a, A>(sources: impl Iterator<Item = (&'a ManaSource, bool, A)>) -> Self
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
+        Self::build(sources, TapSupply::from_source)
+    }
+
+    /// This projection has no reserved or counted tap candidates. Fold fixed
+    /// bundles into its pool only after the mutating taps have been excluded.
+    pub(super) fn projected_payable<'a, A>(
+        sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
+        pool: &Mana,
+        demand: &Demand<'_>,
+    ) -> Option<bool>
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
+        let mut pool = Cow::Borrowed(pool);
+        let index = Self::build(sources, |source, abilities| {
+            TapSupply::for_payment(source, abilities, &mut pool)
+        });
+        index.payable(&pool, demand, [None; 3], None)
+    }
+
+    fn build<'a, A>(
+        sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
+        mut tap_supply: impl FnMut(&ManaSource, A) -> TapSupply,
+    ) -> Self
+    where
+        A: Iterator<Item = &'a ManaActivation> + Clone,
+    {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::supply_index();
         let mut groups = FastHashMap::default();
@@ -263,7 +326,7 @@ impl SupplyIndex {
             if !keep_tap || !source.untapped {
                 continue;
             }
-            let supply = TapSupply::from_source(source, abilities);
+            let supply = tap_supply(source, abilities);
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
