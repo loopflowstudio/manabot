@@ -11486,6 +11486,28 @@ fn ant_man_removes_any_number_of_counters_for_that_many_insects() {
     assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 2);
 }
 
+/// Removing zero counters is a legal payment: X=0 keeps every counter and
+/// makes no Insects (CR 107.1b).
+#[test]
+fn ant_man_may_activate_with_x_zero() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::counters_of,
+        play::activate,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["The Astonishing Ant-Man", "Gray Ogre", "Gray Ogre"]);
+    let ant = s.force_permanent_on_battlefield(0, "The Astonishing Ant-Man");
+    clear_summoning_sickness(&mut s, ant);
+    set_counters(&mut s, ant, CounterKind::PlusOnePlusOne, 3);
+    s.set_player_mana_pool(0, "2G");
+    activate(&mut s, ant, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ant, CounterKind::PlusOnePlusOne), 3);
+    assert!(s.battlefield_permanents_named(0, "Insect Token").is_empty());
+}
+
 /// Spider-Man's tap is a resolving payment, not a {T} cost: a summoning-sick
 /// Spider-Man may tap, and the reflexive trigger shields another creature.
 #[test]
