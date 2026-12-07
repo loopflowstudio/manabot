@@ -5,30 +5,24 @@ arms and seeds, with each deal played in both deck and player orientations.
 """
 
 import argparse
-from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import replace
 from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord
-from etude.eval.query import statsdb
 from etude.eval.records import (
     Aligned,
     Benchmark,
-    CheckpointPlayer,
     CheckpointSlot,
     Code,
     Environment,
     Seating,
-    TournamentRun,
-    assemble,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report
-from etude.run import RunListing, run_key
-from etude.storage import storage_from_uri
 from etude.train.tracking import track
 import numpy as np
 
@@ -50,8 +44,7 @@ from manabot.backends.torch.runtime import admit_execution
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_stats import deck_stats, summarize
 from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.deal_scores import done_deal_scores, stratified_mean_interval
-from manabot.eval.results import RateInterval
+from manabot.eval.study_scores import Study, read_scores, render_readout
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json
@@ -349,370 +342,34 @@ def report() -> Report:
     return screen_report(POPULATIONS).model_copy(update={"baseline": "flat-all"})
 
 
-@dataclass(frozen=True, order=True)
-class Policy:
-    arm: str
-    seed: int
-    update: int
-
-    @classmethod
-    def at_checkpoint(cls, player: CheckpointPlayer) -> "Policy":
-        checkpoint = player.checkpoint
-        policy = checkpoint.policy
-        update = checkpoint.at.get("updates")
-        if (
-            policy is None
-            or policy.experiment != EXPERIMENT
-            or policy.job not in ARMS
-            or policy.seed not in SEEDS
-            or (policy.role or "policy") != "policy"
-            or update not in SCORED_UPDATES
-        ):
-            raise ValueError(f"not an E3 policy at a scored update: {checkpoint.key}")
-        return cls(policy.job, policy.seed, int(update))
-
-    def __str__(self) -> str:
-        return f"{self.arm} @{self.seed}"
+def _locate_deal(config: Mapping[str, object], update: int) -> tuple[str, int]:
+    deal = Deal.model_validate(config)
+    index = deal.seed - DEAL_SEEDS[deal.population]
+    if deal != _held_out_deal(deal.population, index, update):
+        raise ValueError(f"unexpected deal for {deal.population} index {index}")
+    return deal.population, index
 
 
-@dataclass(frozen=True)
-class Comparison:
-    population: Population
-    candidate: Policy
-    opponent: Policy | None  # None is the native-v4 anchor.
-
-
-@dataclass(frozen=True)
-class DealScore:
-    match: str
-    delivered: bool
-    score: float | None
-
-
-type DealCell = dict[int, DealScore]
-type StudyScores = dict[Comparison, DealCell]
-
-
-def _selected_tournaments(
-    source: Path | str, runs: Sequence[str]
-) -> Iterator[tuple[RunListing, list[str]]]:
-    """Scope each listing to the selected members of one physical launch."""
-    storage = storage_from_uri(source)
-    prefixes = tuple(dict.fromkeys(run.rstrip("/") + "/" for run in runs))
-    listing = RunListing(
-        storage,
-        {
-            key: version
-            for prefix in prefixes
-            for key, version in storage.versions(prefix).items()
-        },
-    )
-    by_scope: dict[str, set[str]] = defaultdict(set)
-    for prefix in prefixes:
-        folders = [prefix]
-        if prefix + "tournament.json" not in listing.objects:
-            declaration = listing.declaration(prefix)
-            if (
-                declaration is None
-                or declaration.experiment != EXPERIMENT
-                or not declaration.members
-            ):
-                raise ValueError(f"no stored E3 tournament or launch at {prefix}")
-            folders = [f"{prefix}{member}/" for member in declaration.members]
-        for folder in folders:
-            if folder + "tournament.json" not in listing.objects:
-                raise FileNotFoundError(storage.uri(folder + "tournament.json"))
-            parent, separator, _ = folder.rstrip("/").rpartition("/")
-            by_scope[parent + separator].add(folder)
-
-    # Retries may reuse member names. Keep their stats databases separate.
-    for scope, selected in by_scope.items():
-        folders = sorted(selected)
-        scoped = RunListing(
-            storage_from_uri(storage.uri(scope)),
-            {
-                key.removeprefix(scope): listing.objects[key]
-                for key in listing.keys_in(folders)
-            },
-        )
-        yield scoped, [folder.removeprefix(scope).rstrip("/") for folder in folders]
-
-
-def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
-    """Read only the named physical tournament folders or their enclosing launches."""
-    pins: dict[Policy, tuple[str, str | None]] = {}
-
-    def pinned_policy(player: CheckpointPlayer) -> Policy:
-        policy = Policy.at_checkpoint(player)
-        pin = (player.key, player.checkpoint.artifact.sha256)
-        if pins.setdefault(policy, pin) != pin:
-            raise ValueError(
-                f"{player.key} changes the checkpoint for {policy} u{policy.update}"
-            )
-        return policy
-
-    environments: dict[Population, str] = {}
-    native_key: str | None = None
-    results: StudyScores = {}
-    for listing, members in _selected_tournaments(source, runs):
-        schedule: dict[tuple[str, str], tuple[Comparison, int]] = {}
-        for member in members:
-            folder = listing.storage.uri(member)
-            declaration = listing.declaration(f"{member}/")
-            run = member if declaration is None else run_key(declaration)
-            held = TournamentRun.model_validate_json(
-                listing.storage.get(f"{member}/tournament.json")
-            )
-            environment = held.tournament.environment
-            for call in assemble([held]).schedule():
-                match = call.match
-                deal = Deal.model_validate(match.config)
-                index = deal.seed - DEAL_SEEDS[deal.population]
-                candidate, opponent = match.players
-                if not isinstance(candidate, CheckpointPlayer):
-                    raise ValueError(f"{folder} has no seat-0 checkpoint")
-                left = pinned_policy(candidate)
-                right = None
-                if isinstance(opponent, CheckpointPlayer):
-                    right = pinned_policy(opponent)
-                    if left.update != UPDATES or right.update != left.update:
-                        raise ValueError(
-                            f"{folder} does not pair u{UPDATES} checkpoints"
-                        )
-                elif (
-                    not isinstance(opponent, Code)
-                    or opponent.config.get("version") != "native-v4"
-                ):
-                    raise ValueError(
-                        f"{folder} does not play native-v4 or an E3 checkpoint"
-                    )
-                else:
-                    native_key = native_key or opponent.key
-                    if opponent.key != native_key:
-                        raise ValueError(f"{folder} changes the native-v4 opponent")
-                if (
-                    not 0 <= index < _target(left.update, native=right is None)
-                    or deal != _held_out_deal(deal.population, index, left.update)
-                    or environment.name != f"curriculum-2x2-{deal.population.lower()}"
-                ):
-                    raise ValueError(
-                        f"{folder} has an unexpected held-out deal: {deal}"
-                    )
-                if (
-                    environments.setdefault(deal.population, environment.identity)
-                    != environment.identity
-                ):
-                    raise ValueError(
-                        f"{folder} changes the scoring environment for {deal.population}"
-                    )
-                schedule[run, match.key] = (
-                    Comparison(deal.population, left, right),
-                    index,
-                )
-
-        with statsdb(EXPERIMENT, listing) as db:
-            delivered = done_deal_scores(db)
-        for key, (comparison, index) in schedule.items():
-            cell = results.setdefault(comparison, {})
-            found = DealScore(key[1], key in delivered, delivered.get(key))
-            if index in cell:
-                prior = cell[index]
-                if prior.match != found.match:
-                    raise ValueError(
-                        f"different matches for {comparison}, deal {index + 1}"
-                    )
-                if (
-                    prior.score is not None
-                    and found.score is not None
-                    and prior.score != found.score
-                ):
-                    raise ValueError(
-                        f"conflicting scored deliveries for {comparison}, deal {index + 1}"
-                    )
-                if prior.score is not None or (prior.delivered and found.score is None):
-                    continue
-            cell[index] = found
-    return results
-
-
-def _paired(
-    cells: Sequence[Mapping[int, DealScore]], weights: Sequence[float]
-) -> tuple[list[float], int]:
-    shared = sorted(set.intersection(*(set(cell) for cell in cells)))
-    blocks = []
-    for index in shared:
-        scores = [score for cell in cells if (score := cell[index].score) is not None]
-        if len(scores) == len(cells):
-            blocks.append(
-                sum(w * score for w, score in zip(weights, scores, strict=True))
-            )
-    return blocks, len(shared)
-
-
-CONTRASTS = {
-    "Set expansion": (-0.5, 0.5, -0.5, 0.5),
-    "Guild expansion": (-0.5, -0.5, 0.5, 0.5),
-    "Interaction": (1.0, -1.0, -1.0, 1.0),
-}
-
-
-def _score_text(interval: RateInterval | None, *, delta: bool = False) -> str:
-    if interval is None:
-        return "—"
-    if delta:
-        return f"{interval.mean * 100:+.2f} pp [{interval.lower * 100:+.2f}, {interval.upper * 100:+.2f}]"
-    return f"{interval.mean:.2%} [{interval.lower:.2%}, {interval.upper:.2%}]"
-
-
-def _target(update: int, *, native: bool) -> int:
-    if update == 1:
-        return 1
-    return EXTRA_DEALS.stop if update == UPDATES and native else len(BASE_DEALS)
-
-
-def render_readout(scores: StudyScores) -> str:
-    """Summarize delivered scores and pair native-v4 deals before bootstrapping."""
-    lines = [
-        "## E3 held-out strength",
-        "",
-        "Scores use four replay-verified legs per deal. Intervals measure deal noise only.",
-        "u1 is a software fixture. u200, u400 and head-to-heads are preliminary.",
-        "",
-    ]
-    if not scores:
-        return "\n".join(
-            [*lines, "", "No scheduled E3 deals in the selected tournaments."]
-        )
-    lines.extend(
-        [
-            "| Update | Format | Candidate | Opponent | Score (95% CI) | Complete / delivered / scheduled / target |",
-            "| --- | --- | --- | --- | --- | --- |",
-        ]
-    )
-
-    def emit(
-        update: int,
-        group: str,
-        label: str,
-        opponent: str,
-        cells: Sequence[DealCell],
-        target: int,
-    ) -> None:
-        strata = [
-            [v.score for _, v in sorted(cell.items()) if v.score is not None]
-            for cell in cells
-        ]
-        rate = _score_text(stratified_mean_interval(strata))
-        counts = (
-            sum(map(len, strata)),
-            sum(v.delivered for cell in cells for v in cell.values()),
-            sum(map(len, cells)),
-            target * len(cells),
-        )
-        lines.append(
-            f"| u{update} | {group} | {label} | {opponent} | {rate} | {' / '.join(map(str, counts))} |"
-        )
-
-    pooled: dict[tuple[int, str, str, bool], dict[tuple[Population, int], DealCell]] = (
-        defaultdict(dict)
-    )
-    updates = sorted({comparison.candidate.update for comparison in scores})
-    for comparison in sorted(
-        scores,
-        key=lambda c: (c.candidate.update, c.population, c.candidate, str(c.opponent)),
-    ):
-        left, right = comparison.candidate, comparison.opponent
-        emit(
-            left.update,
-            comparison.population,
-            str(left),
-            str(right or "native-v4"),
-            [scores[comparison]],
-            _target(left.update, native=right is None),
-        )
-        if left.update != 1:
-            cross_seed = right is not None and right.seed != left.seed
-            key = (
-                left.update,
-                left.arm,
-                right.arm if right else "native-v4",
-                cross_seed,
-            )
-            pooled[key][comparison.population, left.seed] = scores[comparison]
-
-    for (update, left_arm, right_arm, cross_seed), cells in sorted(pooled.items()):
-        seeds = SEEDS[:1] if cross_seed else SEEDS
-        by_set = {
-            pop: [cells.get((pop, seed), {}) for seed in seeds] for pop in POPULATIONS
-        }
-        left_label = f"{left_arm} @{SEEDS[0]}" if cross_seed else left_arm
-        right_label = f"{right_arm} @{SEEDS[1]}" if cross_seed else right_arm
-        target = _target(update, native=right_arm == "native-v4")
-        if not cross_seed:
-            for pop, seed_cells in by_set.items():
-                emit(update, pop, left_label, right_label, seed_cells, target)
-        emit(
-            update,
-            "Four-set",
-            left_label,
-            right_label,
-            [cell for seed_cells in by_set.values() for cell in seed_cells],
-            target,
-        )
-
-    if updates == [1]:
-        lines.extend(["", "No factorial estimates from the one-arm CPU fixture."])
-        return "\n".join(lines)
-
-    lines.extend(
-        [
-            "",
-            "### Paired native-v4 effects",
-            "",
-            "Four-set estimates weight each format and training seed equally.",
-            "Compare the effects with the paired seed gaps below and the same-arm head-to-heads above.",
-            "An effect inside that spread does not establish a curriculum gain, even if its deal interval excludes zero.",
-            "",
-            "| Update | Contrast | Difference (95% CI) | Paired / jointly scheduled / target |",
-            "| --- | --- | --- | --- |",
-        ]
-    )
-
-    def cell(population: Population, arm: str, seed: int, update: int) -> DealCell:
-        return scores.get(Comparison(population, Policy(arm, seed, update), None), {})
-
-    def emit_paired(
-        update: int, label: str, pairs: Sequence[tuple[list[float], int]]
-    ) -> None:
-        strata, scheduled = zip(*pairs, strict=True)
-        rate = _score_text(stratified_mean_interval(strata), delta=True)
-        lines.append(
-            f"| u{update} | {label} | {rate} | {sum(map(len, strata))} / {sum(scheduled)} / {_target(update, native=True) * len(strata)} |"
-        )
-
-    for update in updates:
-        if update == 1:
-            continue
-        for label, weights in CONTRASTS.items():
-            emit_paired(
-                update,
-                label,
-                [
-                    _paired([cell(pop, arm, seed, update) for arm in ARMS], weights)
-                    for pop in POPULATIONS
-                    for seed in SEEDS
-                ],
-            )
-        for arm in ARMS:
-            emit_paired(
-                update,
-                f"{arm} seed gap ({SEEDS[1]} − {SEEDS[0]})",
-                [
-                    _paired([cell(pop, arm, seed, update) for seed in SEEDS], (-1, 1))
-                    for pop in POPULATIONS
-                ],
-            )
-    return "\n".join(lines)
+STUDY = Study(
+    label="E3",
+    experiment=EXPERIMENT,
+    environment_prefix="curriculum-2x2-",
+    populations=POPULATIONS,
+    arms=ARMS,
+    seeds=SEEDS,
+    updates=SCORED_UPDATES,
+    endpoint=UPDATES,
+    base_deals=len(BASE_DEALS),
+    endpoint_deals=EXTRA_DEALS.stop,
+    locate_deal=_locate_deal,
+    contrasts={
+        "Set expansion": (-0.5, 0.5, -0.5, 0.5),
+        "Guild expansion": (-0.5, -0.5, 0.5, 0.5),
+        "Interaction": (1.0, -1.0, -1.0, 1.0),
+    },
+    fixture_update=1,
+    readout_note="u1 is a software fixture. u200, u400 and head-to-heads are preliminary.",
+)
 
 
 def verify_smoke_evaluation(track_dir: Path) -> None:
@@ -760,4 +417,4 @@ if __name__ == "__main__":
         "runs", nargs="+", help="physical tournament or launch paths relative to source"
     )
     args = parser.parse_args()
-    print(render_readout(read_scores(args.source, args.runs)))
+    print(render_readout(STUDY, read_scores(STUDY, args.source, args.runs)))

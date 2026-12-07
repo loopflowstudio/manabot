@@ -9,6 +9,8 @@ Coordinate packed colab-g4-s8 training with the scheduler after merge. Run
 held-out evaluations on mini-r2. Job caps can be shortened to the live lease.
 """
 
+import argparse
+from collections.abc import Mapping
 from dataclasses import replace
 from decimal import Decimal
 from typing import Literal
@@ -17,14 +19,19 @@ from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report
 
 from experiments.deck_schedule_eval import (
+    BASE_DEALS,
     CHECKPOINT_EVERY,
+    DEAL_SEEDS,
+    EXTRA_DEALS,
     POPULATIONS,
     SEEDS,
+    Deal,
     corpus_input,
     corpus_path,
     held_out_jobs,
     screen_report,
 )
+from manabot.eval.study_scores import Study, read_scores, render_readout
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
@@ -137,3 +144,54 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def report() -> Report:
     return screen_report(POPULATIONS)
+
+
+def _locate_deal(config: Mapping[str, object], _update: int) -> tuple[str, int]:
+    deal = Deal.model_validate(config)
+    start = DEAL_SEEDS[deal.population]
+    index = deal.seed - start
+    if deal != Deal(
+        population=deal.population,
+        seed=deal.seed,
+        first=2 * index,
+        second=2 * index + 1,
+    ):
+        raise ValueError(f"unexpected deal for {deal.population} index {index}")
+    return deal.population, index
+
+
+STUDY = Study(
+    label="E1",
+    experiment="four_set_curriculum_v2",
+    environment_prefix="deck-schedule-",
+    populations=POPULATIONS,
+    arms=ARMS,
+    seeds=SEEDS,
+    updates=range(CHECKPOINT_EVERY, DEFAULT_UPDATES + 1, CHECKPOINT_EVERY),
+    endpoint=DEFAULT_UPDATES,
+    base_deals=len(BASE_DEALS),
+    endpoint_deals=EXTRA_DEALS.stop,
+    locate_deal=_locate_deal,
+    contrasts={
+        "uniform-expanding − joint-4set": (-1, 1, 0),
+        "asymmetric-75-25 − joint-4set": (-1, 0, 1),
+        "uniform-expanding − asymmetric-75-25": (0, 1, -1),
+    },
+    consolidation_from=400,
+)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Read scored E1 deals without running games."
+    )
+    parser.add_argument(
+        "--source", required=True, help="Etude track directory or bucket"
+    )
+    parser.add_argument(
+        "runs", nargs="*", help="physical tournament or launch paths relative to source"
+    )
+    args = parser.parse_args()
+    print(
+        render_readout(STUDY, read_scores(STUDY, args.source, args.runs), wilson=True)
+    )
