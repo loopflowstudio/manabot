@@ -403,6 +403,30 @@ fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
     assert_eq!(hand(&s, 0).len(), cards);
 }
 
+/// "Up to one target" may be zero: Yawgmoth's cost is paid, no counter is
+/// placed, and the card is still drawn (CR 601.2c, 115.1d).
+#[test]
+fn yawgmoth_activates_with_zero_targets_and_still_draws() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+    activate(&mut s, yawgmoth, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
 /// Protection from Humans names only the creature type: a spell cast by a
 /// player (not a Human creature) still targets Yawgmoth.
 #[test]
