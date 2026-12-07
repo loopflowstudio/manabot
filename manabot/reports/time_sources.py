@@ -354,7 +354,6 @@ def load_time_sources(
     A `run.json` that is not an Etude declaration (a saved regime record, say)
     is named in the warnings and holds no run.
     """
-    # Optional report entry point: ordinary training does not require Etude.
     from etude.storage import storage_from_uri
     from etude.train.read import read_all
 

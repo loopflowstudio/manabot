@@ -8,13 +8,13 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import read_training_jobs
 from etude.eval.query import statsdb
 from etude.eval.records import Benchmark, Match, assemble
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.experiment import state_of
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
+from etude.reconciler.declarations import read_training_jobs
 from etude.records import ArtifactRef
 from etude.train.read import read_all
 import pytest

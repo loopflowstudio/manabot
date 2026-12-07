@@ -4,7 +4,6 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
-from etude.controller.experiment import Experiment
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -14,8 +13,11 @@ from etude.jobs import (
     EvalJob,
     ExperimentState,
 )
-from etude.page import Page, build
+from etude.page import Page
+from etude.reconciler.experiment import ExperimentFile
+from etude.reconciler.report import build_report_page
 from etude.report import Include, Matches
+from etude.storage import DirectoryStorage
 import pytest
 
 from experiments import tla_trial_template
@@ -348,25 +350,24 @@ def trial_page(
     directory: Path,
     coverage: Counter[tuple[str, int, str]],
 ) -> Page:
-    page = build(
-        directory,
-        Experiment(
-            name=EXPERIMENT,
-            eval=tla_trial_template.eval_jobs,
-            file=Path(tla_trial_template.__file__),
-            report=tla_trial_template.report,
-        ),
+    definition = ExperimentFile(
+        name=EXPERIMENT,
+        eval=tla_trial_template.eval_jobs,
+        file=Path(tla_trial_template.__file__),
+        report=tla_trial_template.report,
     )
+    page = build_report_page(DirectoryStorage(directory), definition)
     selected = cohort(tla_trial_template.COMPARISON)
     external_overlays = {
-        f"A Curve panel names tournament {evaluation.tournament!r}, which nothing holds."
+        f"A Curve panel names tournament {evaluation.tournament!r}, which no tournament declares."
         for run in selected.controls(tla_trial_template.PRESET)
         for evaluation in run.heuristic_evaluations
         if evaluation.version == HEURISTIC_VERSION
     }
     assert set(page.notes) <= external_overlays
+    run_names = {run.key: run.name for run in page.training.runs}
     assert {
-        (entry.run, entry.ordinal, entry.tournament): entry.played
+        (run_names[entry.run], entry.ordinal, entry.tournament): entry.played
         for entry in page.coverage
     } == coverage
     assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
@@ -710,8 +711,9 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     # The compiler offers each tournament and its family tag, the fixed
     # deal names, and a handful of panel unions and global choices.
     assert len(page.selections) <= 2 * len(jobs) + 2 * tla_control.ENDPOINT_DEALS + 5
+    run_names = {run.key: run.name for run in page.training.runs}
     assert {
-        (player.run, player.ordinal) for player in page.players if player.placed
+        (run_names[player.run], player.ordinal) for player in page.players if player.placed
     } == {(checkpoint.run, checkpoint.ordinal) for checkpoint in checkpoints.values()}
     for panel_index in (1, 2):
         selection = page.panel_selections[panel_index].selection

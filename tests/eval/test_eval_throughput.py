@@ -8,6 +8,7 @@ import pickle
 
 from etude.eval.records import Environment, Match
 from etude.eval.result import Emit
+from etude.hardware import GPU, Accelerator
 from etude.spec import Input
 from pydantic import TypeAdapter
 import pytest
@@ -171,7 +172,9 @@ def test_managed_sweep_routes_and_restores_overrides_on_failure(
 def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(eval_throughput, "detect_accelerator", lambda: "metal")
+    monkeypatch.setattr(
+        eval_throughput, "detect_accelerator", lambda: Accelerator("metal", (GPU("M4"),))
+    )
     monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
@@ -181,8 +184,8 @@ def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
 @pytest.mark.parametrize(
     ("detected", "device", "lane"),
     [
-        ("metal", "cpu", "metal"),
-        ("cuda", "mps", "cuda"),
+        (Accelerator("metal", (GPU("M4"),)), "cpu", "metal"),
+        (Accelerator("cuda", (GPU("L4", 23040),)), "mps", "cuda"),
         ("no accelerator detected", "cuda", "cpu"),
     ],
 )
@@ -190,7 +193,7 @@ def test_managed_cli_rejects_a_device_outside_etudes_lane(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
-    detected: str,
+    detected: Accelerator | str,
     device: str,
     lane: str,
 ) -> None:
