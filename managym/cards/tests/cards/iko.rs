@@ -678,3 +678,27 @@ fn kinnan_ignores_a_mana_ability_without_the_tap_symbol() {
     s.step_action(0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
 }
+
+/// Sol Ring's two {C} count as one produced type: Kinnan adds exactly one
+/// more {C}, not one per unit (CR 106.12, 605.1b).
+#[test]
+fn kinnan_adds_one_mana_for_a_sol_ring_tap() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::PlayerId;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Sol Ring"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == ring),
+    );
+    let pool = &s.game().state.players[PlayerId(0).0 as usize].mana_pool;
+    assert_eq!(pool.total(), 3, "{{C}}{{C}} plus Kinnan's one: {pool:?}");
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 3);
+}
