@@ -9057,7 +9057,7 @@ fn thirst_for_discovery() -> CardDefinition {
                     if_paid: vec![],
                     if_declined: vec![Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     }],
                 },
             ],

@@ -1265,6 +1265,11 @@ class _Renderer:
                 optional += f"; temporary subtypes {', '.join(permanent.temp_subtypes)}"
             if permanent.exhausted_abilities:
                 optional += f"; exhaust abilities used {permanent.exhausted_abilities}"
+            if permanent.counters_put_this_turn:
+                kinds = ", ".join(
+                    kind.replace("_", " ") for kind in permanent.counters_put_this_turn
+                )
+                optional += f"; controller put counters on it this turn: {kinds}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:

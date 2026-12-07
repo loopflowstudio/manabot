@@ -2320,10 +2320,16 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let profile = self
-                                .spell_on_stack(object)
-                                .expect("resolving spell on stack")
-                                .profile;
+                            let (profile, cast_from, extra_entry_counters) = {
+                                let spell = self
+                                    .spell_on_stack(object)
+                                    .expect("resolving spell on stack");
+                                (
+                                    spell.profile,
+                                    self.state[object].is_card().then_some(spell.cast_from),
+                                    spell.extra_entry_counters.clone(),
+                                )
+                            };
                             let (to, entry) = if self.state[object].types.is_permanent() {
                                 let spell = SpellEntry {
                                     kicked: frame.kicked,
@@ -2336,12 +2342,13 @@ impl Game {
                                     ZoneType::Battlefield,
                                     ZoneEntry {
                                         attached_to: attach_to,
-                                        cast_from: self
-                                            .spell_on_stack(object)
-                                            .filter(|_| self.state[object].is_card())
-                                            .map(|spell| spell.cast_from),
+                                        cast_from,
                                         face: EntryFace::played_as(profile, &self.state[object]),
-                                        ..ZoneEntry::from_spell(frame.controller, spell)
+                                        ..ZoneEntry::from_spell(
+                                            frame.controller,
+                                            spell,
+                                            extra_entry_counters.as_deref(),
+                                        )
                                     },
                                 )
                             } else {

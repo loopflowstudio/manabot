@@ -34,7 +34,7 @@ fn corrupt_court_official() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::enters(vec![Effect::Discard {
                 what: ObjectSelector::Target(TargetSpec::opponent()),
-                count: 1,
+                count: 1.into(),
             }])],
             text_box: text_box.into(),
             ..Default::default()
