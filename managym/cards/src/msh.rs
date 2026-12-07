@@ -1343,8 +1343,8 @@ fn king_tchalla() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flash, Keyword::DoubleStrike]),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: managym_state::card::DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::this(),
+                source: managym_state::card::DamageSource::any(),
+                recipient: DamageRecipient::This,
                 combat: None,
                 transform: DamageTransform::PreventAll,
             }],
@@ -4005,8 +4005,8 @@ fn wolverine_fierce_fighter() -> CardDefinition {
                     }],
                 }])],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::this(),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
                 combat: None,
                 transform: DamageTransform::HealPriorDamage,
             }],
@@ -4247,8 +4247,8 @@ fn mjolnir_hammer_of_thor() -> CardDefinition {
                     )],
                 )])],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::attached(),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::Attached,
+                recipient: DamageRecipient::any(),
                 combat: None,
                 transform: DamageTransform::Double,
             }],
@@ -4320,8 +4320,8 @@ fn hawkeye_young_avenger() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Reach]),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::You),
-                recipient: DamageRecipient::any(Actor::Opponent),
+                source: DamageSource::controlled_by(Actor::You),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
                 combat: Some(false),
                 transform: DamageTransform::add(EffectValue::Property {
                     of: Box::new(ObjectSelector::This),

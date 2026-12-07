@@ -263,7 +263,11 @@ impl BoardArithmeticProfile {
             } => {
                 self.damage_replacements = true;
                 let mut reads = ReadSet::default();
-                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                for predicate in source
+                    .predicate()
+                    .into_iter()
+                    .chain(recipient.permanent_predicate())
+                {
                     reads.predicate(predicate);
                 }
                 if let DamageTransform::Add(value) = transform {

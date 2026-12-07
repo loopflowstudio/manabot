@@ -648,8 +648,8 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
         .unwrap();
     let object = game.permanent_object(source).unwrap();
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(Actor::You),
-        recipient: DamageRecipient::any(Actor::You),
+        source: DamageSource::controlled_by(Actor::You),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
         combat: Some(false),
         transform: DamageTransform::add(EffectValue::this_turn_count(
             PlayerSelector::You,
@@ -1505,8 +1505,8 @@ fn mana_counter_cost_preserves_enclosing_payment() {
             [DamageTransform::Double, DamageTransform::PreventAll]
                 .into_iter()
                 .map(|transform| ReplacementEffect::ModifyDamage {
-                    source: DamageSource::this(),
-                    recipient: DamageRecipient::any(Actor::You),
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
                     combat: Some(false),
                     transform,
                 })
