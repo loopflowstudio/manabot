@@ -33,6 +33,7 @@ from tests.fixtures.scene_nodes import (
     tokens_in_program,
     word,
 )
+from tests.model.scene_reference import reference_catalog
 
 
 def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
@@ -706,8 +707,9 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     # printed text is present there and receives gradient through the scorer.
     row = position.edge_literal[position.offer_edges[back.offered]]
     tokens = tokens_in_program(table, int(row))
-    printed = policy.vocabulary.catalog.expand_word((kind, back_id))
-    words = torch.tensor(policy.vocabulary.catalog.bind(printed).words)
+    catalog = reference_catalog(policy.vocabulary.catalog)
+    printed = catalog.expand_word((kind, back_id))
+    words = torch.tensor(catalog.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)
     (start,) = starts.nonzero().flatten()
     (gradient,) = torch.autograd.grad(difference, numbers)
