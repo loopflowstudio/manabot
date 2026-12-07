@@ -1,14 +1,14 @@
-<h1>Concept &amp; Card-Coverage Review (Pass 2) — SOS 1: Secrets of Strixhaven Foundations</h1>
+<h1>Concept &amp; Card-Coverage Review (Pass 3) — SOS 1: Secrets of Strixhaven Foundations</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene/archive projection, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules and projection authority consumed by local Academy human play, v11/Scene policy training, historical v11 observation archives, and deterministic semantic conformance replay.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene/archive/protocol projection, Academy TypeScript wire contract, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules and projection authority consumed by local Academy human play, v11/Scene policy training, historical v11 observation archives, and deterministic semantic conformance replay.</p>
 
-<h2>Pass 1 Review Targets — Status at <code>254f2760b</code></h2>
+<h2>Pass 2 Review Targets — Status at <code>2c092e9c6</code></h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Target (from Pass 1 at <code>f6d2eabd4</code>)</th>
+      <th>Target (from Pass 2 at <code>254f2760b</code>)</th>
       <th>Status</th>
       <th>Evidence</th>
     </tr>
@@ -16,45 +16,33 @@
   <tbody>
     <tr>
       <td>1</td>
-      <td>Bump <code>EFFECT_VARIANTS</code> (112 &rarr; 114) and pass <code>observability</code></td>
-      <td><strong>Met</strong> (<code>f7e138349</code>)</td>
-      <td><code>cargo test -p managym-cards --test observability</code> passes 111/111.</td>
+      <td>Fix cross-consumer contract gaps from <code>bb9fce772</code> (<code>archive.rs</code>, <code>.pyi</code>, <code>public_api.json</code>, <code>test_text_observation.py</code>)</td>
+      <td><strong>Unmet (2 remaining gaps)</strong> (<code>b37436f71</code>)</td>
+      <td><code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, and <code>tests/semantic/test_text_observation.py</code> are fixed (<code>scripts/public_api.py check</code> and <code>test_text_observation.py</code> pass), <strong>but</strong>: (a) <code>archive.rs::earlier_archive_layout</code> strips <code>FactKind::CounterPutThisTurn</code> without ever checking <code>if writer_schema == schema(&amp;layout)</code> (nor updating <code>Category</code> size), so archives written on <code>origin/main</code> fail decoding, and <code>tests/env/test_observation_batch_archive.py</code> omits the <code>pre-counter-put</code> schema hash; (b) <code>academy/ui/src/lib/types.ts</code> (<code>PermanentState</code>) omits <code>counters_put_this_turn?: string[];</code> added to <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code>, which fails <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code> in CI.</td>
     </tr>
     <tr>
       <td>2</td>
       <td>Re-record canonical conformance receipts (<code>semantic_conformance_tests</code>)</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>git log -- conformance/</code> shows no commits since <code>main</code> (<code>38a991afd</code>); <code>./scripts/record-conformance</code> has not been run.</td>
+      <td><strong>Met</strong> (<code>a5cb15889</code>)</td>
+      <td><code>cargo test --test conformance_tests</code> (5/5) and <code>cargo test --test semantic_conformance_tests</code> (24/24) pass in debug at <code>2c092e9c6</code>.</td>
     </tr>
     <tr>
       <td>3</td>
-      <td>Close SOS release-note mechanic rulings ledger (<code>mechanic_rulings.jsonl</code> &amp; <code>SETS</code>)</td>
-      <td><strong>Unmet (3 defects)</strong> (<code>826cf099c</code>, <code>254f2760b</code>)</td>
-      <td>37 <code>sos</code> rows pinned and <code>mechanic_rulings_ledger</code> passes 2/2, but: (a) <code>prepare</code> n=12 is falsely marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>Decision::NameCard</code> already supports inset names and <code>fra</code> <code>prepare</code> n=12 + <code>oracle_rulings.jsonl</code> already test it; (b) <code>increment</code> n=2 and n=3 summaries say "greater than <em>both</em> power and toughness" instead of "power <em>or</em> toughness"; (c) <code>converge</code> n=2/3/4, <code>repartee</code> n=1/2, and <code>prepare</code> n=1/13 cite tests missing those scenarios.</td>
+      <td>Fix defects in <code>mechanic_rulings.jsonl</code> (<code>prepare</code> n=12, <code>increment</code> n=2/n=3, <code>prepare</code> n=1/n=13)</td>
+      <td><strong>Partially met</strong> (<code>b37436f71</code>)</td>
+      <td><code>prepare</code> n=12 is now <code>tested</code> (<code>sos</code> <code>prepare</code> 15/15 tested), <code>increment</code> n=2/n=3 summaries now read "power or toughness", and <code>mechanic_rulings_ledger</code> passes 2/2. <strong>Unmet:</strong> <code>prepare</code> n=1 still points to <code>prepared_insets_cast_from_exile</code> (instead of <code>glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code>) and <code>prepare</code> n=13 still points to <code>spell_cost_modifiers_read_the_prepared_spell</code> (tax/reduction only, instead of <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code>).</td>
     </tr>
     <tr>
       <td>4</td>
-      <td>Unify <code>PutCounterOnSourceThisTurn</code> and project <code>counters_put_this_turn</code></td>
-      <td><strong>Unmet (cross-consumer gaps)</strong> (<code>bb9fce772</code>)</td>
-      <td>Rust unification &amp; Scene/v11 projection landed cleanly (<code>observability</code> 111/111, <code>a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> passes), but 4 cross-consumer surfaces were missed: (a) <code>archive.rs::earlier_archive_layout</code> strips <code>CounterPutThisTurn</code> <em>after</em> <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code>, breaking historical v11 archive reads; (b) <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> omit <code>Permanent.counters_put_this_turn</code>; (c) <code>tests/semantic/test_text_observation.py</code> omits <code>counters_put_this_turn</code> from <code>_TEXT_FIELDS[managym.Permanent]</code>; (d) native <code>.so</code> was not rebuilt (dated 14:10 vs. <code>bb9fce772</code> at 15:05), failing <code>test_named_observation_layout.py</code> 2/2.</td>
+      <td>Repair the 6 remaining Oracle &amp; mechanic ruling witness gaps in <code>sos.rs</code></td>
+      <td><strong>Partially met</strong> (<code>3fc20735a</code>..<code>d0ce4e566</code>)</td>
+      <td><code>skycoach_waypoint</code> (<code>3fc20735a</code>), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (<code>20123edcf</code>), <code>converge</code> taxed/reduced/free (<code>3d22bd837</code>), <code>abigale</code>/<code>emeritus_of_conflict</code> countered-spell &amp; <code>emeritus_of_abundance</code> 8-land recheck (<code>d0ce4e566</code>), <code>repartee</code> two-target/stack-copy, and <code>scolding_administrator</code> lethal <code>-1/-1</code> + <code>+1/+1</code> LKI (<code>f6320ddb4</code>) are met. <strong>Unmet (3 gaps):</strong> <code>sos.emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>) still points to a test that never casts Emeritus itself or casts Bolt as spell #3; <code>sos.scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>) still points to the <code>+1/+1</code>-only test; <code>repartee_resolves_above_its_spell_and_ignores_later_target_changes</code> resolves both triggers before the target dies and never counters the triggering spell while Repartee is on the stack.</td>
     </tr>
     <tr>
       <td>5</td>
-      <td>Remove <code>ObjectSelector::Triggering</code> bypass in <code>AddSpellEntryCounters</code></td>
-      <td><strong>Met</strong> (<code>1e1572437</code>)</td>
-      <td><code>Game::select_triggering</code> handles <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>AddSpellEntryCounters</code> calls <code>self.select(spell, frame)</code>.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Repair mismatched Oracle ruling witnesses and missing edge-case scenarios</td>
-      <td><strong>Unmet</strong> (<code>254f2760b</code> only fixed <code data-no-check>a75a6b6c41b0</code> summary + added fizzle test)</td>
-      <td>All 6 witness/scenario gaps remain untouched: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>), <code>scolding_administrator</code> (4 hashes), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (<code data-no-check>08cb2aae9576</code>), <code>converge</code> (3 hashes), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code> (5 hashes).</td>
-    </tr>
-    <tr>
-      <td>7</td>
-      <td>Run <code>judge_qa_census</code>, rebuild <code>.so</code>, verify Academy fixtures, and refresh handoff record</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>judge_qa_census.py check</code> still exits 1 (incomplete cache), <code>.so</code> is stale, Python/model/archive/public-API checks have not run against <code>bb9fce772</code>, and <code>## Handoff Verification Record</code> still cites Pass 10 (<code>f6d2eabd4</code>).</td>
+      <td>Run <code>judge_qa_census</code>, rebuild <code>.so</code>, verify Rust &amp; Python handoff checks</td>
+      <td><strong>Met at <code>2c092e9c6</code></strong> (re-verify after <code>archive.rs</code> rebuild)</td>
+      <td><code>judge_qa_census.py check</code> clean (50 mined, 0 missing/stale), <code>rulings_census.py --set sos</code> clean (726 tested, 3 out-of-scope, 0 missing), <code>public_api.py check</code> clean, 325 Python handoff tests pass, and all Rust handoff suites pass at <code>2c092e9c6</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -71,126 +59,108 @@
   </thead>
   <tbody>
     <tr>
-      <td><strong>Per-permanent counter turn history</strong> (CR 122.6, 400.7)</td>
-      <td>Single <code>TurnState.counters_put_this_turn</code>, single <code>Condition::PutCounterOnSourceThisTurn { kind }</code> (with <code>token_renames.rs</code> alias), projected to <code>PermanentData.counters_put_this_turn</code>, <code>FactKind::CounterPutThisTurn = 24</code>, <code>TextTerm::CounterPutThisTurn</code>, <code>LegacyPermanentView</code>, and <code>text_observation.py</code></td>
-      <td><strong>Rules &amp; Rust aligned; cross-consumer wiring incomplete (this work):</strong> <code>archive.rs</code> strips fact kind 24 too late in <code>earlier_archive_layout</code>, and <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, and <code>tests/semantic/test_text_observation.py</code> were not updated alongside <code>bindings.rs</code>.</td>
+      <td><strong>Per-permanent counter turn history across wire boundaries</strong> (CR 122.6, 400.7)</td>
+      <td>Rust engine, Scene, v11 facts, Python bindings/<code>.pyi</code>, <code>protocol/experience-v1.schema.json</code>, and <code>text_observation.py</code> all carry <code>counters_put_this_turn</code></td>
+      <td><strong>Cross-consumer mismatch (this work):</strong> (1) <code>archive.rs::earlier_archive_layout</code> drops <code>CounterPutThisTurn</code> without matching the pre-SOS <code>origin/main</code> schema, breaking reads of every archive written on <code>main</code>; (2) <code>academy/ui/src/lib/types.ts</code> (<code>PermanentState</code>) omits <code>counters_put_this_turn?: string[];</code>, breaking TypeScript protocol conformance.</td>
     </tr>
     <tr>
-      <td><strong>Selector resolution</strong> (one <code>Game::select</code> for every verb)</td>
-      <td><code>Game::select_triggering</code> resolves <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>Effect::AddSpellEntryCounters</code> calls <code>self.select</code></td>
+      <td><strong>SOS 1 shared rules primitives</strong> (Converge receipt threading, <code>EnterBatch</code>, <code>TurnStep::SecondMain</code>, departed graveyard LKI, <code>MoveCounters</code>, <code>YouCastThis</code> context)</td>
+      <td>Orthogonal rules variants, shared <code>Game::select</code>, clean affine transition merge (<code>bc45256df</code>)</td>
       <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
-      <td><strong>Converge, EnterBatch, SecondMain, Departed Graveyard LKI, MoveCounters, YouCastThis</strong></td>
-      <td>Unchanged since Pass 1; all orthogonal shared primitives remain sound</td>
-      <td><strong>Aligned.</strong></td>
-    </tr>
-    <tr>
-      <td><strong>Release-note &amp; Oracle rulings ledgers + CI conformance gates</strong></td>
-      <td><code>mechanic_rulings.jsonl</code> (37 <code>sos</code> rows) has false <code>needs</code> on <code>prepare</code> n=12 and inverted "both" wording on <code>increment</code> n=2/n=3; <code>oracle_rulings.jsonl</code> (729 rows) still has 6 groups of non-witnessing test mappings; <code>conformance/</code> un-re-recorded</td>
-      <td><strong>Mismatch (this work):</strong> Release-note summaries contradict Increment's CR/Oracle rule ("power or toughness"), <code>prepare</code> n=12 claims a missing mechanic that already exists and passes in <code>fra</code>/<code>tla</code>, and canonical conformance receipts remain stale.</td>
+      <td><strong>Oracle &amp; release-note ruling witnesses</strong></td>
+      <td><code>oracle_rulings.jsonl</code> (726 tested / 3 out-of-scope / 0 missing) and <code>mechanic_rulings.jsonl</code> (37 <code>sos</code> rows)</td>
+      <td><strong>3 witness/mapping gaps (this work):</strong> <code>prepare</code> n=1/n=13 in <code>mechanic_rulings.jsonl</code>, <code>emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>), <code>scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>), and <code>repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>).</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong>1. Historical v11 archive compatibility regression in <code>earlier_archive_layout</code> (<code>bb9fce772</code>).</strong> Appending <code>FactKind::CounterPutThisTurn = 24</code> changed the current v11 layout's <code>facts.row_kinds</code> and bumped <code>facts.columns[fact::KIND].value.kind</code> from <code>Category { size: 23 }</code> to <code>24</code>. Every archive written before SOS 1 — including current <code>main</code> and the three recent schemas <code>pre-flipped-coin</code>, <code>pre-mana-remaining</code>, and <code>pre-coin-and-mana-remaining</code> in <code>tests/env/test_observation_batch_archive.py</code> — had 23 fact kinds. Placing <code>FactKind::CounterPutThisTurn</code> removal down at line 161 (after those three early returns and combined with removing <code>relations</code> 12/13 and <code>CombatDamageSource</code>) breaks decoding for every recent historical v11 archive once the <code>.so</code> is rebuilt.</p>
+<p><strong>1. Historical v11 archive decoding rejects current <code>origin/main</code> archives.</strong> In <code>b37436f71</code>, <code>earlier_archive_layout</code> strips <code>FactKind::CounterPutThisTurn</code> from <code>layout</code> at lines 127–133, but falls straight through into <code>before_coin</code>, <code>before_balance</code>, and <code>before_occurrences</code> — every one of which truncates at least one column (<code>flipped_coin</code> or <code>mana_remaining</code>) before comparing <code>writer_schema</code>. As a result, no branch ever matches the schema written by <code>origin/main</code> (which has both <code>flipped_coin</code> and <code>mana_remaining</code> and lacks only <code>counter_put_this_turn</code>), and <code>facts.columns[fact::KIND].value.kind</code> stays at size 24 instead of 23.</p>
 
-<lf-file path="managym/src/python/observation_batch/archive.rs" lines="122-155"></lf-file>
-
-<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="155-179">
-  <lf-note line="161">CounterPutThisTurn is only stripped here (alongside CombatDamageSource and pre-turn-occurrences), after the three early returns for pre-flipped-coin, pre-mana-remaining, and pre-coin-and-mana-remaining above.</lf-note>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="122-145">
+  <lf-note line="133">Strips CounterPutThisTurn and falls straight through to before_coin without checking <code>if writer_schema == schema(&amp;layout)</code> or adjusting <code>facts.columns[fact::KIND].value.kind</code>.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current (breaks 4 recent v11 archive schemas)</h4>
-    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
-    // Still carries FactKind::CounterPutThisTurn (size 24)!
-    let mut before_coin = layout.clone();
-    truncate_columns(&amp;mut before_coin, "player_turn_state", FLIPPED_COIN)?;
-    if writer_schema == schema(&amp;before_coin) { return Ok(before_coin); }
-    ...
-    // CounterPutThisTurn only removed later with CombatDamageSource
-}</code></pre>
+    <h4>Current (rejects every archive written on <code>origin/main</code>)</h4>
+    <pre><code>let mut layout = layout.clone();
+let facts = layout.arrays.get_mut("facts").unwrap();
+facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
+facts.row_kind_names.remove("counter_put_this_turn");
+let layout = &amp;layout;
+// Every branch below truncates flipped_coin or mana_remaining!
+let mut before_coin = layout.clone();
+truncate_columns(&amp;mut before_coin, "player_turn_state", turn_state::FLIPPED_COIN)?;</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (strip CounterPutThisTurn first, matching main's 23-kind schema)</h4>
-    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
-    let mut before_counter_put = layout.clone();
-    let facts = before_counter_put.arrays.get_mut("facts").unwrap();
-    facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
-    facts.row_kind_names.remove("counter_put_this_turn");
-    facts.columns[fact::KIND].value.kind = ValueKind::Category {
-        size: FactKind::CombatDamageSource as u16,
-    };
-    if writer_schema == schema(&amp;before_counter_put) {
-        return Ok(before_counter_put);
-    }
-    // Derive before_coin, before_balance, before_occurrences from before_counter_put
-    let mut before_coin = before_counter_put.clone();
-    ...
-}</code></pre>
+    <h4>Recommended (return <code>Ok(layout)</code> on <code>origin/main</code> schema match, and pin its hash in pytest)</h4>
+    <pre><code>let mut layout = layout.clone();
+let facts = layout.arrays.get_mut("facts").unwrap();
+facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
+facts.row_kind_names.remove("counter_put_this_turn");
+facts.columns[fact::KIND].value.kind = ValueKind::Category {
+    size: FactKind::CombatDamageSource as u16,
+};
+if writer_schema == schema(&amp;layout) {
+    return Ok(layout);
+}
+let layout = &amp;layout;</code></pre>
   </div>
 </lf-component>
 
-<p><strong>2. Release-note ledger errors in <code>managym/tests/fixtures/mechanic_rulings.jsonl</code>.</strong> <code>increment</code> n=2 and n=3 state "greater than <em>both</em> power and toughness" (the opposite of Oracle/CR "power <em>or</em> toughness", implemented as <code>Condition::AnyOf</code> in <code>sos.rs:1977</code>), and <code>prepare</code> n=12 is marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>fra</code> <code>prepare</code> n=12 (<code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code>) and <code>oracle_rulings.jsonl</code> (<code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>) already prove it.</p>
+<p><strong>2. Protocol v1 TypeScript contract drift in <code>academy/ui/src/lib/types.ts</code>.</strong> Commit <code>bb9fce772</code> added <code>counters_put_this_turn</code> to <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code> (lines 1561–1567) without adding <code>counters_put_this_turn?: string[];</code> to <code>interface PermanentState</code> in <code>academy/ui/src/lib/types.ts</code>. <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code> asserts exact field-set equality between the two, so CI <em>Protocol v1 Conformance</em> and <em>Academy UI</em> will fail until <code>types.ts</code> is updated.</p>
 
-<lf-file path="managym/tests/fixtures/mechanic_rulings.jsonl" lines="193-218"></lf-file>
+<lf-diff path="protocol/experience-v1.schema.json" lines="1558-1570">
+  <lf-note line="1561">Added to LegacyPermanentView in experience-v1.schema.json, but absent from PermanentState in academy/ui/src/lib/types.ts.</lf-note>
+</lf-diff>
 
-<h2>Cross-Consumer &amp; Handoff Checks (Pass 2 at <code>254f2760b</code>)</h2>
+<lf-file path="academy/ui/src/lib/types.ts" lines="164-174"></lf-file>
 
-<p><strong>Passing in Pass 2:</strong> <code>cargo test -p managym-cards --test observability</code> (111/111), <code>cargo test --test rules_tests oracle_rulings</code> (1/1), <code>cargo test --test rules_tests mechanic_rulings -- --nocapture</code> (2/2), <code>cargo test -p managym-engine --lib a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> (1/1), <code>cargo check -p managym --features python</code>, <code>scripts/rulings_census.py --set sos</code> (726 tested, 3 out-of-scope, 0 missing), <code>scripts/cards/coverage.py report --set sos</code> (100/266 admitted, 100 verified).</p>
+<lf-file path="academy/ui/src/lib/protocol-conformance.test.ts" lines="255-275"></lf-file>
 
-<p><strong>Failing / blocked / stale in Pass 2:</strong></p>
-<pre><code>$ ls -la managym/*.so
--rwxr-xr-x  1 jack  staff  36312288 Dec  6 14:10 managym/_managym.cpython-313-darwin.so  # predates bb9fce772 (15:05)
+<h2>Rulings Ledger Counts (Verified at <code>2c092e9c6</code>)</h2>
 
-$ uv run --extra dev pytest tests/env/test_named_observation_layout.py -q
-FAILED test_named_layout_describes_tagged_rows_and_history  # missing FactKind 24 in stale .so
-FAILED test_named_layout_reads_effect_programs_by_name      # AttributeError: Permanent has no attribute counters_put_this_turn
+<pre><code>Oracle rulings (scripts/rulings_census.py --set sos):
+  scope: sos (105 cards: 88 with 729 rulings, 17 with none)
+  ledger rows: 726 tested, 0 ignored, 0 needs, 3 out-of-scope (0 missing, 0 stale)
 
-$ uv run --no-project python scripts/judge_qa_census.py check
-incomplete cache (.../.cache/judge_qa/cranial_insertion/archive_2021.html); run fetch
+Release-note mechanic rulings (rules::mechanic_rulings_ledger):
+  sos  converge   5 total /  5 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  flashback  6 total /  6 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  increment  5 total /  5 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  opus       1 total /  1 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  paradigm   3 total /  0 tested / 0 ignored / 2 needs / 1 out-of-scope
+  sos  prepare   15 total / 15 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  repartee   2 total /  2 tested / 0 ignored / 0 needs / 0 out-of-scope
 
-$ git log -n 1 --oneline -- conformance/
-38a991afd (origin/main)  # ./scripts/record-conformance still not run</code></pre>
+Judge Q&amp;A census (scripts/judge_qa_census.py check):
+  in-scope mined: 50 (tested 45, blocked 3, out-of-scope 2), 0 missing, 0 stale</code></pre>
 
 <h2>Findings &amp; Open Questions</h2>
 
-<lf-component name="decision" id="f1" title="Fix earlier_archive_layout and Python/stub/public-API surfaces for CounterPutThisTurn" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Completing the cross-consumer contract of <code>bb9fce772</code> requires four small edits before rebuilding the <code>.so</code>:</p>
+<lf-component name="decision" id="f1" title="Add counters_put_this_turn to Academy UI PermanentState" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (CI blocker).</em> Add <code>counters_put_this_turn?: string[];</code> to <code>interface PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> to match <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code> and satisfy <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Fix origin/main v11 archive decoding in earlier_archive_layout and pin its schema hash" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 2 Target 1).</em> In <code>managym/src/python/observation_batch/archive.rs::earlier_archive_layout</code>, set <code>facts.columns[fact::KIND].value.kind = ValueKind::Category { size: FactKind::CombatDamageSource as u16 }</code> and return <code>Ok(layout)</code> when <code>writer_schema == schema(&amp;layout)</code> before truncating <code>flipped_coin</code>/<code>mana_remaining</code>. Add the pre-<code>counter_put_this_turn</code> <code>origin/main</code> schema hash (<code>suffixes={}</code>, <code>id="pre-counter-put"</code>) to <code>tests/env/test_observation_batch_archive.py</code>, rebuild and atomically install the <code>.so</code>, and verify <code>test_observation_batch_archive.py</code> passes.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Close the remaining 4 Oracle &amp; mechanic ruling witness misalignments" recommendation="Fix here">
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 2 Targets 3 &amp; 4).</em></p>
   <ul>
-    <li><code>managym/src/python/observation_batch/archive.rs</code>: strip <code>FactKind::CounterPutThisTurn</code> (and set <code>Category { size: FactKind::CombatDamageSource as u16 }</code>) at the top of <code>earlier_archive_layout</code>, return <code>Ok(before_counter_put)</code> when matched, and derive <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code> from <code>before_counter_put</code>. Add the pre-<code>counter_put_this_turn</code> <code>main</code> schema hash to <code>tests/env/test_observation_batch_archive.py</code>.</li>
-    <li><code>managym/__init__.pyi</code>: declare <code>counters_put_this_turn: list[str]</code> on <code>class Permanent</code>, then run <code>uv run python scripts/public_api.py record</code> (additive-only, patch-clean; never <code>--allow-break</code>) and verify <code>scripts/public_api.py check</code> passes against the rebuilt <code>.so</code>.</li>
-    <li><code>tests/semantic/test_text_observation.py</code>: add <code>"counters_put_this_turn"</code> to <code>_TEXT_FIELDS[managym.Permanent]</code> and add a focused rendering check so <code>test_every_observed_field_has_llm_text[Permanent]</code> passes after rebuild.</li>
+    <li><code>managym/tests/fixtures/mechanic_rulings.jsonl</code>: point <code>sos</code> <code>prepare</code> n=1 to <code>cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code> and n=13 to <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code>.</li>
+    <li><code>sos.emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>): add/extend a witness casting Emeritus of Conflict itself as spell #1, a second spell as #2, and its prepared Lightning Bolt copy as spell #3 (asserting it stops being prepared on cast and immediately re-prepares when its trigger resolves), and remap both rulings.</li>
+    <li><code>sos.scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>): point <code data-no-check>3133174d36e3</code> to <code>scolding_administrator_killed_by_minus_counters_copies_both_kinds_from_lki</code> and add a non-<code>+1/+1</code>/<code>-1/-1</code> counter (e.g. a keyword or stun counter) to a Scolding Administrator death test for <code data-no-check>924f2432cd88</code>.</li>
+    <li><code>sos.repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>, <code>mechanic_rulings</code> <code>repartee</code> n=1/n=2): extend <code>repartee_resolves_above_its_spell_and_ignores_later_target_changes</code> so the triggering spell is countered and its creature target leaves the battlefield <em>before</em> the Repartee trigger resolves (currently both triggers resolve while the target is still alive and uncountered).</li>
   </ul>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Re-record canonical conformance receipts in place" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 2).</em> Confirm drifted cases in <code>semantic_conformance_tests</code> stem only from the catalog definition-ID/digest shift and <code>CanonicalTurn.counters_put_this_turn</code>, then run <code>./scripts/record-conformance</code> in place (no suffixed copies) and verify <code>cargo test --test semantic_conformance_tests</code> passes 24/24.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="Fix SOS release-note mechanic_rulings.jsonl accuracy and false needs" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker, refined from Pass 1 Target 3).</em></p>
-  <ul>
-    <li>Flip <code>sos</code> <code>prepare</code> n=12 from <code>needs: ["prepare-spell-name-choice"]</code> to <code>tested</code> citing <code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code> (or <code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>), closing <code>sos</code> <code>prepare</code> at 15/15 tested.</li>
-    <li>Correct <code>sos</code> <code>increment</code> n=2 and n=3 summaries from "greater than <em>both</em> power and toughness" to "power <em>or</em> toughness" / "neither power nor toughness".</li>
-    <li>Point <code>sos</code> <code>prepare</code> n=1 to <code>cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code> and n=13 to <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code> (or extend the SOS test).</li>
-    <li>Paste the verified <code>mechanic_rulings</code> per-<code>(set, mechanic)</code> count table into <code>## Handoff Verification Record</code>.</li>
-  </ul>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Repair the 6 remaining Oracle &amp; mechanic witness gaps in sos.rs" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 6).</em> Complete the 6 untouched witness items in <code>managym/cards/tests/cards/sos.rs</code>, <code>managym/tests/fixtures/oracle_rulings.jsonl</code>, and matching <code>mechanic_rulings.jsonl</code> rows: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (countered/order, target departure/type change, two-target single trigger, stack copy), <code>scolding_administrator</code> (non-<code>+1/+1</code> counters and lethal <code>-1/-1</code> + <code>+1/+1</code> LKI), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (Aura/Equipment/counters/new <code>ObjectId</code>), <code>converge</code> (free cast, cost reduction, additional/tax cost in a new color), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Run judge_qa_census, rebuild .so, and verify all Rust &amp; Python handoff checks" recommendation="Fix here">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 7).</em> Fetch and run <code>scripts/judge_qa_census.py check</code> (adding any newly qualified rows with witnesses), rebuild and atomically install the native <code>.so</code> after all Rust edits, check/refresh Academy fixtures if needed, and verify every Rust and Python check (<code>observability</code>, <code>semantic_conformance_tests</code>, <code>catalog</code>, <code>conformance_tests</code>, <code>rules_tests</code>, <code>sos</code>, <code>record_vocabulary</code>, <code>effect_execution</code>, <code>scene::tests</code>, <code>cargo check -p managym --features python</code>, <code>public_api.py check</code>, <code>rulings_census.py --set sos</code>, <code>test_named_observation_layout.py</code>, <code>test_observation_batch_archive.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py</code>, <code>tests/model/test_{input_scales,effect_vocabulary,admission,pinned_pilot,record_coverage}.py</code>, and <code>tests/academy/test_{choice_navigation,learn_setup}.py</code>). Record the tested commit hash and results in <code>## Handoff Verification Record</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="Deferred / separate-outcome notes (unchanged from Pass 1)" recommendation="Drop">
+<lf-component name="decision" id="f4" title="Deferred / separate-outcome notes (unchanged)" recommendation="Drop">
   <ul>
     <li><strong><code>missing_booster_index: sos-soa</code> (7 reprints):</strong> Uncollated Mystical Archive sheet metadata; belongs to SOS collation closure once MTGJSON v5 ships <code>SOS.json.gz</code> (<em>separate outcome</em>).</li>
     <li><strong><code>Conciliator's Duelist</code> 0-target delayed trigger:</strong> Matches existing <code>fdn.rs</code>/<code>hob.rs</code> <code>up_to(1, ...)</code> cards (<em>separate outcome</em>).</li>

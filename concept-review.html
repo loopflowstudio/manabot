@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card-Coverage Review (Pass 2) — SOS 1: Secrets of Strixhaven Foundations</title>
+<title>Concept &amp;amp; Card-Coverage Review (Pass 3) — SOS 1: Secrets of Strixhaven Foundations</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,17 +848,17 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept &amp; Card-Coverage Review (Pass 2) — SOS 1: Secrets of Strixhaven Foundations</h1>
+<h1>Concept &amp; Card-Coverage Review (Pass 3) — SOS 1: Secrets of Strixhaven Foundations</h1>
 
-<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene/archive projection, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules and projection authority consumed by local Academy human play, v11/Scene policy training, historical v11 observation archives, and deterministic semantic conformance replay.</p>
+<p><strong>Area &amp; setup:</strong> <code>managym</code> rules engine, observation/Scene/archive/protocol projection, Academy TypeScript wire contract, and <code>sos</code> card catalog (60 new SOS cards closing all 6 signature SOS mechanics: Prepared 36/36, Converge 9/9, Increment 9/9, Opus 10/10, Repartee 12/12, Infusion 12/12), serving one shared native rules and projection authority consumed by local Academy human play, v11/Scene policy training, historical v11 observation archives, and deterministic semantic conformance replay.</p>
 
-<h2>Pass 1 Review Targets — Status at <code>254f2760b</code></h2>
+<h2>Pass 2 Review Targets — Status at <code>2c092e9c6</code></h2>
 
 <table>
   <thead>
     <tr>
       <th>#</th>
-      <th>Target (from Pass 1 at <code>f6d2eabd4</code>)</th>
+      <th>Target (from Pass 2 at <code>254f2760b</code>)</th>
       <th>Status</th>
       <th>Evidence</th>
     </tr>
@@ -866,45 +866,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <tbody>
     <tr>
       <td>1</td>
-      <td>Bump <code>EFFECT_VARIANTS</code> (112 &rarr; 114) and pass <code>observability</code></td>
-      <td><strong>Met</strong> (<code>f7e138349</code>)</td>
-      <td><code>cargo test -p managym-cards --test observability</code> passes 111/111.</td>
+      <td>Fix cross-consumer contract gaps from <code>bb9fce772</code> (<code>archive.rs</code>, <code>.pyi</code>, <code>public_api.json</code>, <code>test_text_observation.py</code>)</td>
+      <td><strong>Unmet (2 remaining gaps)</strong> (<code>b37436f71</code>)</td>
+      <td><code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, and <code>tests/semantic/test_text_observation.py</code> are fixed (<code>scripts/public_api.py check</code> and <code>test_text_observation.py</code> pass), <strong>but</strong>: (a) <code>archive.rs::earlier_archive_layout</code> strips <code>FactKind::CounterPutThisTurn</code> without ever checking <code>if writer_schema == schema(&amp;layout)</code> (nor updating <code>Category</code> size), so archives written on <code>origin/main</code> fail decoding, and <code>tests/env/test_observation_batch_archive.py</code> omits the <code>pre-counter-put</code> schema hash; (b) <code>academy/ui/src/lib/types.ts</code> (<code>PermanentState</code>) omits <code>counters_put_this_turn?: string[];</code> added to <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code>, which fails <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code> in CI.</td>
     </tr>
     <tr>
       <td>2</td>
       <td>Re-record canonical conformance receipts (<code>semantic_conformance_tests</code>)</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>git log -- conformance/</code> shows no commits since <code>main</code> (<code>38a991afd</code>); <code>./scripts/record-conformance</code> has not been run.</td>
+      <td><strong>Met</strong> (<code>a5cb15889</code>)</td>
+      <td><code>cargo test --test conformance_tests</code> (5/5) and <code>cargo test --test semantic_conformance_tests</code> (24/24) pass in debug at <code>2c092e9c6</code>.</td>
     </tr>
     <tr>
       <td>3</td>
-      <td>Close SOS release-note mechanic rulings ledger (<code>mechanic_rulings.jsonl</code> &amp; <code>SETS</code>)</td>
-      <td><strong>Unmet (3 defects)</strong> (<code>826cf099c</code>, <code>254f2760b</code>)</td>
-      <td>37 <code>sos</code> rows pinned and <code>mechanic_rulings_ledger</code> passes 2/2, but: (a) <code>prepare</code> n=12 is falsely marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>Decision::NameCard</code> already supports inset names and <code>fra</code> <code>prepare</code> n=12 + <code>oracle_rulings.jsonl</code> already test it; (b) <code>increment</code> n=2 and n=3 summaries say "greater than <em>both</em> power and toughness" instead of "power <em>or</em> toughness"; (c) <code>converge</code> n=2/3/4, <code>repartee</code> n=1/2, and <code>prepare</code> n=1/13 cite tests missing those scenarios.</td>
+      <td>Fix defects in <code>mechanic_rulings.jsonl</code> (<code>prepare</code> n=12, <code>increment</code> n=2/n=3, <code>prepare</code> n=1/n=13)</td>
+      <td><strong>Partially met</strong> (<code>b37436f71</code>)</td>
+      <td><code>prepare</code> n=12 is now <code>tested</code> (<code>sos</code> <code>prepare</code> 15/15 tested), <code>increment</code> n=2/n=3 summaries now read "power or toughness", and <code>mechanic_rulings_ledger</code> passes 2/2. <strong>Unmet:</strong> <code>prepare</code> n=1 still points to <code>prepared_insets_cast_from_exile</code> (instead of <code>glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code>) and <code>prepare</code> n=13 still points to <code>spell_cost_modifiers_read_the_prepared_spell</code> (tax/reduction only, instead of <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code>).</td>
     </tr>
     <tr>
       <td>4</td>
-      <td>Unify <code>PutCounterOnSourceThisTurn</code> and project <code>counters_put_this_turn</code></td>
-      <td><strong>Unmet (cross-consumer gaps)</strong> (<code>bb9fce772</code>)</td>
-      <td>Rust unification &amp; Scene/v11 projection landed cleanly (<code>observability</code> 111/111, <code>a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> passes), but 4 cross-consumer surfaces were missed: (a) <code>archive.rs::earlier_archive_layout</code> strips <code>CounterPutThisTurn</code> <em>after</em> <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code>, breaking historical v11 archive reads; (b) <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> omit <code>Permanent.counters_put_this_turn</code>; (c) <code>tests/semantic/test_text_observation.py</code> omits <code>counters_put_this_turn</code> from <code>_TEXT_FIELDS[managym.Permanent]</code>; (d) native <code>.so</code> was not rebuilt (dated 14:10 vs. <code>bb9fce772</code> at 15:05), failing <code>test_named_observation_layout.py</code> 2/2.</td>
+      <td>Repair the 6 remaining Oracle &amp; mechanic ruling witness gaps in <code>sos.rs</code></td>
+      <td><strong>Partially met</strong> (<code>3fc20735a</code>..<code>d0ce4e566</code>)</td>
+      <td><code>skycoach_waypoint</code> (<code>3fc20735a</code>), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (<code>20123edcf</code>), <code>converge</code> taxed/reduced/free (<code>3d22bd837</code>), <code>abigale</code>/<code>emeritus_of_conflict</code> countered-spell &amp; <code>emeritus_of_abundance</code> 8-land recheck (<code>d0ce4e566</code>), <code>repartee</code> two-target/stack-copy, and <code>scolding_administrator</code> lethal <code>-1/-1</code> + <code>+1/+1</code> LKI (<code>f6320ddb4</code>) are met. <strong>Unmet (3 gaps):</strong> <code>sos.emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>) still points to a test that never casts Emeritus itself or casts Bolt as spell #3; <code>sos.scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>) still points to the <code>+1/+1</code>-only test; <code>repartee_resolves_above_its_spell_and_ignores_later_target_changes</code> resolves both triggers before the target dies and never counters the triggering spell while Repartee is on the stack.</td>
     </tr>
     <tr>
       <td>5</td>
-      <td>Remove <code>ObjectSelector::Triggering</code> bypass in <code>AddSpellEntryCounters</code></td>
-      <td><strong>Met</strong> (<code>1e1572437</code>)</td>
-      <td><code>Game::select_triggering</code> handles <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>AddSpellEntryCounters</code> calls <code>self.select(spell, frame)</code>.</td>
-    </tr>
-    <tr>
-      <td>6</td>
-      <td>Repair mismatched Oracle ruling witnesses and missing edge-case scenarios</td>
-      <td><strong>Unmet</strong> (<code>254f2760b</code> only fixed <code data-no-check>a75a6b6c41b0</code> summary + added fizzle test)</td>
-      <td>All 6 witness/scenario gaps remain untouched: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>), <code>scolding_administrator</code> (4 hashes), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (<code data-no-check>08cb2aae9576</code>), <code>converge</code> (3 hashes), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code> (5 hashes).</td>
-    </tr>
-    <tr>
-      <td>7</td>
-      <td>Run <code>judge_qa_census</code>, rebuild <code>.so</code>, verify Academy fixtures, and refresh handoff record</td>
-      <td><strong>Unmet</strong></td>
-      <td><code>judge_qa_census.py check</code> still exits 1 (incomplete cache), <code>.so</code> is stale, Python/model/archive/public-API checks have not run against <code>bb9fce772</code>, and <code>## Handoff Verification Record</code> still cites Pass 10 (<code>f6d2eabd4</code>).</td>
+      <td>Run <code>judge_qa_census</code>, rebuild <code>.so</code>, verify Rust &amp; Python handoff checks</td>
+      <td><strong>Met at <code>2c092e9c6</code></strong> (re-verify after <code>archive.rs</code> rebuild)</td>
+      <td><code>judge_qa_census.py check</code> clean (50 mined, 0 missing/stale), <code>rulings_census.py --set sos</code> clean (726 tested, 3 out-of-scope, 0 missing), <code>public_api.py check</code> clean, 325 Python handoff tests pass, and all Rust handoff suites pass at <code>2c092e9c6</code>.</td>
     </tr>
   </tbody>
 </table>
@@ -921,195 +909,168 @@ button.lf-btn-quiet[aria-pressed="true"] {
   </thead>
   <tbody>
     <tr>
-      <td><strong>Per-permanent counter turn history</strong> (CR 122.6, 400.7)</td>
-      <td>Single <code>TurnState.counters_put_this_turn</code>, single <code>Condition::PutCounterOnSourceThisTurn { kind }</code> (with <code>token_renames.rs</code> alias), projected to <code>PermanentData.counters_put_this_turn</code>, <code>FactKind::CounterPutThisTurn = 24</code>, <code>TextTerm::CounterPutThisTurn</code>, <code>LegacyPermanentView</code>, and <code>text_observation.py</code></td>
-      <td><strong>Rules &amp; Rust aligned; cross-consumer wiring incomplete (this work):</strong> <code>archive.rs</code> strips fact kind 24 too late in <code>earlier_archive_layout</code>, and <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, and <code>tests/semantic/test_text_observation.py</code> were not updated alongside <code>bindings.rs</code>.</td>
+      <td><strong>Per-permanent counter turn history across wire boundaries</strong> (CR 122.6, 400.7)</td>
+      <td>Rust engine, Scene, v11 facts, Python bindings/<code>.pyi</code>, <code>protocol/experience-v1.schema.json</code>, and <code>text_observation.py</code> all carry <code>counters_put_this_turn</code></td>
+      <td><strong>Cross-consumer mismatch (this work):</strong> (1) <code>archive.rs::earlier_archive_layout</code> drops <code>CounterPutThisTurn</code> without matching the pre-SOS <code>origin/main</code> schema, breaking reads of every archive written on <code>main</code>; (2) <code>academy/ui/src/lib/types.ts</code> (<code>PermanentState</code>) omits <code>counters_put_this_turn?: string[];</code>, breaking TypeScript protocol conformance.</td>
     </tr>
     <tr>
-      <td><strong>Selector resolution</strong> (one <code>Game::select</code> for every verb)</td>
-      <td><code>Game::select_triggering</code> resolves <code>Target::StackSpell(object)</code> via <code>self.state.live(object)</code>; <code>Effect::AddSpellEntryCounters</code> calls <code>self.select</code></td>
+      <td><strong>SOS 1 shared rules primitives</strong> (Converge receipt threading, <code>EnterBatch</code>, <code>TurnStep::SecondMain</code>, departed graveyard LKI, <code>MoveCounters</code>, <code>YouCastThis</code> context)</td>
+      <td>Orthogonal rules variants, shared <code>Game::select</code>, clean affine transition merge (<code>bc45256df</code>)</td>
       <td><strong>Aligned.</strong></td>
     </tr>
     <tr>
-      <td><strong>Converge, EnterBatch, SecondMain, Departed Graveyard LKI, MoveCounters, YouCastThis</strong></td>
-      <td>Unchanged since Pass 1; all orthogonal shared primitives remain sound</td>
-      <td><strong>Aligned.</strong></td>
-    </tr>
-    <tr>
-      <td><strong>Release-note &amp; Oracle rulings ledgers + CI conformance gates</strong></td>
-      <td><code>mechanic_rulings.jsonl</code> (37 <code>sos</code> rows) has false <code>needs</code> on <code>prepare</code> n=12 and inverted "both" wording on <code>increment</code> n=2/n=3; <code>oracle_rulings.jsonl</code> (729 rows) still has 6 groups of non-witnessing test mappings; <code>conformance/</code> un-re-recorded</td>
-      <td><strong>Mismatch (this work):</strong> Release-note summaries contradict Increment's CR/Oracle rule ("power or toughness"), <code>prepare</code> n=12 claims a missing mechanic that already exists and passes in <code>fra</code>/<code>tla</code>, and canonical conformance receipts remain stale.</td>
+      <td><strong>Oracle &amp; release-note ruling witnesses</strong></td>
+      <td><code>oracle_rulings.jsonl</code> (726 tested / 3 out-of-scope / 0 missing) and <code>mechanic_rulings.jsonl</code> (37 <code>sos</code> rows)</td>
+      <td><strong>3 witness/mapping gaps (this work):</strong> <code>prepare</code> n=1/n=13 in <code>mechanic_rulings.jsonl</code>, <code>emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>), <code>scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>), and <code>repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>).</td>
     </tr>
   </tbody>
 </table>
 
 <h2>Biggest Mismatch &amp; Recommendation</h2>
 
-<p><strong>1. Historical v11 archive compatibility regression in <code>earlier_archive_layout</code> (<code>bb9fce772</code>).</strong> Appending <code>FactKind::CounterPutThisTurn = 24</code> changed the current v11 layout's <code>facts.row_kinds</code> and bumped <code>facts.columns[fact::KIND].value.kind</code> from <code>Category { size: 23 }</code> to <code>24</code>. Every archive written before SOS 1 — including current <code>main</code> and the three recent schemas <code>pre-flipped-coin</code>, <code>pre-mana-remaining</code>, and <code>pre-coin-and-mana-remaining</code> in <code>tests/env/test_observation_batch_archive.py</code> — had 23 fact kinds. Placing <code>FactKind::CounterPutThisTurn</code> removal down at line 161 (after those three early returns and combined with removing <code>relations</code> 12/13 and <code>CombatDamageSource</code>) breaks decoding for every recent historical v11 archive once the <code>.so</code> is rebuilt.</p>
+<p><strong>1. Historical v11 archive decoding rejects current <code>origin/main</code> archives.</strong> In <code>b37436f71</code>, <code>earlier_archive_layout</code> strips <code>FactKind::CounterPutThisTurn</code> from <code>layout</code> at lines 127–133, but falls straight through into <code>before_coin</code>, <code>before_balance</code>, and <code>before_occurrences</code> — every one of which truncates at least one column (<code>flipped_coin</code> or <code>mana_remaining</code>) before comparing <code>writer_schema</code>. As a result, no branch ever matches the schema written by <code>origin/main</code> (which has both <code>flipped_coin</code> and <code>mana_remaining</code> and lacks only <code>counter_put_this_turn</code>), and <code>facts.columns[fact::KIND].value.kind</code> stays at size 24 instead of 23.</p>
 
-<div class="lf-codeblock" data-path="managym/src/python/observation_batch/archive.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch/archive.rs:122-155</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>fn earlier_archive_layout(</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>    layout: &amp;ObservationLayout,</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>    writer_schema: &amp;str,</td></tr>
-<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>) -&gt; PyResult&lt;ObservationLayout&gt; {</td></tr>
-<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>    // The coin and mana balance columns were appended independently.</td></tr>
-<tr class="lf-code-row" data-line="127"><td class="lf-ln lf-ln-single">127</td><td>    let mut before_coin = layout.clone();</td></tr>
-<tr class="lf-code-row" data-line="128"><td class="lf-ln lf-ln-single">128</td><td>    truncate_columns(</td></tr>
-<tr class="lf-code-row" data-line="129"><td class="lf-ln lf-ln-single">129</td><td>        &amp;mut before_coin,</td></tr>
-<tr class="lf-code-row" data-line="130"><td class="lf-ln lf-ln-single">130</td><td>        &quot;player_turn_state&quot;,</td></tr>
-<tr class="lf-code-row" data-line="131"><td class="lf-ln lf-ln-single">131</td><td>        turn_state::FLIPPED_COIN,</td></tr>
-<tr class="lf-code-row" data-line="132"><td class="lf-ln lf-ln-single">132</td><td>    )?;</td></tr>
-<tr class="lf-code-row" data-line="133"><td class="lf-ln lf-ln-single">133</td><td>    if writer_schema == schema(&amp;before_coin) {</td></tr>
-<tr class="lf-code-row" data-line="134"><td class="lf-ln lf-ln-single">134</td><td>        return Ok(before_coin);</td></tr>
-<tr class="lf-code-row" data-line="135"><td class="lf-ln lf-ln-single">135</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="136"><td class="lf-ln lf-ln-single">136</td><td>    let mut before_balance = layout.clone();</td></tr>
-<tr class="lf-code-row" data-line="137"><td class="lf-ln lf-ln-single">137</td><td>    truncate_columns(&amp;mut before_balance, &quot;relations&quot;, relation::MANA_REMAINING)?;</td></tr>
-<tr class="lf-code-row" data-line="138"><td class="lf-ln lf-ln-single">138</td><td>    if writer_schema == schema(&amp;before_balance) {</td></tr>
-<tr class="lf-code-row" data-line="139"><td class="lf-ln lf-ln-single">139</td><td>        return Ok(before_balance);</td></tr>
-<tr class="lf-code-row" data-line="140"><td class="lf-ln lf-ln-single">140</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="141"><td class="lf-ln lf-ln-single">141</td><td>    let mut before_occurrences = before_coin;</td></tr>
-<tr class="lf-code-row" data-line="142"><td class="lf-ln lf-ln-single">142</td><td>    truncate_columns(</td></tr>
-<tr class="lf-code-row" data-line="143"><td class="lf-ln lf-ln-single">143</td><td>        &amp;mut before_occurrences,</td></tr>
-<tr class="lf-code-row" data-line="144"><td class="lf-ln lf-ln-single">144</td><td>        &quot;relations&quot;,</td></tr>
-<tr class="lf-code-row" data-line="145"><td class="lf-ln lf-ln-single">145</td><td>        relation::MANA_REMAINING,</td></tr>
-<tr class="lf-code-row" data-line="146"><td class="lf-ln lf-ln-single">146</td><td>    )?;</td></tr>
-<tr class="lf-code-row" data-line="147"><td class="lf-ln lf-ln-single">147</td><td>    if writer_schema == schema(&amp;before_occurrences) {</td></tr>
-<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>        return Ok(before_occurrences);</td></tr>
-<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    // Older writers also predate additional end steps, turn occurrences,</td></tr>
-<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td>    // crew relations and combat damage source facts.</td></tr>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    let relations = before_occurrences.arrays.get_mut(&quot;relations&quot;).unwrap();</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>    relations.row_kinds.remove(&amp;13);</td></tr>
-<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>    relations.row_kinds.remove(&amp;12);</td></tr>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>    let kind = &amp;mut relations.columns[relation::KIND].value;</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/python/observation_batch/archive.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch/archive.rs:155-179</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -156,10 +156,13 @@ fn earlier_archive_layout(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="156" data-line="156"><td class="lf-ln lf-ln-old">156</td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign"> </td><td>    kind.kind = ValueKind::Category { size: 11 };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="157" data-line="157"><td class="lf-ln lf-ln-old">157</td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign"> </td><td>    kind.range = &quot;1..11; 0 padding&quot;;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="158" data-line="158"><td class="lf-ln lf-ln-old">158</td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign"> </td><td>    let facts = before_occurrences.arrays.get_mut(&quot;facts&quot;).unwrap();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="159"><td class="lf-ln lf-ln-old">159</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    facts</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="160"><td class="lf-ln lf-ln-old">160</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .row_kinds</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="161"><td class="lf-ln lf-ln-old">161</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .remove(&amp;(FactKind::CombatDamageSource as u8));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="162"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    facts.row_kind_names.remove(&quot;combat_damage_source&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>    for (kind, name) in [</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>        (FactKind::CombatDamageSource, &quot;combat_damage_source&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>        (FactKind::CounterPutThisTurn, &quot;counter_put_this_turn&quot;),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">CounterPutThisTurn is only stripped here (alongside CombatDamageSource and pre-turn-occurrences), after the three early returns for pre-flipped-coin, pre-mana-remaining, and pre-coin-and-mana-remaining above.</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>    ] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>        facts.row_kinds.remove(&amp;(kind as u8));</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>        facts.row_kind_names.remove(name);</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="163" data-line="166"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign"> </td><td>    facts.columns[fact::KIND].value.kind = ValueKind::Category {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="164" data-line="167"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign"> </td><td>        size: FactKind::ChosenParity as u16,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="165" data-line="168"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign"> </td><td>    };</td></tr>
+<div class="lf-codeblock" data-path="managym/src/python/observation_batch/archive.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch/archive.rs:122-145</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -123,6 +123,14 @@ fn earlier_archive_layout(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="123" data-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>    layout: &amp;ObservationLayout,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="124"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>    writer_schema: &amp;str,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="125"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>) -&gt; PyResult&lt;ObservationLayout&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>    // Counter-put facts were appended after every earlier writer&#39;s schema.</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>    let mut layout = layout.clone();</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>    let facts = layout.arrays.get_mut(&quot;facts&quot;).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>    facts</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>        .row_kinds</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        .remove(&amp;(FactKind::CounterPutThisTurn as u8));</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>    facts.row_kind_names.remove(&quot;counter_put_this_turn&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>    let layout = &amp;layout;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Strips CounterPutThisTurn and falls straight through to before_coin without checking <code>if writer_schema == schema(&amp;layout)</code> or adjusting <code>facts.columns[fact::KIND].value.kind</code>.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="126" data-line="134"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>    // The coin and mana balance columns were appended independently.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="127" data-line="135"><td class="lf-ln lf-ln-old">127</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>    let mut before_coin = layout.clone();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="128" data-line="136"><td class="lf-ln lf-ln-old">128</td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign"> </td><td>    truncate_columns(</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current (breaks 4 recent v11 archive schemas)</h4>
-    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
-    // Still carries FactKind::CounterPutThisTurn (size 24)!
-    let mut before_coin = layout.clone();
-    truncate_columns(&amp;mut before_coin, "player_turn_state", FLIPPED_COIN)?;
-    if writer_schema == schema(&amp;before_coin) { return Ok(before_coin); }
-    ...
-    // CounterPutThisTurn only removed later with CombatDamageSource
-}</code></pre>
+    <h4>Current (rejects every archive written on <code>origin/main</code>)</h4>
+    <pre><code>let mut layout = layout.clone();
+let facts = layout.arrays.get_mut("facts").unwrap();
+facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
+facts.row_kind_names.remove("counter_put_this_turn");
+let layout = &amp;layout;
+// Every branch below truncates flipped_coin or mana_remaining!
+let mut before_coin = layout.clone();
+truncate_columns(&amp;mut before_coin, "player_turn_state", turn_state::FLIPPED_COIN)?;</code></pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended (strip CounterPutThisTurn first, matching main's 23-kind schema)</h4>
-    <pre><code>fn earlier_archive_layout(layout: &amp;ObservationLayout, writer_schema: &amp;str) {
-    let mut before_counter_put = layout.clone();
-    let facts = before_counter_put.arrays.get_mut("facts").unwrap();
-    facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
-    facts.row_kind_names.remove("counter_put_this_turn");
-    facts.columns[fact::KIND].value.kind = ValueKind::Category {
-        size: FactKind::CombatDamageSource as u16,
-    };
-    if writer_schema == schema(&amp;before_counter_put) {
-        return Ok(before_counter_put);
-    }
-    // Derive before_coin, before_balance, before_occurrences from before_counter_put
-    let mut before_coin = before_counter_put.clone();
-    ...
-}</code></pre>
+    <h4>Recommended (return <code>Ok(layout)</code> on <code>origin/main</code> schema match, and pin its hash in pytest)</h4>
+    <pre><code>let mut layout = layout.clone();
+let facts = layout.arrays.get_mut("facts").unwrap();
+facts.row_kinds.remove(&amp;(FactKind::CounterPutThisTurn as u8));
+facts.row_kind_names.remove("counter_put_this_turn");
+facts.columns[fact::KIND].value.kind = ValueKind::Category {
+    size: FactKind::CombatDamageSource as u16,
+};
+if writer_schema == schema(&amp;layout) {
+    return Ok(layout);
+}
+let layout = &amp;layout;</code></pre>
   
   </div>
 </div>
 
 
-<p><strong>2. Release-note ledger errors in <code>managym/tests/fixtures/mechanic_rulings.jsonl</code>.</strong> <code>increment</code> n=2 and n=3 state "greater than <em>both</em> power and toughness" (the opposite of Oracle/CR "power <em>or</em> toughness", implemented as <code>Condition::AnyOf</code> in <code>sos.rs:1977</code>), and <code>prepare</code> n=12 is marked <code>needs: ["prepare-spell-name-choice"]</code> even though <code>fra</code> <code>prepare</code> n=12 (<code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code>) and <code>oracle_rulings.jsonl</code> (<code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>) already prove it.</p>
+<p><strong>2. Protocol v1 TypeScript contract drift in <code>academy/ui/src/lib/types.ts</code>.</strong> Commit <code>bb9fce772</code> added <code>counters_put_this_turn</code> to <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code> (lines 1561–1567) without adding <code>counters_put_this_turn?: string[];</code> to <code>interface PermanentState</code> in <code>academy/ui/src/lib/types.ts</code>. <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code> asserts exact field-set equality between the two, so CI <em>Protocol v1 Conformance</em> and <em>Academy UI</em> will fail until <code>types.ts</code> is updated.</p>
 
-<div class="lf-codeblock" data-path="managym/tests/fixtures/mechanic_rulings.jsonl"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/fixtures/mechanic_rulings.jsonl:193-218</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;increment&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;603.3b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::increment_rules_thresholds_swap_buff_countered_and_noncreature&quot;,&quot;summary&quot;:&quot;Increment resolves before the spell that triggered it, even if that spell is countered or leaves the stack.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;increment&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;603.4&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::increment_rules_thresholds_swap_buff_countered_and_noncreature&quot;,&quot;summary&quot;:&quot;Increment triggers only if the mana spent is greater than both power and toughness.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;increment&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;603.4&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::increment_rules_thresholds_swap_buff_countered_and_noncreature&quot;,&quot;summary&quot;:&quot;The comparison is repeated on resolution, and nothing happens if mana spent is no longer greater than both.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;increment&quot;,&quot;n&quot;:4,&quot;rule&quot;:&quot;603.4&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::increment_rules_thresholds_swap_buff_countered_and_noncreature&quot;,&quot;summary&quot;:&quot;The compared stat can switch between power and toughness from trigger to resolution.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;increment&quot;,&quot;n&quot;:5,&quot;rule&quot;:&quot;603.4&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::increment_rules_thresholds_swap_buff_countered_and_noncreature&quot;,&quot;summary&quot;:&quot;Increment triggers only while the permanent is a creature and does nothing if it no longer is one on resolution.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;opus&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;405.5&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::opus_exhibition_tidecaller_big_small_countered_and_cost_reduction&quot;,&quot;summary&quot;:&quot;An opus ability resolves before the spell that triggered it, even if that spell is countered or leaves the stack.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;paradigm&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;603.7&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;paradigm&quot;],&quot;summary&quot;:&quot;Paradigm creates a delayed trigger at each of your first main phases; you may decline to cast the copy, which then ceases to exist.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;paradigm&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;603.7&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;paradigm&quot;],&quot;summary&quot;:&quot;After the first resolution, what happens to the card in exile does not matter; the trigger and copy still occur.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;paradigm&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;205.3k&quot;,&quot;status&quot;:&quot;out-of-scope&quot;,&quot;reason&quot;:&quot;informational note&quot;,&quot;summary&quot;:&quot;Paradigm spells have the Lesson subtype, which has no inherent rules meaning.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;723.3a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepared_insets_cast_from_exile&quot;,&quot;summary&quot;:&quot;A prepare spell can be cast only with its own base characteristics.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;723.3a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::preparation_card_is_a_creature_card_in_every_zone&quot;,&quot;summary&quot;:&quot;A prepare card is a creature card in every zone, so it is not a legal target for a noncreature-card effect.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:3,&quot;rule&quot;:&quot;723.3a&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepared_insets_cast_from_exile&quot;,&quot;summary&quot;:&quot;Any effect that makes a creature prepared creates a copy of its prepare spell in exile while it stays prepared.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:4,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepared_copy_follows_its_controllers_cast_permission&quot;,&quot;summary&quot;:&quot;Only the prepared creature&#39;s current controller can cast the exiled copy, regardless of ownership.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:5,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepared_copy_survives_only_if_cast_before_its_source_leaves&quot;,&quot;summary&quot;:&quot;Prepare spell copies in exile are not removed by state-based actions like other spell copies.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:6,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::copying_a_prepared_creature_copies_its_inset_but_not_its_designation&quot;,&quot;summary&quot;:&quot;Being prepared is not copiable, so a copy of a prepared creature is not prepared.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:7,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::glasswright_can_prepare_again_after_losing_abilities&quot;,&quot;summary&quot;:&quot;A prepared creature that loses all abilities stays prepared.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:8,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepared_inset_stays_castable_after_type_or_copy_change&quot;,&quot;summary&quot;:&quot;A prepared creature that stops being a creature or becomes a copy stays prepared and its copy stays castable.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:9,&quot;rule&quot;:&quot;723.3b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset&quot;,&quot;summary&quot;:&quot;A creature without a prepare spell cannot become prepared.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:10,&quot;rule&quot;:&quot;723.3b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::emeritus_of_ideation_ancestral_recall_exile_eight_and_already_prepared&quot;,&quot;summary&quot;:&quot;A creature cannot become prepared more than once at the same time.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:11,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset&quot;,&quot;summary&quot;:&quot;Unpreparing a creature ends its prepared status and the exiled copy ceases to exist.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:12,&quot;rule&quot;:&quot;201.3&quot;,&quot;status&quot;:&quot;needs&quot;,&quot;needs&quot;:[&quot;prepare-spell-name-choice&quot;],&quot;summary&quot;:&quot;A card-name choice may name the alternative prepare spell.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:13,&quot;rule&quot;:&quot;601.2b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::spell_cost_modifiers_read_the_prepared_spell&quot;,&quot;summary&quot;:&quot;Casting the copy from exile is not an alternative cost, though cost-altering effects apply to it.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:14,&quot;rule&quot;:&quot;723.3d&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepare_copy_is_made_from_the_prepare_spell_not_the_modified_creature&quot;,&quot;summary&quot;:&quot;Copy exceptions on the creature do not change the prepare spell copy.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;prepare&quot;,&quot;n&quot;:15,&quot;rule&quot;:&quot;608.2b&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::prepare_spell_with_no_legal_targets_does_nothing_and_the_creature_stays_unprepared&quot;,&quot;summary&quot;:&quot;A prepare spell with no legal targets on resolution does nothing and the creature stays unprepared.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;repartee&quot;,&quot;n&quot;:1,&quot;rule&quot;:&quot;405.5&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::repartee_graduation_day_inkwright_and_debater_respond_to_a_creature_targeting_spell&quot;,&quot;summary&quot;:&quot;A repartee ability resolves before the spell that triggered it, even if that spell is countered or leaves the stack.&quot;}</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>{&quot;set&quot;:&quot;sos&quot;,&quot;mechanic&quot;:&quot;repartee&quot;,&quot;n&quot;:2,&quot;rule&quot;:&quot;603.2&quot;,&quot;status&quot;:&quot;tested&quot;,&quot;test&quot;:&quot;cards::sos::repartee_triggers_only_when_spell_targets_a_creature&quot;,&quot;summary&quot;:&quot;Repartee still triggers if the creature the spell targeted leaves or stops being a creature before resolution.&quot;}</td></tr>
+<div class="lf-codeblock" data-path="protocol/experience-v1.schema.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">protocol/experience-v1.schema.json:1558-1570</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1558,6 +1558,13 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1558" data-line="1558"><td class="lf-ln lf-ln-old">1558</td><td class="lf-ln lf-ln-new">1558</td><td class="lf-sign"> </td><td>            &quot;minimum&quot;: 0</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1559" data-line="1559"><td class="lf-ln lf-ln-old">1559</td><td class="lf-ln lf-ln-new">1559</td><td class="lf-sign"> </td><td>          }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1560" data-line="1560"><td class="lf-ln lf-ln-old">1560</td><td class="lf-ln lf-ln-new">1560</td><td class="lf-sign"> </td><td>        },</td></tr>
+<tr class="lf-add lf-code-row" data-line="1561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1561</td><td class="lf-sign">+</td><td>        &quot;counters_put_this_turn&quot;: {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Added to LegacyPermanentView in experience-v1.schema.json, but absent from PermanentState in academy/ui/src/lib/types.ts.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1562</td><td class="lf-sign">+</td><td>          &quot;description&quot;: &quot;Counter kinds its controller put on it this turn (CR 122.6).&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1563</td><td class="lf-sign">+</td><td>          &quot;type&quot;: &quot;array&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1564</td><td class="lf-sign">+</td><td>          &quot;items&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1565</td><td class="lf-sign">+</td><td>            &quot;type&quot;: &quot;string&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1566</td><td class="lf-sign">+</td><td>          }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1567</td><td class="lf-sign">+</td><td>        },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1561" data-line="1568"><td class="lf-ln lf-ln-old">1561</td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign"> </td><td>        &quot;creature_types&quot;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1562" data-line="1569"><td class="lf-ln lf-ln-old">1562</td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign"> </td><td>          &quot;description&quot;: &quot;Creature types set by an effect (Honest Work); `name` is then the set name.&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1563" data-line="1570"><td class="lf-ln lf-ln-old">1563</td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign"> </td><td>          &quot;type&quot;: [</td></tr>
 </tbody></table></div></div>
 
-<h2>Cross-Consumer &amp; Handoff Checks (Pass 2 at <code>254f2760b</code>)</h2>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/types.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/types.ts:164-174</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>  plus1_counters: number;</td></tr>
+<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>  /** Counters other than +1/+1, by kind (stun, fire, double_strike). */</td></tr>
+<tr class="lf-code-row" data-line="166"><td class="lf-ln lf-ln-single">166</td><td>  counters?: Record&lt;string, number&gt;;</td></tr>
+<tr class="lf-code-row" data-line="167"><td class="lf-ln lf-ln-single">167</td><td>  /** The permanent or player this Aura or Equipment is attached to (CR 303.4). */</td></tr>
+<tr class="lf-code-row" data-line="168"><td class="lf-ln lf-ln-single">168</td><td>  attached_to?: number;</td></tr>
+<tr class="lf-code-row" data-line="169"><td class="lf-ln lf-ln-single">169</td><td>  /** Creature types set by an effect; `name` is then the set name. */</td></tr>
+<tr class="lf-code-row" data-line="170"><td class="lf-ln lf-ln-single">170</td><td>  creature_types?: string[];</td></tr>
+<tr class="lf-code-row" data-line="171"><td class="lf-ln lf-ln-single">171</td><td>  /** A land only through an effect. */</td></tr>
+<tr class="lf-code-row" data-line="172"><td class="lf-ln lf-ln-single">172</td><td>  is_granted_land?: boolean;</td></tr>
+<tr class="lf-code-row" data-line="173"><td class="lf-ln lf-ln-single">173</td><td>  /** Attacking in the current combat. */</td></tr>
+<tr class="lf-code-row" data-line="174"><td class="lf-ln lf-ln-single">174</td><td>  attacking?: boolean;</td></tr>
+</tbody></table></div></div>
 
-<p><strong>Passing in Pass 2:</strong> <code>cargo test -p managym-cards --test observability</code> (111/111), <code>cargo test --test rules_tests oracle_rulings</code> (1/1), <code>cargo test --test rules_tests mechanic_rulings -- --nocapture</code> (2/2), <code>cargo test -p managym-engine --lib a_counter_put_this_turn_is_a_scene_program_on_the_permanent</code> (1/1), <code>cargo check -p managym --features python</code>, <code>scripts/rulings_census.py --set sos</code> (726 tested, 3 out-of-scope, 0 missing), <code>scripts/cards/coverage.py report --set sos</code> (100/266 admitted, 100 verified).</p>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/protocol-conformance.test.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/protocol-conformance.test.ts:255-275</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>      KeywordAbilityView: &#39;KeywordAbilityView&#39;,</td></tr>
+<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>      RestrictionView: &#39;RestrictionView&#39;,</td></tr>
+<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>      LegacyPermanentView: &#39;PermanentState&#39;,</td></tr>
+<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>      LegacyPlayerView: &#39;PlayerState&#39;,</td></tr>
+<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>      ObjectRenderId: &#39;ObjectRenderId&#39;,</td></tr>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>      PresentationEvent: &#39;PresentationEvent&#39;,</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>      PromptView: &#39;PromptView&#39;,</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>      RecoveryEnvelope: &#39;RecoveryEnvelope&#39;,</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>      StopsConfig: &#39;StopsConfig&#39;,</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>    } as const;</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>    for (const [schemaName, interfaceName] of Object.entries(interfaceSchemas)) {</td></tr>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>      const node = schemaName === &#39;ProtocolV1ConformanceBundle&#39;</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>        ? schema</td></tr>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>        : definition(schemaName);</td></tr>
+<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>      expectShape(</td></tr>
+<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>        schemaName,</td></tr>
+<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>        interfaceShape(interfaceName),</td></tr>
+<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>        { fields: Object.keys(node.properties ?? {}), required: node.required ?? [] },</td></tr>
+<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>      );</td></tr>
+<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>    expectShape(</td></tr>
+</tbody></table></div></div>
 
-<p><strong>Failing / blocked / stale in Pass 2:</strong></p>
-<pre><code>$ ls -la managym/*.so
--rwxr-xr-x  1 jack  staff  36312288 Dec  6 14:10 managym/_managym.cpython-313-darwin.so  # predates bb9fce772 (15:05)
+<h2>Rulings Ledger Counts (Verified at <code>2c092e9c6</code>)</h2>
 
-$ uv run --extra dev pytest tests/env/test_named_observation_layout.py -q
-FAILED test_named_layout_describes_tagged_rows_and_history  # missing FactKind 24 in stale .so
-FAILED test_named_layout_reads_effect_programs_by_name      # AttributeError: Permanent has no attribute counters_put_this_turn
+<pre><code>Oracle rulings (scripts/rulings_census.py --set sos):
+  scope: sos (105 cards: 88 with 729 rulings, 17 with none)
+  ledger rows: 726 tested, 0 ignored, 0 needs, 3 out-of-scope (0 missing, 0 stale)
 
-$ uv run --no-project python scripts/judge_qa_census.py check
-incomplete cache (.../.cache/judge_qa/cranial_insertion/archive_2021.html); run fetch
+Release-note mechanic rulings (rules::mechanic_rulings_ledger):
+  sos  converge   5 total /  5 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  flashback  6 total /  6 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  increment  5 total /  5 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  opus       1 total /  1 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  paradigm   3 total /  0 tested / 0 ignored / 2 needs / 1 out-of-scope
+  sos  prepare   15 total / 15 tested / 0 ignored / 0 needs / 0 out-of-scope
+  sos  repartee   2 total /  2 tested / 0 ignored / 0 needs / 0 out-of-scope
 
-$ git log -n 1 --oneline -- conformance/
-38a991afd (origin/main)  # ./scripts/record-conformance still not run</code></pre>
+Judge Q&amp;A census (scripts/judge_qa_census.py check):
+  in-scope mined: 50 (tested 45, blocked 3, out-of-scope 2), 0 missing, 0 stale</code></pre>
 
 <h2>Findings &amp; Open Questions</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix earlier_archive_layout and Python/stub/public-API surfaces for CounterPutThisTurn</span>
+    <span class="lf-decision-title">Add counters_put_this_turn to Academy UI PermanentState</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>This work (blocker).</em> Completing the cross-consumer contract of <code>bb9fce772</code> requires four small edits before rebuilding the <code>.so</code>:</p>
-  <ul>
-    <li><code>managym/src/python/observation_batch/archive.rs</code>: strip <code>FactKind::CounterPutThisTurn</code> (and set <code>Category { size: FactKind::CombatDamageSource as u16 }</code>) at the top of <code>earlier_archive_layout</code>, return <code>Ok(before_counter_put)</code> when matched, and derive <code>before_coin</code>/<code>before_balance</code>/<code>before_occurrences</code> from <code>before_counter_put</code>. Add the pre-<code>counter_put_this_turn</code> <code>main</code> schema hash to <code>tests/env/test_observation_batch_archive.py</code>.</li>
-    <li><code>managym/__init__.pyi</code>: declare <code>counters_put_this_turn: list[str]</code> on <code>class Permanent</code>, then run <code>uv run python scripts/public_api.py record</code> (additive-only, patch-clean; never <code>--allow-break</code>) and verify <code>scripts/public_api.py check</code> passes against the rebuilt <code>.so</code>.</li>
-    <li><code>tests/semantic/test_text_observation.py</code>: add <code>"counters_put_this_turn"</code> to <code>_TEXT_FIELDS[managym.Permanent]</code> and add a focused rendering check so <code>test_every_observed_field_has_llm_text[Permanent]</code> passes after rebuild.</li>
-  </ul>
+  <p><strong>Scope:</strong> <em>This work (CI blocker).</em> Add <code>counters_put_this_turn?: string[];</code> to <code>interface PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> to match <code>LegacyPermanentView</code> in <code>protocol/experience-v1.schema.json</code> and satisfy <code>academy/ui/src/lib/protocol-conformance.test.ts:257</code>.</p>
 </div>
-  <div data-choice="f1" data-label="Fix earlier_archive_layout and Python/stub/public-API surfaces for CounterPutThisTurn">
+  <div data-choice="f1" data-label="Add counters_put_this_turn to Academy UI PermanentState">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1119,13 +1080,13 @@ $ git log -n 1 --oneline -- conformance/
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Re-record canonical conformance receipts in place</span>
+    <span class="lf-decision-title">Fix origin/main v11 archive decoding in earlier_archive_layout and pin its schema hash</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 2).</em> Confirm drifted cases in <code>semantic_conformance_tests</code> stem only from the catalog definition-ID/digest shift and <code>CanonicalTurn.counters_put_this_turn</code>, then run <code>./scripts/record-conformance</code> in place (no suffixed copies) and verify <code>cargo test --test semantic_conformance_tests</code> passes 24/24.</p>
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 2 Target 1).</em> In <code>managym/src/python/observation_batch/archive.rs::earlier_archive_layout</code>, set <code>facts.columns[fact::KIND].value.kind = ValueKind::Category { size: FactKind::CombatDamageSource as u16 }</code> and return <code>Ok(layout)</code> when <code>writer_schema == schema(&amp;layout)</code> before truncating <code>flipped_coin</code>/<code>mana_remaining</code>. Add the pre-<code>counter_put_this_turn</code> <code>origin/main</code> schema hash (<code>suffixes={}</code>, <code>id="pre-counter-put"</code>) to <code>tests/env/test_observation_batch_archive.py</code>, rebuild and atomically install the <code>.so</code>, and verify <code>test_observation_batch_archive.py</code> passes.</p>
 </div>
-  <div data-choice="f2" data-label="Re-record canonical conformance receipts in place">
+  <div data-choice="f2" data-label="Fix origin/main v11 archive decoding in earlier_archive_layout and pin its schema hash">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1135,19 +1096,19 @@ $ git log -n 1 --oneline -- conformance/
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix SOS release-note mechanic_rulings.jsonl accuracy and false needs</span>
+    <span class="lf-decision-title">Close the remaining 4 Oracle &amp; mechanic ruling witness misalignments</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>This work (blocker, refined from Pass 1 Target 3).</em></p>
+  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 2 Targets 3 &amp; 4).</em></p>
   <ul>
-    <li>Flip <code>sos</code> <code>prepare</code> n=12 from <code>needs: ["prepare-spell-name-choice"]</code> to <code>tested</code> citing <code>cards::fra::unwind_history_is_a_name_without_a_separate_card</code> (or <code>cards::tla::the_rise_of_sozin_may_name_a_prepare_inset_but_not_exile_its_base_card</code>), closing <code>sos</code> <code>prepare</code> at 15/15 tested.</li>
-    <li>Correct <code>sos</code> <code>increment</code> n=2 and n=3 summaries from "greater than <em>both</em> power and toughness" to "power <em>or</em> toughness" / "neither power nor toughness".</li>
-    <li>Point <code>sos</code> <code>prepare</code> n=1 to <code>cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code> and n=13 to <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code> (or extend the SOS test).</li>
-    <li>Paste the verified <code>mechanic_rulings</code> per-<code>(set, mechanic)</code> count table into <code>## Handoff Verification Record</code>.</li>
+    <li><code>managym/tests/fixtures/mechanic_rulings.jsonl</code>: point <code>sos</code> <code>prepare</code> n=1 to <code>cards::sos::glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile</code> and n=13 to <code>cards::fra::prepared_spells_accept_independent_alternative_costs</code>.</li>
+    <li><code>sos.emeritus_of_conflict</code> (<code data-no-check>44d9869c9882</code>, <code data-no-check>84452f753f31</code>): add/extend a witness casting Emeritus of Conflict itself as spell #1, a second spell as #2, and its prepared Lightning Bolt copy as spell #3 (asserting it stops being prepared on cast and immediately re-prepares when its trigger resolves), and remap both rulings.</li>
+    <li><code>sos.scolding_administrator</code> (<code data-no-check>3133174d36e3</code>, <code data-no-check>924f2432cd88</code>): point <code data-no-check>3133174d36e3</code> to <code>scolding_administrator_killed_by_minus_counters_copies_both_kinds_from_lki</code> and add a non-<code>+1/+1</code>/<code>-1/-1</code> counter (e.g. a keyword or stun counter) to a Scolding Administrator death test for <code data-no-check>924f2432cd88</code>.</li>
+    <li><code>sos.repartee</code> (<code data-no-check>29f1e6ed96ca</code>, <code data-no-check>4d30988a8221</code>, <code>mechanic_rulings</code> <code>repartee</code> n=1/n=2): extend <code>repartee_resolves_above_its_spell_and_ignores_later_target_changes</code> so the triggering spell is countered and its creature target leaves the battlefield <em>before</em> the Repartee trigger resolves (currently both triggers resolve while the target is still alive and uncountered).</li>
   </ul>
 </div>
-  <div data-choice="f3" data-label="Fix SOS release-note mechanic_rulings.jsonl accuracy and false needs">
+  <div data-choice="f3" data-label="Close the remaining 4 Oracle &amp; mechanic ruling witness misalignments">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1157,39 +1118,7 @@ $ git log -n 1 --oneline -- conformance/
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Repair the 6 remaining Oracle &amp; mechanic witness gaps in sos.rs</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 6).</em> Complete the 6 untouched witness items in <code>managym/cards/tests/cards/sos.rs</code>, <code>managym/tests/fixtures/oracle_rulings.jsonl</code>, and matching <code>mechanic_rulings.jsonl</code> rows: <code>skycoach_waypoint</code> (<code data-no-check>61fb7d7e59b2</code>), <code>repartee</code> (countered/order, target departure/type change, two-target single trigger, stack copy), <code>scolding_administrator</code> (non-<code>+1/+1</code> counters and lethal <code>-1/-1</code> + <code>+1/+1</code> LKI), <code>conciliator_s_duelist</code>/<code>skycoach_conductor</code> (Aura/Equipment/counters/new <code>ObjectId</code>), <code>converge</code> (free cast, cost reduction, additional/tax cost in a new color), and <code>abigale</code>/<code>emeritus_of_conflict</code>/<code>emeritus_of_abundance</code>.</p>
-</div>
-  <div data-choice="f4" data-label="Repair the 6 remaining Oracle &amp; mechanic witness gaps in sos.rs">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Run judge_qa_census, rebuild .so, and verify all Rust &amp; Python handoff checks</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> <em>This work (blocker, carried from Pass 1 Target 7).</em> Fetch and run <code>scripts/judge_qa_census.py check</code> (adding any newly qualified rows with witnesses), rebuild and atomically install the native <code>.so</code> after all Rust edits, check/refresh Academy fixtures if needed, and verify every Rust and Python check (<code>observability</code>, <code>semantic_conformance_tests</code>, <code>catalog</code>, <code>conformance_tests</code>, <code>rules_tests</code>, <code>sos</code>, <code>record_vocabulary</code>, <code>effect_execution</code>, <code>scene::tests</code>, <code>cargo check -p managym --features python</code>, <code>public_api.py check</code>, <code>rulings_census.py --set sos</code>, <code>test_named_observation_layout.py</code>, <code>test_observation_batch_archive.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py</code>, <code>tests/model/test_{input_scales,effect_vocabulary,admission,pinned_pilot,record_coverage}.py</code>, and <code>tests/academy/test_{choice_navigation,learn_setup}.py</code>). Record the tested commit hash and results in <code>## Handoff Verification Record</code>.</p>
-</div>
-  <div data-choice="f5" data-label="Run judge_qa_census, rebuild .so, and verify all Rust &amp; Python handoff checks">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Deferred / separate-outcome notes (unchanged from Pass 1)</span>
+    <span class="lf-decision-title">Deferred / separate-outcome notes (unchanged)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
@@ -1200,14 +1129,14 @@ $ git log -n 1 --oneline -- conformance/
     <li><strong><code>MoveCounters</code> vs. counter-prohibition statics (CR 122.5):</strong> Revisit if a <code>Solemnity</code>-style prohibition static is added later (<em>note</em>).</li>
   </ul>
 </div>
-  <div data-choice="f6" data-label="Deferred / separate-outcome notes (unchanged from Pass 1)">
+  <div data-choice="f4" data-label="Deferred / separate-outcome notes (unchanged)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"d518ea"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/d518ea-sos-1-secrets","base":"38a991afd2c4e6a9c1ec8c9bccba16dc2bbd4398","head":"254f2760b","path":".lf/scratch/concept-review.html","build_id":"bec1cfab62aa4098","protocol":{"revision":18,"min_revision":18}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"d518ea"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/d518ea-sos-1-secrets","base":"5515d296f74f29fc214e7327d2f8d9de411d1008","head":"2c092e9c6","path":".lf/scratch/concept-review.html","build_id":"9ae9744c10ea6571","protocol":{"revision":18,"min_revision":18}}</script>
 <script>
 (function () {
   "use strict";
