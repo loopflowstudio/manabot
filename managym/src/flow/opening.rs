@@ -38,6 +38,20 @@ pub struct OpeningHands {
 }
 
 impl OpeningHands {
+    #[cfg(any(test, feature = "python"))]
+    pub(super) fn external(seat: PlayerId, count: u8, bottom: bool) -> Self {
+        let mut opening = Self {
+            seat: seat.0 as u8,
+            ..Default::default()
+        };
+        opening.mulligans[seat.0] = count;
+        if bottom {
+            opening.stage = Stage::Bottom;
+            opening.kept = [true; 2];
+        }
+        opening
+    }
+
     pub(crate) fn instruction(&self) -> (&'static str, &'static str) {
         match self.stage {
             Stage::Declare => ("opening_hand", "Keep your hand or take a mulligan."),

@@ -343,6 +343,44 @@ impl Env {
         }
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn from_external_position(
+        decision: crate::flow::external_position::ExternalDecision,
+        setup: GameSetup,
+        seed: u64,
+    ) -> Result<(Self, crate::flow::external_position::PositionPublicIds), AgentError> {
+        let (game, ids) = Game::from_external_position(decision, &setup, seed)?;
+        let ids = ids.public_ids(&game);
+        Ok((
+            Self {
+                game: Some(game),
+                reset_setup: Some(Arc::new(setup)),
+                capture_generation: GAME_GENERATION.fetch_add(1, Ordering::Relaxed),
+                ..Self::new(seed, false, false)
+            },
+            ids,
+        ))
+    }
+
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn reconstruct_external_decision(
+        &self,
+        seed: u64,
+    ) -> Result<(Self, crate::flow::external_position::PositionPublicIds), AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env must be reset".into()))?;
+        let setup = self
+            .reset_setup
+            .as_ref()
+            .ok_or_else(|| AgentError("env has no deck setup".into()))?;
+        let decision = crate::flow::external_position::ExternalDecision::from_game(game)?;
+        Self::from_external_position(decision, setup.as_ref().clone(), seed)
+    }
+
     pub fn possible_world_space_construction_count(&self) -> u64 {
         self.possible_world_space_constructions
             .load(Ordering::Relaxed)
