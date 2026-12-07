@@ -9961,3 +9961,42 @@ fn elektra_sneak_needs_an_unblocked_attacker_in_declare_blockers() {
     s.set_player_mana_pool(0, "1BB");
     assert!(!castable(&mut s, elektra), "its attacker is blocked");
 }
+
+/// CR 508.4a: if the sneaked attacker's planeswalker is gone, the creature
+/// enters tapped but is not attacking.
+#[test]
+fn elektra_sneak_does_not_attack_a_planeswalker_that_left() {
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, put_onto_battlefield, set_counters,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::AttackTarget, permanent::CounterKind},
+    };
+    let mut s = combat_priority_setup(&[
+        "Elektra, Daughter of the Hand",
+        "Serra Angel",
+        "Ajani Resolute",
+    ]);
+    let walker = put_onto_battlefield(&mut s, 1, "Ajani Resolute");
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(obj)), .. } if *permanent == angel && *obj == walker_object),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 0);
+    settle(&mut s);
+    hand_card(&mut s, "Elektra, Daughter of the Hand", "1BB");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let on_field = s.battlefield_permanents_named(0, "Elektra, Daughter of the Hand");
+    assert_eq!(on_field.len(), 1, "Elektra entered");
+    assert!(tapped(&s, on_field[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(on_field[0]), None, "not attacking");
+}
