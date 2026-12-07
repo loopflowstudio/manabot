@@ -11329,6 +11329,27 @@ fn the_kingpin_of_crime_attack_payment_assigns_toughness_damage_this_turn() {
     }
 }
 
+/// The toughness rule is a turn-long effect of the resolved trigger (CR 611.2a),
+/// so stripping Kingpin's abilities afterward does not end it.
+#[test]
+fn the_kingpin_of_crime_toughness_damage_survives_losing_all_abilities() {
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::attack_with,
+    };
+    use managym::state::effect::Modification;
+    let mut s = five_color_unfunded_setup(&["The Kingpin of Crime"]);
+    let kingpin = s.force_permanent_on_battlefield(0, "The Kingpin of Crime");
+    clear_summoning_sickness(&mut s, kingpin);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kingpin);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    until_end_of_turn(&mut s, kingpin, Modification::LoseAllAbilities);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!((s.life(0), s.life(1)), (18, 15));
+}
+
 /// The paid reflexive trigger lets only hasty creatures block the target
 /// this turn; declining leaves blocks open (CR 509.1b).
 #[test]
