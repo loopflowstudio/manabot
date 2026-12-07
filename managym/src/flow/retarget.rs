@@ -119,7 +119,14 @@ impl Game {
                 face,
                 stacked.x(),
             ),
-            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
+            None => self.target_fits_clause(
+                target,
+                requirement,
+                &targeting,
+                source,
+                stacked.x(),
+                stacked.follows_departure(),
+            ),
         };
         let original = stacked.targets();
         let candidates = original
