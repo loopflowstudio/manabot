@@ -329,70 +329,37 @@ screen latency measurements and report the observed latency ratio.
 
 ### Automatic mana payment in search rollouts and live evals
 
-`experiments/search_auto_mana.py` measures two questions on the `u1868`
-checkpoint across held-out TLA and FDN deals: (1) closed-deck live `auto` vs
-`manual` parity on raw `u1868` (paired win rates, surfaced decisions/game, and
-`games/s` head-to-head and against `native-v4`), and (2) rollout-only
-`ManaPayment::Auto` vs `ManaPayment::Manual` inside `flat_mirror` on live
-`manual` open-deck games across `depth12`, `end-of-turn` (`turns=1`, cap 48),
-and `full-turn-cycle` (`turns=2`, cap 64) at `beta=0.05` and `worlds=32`.
-The screen runs the auto arms with `gate="no_mana_payment"` and reads the
-held manual arms from the earlier ungated allocation screen on the same deals.
-Confirmation uses the same gate on both arms.
-
-Fetch the TLA and FDN corpora once with the [experiment data workflow](#data),
-then run a local CPU smoke check or read completed Etude launches offline:
+The CPU smoke plays one mixed-payment live deal and one rollout duel, each
+with four replay-verified legs. Fetch the TLA and FDN corpora first. [Experiment data](#data)
 
 ```sh
 uv run --no-sync python -m etude check experiments/search_auto_mana.py
-uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
-uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn --deals 1
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn
 uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
   --input r2://manabot/jobs --run <held-run>
 ```
 
-- `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
-  covering both mixed-seat live `auto` vs `manual` vector play and rollout-auto
-  vs rollout-manual search (four replay-verified legs each, zero truncations)
-  with zero cloud spend.
-- `summarize` reads stored Etude runs (repeating `--run` to pool across waves
-  and launches). List the original confirmation run before a retry of its
-  missing deals. It bootstraps 95% intervals over whole deals for win scores
-  and paired differences, including live decisions/game. Live throughput uses
-  completed vector batches and their elapsed wall time. Search cost includes
-  Commands and forward rows per searched root, mean/p95 decision latency and
-  in-duel ratios, realized leaf plies by turn phase, and turn advances at
-  nonterminal leaves. Confirmation pools decision clocks and root work across
-  sets and shows phase breakdowns per set. Use the bucket root to include the
-  held manual baselines from `search_u1868_meta` in screen readouts. The screen
-  compares the rollout payer and the root gate across revisions. Search screens
-  (16 deals/set) and single-set confirmation slices (32 deals/set) are
-  preliminary beside the pooled 64-deal confirmation.
+| `MANABOT_AUTO_MANA_WAVE` | Deals per matchup | Comparison |
+| --- | --- | --- |
+| `live-parity` (default) | TLA and FDN `0..63` | Closed-deck auto vs manual, plus each vs native-v4 |
+| `search-tla` | TLA `380..395` | Three gated auto horizons vs sampled u1868 |
+| `search-fdn` | FDN `200..215` | Same screen on FDN |
+| `confirm` | TLA `404..435` and FDN `224..255` | Matched auto vs manual rollout duel, plus auto and raw vs native-v4 |
 
-Etude declares `MANABOT_AUTO_MANA_WAVE=live-parity` by default (64 closed-deck
-deals/set, `0..63`, on TLA and FDN). Set `MANABOT_AUTO_MANA_WAVE` to
-`search-tla` (TLA `380..395`), `search-fdn` (FDN `200..215`), or `confirm`
-(32 TLA `404..435` + 32 FDN `224..255`). For `confirm`, set
-`MANABOT_AUTO_MANA_HORIZON` (`depth12`, `end-of-turn`, or `full-turn-cycle`)
-to pair the selected horizon's `auto` and `manual` rollout arms head-to-head.
-The confirmation also plays auto and raw `u1868` against `native-v4`. Set
-`MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
-(default) or `rp-l40s-s6` when submitting via RunPod. See
-[`docs/evaluation.md`](../docs/evaluation.md#rollout-only-automatic-mana-payment)
-for `flat_mirror`'s `rollout_mana_payment` parameter and `CheckpointPlayer`
-seat override semantics.
+Search uses open decklists, manual live payment, β = 0.05 and 32 worlds per
+retained offer. For confirmation, set `MANABOT_AUTO_MANA_HORIZON` to
+`depth12`, `end-of-turn` (cap 48), or `full-turn-cycle` (cap 64). Both duel
+arms skip committed payment roots. `MANABOT_AUTO_MANA_PLACEMENT` defaults
+to `rp-pro6000-s8` and also accepts `rp-l40s-s6`. The four waves declare
+USD 9.90 in job caps against the USD 15 experiment budget.
 
-We expect live auto payment to save surfaced decisions with little change in
-strength. In rollouts, it should let depth 12 reach later turns and cut the
-work needed to reach a fixed turn boundary. Both arms in the confirmation duel
-share the same root gate so the comparison isolates simulated payment. Manual
-payment already folds forced payments, and GPU sharing can affect wall time.
-Use per-root work and latency measured within each duel to judge cost. The
-pinned checkpoint trained with manual payment, floats off, own decisions
-excluded from decision memory, and policy history disabled. The four waves
-reserve at most USD 9.90 across their declared jobs under the USD 15 experiment
-cap. Etude sizes the rental window from the sum of the dollar caps for shards
-sharing the GPU.
+Repeat `--run` to pool launches. List the original confirmation before its
+retry. Use the bucket root as `--input` to include held ungated manual screen
+arms from `search_u1868_meta`. The readout pairs whole deals, times complete
+live vector batches, and reports decision latency, Commands and forward rows
+per searched root, and realized plies and turn advances by phase.
+[Results and interpretation](reports/search_auto_mana.md) · [Chooser settings](../docs/evaluation.md#rollout-only-automatic-mana-payment)
 
 ### Search Expert Iteration (ExIt) experiment
 

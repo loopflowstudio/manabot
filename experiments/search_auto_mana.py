@@ -231,8 +231,7 @@ def horizon_arm(horizon: str) -> SearchArm:
     )
 
 
-def rollout_arm(horizon: str, mode: ManaPayment, *, smoke: bool = False) -> SearchArm:
-    arm = sweep.flat(0.05, worlds=2, depth=2) if smoke else horizon_arm(horizon)
+def rollout_arm(arm: SearchArm, mode: ManaPayment) -> SearchArm:
     return arm.model_copy(
         update={
             "params": {
@@ -306,7 +305,8 @@ def jobs_for(wave: str, *, placement: str, horizon: str | None) -> list[EvalJob]
                     f"set MANABOT_AUTO_MANA_HORIZON to the selected horizon ({', '.join(HORIZONS)})"
                 )
             panel, positions = "confirm", sweep.CONFIRM[population]
-            auto, manual = (rollout_arm(horizon, mode) for mode in MODES)
+            base = horizon_arm(horizon)
+            auto, manual = (rollout_arm(base, mode) for mode in MODES)
             comparisons = [
                 (f"{horizon}-auto-vs-manual", auto, manual),
                 (f"{horizon}-auto-vs-native-v4", auto, None),
@@ -315,7 +315,7 @@ def jobs_for(wave: str, *, placement: str, horizon: str | None) -> list[EvalJob]
         else:
             panel, positions = "screen", sweep.SCREEN[population][:16]
             comparisons = [
-                (f"{name}-auto-vs-raw", rollout_arm(name, "auto"), RAW)
+                (f"{name}-auto-vs-raw", rollout_arm(horizon_arm(name), "auto"), RAW)
                 for name in HORIZONS
             ]
         jobs.extend(
@@ -380,7 +380,6 @@ class HeldComparison:
     deals: tuple[DealResult, ...]
     live: LiveWork | None = None
     phases: tuple[PhaseWork, ...] = ()
-    timing_issues: tuple[str, ...] = ()
     historical: bool = False
     arms: tuple[SearchArm, SearchArm | Code] | None = None
 
@@ -522,50 +521,24 @@ def search_work(
             where (d.run = ? or r.name = ?) and r.environment = ?
                   and d.match = any(?) and m.state = 'done'
         )
-        select seat, turn_phase, count(*) filter (where reason = 'search'),
-            coalesce(sum(commands) filter (where reason = 'search'), 0),
-            coalesce(sum(commands - round(root_branches * terminal))
-                filter (where reason = 'search'), 0)::bigint,
-            sum(mean_leaf_ply) filter (where reason = 'search'),
-            coalesce(sum(leaf_turn - turn_number) filter (where reason = 'search'), 0),
-            count(leaf_turn) filter (where reason = 'search'),
-            sum(root_truncated + truncated_decisions),
-            count(*) filter (where reason = 'search' and terminal is null)
-        from decisions group by seat, turn_phase
+        select bool_or(root_truncated > 0 or truncated_decisions > 0
+                       or (reason = 'search' and terminal is null)) as invalid,
+            reason = 'search' as searched, seat, turn_phase, count(*),
+            sum(commands), sum(commands - round(root_branches * terminal))::bigint,
+            sum(mean_leaf_ply), coalesce(sum(leaf_turn - turn_number), 0), count(leaf_turn)
+        from decisions group by searched, seat, turn_phase
         order by seat, list_position(['mulligan', 'early', 'mid', 'late'], turn_phase)
         """,
         [member.name, member.name, held.tournament.environment.identity, list(keys)],
     ).fetchall()
     phases = []
-    for (
-        seat,
-        phase,
-        roots,
-        commands,
-        forward_rows,
-        plies,
-        turns,
-        nonterminal_roots,
-        truncated,
-        missing,
-    ) in rows:
-        if truncated or missing:
+    for invalid, searched, *work in rows:
+        if invalid:
             raise ValueError(
                 f"{member.folder}: truncated offers or missing search root evidence"
             )
-        if roots:
-            phases.append(
-                PhaseWork(
-                    seat,
-                    phase,
-                    roots,
-                    commands,
-                    forward_rows,
-                    plies,
-                    turns,
-                    nonterminal_roots,
-                )
-            )
+        if searched:
+            phases.append(PhaseWork(*work))
     return tuple(phases)
 
 
@@ -626,9 +599,6 @@ def read_member(
         environment.identity,
         run.deals,
         phases=search_work(db, member, held, keys),
-        timing_issues=tuple(
-            sorted({deal.timing_issue for deal in run.deals if deal.timing_issue})
-        ),
         historical=historical,
         arms=(run.candidate, run.opponent),
     )
@@ -691,14 +661,18 @@ def interval_text(values: Sequence[float], *, signed: bool = False) -> str:
     return f"{interval.mean:{fmt}} [{interval.lower:{fmt}}, {interval.upper:{fmt}}]"
 
 
-def live_cost(work: LiveWork) -> str:
+def live_cost(runs: Sequence[LiveWork]) -> str:
+    timed_games = sum(work.timed_games for work in runs)
+    seconds = sum(work.seconds for work in runs)
     rate = (
-        f"{work.timed_games / work.seconds:.2f} games/s"
-        if work.seconds > 0
+        f"{timed_games / seconds:.2f} games/s"
+        if seconds > 0
         else "throughput unavailable"
     )
-    commands = interval_text(list(work.decisions.values()))
-    return f"{commands} decisions/game · {rate} ({work.timed_games} timed games)"
+    commands = interval_text(
+        [count for work in runs for count in work.decisions.values()]
+    )
+    return f"{commands} decisions/game · {rate} ({timed_games} timed games)"
 
 
 def search_cost(records: Sequence[HeldComparison]) -> list[str]:
@@ -748,7 +722,14 @@ def search_cost(records: Sequence[HeldComparison]) -> list[str]:
         lines.append(
             f"  In-duel auto/manual mean {auto.mean / manual.mean:.3f}× · p95 {auto.p95 / manual.p95:.3f}×"
         )
-    issues = sorted({issue for record in records for issue in record.timing_issues})
+    issues = sorted(
+        {
+            deal.timing_issue
+            for record in records
+            for deal in record.deals
+            if deal.timing_issue
+        }
+    )
     if issues:
         lines.append(f"  Timing provenance · {', '.join(issues)}")
     return lines
@@ -775,7 +756,6 @@ def merge_confirm_retry(
         path=f"{primary.path} · retry {retry.path}",
         deals=tuple(completed.get(deal.key, deal) for deal in primary.deals),
         phases=primary.phases + retry.phases,
-        timing_issues=primary.timing_issues + retry.timing_issues,
     )
 
 
@@ -804,7 +784,7 @@ def summarize(records: Sequence[HeldComparison]) -> str:
                 f"  {population.upper()} · {sweep.score_text(record.deals)} · {record.path}"
             )
             if record.live is not None:
-                lines.append(f"  {live_cost(record.live)}")
+                lines.append(f"  {live_cost([record.live])}")
             else:
                 lines.extend(search_cost((record,)))
 
@@ -813,20 +793,7 @@ def summarize(records: Sequence[HeldComparison]) -> str:
             lines.append(f"  Pooled · {sweep.score_text(pooled)}")
             live = [record.live for record in group.values() if record.live is not None]
             if live:
-                lines.append(
-                    "  Per-worker pooled · "
-                    + live_cost(
-                        LiveWork(
-                            {
-                                seed: count
-                                for work in live
-                                for seed, count in work.decisions.items()
-                            },
-                            sum(work.timed_games for work in live),
-                            sum(work.seconds for work in live),
-                        )
-                    )
-                )
+                lines.append(f"  Per-worker pooled · {live_cost(live)}")
             elif panel == "confirm":
                 lines.extend(search_cost(tuple(group.values())))
 
@@ -902,12 +869,13 @@ def smoke(population: sweep.Population, deals: int) -> str:
                 deployment,
                 range(live_index, live_index + deals),
             )
+            base = sweep.flat(0.05, worlds=2, depth=2)
             search = search_job(
                 population,
                 "screen",
                 "depth12-auto-vs-manual",
-                rollout_arm("depth12", "auto", smoke=True),
-                rollout_arm("depth12", "manual", smoke=True),
+                rollout_arm(base, "auto"),
+                rollout_arm(base, "manual"),
                 deployment,
                 sweep.SCREEN[population][:deals],
             )

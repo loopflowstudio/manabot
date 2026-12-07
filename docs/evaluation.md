@@ -347,13 +347,10 @@ cleanly (a failed load is never held). A deal encodes at the larger row budget f
 limit across its seated checkpoints. For example, a 512-fact control plays a
 2,048-fact candidate at 2,048. Deals can share a vector when their resulting
 layout, action overflow and decision-memory capture settings match. Each seat
-keeps its own mana settings; a `CheckpointPlayer` may override its checkpoint's
-trained `DecisionSettings.mana_payment` for live vectorized play by setting
-`config={"mana_payment": "auto"}` or `config={"mana_payment": "manual"}`
-(validated as a literal string, leaving replay verification and the opponent
-seat untouched). Because Etude keys a `CheckpointPlayer` by checkpoint bytes
-plus flat `Player.config`, seating the same checkpoint under `"auto"` and
-`"manual"` produces distinct participants in one paired tournament:
+keeps its trained mana settings by default. To compare live payment modes,
+seat the same checkpoint twice with different `CheckpointPlayer.config`
+values. Etude keys the participants by checkpoint bytes and config. Each
+replay records the payment mode of each seat.
 
 ```python
 from etude.eval.records import CheckpointPlayer
@@ -1043,65 +1040,21 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
 
 ### Rollout-only automatic mana payment
 
-The `flat_mirror` benchmark chooser defaults to automatic payment inside
-simulated rollout worlds and `gate="no_mana_payment"` at the root. The live
-game uses the checkpoint's trained `mana_payment` (typically `"manual"`),
-and the policy samples the root action at committed payment prompts. This
-arm specifies the settings from the end-of-turn confirmation.
+The `flat_mirror` benchmark chooser defaults to
+`rollout_mana_payment="auto"` and `gate="no_mana_payment"`. The policy
+samples a root action at committed payment prompts, including tapping,
+waterbending, upfront mana, spending, and choosing a mana output during
+payment. Optional costs such as Ward and Kicker remain searchable. After a
+rollout chooses to pay, the automatic payer completes the payment.
 
-```python
-from manabot.eval.search_benchmark import SearchArm
+Set `SearchArm.params["rollout_mana_payment"]` to `"manual"` to force
+manual payment on both rollout seats, or to `None` to inherit the snapshot's
+settings. The live game keeps its own payment modes and root offer order.
+Both rollout modes hold the root's decision memory fixed. In live games,
+automatic payment can shorten the history of a policy trained to include
+its own decisions.
 
-AUTO_ROLLOUT_EOT = SearchArm(
-    algorithm="flat_mirror",
-    params={
-        "worlds": 32,
-        "beta": 0.05,
-        "turns": 1,
-        "depth": 48,
-        "gate": "no_mana_payment",
-        "rollout_mana_payment": "auto",
-    },
-)
-```
-
-Run a local CPU smoke check across both live-parity and rollout-auto fixtures,
-or summarize completed Etude runs across TLA and FDN:
-
-```bash
-uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
-uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
-  --input r2://manabot/jobs --run <held-run>
-```
-
-`summarize` pairs screen results with the held ungated manual-rollout
-baselines from `search_u1868_meta`. It prints 95% whole-deal bootstrap
-intervals for win scores and paired differences. It reports Commands and
-forward rows per searched root, mean and p95 decision latency, and in-duel
-auto/manual latency ratios. For
-each turn phase it gives mean realized leaf plies and mean turn advances at
-nonterminal leaves. Live decisions/game counts the surfaced Commands retained
-in the game record, and games/s uses the vector batch's wall clock.
-
-- **Rollout override boundary:** `flat_mirror` reads
-  `params["rollout_mana_payment"]` (`"auto"` by default, `"manual"` to force
-  manual payment, or `None` to inherit the live snapshot's setting). Other
-  values raise `ValueError`.
-  Restored rollout worlds apply the override to both seats. The live `Env`
-  and `walk(read_record(...))` use the live setup's payment modes and offer
-  ordering.
-- **Optional cost prompts:** `gate="no_mana_payment"` skips committed
-  `mana_payment` roots (`TAP_FOR_COST`, `WATERBEND`, all-mana-ability prompts,
-  `MANA_UPFRONT`, `MANA_SPEND`, and mana output choices inside a payment) while
-  keeping strategic optional `[PayCost, Decline]` prompts searchable (such as
-  Ward or Kicker). Inside an `"auto"` rollout, `PayCost` commits the choice and
-  auto-pays on the following tick.
-- **Decision-memory shift:** for a checkpoint trained with
-  `mana_payment="manual"` and `decision_memory_include_own=True`, live games
-  under `"auto"` omit surfaced payment decisions from the seat's decision
-  memory. Both rollout arms keep the root's decision memory fixed during
-  simulation. The live `auto` vs `manual` comparison measures the shift on
-  the raw checkpoint via `CheckpointPlayer(..., config={"mana_payment": "auto"})`.
+[Benchmark commands and deal panels](../experiments/README.md#automatic-mana-payment-in-search-rollouts-and-live-evals) · [Measured strength and rollout cost](../experiments/reports/search_auto_mana.md)
 
 ### Contract, calibration, and deal panels
 

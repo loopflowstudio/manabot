@@ -432,6 +432,9 @@ def test_search_auto_mana_readout_pairs_only_complete_shared_deals() -> None:
     assert "4.00 games/s (8 timed games)" in text
     with pytest.raises(ValueError, match="paired arms disagree"):
         summarize((trial, replace(control, environment="other revision")))
+    pooled = summarize((trial, replace(control, population="tla", label=trial.label)))
+    assert "Per-worker pooled · 80.0 " in pooled
+    assert "2.67 games/s (16 timed games)" in pooled
 
 
 def test_search_auto_mana_screen_pairs_held_manual_baseline_by_deal() -> None:
@@ -509,11 +512,13 @@ def test_search_auto_mana_retry_fills_only_missing_held_deals() -> None:
     from experiments.search_auto_mana import (
         HeldComparison,
         PhaseWork,
+        horizon_arm,
         rollout_arm,
         summarize,
     )
     from manabot.eval.search_benchmark import DealResult
 
+    base = horizon_arm("end-of-turn")
     primary = HeldComparison(
         "tla",
         "confirm",
@@ -522,25 +527,30 @@ def test_search_auto_mana_retry_fills_only_missing_held_deals() -> None:
         "test-environment",
         (DealResult(1, score=0.5, times=((0.1,) * 4, ())), DealResult(2)),
         phases=(PhaseWork(0, "early", 4, 16, 14, 12.0, 2.0, 2),),
-        arms=(rollout_arm("end-of-turn", "auto"), rollout_arm("end-of-turn", "manual")),
+        arms=(rollout_arm(base, "auto"), rollout_arm(base, "manual")),
     )
     retry = replace(
         primary,
         path="retry/",
-        deals=(DealResult(2, score=1.0, times=((0.4,), ())),),
+        deals=(
+            DealResult(
+                2, score=1.0, times=((0.4,), ()), timing_issue="placement unverified"
+            ),
+        ),
         phases=(PhaseWork(0, "early", 1, 4, 4, 3.0, 2.0, 1),),
     )
     result = summarize((primary, retry))
     assert "75.0% [50.0%, 100.0%], 2/2 deals" in result
     assert "early (5 roots) · 3.00 plies · 1.33 turns" in result
+    assert "Timing provenance · placement unverified" in result
     with pytest.raises(ValueError, match="choose one held copy"):
         summarize((primary, replace(retry, deals=primary.deals[:1])))
     with pytest.raises(ValueError, match="choose one held copy"):
         summarize((primary, replace(retry, environment="other revision")))
 
 
-def test_search_auto_mana_raw_shard_has_no_search_evidence_column() -> None:
-    from experiments.search_auto_mana import search_work
+def test_search_auto_mana_counts_only_search_and_checks_every_root() -> None:
+    from experiments.search_auto_mana import PhaseWork, search_work
     from experiments.search_ladder import HeldMember
 
     duckdb = pytest.importorskip("duckdb")
@@ -562,6 +572,22 @@ def test_search_auto_mana_raw_shard_has_no_search_evidence_column() -> None:
         assert search_work(db, member, held, ["a"]) == ()
         db.execute("update search_decisions set reason = 'search'")
         with pytest.raises(ValueError, match="missing search root evidence"):
+            search_work(db, member, held, ["a"])
+        db.execute("alter table search_decisions add column evidence json")
+        db.execute("""
+            update search_decisions set commands = 5, root_branches = 2, mean_leaf_ply = 3,
+                evidence = '{"terminal_frac": 0.5, "leaf_turns": 2}'
+        """)
+        db.execute(
+            "insert into search_decisions select * replace ('gate-skip' as reason) from search_decisions"
+        )
+        assert search_work(db, member, held, ["a"]) == (
+            PhaseWork(0, "early", 1, 5, 4, 3, 1, 1),
+        )
+        db.execute(
+            "update search_decisions set root_truncated = 1 where reason = 'gate-skip'"
+        )
+        with pytest.raises(ValueError, match="truncated offers"):
             search_work(db, member, held, ["a"])
 
 
