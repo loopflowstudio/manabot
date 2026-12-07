@@ -1191,3 +1191,38 @@ fn sp_dr_draws_when_a_modified_creature_deals_combat_damage_to_a_player() {
         "only the modified attacker draws"
     );
 }
+
+/// Biorganic Carapace: the equipped creature is itself modified, and the draw
+/// counts every modified creature you control when it connects.
+#[test]
+fn biorganic_carapace_draws_for_each_modified_creature_on_connect() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::card_of,
+        play::{attack_with_group, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::AttachmentTarget, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Biorganic Carapace", "Gray Ogre"]);
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let gear = s.force_permanent_on_battlefield(0, "Biorganic Carapace");
+    s.game_mut().state.permanents[gear]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(card_of(&s, host)));
+    let buddy = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, buddy, CounterKind::PlusOnePlusOne, 1);
+    clear_summoning_sickness(&mut s, host);
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[host]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 2,
+        "equipped host and the countered buddy are both modified"
+    );
+}
