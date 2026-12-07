@@ -9357,6 +9357,28 @@ fn hellcat_returns_once_with_a_counter_no_abilities_and_haste() {
     );
 }
 
+#[test]
+fn hellcat_dying_a_second_time_stays_in_the_graveyard() {
+    use crate::support::{game::five_color_setup, inspect::zone_of, play::cast};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Hellcat, Undying Vigilante", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let cat = s.force_permanent_on_battlefield(0, "Hellcat, Undying Vigilante");
+    let card = crate::support::inspect::card_of(&s, cat);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(cat)));
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Hellcat, Undying Vigilante");
+    assert_eq!(back.len(), 1, "first death returns her");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(back[0])));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Hellcat, Undying Vigilante")
+        .is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
 /// Put the library copy `object` on top of its owner's library.
 fn put_on_top_of_library(
     s: &mut crate::support::game::Scenario,
