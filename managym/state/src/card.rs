@@ -2577,6 +2577,12 @@ pub enum AdditionalCost {
     /// more." Chosen like kicker, which marks the spell kicked ("if this
     /// spell was cast using teamwork").
     Teamwork(u8),
+    /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
+    /// return an unblocked attacker you control to its owner's hand during
+    /// the declare blockers step." Chosen like kicker, which marks the spell
+    /// kicked; the cost replaces the mana cost (CR 118.9). Not a yes-or-no
+    /// choice: the cast is forced to sneak exactly when timing needs it.
+    Sneak(ManaCost),
     /// Delve (CR 702.66): each card its caster exiles from their graveyard
     /// while casting it pays for {1}.
     Delve,
@@ -3151,6 +3157,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
             | AdditionalCost::Teamwork(_)
+            | AdditionalCost::Sneak(_)
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
@@ -3207,6 +3214,14 @@ impl PrintedCharacteristics {
     pub fn gift(&self) -> Option<GiftKind> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Gift(gift) => Some(*gift),
+            _ => None,
+        })
+    }
+
+    /// The sneak cost (CR 702.190a), paid rather than the mana cost.
+    pub fn sneak_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Sneak(cost) => Some(cost),
             _ => None,
         })
     }
