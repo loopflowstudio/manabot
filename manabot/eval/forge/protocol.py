@@ -128,6 +128,7 @@ class Reply(Wire):
     action: Literal["play", "pass", "fallback", "keep", "mulligan", "select"]
     choices: list[int] = Field(default_factory=list)
     targets: list[Ref] = Field(default_factory=list)
+    reason: str | None = None
 
 
 class Fallback(Wire):

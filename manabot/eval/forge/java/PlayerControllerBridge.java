@@ -51,7 +51,10 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     private static String declineReason(BridgeRunner.Reply reply) {
-        return "fallback".equals(reply.action()) ? "policy_declined" : "rejected_reply";
+        if (!"fallback".equals(reply.action())) {
+            return "rejected_reply";
+        }
+        return reply.reason() == null ? "policy_declined" : reply.reason();
     }
 
     private PositionSerializer.Option cardOption(String kind, Card card) {
@@ -116,6 +119,10 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         int index = reply.choices().size() == 1 ? reply.choices().get(0) : -1;
         if ("play".equals(reply.action()) && index >= 0 && index < abilities.size()
                 && options.get(index).targets().containsAll(reply.targets())) {
+            var part = targetingPart(abilities.get(index));
+            if (part != null && targetingPart(part.getSubAbility()) != null) {
+                return delegate(method, part.getHostCard(), "multiple_target_groups", super::chooseSpellAbilityToPlay);
+            }
             selectedPlay = abilities.get(index);
             selectedTargets = reply.targets();
             return List.of(selectedPlay);

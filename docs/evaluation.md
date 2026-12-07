@@ -1320,6 +1320,9 @@ self-heal on the next decision instead of desyncing the match. This bridge is an
 internal evaluation harness outside `PUBLIC_MODULES` and Etude's tournament
 schema.
 
+The heuristic smoke is implemented. Checkpoint seats, held-out deck loading,
+PIMC, and the reconstruction-control runner described below are pending.
+
 First-time setup requires JDK 17 (`java`/`javac`, e.g. `brew install openjdk@17`
 or `JAVA_HOME`) and network access to download and SHA-256-verify the pinned
 Forge `2.0.16` release into `~/.cache/manabot/forge/2.0.16/` (no Forge clone or
@@ -1339,26 +1342,29 @@ uv run python -m manabot.eval.forge.run \
   --out /tmp/forge-smoke.json
 ```
 
+Here is an abridged summary from the seed-42 smoke. Four games verify the
+bridge, but they are too few to compare playing strength.
+
 ```json
 {
   "seat": "heuristic",
   "forge_mc": "off",
   "deck_suite": "smoke-fdn",
   "pairs": 2,
-  "pairs_verified_mirrored": true,
-  "games": {"wins": 3, "losses": 1, "draws": 0, "timeout_draws": 0},
-  "win_rate": 0.75,
-  "wilson_95_ci": [0.3006, 0.9544],
-  "zero_fallback_win_rate": 0.6667,
-  "bridged_decisions": 149,
-  "auto_pass_no_options": 612,
-  "legal_set_agreement": {"forge_in_managym": 0.973, "managym_in_forge": 0.986},
-  "fallback_count": 1,
-  "fallback_rate": 0.0067,
-  "fallbacks_per_game": 0.25,
+  "pairs_verified_mirrored": false,
+  "games": {"wins": 1, "losses": 3, "draws": 0, "timeout_draws": 0},
+  "win_rate": 0.25,
+  "wilson_95_ci": [0.0456, 0.6994],
+  "zero_fallback_win_rate": 0.0,
+  "bridged_decisions": 201,
+  "auto_pass_no_options": 426,
+  "legal_set_agreement": {"forge_in_managym": 1.0, "managym_in_forge": 1.0},
+  "fallback_count": 5,
+  "fallback_rate": 0.0243,
+  "fallbacks_per_game": 1.25,
   "delegated_payments": 0,
   "translation_errors": 0,
-  "games_per_minute": 18.4
+  "games_per_minute": 39.4
 }
 ```
 
@@ -1417,11 +1423,11 @@ beside its reconstruction-control gap.
 - **Viewer-safe serialization and self-healing reconstruction.** Forge sends
   only seat A's visible state (never opponent hand or library card identities).
   Rust computes `managym`'s own layer state first and injects residual P/T and
-  keyword differences as until-end-of-turn continuous effects. Casting
-  sub-decisions (`ChooseMode`, `ChooseTarget`, `PayCost`, `TapForMana`) step
-  inside the reconstructed `Game` to return one complete play instruction to
-  Forge, and one-creature-at-a-time attacker/blocker steps batch into a single
-  Forge combat declaration.
+  keyword differences as until-end-of-turn continuous effects. The bridge steps
+  targeting and mana-payment sub-decisions in the reconstructed `Game` before
+  replying with a complete play. It batches one-creature-at-a-time attack and
+  block steps into a single Forge declaration. Casts needing modes, X, or
+  multiple targeting clauses still delegate to Forge.
 - **Fallbacks vs. auto-passes.** Priority windows with zero legal Forge options
   short-circuit in Java (`auto_pass_no_options`) and stay out of
   `fallback_rate`. Unsupported or rejected prompts delegate to Forge's
@@ -1432,6 +1438,8 @@ beside its reconstruction-control gap.
 - **Legal-set agreement.** `legal_set_agreement` measures per bridged decision
   the share of Forge options mapped to a `managym` action (`forge_in_managym`)
   and `managym` actions mapped to a Forge option (`managym_in_forge`).
+  The comparison counts Forge's interchangeable physical copies as covered
+  only when managym explicitly folds them into a matched priority offer.
   Disagreements are logged for CR/Oracle triage rather than counted as `managym`
   bugs — Forge is the match referee, not a rules oracle.
 - **Delegated mana payments.** A `mana_payment="manual"` checkpoint sees
