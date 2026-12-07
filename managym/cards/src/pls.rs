@@ -1,14 +1,23 @@
 //! Planeshift.
 use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector},
-    card::{CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+    ability::{Effect, EffectValue, ObjectSelector, PaymentCost},
+    card::{
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, SacrificeCost,
+    },
     mana::{Color, ManaCost},
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![eladamri_s_call(), thunderscape_familiar(), voice_of_all()]
+    vec![
+        eladamri_s_call(),
+        thunderscape_familiar(),
+        voice_of_all(),
+        diabolic_intent(),
+    ]
 }
 
 fn eladamri_s_call() -> CardDefinition {
@@ -83,6 +92,29 @@ fn voice_of_all() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             statics: vec![StaticAbility::Protection(SourceQuality::ChosenColor)],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn diabolic_intent() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a card, put that card into your hand, then shuffle.";
+    CardDefinition {
+        key: "pls.diabolic_intent",
+        scryfall_id: "76d1b5c5-cc47-465f-8549-4fd1ca4280df",
+        printed: PrintedCharacteristics {
+            name: "Diabolic Intent".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+                count: 1,
+                predicate: CardPredicate::creature(),
+                another: false,
+                attached_to_source: false,
+            }))],
+            spell_effects: vec![Effect::search_for_card(ZoneType::Hand)],
             text_box: text_box.into(),
             ..Default::default()
         },

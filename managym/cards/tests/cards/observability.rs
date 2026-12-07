@@ -7488,6 +7488,10 @@ fn counter_and_creation_replacements_reach_learning_tokens() {
         TokenKind::Variant,
         name_value("ReplacementEffect::ModifyCounters")
     )));
+    assert!(tokens_of(&card_definition("Nyxbloom Ancient")).contains(&(
+        TokenKind::Variant,
+        name_value("ReplacementEffect::MultiplyTappedMana")
+    )));
     assert!(caradora.contains(&(TokenKind::Text, name_value("Vehicle"))));
     let mut definition = card_definition("Doubling Season");
     let managym::state::card::ReplacementEffect::ModifyCounters { effects_only, .. } =

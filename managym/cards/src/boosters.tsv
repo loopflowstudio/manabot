@@ -1,6 +1,8 @@
 # Scryfall Default Cards (default-cards.jsonl.gz)
 aer.druid_of_the_cowl	aer klr m19
+aer.fatal_push	2xm aer klr
 aer.heroic_intervention	aer cmm klr m21
+aer.sram_senior_edificer	aer klr mom tsr
 afr.deadly_dispute	afr clb
 afr.minsc_beloved_ranger	afr
 afr.power_word_kill	afr
@@ -44,6 +46,7 @@ bro.deadly_riposte	bro
 bro.demolition_field	bro
 bro.giant_cindermaw	bro
 bro.goblin_firebomb	bro
+bro.loran_of_the_third_path	bro
 bro.obliterating_bolt	bro
 c14.jazal_goldmane	cmm
 c17.ramos_dragon_engine	bro
@@ -89,6 +92,7 @@ dmu.resolute_reinforcements	dmu
 dmu.take_up_the_shield	dmu otj
 dmu.tolarian_terror	dmu
 dom.adamant_will	dbl dom
+dom.danitha_capashen_paragon	cmm dom j22
 dom.ghitu_lavarunner	dom
 dom.grow_from_the_ashes	dom
 dom.knight_of_grace	dom
@@ -99,6 +103,7 @@ dom.run_amok	dom khm
 dom.tatyova_benthic_druid	cmm dmr dom
 dom.tempest_djinn	dom
 dom.tetsuko_umezawa_fugitive	cmm dom mom
+dom.traxos_scourge_of_kroog	dom
 dom.yargle_glutton_of_urborg	cmm dom j22 mom
 drk.ball_lightning	4ed 5ed a25 drk jmp m10 me1 ren
 dsk.manifest_dread	dsk
@@ -119,11 +124,13 @@ eld.epic_downfall	eld
 eld.fabled_passage	blb eld m21
 eld.giant_killer	eld
 eld.heraldic_banner	eld
+eld.kenrith_the_returned_king	mom
 eld.raging_redcap	eld
 eld.return_of_the_wildspeaker	eld
 eld.run_away_together	blb clb cmr ecl eld
 eld.scorching_dragonfire	dsk eld j22 m21
 eld.syr_alin_the_lions_claw	eld j22
+eld.syr_konrad_the_grim	eld j22
 eld.the_great_henge	cmm eld
 eld.thrill_of_possibility	dmu eld j22 m21 one stx thb
 eld.wildborn_preserver	eld j22
@@ -188,6 +195,7 @@ iko.aegis_turtle	iko jmp
 iko.bastion_of_remembrance	cmm iko
 iko.drannith_magistrate	iko
 iko.fiend_artisan	iko
+iko.kinnan_bonder_prodigy	iko
 iko.voracious_greatshark	iko
 iko.weaponize_the_monsters	iko
 inv.captain_sisay	inv
@@ -225,6 +233,7 @@ khm.koma_cosmos_serpent	khm
 khm.rune_of_flight	khm
 khm.seize_the_spoils	khm
 khm.snakeskin_veil	cmm khm otj stx tdm
+khm.varragoth_bloodsky_sire	khm
 kld.authority_of_the_consuls	kld klr
 kld.brazen_scourge	kld uma
 kld.chandra_torch_of_defiance	kld klr
@@ -233,6 +242,7 @@ kld.cultivators_caravan	kld klr
 kld.dramatic_reversal	kld
 kld.fumigate	kld klr
 kld.noxious_gearhulk	kld klr
+kld.smugglers_copter	kld
 kld.veteran_motorist	kld klr
 ktk.bloodfell_caves	dft ema frf iko ktk m20 m21 mom neo tdm
 ktk.blossoming_sands	dft ema frf iko ktk m20 m21 mom neo tdm
@@ -292,6 +302,7 @@ m10.runeclaw_bear	j21 m10 m11 m12 m15
 m11.ajanis_pridemate	ima j22 m11 m15 m19 tsr war
 m11.diminish	ima m11
 m11.hoarding_dragon	cmm ima m11 m15
+m11.primeval_titan	ima m11 m12 mm2 tsr
 m11.reassembling_skeleton	cmm j22 m11 m12 m19 mm2
 m11.redirect	m11 m12 m13
 m12.adaptive_automaton	2xm bro m12
@@ -363,6 +374,7 @@ mh1.prismatic_vista	mh1
 mh1.ravenous_giant	j22 mh1
 mh1.springbloom_druid	j21 mh1
 mh1.sunbaked_canyon	mh1
+mh1.yawgmoth_thran_physician	dmr j21 mh1 tsr
 mh2.carth_the_lion	mh2
 mh2.tireless_provisioner	j21 mh2
 mh2.vile_entomber	mh2
@@ -439,7 +451,9 @@ ori.skyraker_giant	cmr ori
 ori.sphinx_s_tutelage	ori
 p02.bear_cub	j21
 p02.temporal_manipulation	me2 uma
+pcy.rhystic_study	j22 jmp pcy woe
 pjou.heroes_bane	ima jou
+pls.diabolic_intent	bbd bro pls
 pls.eladamri_s_call	a25 mh1 pls
 pls.thunderscape_familiar	pls
 pls.voice_of_all	10e dmr pls
@@ -454,6 +468,7 @@ psnc.giada_font_of_hope	snc
 ptk.corrupt_court_official	snc
 rav.dark_confidant	2xm mm2 mma rav rvr
 rav.doubling_season	2xm bbd cmm mma rav woe
+rav.farseek	m13 rav rvr tsr
 rav.guardian_of_vitu_ghazi	rav
 rav.last_gasp	bbd jmp rav rvr uma
 rav.siege_wurm	grn m15 rav rvr
@@ -482,6 +497,7 @@ roe.training_grounds	mat roe
 roe.wall_of_omens	2x2 ema roe
 roe.wildheart_invoker	a25 cmr jmp roe
 rtr.azorius_guildgate	dgm mm3 rna rtr rvr
+rtr.chromatic_lantern	bro cmm grn rtr rvr
 rtr.desecration_demon	mm3 rtr
 rtr.fencing_ace	2xm a25 cmm cmr m20 rtr
 rtr.golgari_guildgate	dgm grn mm3 rtr rvr
@@ -549,6 +565,7 @@ tdm.teval_arbiter_of_virtue	tdm
 tdm.twinmaw_stormbrood	tdm
 tdm.whirlwing_stormbrood	tdm
 thb.nessian_hornbeetle	j22 jmp thb
+thb.nyxbloom_ancient	thb
 thb.soul_guide_lantern	bro thb woe
 ths.burnished_hart	bro clb cmm cmr ths
 ths.heros_downfall	dbl ths
@@ -839,6 +856,7 @@ vow.wolf_strike	dbl
 vow.wolfkin_outcast	dbl
 vow.wretched_throng	dbl inr
 war.bolt_bend	war
+war.dovins_veto	tsr war
 war.finale_of_revelation	war
 war.liliana_dreadhorde_general	rvr war
 war.mayhem_devil	rvr war
@@ -854,8 +872,10 @@ wwk.basilisk_collar	2xm clb mm3 wwk
 wwk.dragonmaster_outcast	bfz wwk
 wwk.eye_of_ugin	mm2 wwk
 wwk.kalastria_highborn	wwk
+wwk.natures_claim	cns ema ima tsr wwk
 wwk.pulse_tracker	wwk
 xln.bishops_soldier	xln
+xln.captain_lannery_storm	j22 mom xln
 xln.crushing_canopy	dbl grn jmp uma xln
 xln.dive_down	xln
 xln.new_horizons	jmp war xln

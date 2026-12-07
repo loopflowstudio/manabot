@@ -21,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         pulse_tracker(),
         basilisk_collar(),
         eye_of_ugin(),
+        natures_claim(),
     ]
 }
 
@@ -184,6 +185,36 @@ fn eye_of_ugin() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn natures_claim() -> CardDefinition {
+    let text_box = "Destroy target artifact or enchantment. Its controller gains 4 life.";
+    let spec = || {
+        TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+            ..Default::default()
+        })
+    };
+    CardDefinition {
+        key: "wwk.natures_claim",
+        scryfall_id: "64ae5a91-ac54-4222-832e-d7a740a3f7cb",
+        printed: PrintedCharacteristics {
+            name: "Nature's Claim".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(spec())],
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(spec())),
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::gain_life(4)],
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

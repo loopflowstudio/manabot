@@ -2109,7 +2109,11 @@ CostModification::increase(
 
 Training Grounds reduces the cost of activated abilities of creatures you
 control by `{2}`, without reducing the mana in that cost below one mana
-(`{2}{U}` becomes `{U}`; `{2}` becomes `{1}`).
+(`{2}{U}` becomes `{U}` and `{2}` becomes `{1}`). Apply the reduction after
+substituting the announced X (CR 602.2b, 601.2b, 601.2f). For `{X}{B}{B}`,
+a pool of `{3}{B}{B}` offers X from 0 through 5. Choosing 5 spends all five
+mana and the ability resolves with X = 5. For `{X}` alone, X = 0 costs
+nothing and X from 1 through 3 costs one mana.
 
 ```rust
 CostModification::reduce_with_floor(CostSubject::activated(CardPredicate::creature()), 2, 1)
@@ -2168,8 +2172,10 @@ ActivatedAbilityDefinition {
   every applicable `Increase` first, then reductions — the object's own
   (`CostSubject::This`, including `ActivationRestrictions::power_up`), then
   battlefield reductions (each clamped by its `minimum_mana`), then
-  target-dependent reductions once targets are chosen. With Thalia, Guardian
-  of Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
+  target-dependent reductions once targets are chosen. For battlefield
+  activations, untargeted reductions apply to fixed costs during characteristic
+  finalization and to `{X}` costs at announcement. With Thalia, Guardian of
+  Thraben (`{1}` tax) and Geist of Saint Thalia (`{1}` generic reduction)
   on a `{R}` noncreature spell, `{R}` rises to `{1}{R}` and drops back to
   `{R}`; with Thalia and Aang, Master of Elements (`{W}{U}{B}{R}{G}`
   reduction), `{R}` rises to `{1}{R}` and drops to `{0}` as the unused colors

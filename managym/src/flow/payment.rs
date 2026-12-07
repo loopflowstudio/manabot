@@ -1714,9 +1714,9 @@ impl Game {
                 let mut cost = if ability.mana_cost.x == 0 {
                     ability.mana_cost.clone()
                 } else {
-                    ability
-                        .mana_cost
-                        .with_x(u8::try_from(*x).expect("payable mana X"))
+                    let x =
+                        u8::try_from(*x).map_err(|_| AgentError("illegal value of X".into()))?;
+                    ability.mana_cost.with_x(x)
                 };
                 let mut after_mana = Vec::new();
                 for component in ability

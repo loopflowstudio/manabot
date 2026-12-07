@@ -894,9 +894,26 @@ pub enum ManaProduction {
 /// triggered mana ability predicates on the board then that it matched. A
 /// permanent the same ability sacrifices answers those triggers from this
 /// record, its last known information.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TappedForMana {
     pub matched: Vec<CardPredicate>,
+    /// The product of the production replacements that applied to the tap
+    /// (CR 614.1): the tapped permanent's mana is multiplied by it.
+    #[serde(skip_serializing_if = "is_one")]
+    pub multiplier: u8,
+}
+
+fn is_one(value: &u8) -> bool {
+    *value == 1
+}
+
+impl Default for TappedForMana {
+    fn default() -> Self {
+        Self {
+            matched: Vec::new(),
+            multiplier: 1,
+        }
+    }
 }
 
 /// A triggered mana ability's output waiting to resolve after a production

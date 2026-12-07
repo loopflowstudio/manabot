@@ -1515,17 +1515,21 @@ impl Game {
         let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref) else {
             return view;
         };
-        let price_modifiers = self.with_layer_board(|board| {
-            let rules = &board.play_rules[permanent.controller.0];
-            rules.has_activation_price_modifiers()
-        });
-        if !price_modifiers && !view.has_dynamic_activations() {
+        let board = self.layer_board();
+        if !board.play_rules[permanent.controller.0].has_activation_price_modifiers()
+            && !view.has_dynamic_activations()
+        {
             return view;
         }
 
         for index in 0..view.activated_abilities.len() {
             let ability = &view.activated_abilities[index];
-            let cost = self.price_activation_cost(id, &view, ability, price_modifiers);
+            let cost = ability.mana_cost.clone();
+            let cost = if cost.x == 0 {
+                self.price_activation_cost(&board, id, ability, cost)
+            } else {
+                cost
+            };
             let output = if ability.has_dynamic_mana_output() {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
