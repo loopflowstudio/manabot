@@ -1106,3 +1106,41 @@ Etude `scene_runtime_cache_probe/matched@40902` froze the trial and both capture
 in `770d5ef11bc8`. The probe was quoted at USD 0.53 with a USD 0.72 cap. Its
 outputs `p2.log`, `p6.log`, and `measure.log` contain the parity and paired
 timing receipts.
+
+### One compiled graph per attention path across node-kind counts
+
+Exploratory paired replay on an L40S (`f1a736e2a2a1`, Torch `2.15.0+cu132`),
+with the same w384l8-p6-m4 weights and CUDA BF16 board inputs. One and two
+native games exercise the dense and jagged attention paths. Within each
+case, vary the number of numeric rows for one node kind (0, 1, 4) by reassigning
+existing rows without changing edges, attention sequences, or action slots.
+The trial marks each kind's numeric matrix and its scatter destinations as
+sharing a runtime row count. It changes neither the prepared layout nor
+eager execution.
+
+| Scorer | Dynamo graphs | First call across all six shapes | Median warm board call |
+| --- | ---: | ---: | ---: |
+| Unmarked, cold | 6 | 144.77 s | 3.477 ms |
+| Marked, cold | 2 | 58.43 s | 3.492 ms |
+| Marked, fresh process with MegaCache | 2 | 38.81 s | 3.511 ms |
+
+Cold wall time sums the first calls for all shapes, including Inductor and
+the first cache write. Warm time takes the median of the six per-shape
+medians (five synchronized calls each). No cell had graph breaks. Against
+eager BF16, the marked scorer's maximum legal log-probability and critic
+errors were 0.0000254 and 0.00242, the same maxima as the unmarked scorer.
+Its critic was within 0.00237 of the float32 board reference. This fixture
+does not measure the earlier Blackwell full-update cold surcharge, large
+batches, or packed training throughput.
+
+MegaCache loaded 54 artifacts into empty Inductor and Triton cache
+directories. The two-game graph hit both the AOT and FX caches. The
+single-game graph still rebuilt, taking 29.44 s versus 30.45 s cold. Cache
+replay is partial even though the cold process saved both graphs before exit.
+Keep the shape annotation in the compiled collection path. Time the
+combined defaults at p2 and p6 against a settled v11 control before claiming
+the 1.15× target.
+
+Etude `scene_column_shape_probe/matched@40902` froze the probe in
+`47156e9942d6` and retained `before.log`, `cold.log`, and `replay.log`.
+It quoted USD 0.53 against a USD 0.64 cap.

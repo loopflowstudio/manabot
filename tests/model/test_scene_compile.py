@@ -16,6 +16,21 @@ from manabot.scene.input import PreparedScene
 from manabot.training.scene_collection_check import reordered_opt_rows
 
 
+def _cpu_packed_attention(q, k, v, offsets, _max_length):
+    # The CPU jagged fallback cannot run under FakeTensor. Dense attention
+    # with the same sequence boundaries exercises the multi-game board trace.
+    positions = torch.arange(q.shape[0], device=q.device)
+    game = torch.searchsorted(offsets[1:], positions, right=True)
+    return (
+        torch.nn.functional.scaled_dot_product_attention(
+            *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v)),
+            attn_mask=game[:, None] == game[None, :],
+        )
+        .squeeze(0)
+        .transpose(0, 1)
+    )
+
+
 def test_scene_collection_stays_eager_on_cpu(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -81,31 +96,50 @@ def test_compiled_board_traces_without_owning_weights(
         graphs.append(graph)
         return graph.forward
 
-    # CPU jagged SDPA's math fallback is not the CUDA FlashAttention code.
-    # Trace the shared single-game scorer and compare it on real native rows.
     def trace(body, *, backend, dynamic):
         assert backend == "inductor" and dynamic
         return compile(body, backend=record_graph, fullgraph=True, dynamic=dynamic)
 
-    with torch.no_grad(), patch("torch.compile", side_effect=trace) as compiled:
-        for index in range(2):
-            obs = on_device(
-                model.prepare_admitted(rows.select(slice(index, index + 1))), "cpu"
-            )
+    with (
+        torch.no_grad(),
+        patch("torch.compile", side_effect=trace) as compiled,
+        patch(
+            "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
+        ),
+    ):
+        for size in (1, 2, 3):
+            obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
             assert isinstance(obs, PreparedScene)
             inference = SceneInference(model, compile_board=True)
             programs = model.encode_programs(obs.programs, inference)
             max_nodes = max(obs.graph.node_lengths)
-            torch.testing.assert_close(
-                inference.score_board(
-                    replace(obs.graph, node_lengths=()), programs, max_nodes
-                ),
-                model._score_board(obs.graph, programs, max_nodes),
-            )
+            # Reassign existing nodes to the otherwise absent kind, without
+            # changing the topology, games, or offered-action count.
+            assert len(obs.graph.node_values[2]) == 0
+            for count in (0, 1, 4, 0):
+                destinations = list(obs.graph.value_nodes)
+                values = list(obs.graph.node_values)
+                destinations[2], destinations[1] = (
+                    destinations[1][:count].clone(),
+                    destinations[1][count:].clone(),
+                )
+                values[2], values[1] = (
+                    values[2].new_ones((count, values[2].shape[1])),
+                    values[1][count:].clone(),
+                )
+                graph = replace(
+                    obs.graph,
+                    value_nodes=tuple(destinations),
+                    node_values=tuple(values),
+                    node_lengths=(),
+                )
+                torch.testing.assert_close(
+                    inference.score_board(graph, programs, max_nodes),
+                    model._score_board(graph, programs, max_nodes),
+                )
         compiled.assert_called_once()
-        assert graphs and all(
-            "scaled_dot_product_attention" in graph.code for graph in graphs
-        )
+        assert len(graphs) == 2
+        assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
     assert all(
         prior is current
         for prior, current in zip(
