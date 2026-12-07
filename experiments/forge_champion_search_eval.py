@@ -13,7 +13,7 @@ from etude.train.tracking import track
 from pydantic import BaseModel, PositiveInt
 
 from manabot.data import ROOT, load_manifest
-from manabot.eval.probe_decks import FDN_POOLS
+from manabot.eval.probe_decks import FDN_POOLS, TLA_POOLS
 from manabot.experiment.setup import machine_setup
 
 SEED = 60401
@@ -27,40 +27,48 @@ CHECKPOINT = Input(
     sha256="c827da827a485f2965bbdbeddf2f554bd9b64f154842acef62daee502eaf05ef",
     size_bytes=121280170,
 )
-FDN_SHA = "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2"
-FDN_INPUT = "fdn-trophy-pools.json"
+CORPORA = {
+    "fdn": (
+        FDN_POOLS,
+        "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2",
+    ),
+    "tla": (
+        TLA_POOLS,
+        "fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb",
+    ),
+}
+SUITE_SETS = {
+    "fdn-trophies": ("fdn",),
+    "tla-trophies": ("tla",),
+    "random-pools": ("fdn", "tla"),
+}
+BASELINES = ("heuristic", "raw-closed", "raw-open")
 
 
-class FdnScore(BaseModel):
+class ForgeScore(BaseModel):
     control: bool
-    arms: tuple[Literal["raw-open", "search"], ...]
+    arms: tuple[Literal["heuristic", "raw-closed", "raw-open", "search"], ...]
     pairs: PositiveInt = 50
+    deck_suite: Literal["fdn-trophies", "tla-trophies", "random-pools"] = "fdn-trophies"
 
 
-def play_fdn(config: FdnScore) -> None:
+def play(config: ForgeScore) -> None:
     with track(config=config) as run:
-        corpus = ROOT / FDN_POOLS
-        if not corpus.exists():
-            corpus.parent.mkdir(parents=True, exist_ok=True)
-            copyfile(run.input(FDN_INPUT), corpus)
+        for set_name in SUITE_SETS[config.deck_suite]:
+            corpus = ROOT / CORPORA[set_name][0]
+            if not corpus.exists():
+                corpus.parent.mkdir(parents=True, exist_ok=True)
+                copyfile(run.input(f"{set_name}-trophy-pools.json"), corpus)
         common = [
             sys.executable,
             "-m",
             "manabot.eval.forge.run",
-            "--seat",
-            "checkpoint",
-            "--checkpoint",
-            str(run.input(CHECKPOINT.name)),
             "--deck-suite",
-            "fdn-trophies",
+            config.deck_suite,
             "--pairs",
             str(config.pairs),
             "--seed",
             str(SEED),
-            "--decklists",
-            "open",
-            "--precision",
-            "bf16",
             "--game-seconds",
             "600",
         ]
@@ -68,10 +76,24 @@ def play_fdn(config: FdnScore) -> None:
         if config.control:
             common.append("--control")
         for arm in config.arms:
-            search = (
-                ["--search", "none"]
-                if arm == "raw-open"
+            seat = (
+                ["--seat", "heuristic"]
+                if arm == "heuristic"
                 else [
+                    "--seat",
+                    "checkpoint",
+                    "--checkpoint",
+                    str(run.input(CHECKPOINT.name)),
+                    "--precision",
+                    "bf16",
+                ]
+            )
+            seat += [
+                "--decklists",
+                "open" if arm in ("raw-open", "search") else "closed",
+            ]
+            if arm == "search":
+                seat += [
                     "--search",
                     "flat_mirror",
                     "--search-budget",
@@ -83,32 +105,30 @@ def play_fdn(config: FdnScore) -> None:
                     "--search-threads",
                     "1",
                 ]
-            )
-            name = f"fdn-{arm}-{matchup}"
+            name = f"{config.deck_suite.split('-')[0]}-{arm}-{matchup}"
             print(f"Playing {name}: {config.pairs} pairs", flush=True)
             subprocess.run(
-                [*common, *search, "--out", str(run.out / f"{name}.json")],
+                [*common, *seat, "--out", str(run.out / f"{name}.json")],
                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
                 stdout=subprocess.DEVNULL,
                 check=True,
             )
 
 
-def training_jobs() -> list[TrainingJob[FdnScore]]:
+def training_jobs() -> list[TrainingJob[ForgeScore]]:
     manifest = load_manifest()
-    corpus = manifest.files[FDN_POOLS]
-    if corpus.sha256 != FDN_SHA:
-        raise ValueError("FDN corpus differs from the frozen pilot input")
-    inputs = (
-        CHECKPOINT,
-        Input(
-            name=FDN_INPUT,
-            key=f"sha256/{FDN_SHA}",
+    inputs = {}
+    for set_name, (path, digest) in CORPORA.items():
+        corpus = manifest.files[path]
+        if corpus.sha256 != digest:
+            raise ValueError(f"{set_name.upper()} corpus differs from the frozen input")
+        inputs[set_name] = Input(
+            name=f"{set_name}-trophy-pools.json",
+            key=f"sha256/{digest}",
             uri=manifest.stored(corpus).uri,
-            sha256=FDN_SHA,
+            sha256=digest,
             size_bytes=corpus.bytes,
-        ),
-    )
+        )
     # The two jobs share the package manager and Forge cache on one L4.
     setup = machine_setup("") + (
         "{\n"
@@ -123,10 +143,15 @@ def training_jobs() -> list[TrainingJob[FdnScore]]:
     return [
         TrainingJob(
             name=name,
-            train=play_fdn,
-            config=config,
+            train=play,
+            config=ForgeScore(
+                control=control, arms=arms, pairs=pairs, deck_suite=suite
+            ),
             seeds=(SEED,),
-            inputs=inputs,
+            inputs=(
+                CHECKPOINT,
+                *(inputs[key] for key in SUITE_SETS[suite]),
+            ),
             setup=setup,
             environment=(
                 Variable(name="MANABOT_EVAL_DEVICE", value="cuda"),
@@ -137,24 +162,55 @@ def training_jobs() -> list[TrainingJob[FdnScore]]:
             max_usd=Decimal(usd),
             max_attempts=1,
         )
-        for name, config, hours, usd in (
+        for name, suite, pairs, control, arms, hours, usd in (
             (
                 "fdn-search-forge",
-                FdnScore(control=False, arms=("raw-open", "search")),
+                "fdn-trophies",
+                50,
+                False,
+                ("raw-open", "search"),
                 2.0,
                 "2.00",
             ),
             (
                 "fdn-search-control",
-                FdnScore(control=True, arms=("raw-open", "search")),
+                "fdn-trophies",
+                50,
+                True,
+                ("raw-open", "search"),
                 3.5,
                 "3.00",
             ),
             (
                 "fdn-search-forge-recovery",
-                FdnScore(control=False, arms=("search",)),
+                "fdn-trophies",
+                50,
+                False,
+                ("search",),
                 2.0,
                 "2.00",
+            ),
+            ("tla-raw-forge", "tla-trophies", 50, False, BASELINES, 2.0, "2.00"),
+            ("tla-raw-control", "tla-trophies", 50, True, BASELINES, 2.0, "2.00"),
+            ("tla-search-forge", "tla-trophies", 50, False, ("search",), 2.0, "2.00"),
+            ("tla-search-control", "tla-trophies", 50, True, ("search",), 3.5, "3.00"),
+            (
+                "random-forge",
+                "random-pools",
+                30,
+                False,
+                (*BASELINES, "search"),
+                2.5,
+                "2.50",
+            ),
+            (
+                "random-control",
+                "random-pools",
+                30,
+                True,
+                ("raw-open", "search"),
+                3.0,
+                "2.75",
             ),
         )
     ]

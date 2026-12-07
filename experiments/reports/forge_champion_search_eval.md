@@ -30,3 +30,18 @@ a continuation target after the token departed. Adding the one-based column
 offset made the value too large for the packed observation. The recovery
 job plays only search on the same schedule. Neither the completed raw-open
 games nor the closed pilot are rerun.
+
+## TLA and random-pool schedule
+
+The TLA matrix uses the same 50-pair schedule size, seed and settings as the
+new Foundations arms. All 873 held-out trophy mains passed deck screening
+against Managym and Forge 2.0.16, covering 300 distinct cards. No Forge script
+contained a TODO or FIXME marker in the audit. `Destined Confrontation` was
+the only card with Forge's `AI:RemoveDeck` tag. Deck eligibility does not
+establish prompt fidelity. We will use the actual fallback, legal-option and
+translation counts to assess that.
+
+The random-pool slice plays 15 FDN and 15 TLA two-color decks, both seats per
+deck, with 23 screened spells and 17 basics. All four arms play Forge.
+The raw-open and search arms also play the native reconstruction control. This
+slice is a preliminary check on generalization beyond human trophy decks.
