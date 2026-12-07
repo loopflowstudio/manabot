@@ -4971,7 +4971,9 @@ fn chocobo_kick() -> CardDefinition {
                 SacrificeCost {
                     count: 1,
                     predicate: CardPredicate::card_type(CardType::Land),
-                    another: false, attached_to_source: false, },
+                    another: false,
+                    attached_to_source: false,
+                },
             ))],
             text_box: text_box.into(),
             ..Default::default()
