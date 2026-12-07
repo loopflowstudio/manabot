@@ -18,7 +18,7 @@ from etude.eval.records import Code, Match, TournamentRun, assemble
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState
 from etude.records import ArtifactRef
-from etude.report import Report, Score
+from etude.report import Report, Score, markdown_file
 from etude.run import RunListing
 from etude.spec import Input, Resources
 from etude.storage import storage_from_uri
@@ -519,7 +519,7 @@ def summary_row(
     timing = Timing.measure(seconds) if seconds else None
     latency = f"{timing.mean:.4f} / {timing.p95:.4f}" if timing else "—"
     ratio = "—"
-    if label.startswith("allocation-"):
+    if label.startswith(("allocation-", "gates-")):
         timed_reference = {
             deal.key: deal
             for deal in reference
@@ -548,7 +548,7 @@ def opponent_name(opponent: SearchArm | Code) -> str:
 def summarize(records: Sequence[SearchEvidence]) -> str:
     groups = defaultdict(list)
     lines = [
-        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Paired lift vs depth 24 | Mean / p95 decision s | Mean / p95 ratio vs depth 12 |",
+        "| Population | Variant | Opponent | Score [95% whole-deal CI] | Paired lift | Paired lift vs depth 24 | Mean / p95 decision s | Mean / p95 ratio vs control |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
 
@@ -594,9 +594,17 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
         lines.extend(
             [
                 "",
-                "Allocation lifts use the depth-12 reference in the Paired lift column. Timing ratios use deals with verified timing in both arms.",
+                "Allocation rows use depth 12 as the paired control.",
             ]
         )
+    if any(record.run.pass_id.startswith("gates-") for record in records):
+        lines.extend(
+            ["", "Gate rows use the matched all-search arm as the paired control."]
+        )
+    if any(
+        record.run.pass_id.startswith(("allocation-", "gates-")) for record in records
+    ):
+        lines.extend(["", "Timing ratios use deals with verified timing in both arms."])
     if missing:
         lines.extend(["", "### Missing deals and timing provenance", "", *missing])
     return "\n".join(lines)
@@ -823,6 +831,21 @@ def attribute(records: Sequence[SearchEvidence]) -> str:
 
 def report() -> Report:
     return Report(
+        title="Where search helps the u1868 policy",
+        summary=(
+            "End-of-turn search at β = 0.05 with 32 worlds per offer scored 60.9% "
+            "against sampled u1868 and lifted its score against native-v4 by 12.5 pp "
+            "across 64 fresh TLA and FDN deals."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("search", "open-deck", "u1868"),
+        revisit=("new policy checkpoint", "interactive latency", "selective search"),
+        body=markdown_file(
+            "reports/search_u1868_meta.md",
+            section="Where search helps the u1868 policy",
+            include_heading=False,
+        ),
         score=Score(table="plays", value="score", reference=0.5, unit="legs"),
     )
 

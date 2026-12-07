@@ -925,6 +925,59 @@ def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatc
     assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
 
 
+def test_u1868_gate_summary_uses_matching_strength_and_verified_timing():
+    environment = Environment(name="blackwell", files="0" * 64)
+    reference_arm = search_u1868_meta.turn_boundary(0.05, "end-of-turn")
+    gate_arm = reference_arm.model_copy(
+        update={"params": {**reference_arm.params, "gate": "no_mana_payment"}}
+    )
+
+    def deal(seed, score, seconds, timing_issue=None):
+        return search.DealResult(
+            seed=seed, score=score, times=((seconds,), ()), timing_issue=timing_issue
+        )
+
+    def record(label, arm, *deals):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=label,
+                candidate=arm,
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=deals,
+            ),
+            {},
+            {},
+        )
+
+    gate = record(
+        "gates-no-mana-payment", gate_arm, deal(1, 0.75, 0.1), deal(2, 0.25, 0.2)
+    )
+    reference = record(
+        "confirm-winner",
+        reference_arm,
+        deal(1, 0.5, 0.2),
+        deal(2, 0.5, 0.8, "unverified timing"),
+        deal(3, 1.0, 1.0),
+    )
+    l40s = replace(
+        reference,
+        run=replace(
+            reference.run, environment=Environment(name="l40s", files="0" * 64)
+        ),
+    )
+    summary = search_u1868_meta.summarize((gate, reference, l40s))
+    row = next(
+        line for line in summary.splitlines() if "| gates-no-mana-payment |" in line
+    )
+    assert " | +0.0% [-25.0%, +25.0%], 2/2 deals preliminary | " in row
+    assert row.endswith(" | 0.50× / 0.50× |")
+    assert "matched all-search arm" in summary
+
+
 def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
     tmp_path, monkeypatch
 ):

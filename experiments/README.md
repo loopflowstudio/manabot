@@ -303,7 +303,9 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_m
   sharpening control (marking 16-deal screens and single-set 32-deal slices
   preliminary). The allocation summary shows mean and p95 decision latency
   and ratios against the matched depth-12 reference. The turn-boundary arms
-  also show matched-deal lift against depth 24.
+  also show matched-deal lift against depth 24. Selective gate rows report
+  paired lift and latency ratios against the all-search arm on common deals
+  in the same evaluation environment.
 - `attribute` slices stored `search_decisions` rows across
   `turn_phase × decision_kind`, computes held-out split-half Q-lift (even worlds
   select, odd worlds score), replays `beta ∈ {0.02, 0.05, 0.1, 0.25, 0.5}`
