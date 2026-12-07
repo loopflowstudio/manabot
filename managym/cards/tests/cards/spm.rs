@@ -240,3 +240,38 @@ fn the_spots_portal_costs_life_unless_you_control_a_villain() {
         s.assert_life(0, life);
     }
 }
+
+/// Prowler connives when another Villain enters; the nonland discard grows it.
+#[test]
+fn prowler_connives_when_another_villain_enters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{counters_of, hand, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Prowler, Clawed Thief", "Common Crook", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Prowler, Clawed Thief");
+    pin_top(&mut s, &["Gray Ogre"]);
+    enter_and_settle(&mut s, "Common Crook");
+    assert!(hand(&s, 0).is_empty());
+    let prowler = permanent_named(&s, "Prowler, Clawed Thief");
+    assert_eq!(counters_of(&s, prowler, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Mob Lookout's entry connives its target creature (itself, when alone).
+#[test]
+fn mob_lookout_connives_a_creature_you_control() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{counters_of, hand, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Mob Lookout", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    enter_and_settle(&mut s, "Mob Lookout");
+    assert!(hand(&s, 0).is_empty());
+    let lookout = permanent_named(&s, "Mob Lookout");
+    assert_eq!(counters_of(&s, lookout, CounterKind::PlusOnePlusOne), 1);
+}

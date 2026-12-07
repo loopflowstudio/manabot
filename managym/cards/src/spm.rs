@@ -1,14 +1,14 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, LibraryEnd, ObjectClause,
+        Ability, Actor, Aggregate, CompareOp, Per, Condition, Effect, LibraryEnd, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, StackAbilityKind,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, Keyword, Keywords, EntryScope, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility,
+        ManaAbility, ReplacementEffect, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -38,6 +38,19 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sinister_hideout(),
         suburban_sanctuary(),
         university_campus(),
+        the_soul_stone(),
+        mob_lookout(),
+        doc_ock_s_henchmen(),
+        prowler_clawed_thief(),
+        unstable_experiment(),
+        spectacular_spider_man(),
+        starling_aerial_ally(),
+        mysterio_s_phantasm(),
+        oscorp_research_team(),
+        spider_byte_web_warden(),
+        agent_venom(),
+        ezekiel_sims_spider_totem(),
+        guy_in_the_chair(),
     ]
 }
 
@@ -584,4 +597,400 @@ fn combatant() -> TargetSpec {
         in_combat: true,
         ..CardPredicate::creature()
     })
+}
+
+fn creature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            types: CardTypes::new([CardType::Creature]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn the_soul_stone() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    // CR 702.186a: the infinity ability exists only while harnessed.
+    let infinity = Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(target.clone()),
+            effects: vec![Effect::put_onto_battlefield(ObjectSelector::Target(target), false)],
+        }]
+        .into(),
+    };
+    CardDefinition {
+        key: "spm.the_soul_stone",
+        scryfall_id: "1982f910-a9bd-4e94-a187-84381b22aacc",
+        printed: PrintedCharacteristics {
+            name: "The Soul Stone".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Infinity".into(), "Stone".into()],
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("B") }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{6}{B}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Exile { what: ObjectSelector::chosen(CardPredicate::creature()) },
+                ],
+                effects: vec![Effect::Harness { what: ObjectSelector::This }],
+                ..Default::default()
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::SourceHarnessed),
+                vec![Modification::GrantTriggered(Box::new(infinity))],
+            )],
+            text_box: "Indestructible\n{T}: Add {B}.\n{6}{B}, {T}, Exile a creature you control: Harness The Soul Stone. (Once harnessed, its \u{221e} ability is active.)\n\u{221e} \u{2014} At the beginning of your upkeep, return target creature card from your graveyard to the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mob_lookout() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::creature_you_control());
+    creature_card(
+        "spm.mob_lookout",
+        "e0e3b660-d391-454b-ba57-bff4ddcf27b7",
+        PrintedCharacteristics {
+            name: "Mob Lookout".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U/B}")),
+            subtypes: vec!["Human".into(), "Rogue".into(), "Villain".into()],
+            power: Some(0),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target.clone()),
+                effects: vec![Effect::connive(ObjectSelector::Target(target))],
+            }])],
+            text_box: "When this creature enters, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn doc_ock_s_henchmen() -> CardDefinition {
+    creature_card(
+        "spm.doc_ock_s_henchmen",
+        "a383c442-3f4a-4115-97e4-23f0eb88465b",
+        PrintedCharacteristics {
+            name: "Doc Ock's Henchmen".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::connive(ObjectSelector::This)].into(),
+            }],
+            text_box: "Flash\nWhenever this creature attacks, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn prowler_clawed_thief() -> CardDefinition {
+    CardDefinition {
+        key: "spm.prowler_clawed_thief",
+        scryfall_id: "bd31953a-7259-44e3-a94f-013bda68006d",
+        printed: PrintedCharacteristics {
+            name: "Prowler, Clawed Thief".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rogue".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Villain")),
+                vec![Effect::connive(ObjectSelector::This)],
+            )],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another Villain you control enters, Prowler connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn unstable_experiment() -> CardDefinition {
+    let player = TargetSpec::player();
+    let creature = TargetSpec::from(ObjectClause::creature_you_control());
+    CardDefinition {
+        key: "spm.unstable_experiment",
+        scryfall_id: "be9d5985-0a39-4ee3-80de-30d17d08f404",
+        printed: PrintedCharacteristics {
+            name: "Unstable Experiment".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(player.clone()),
+                    effects: vec![Effect::DrawCards {
+                        who: PlayerSelector::Target(Box::new(player)),
+                        count: 1.into(),
+                    }],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, creature.clone()),
+                    effects: vec![Effect::connive(ObjectSelector::Target(creature))],
+                },
+            ],
+            text_box: "Target player draws a card, then up to one target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spectacular_spider_man() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spectacular_spider_man",
+        scryfall_id: "32bff506-efc0-42ef-8286-ed939bf853d7",
+        printed: PrintedCharacteristics {
+            name: "Spectacular Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Sacrificed)],
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        Modification::AddKeywords(Keywords::of(&[
+                            Keyword::Hexproof,
+                            Keyword::Indestructible,
+                        ])),
+                    )],
+                    ..Default::default()
+                },
+            ],
+            text_box: "Flash\n{1}: Spectacular Spider-Man gains flying until end of turn.\n{1}, Sacrifice Spectacular Spider-Man: Creatures you control gain hexproof and indestructible until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn starling_aerial_ally() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::creature_you_control());
+    CardDefinition {
+        key: "spm.starling_aerial_ally",
+        scryfall_id: "babbf53d-3e10-4110-8725-91f766c8cdad",
+        printed: PrintedCharacteristics {
+            name: "Starling, Aerial Ally".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::another(target.clone()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(target),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )],
+            }])],
+            text_box: "Flying\nWhen Starling enters, another target creature you control gains flying until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mysterio_s_phantasm() -> CardDefinition {
+    creature_card(
+        "spm.mysterio_s_phantasm",
+        "79aa0a78-80a2-44be-8a79-92bcba9c040f",
+        PrintedCharacteristics {
+            name: "Mysterio's Phantasm".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: vec!["Illusion".into(), "Villain".into()],
+            power: Some(1),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::MillCards { count: 1.into(), target: None, player: None }].into(),
+            }],
+            text_box: "Flying, vigilance\nWhenever this creature attacks, mill a card. (Put the top card of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn oscorp_research_team() -> CardDefinition {
+    creature_card(
+        "spm.oscorp_research_team",
+        "a800ffb4-0c48-41eb-b221-cf1d855131d9",
+        PrintedCharacteristics {
+            name: "Oscorp Research Team".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            subtypes: vec!["Human".into(), "Scientist".into()],
+            power: Some(1),
+            toughness: Some(5),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{6}{U}"),
+                effects: vec![Effect::draw_cards(2.into())],
+                ..Default::default()
+            }],
+            text_box: "{6}{U}: Draw two cards.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_byte_web_warden() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate::nonland());
+    CardDefinition {
+        key: "spm.spider_byte_web_warden",
+        scryfall_id: "210ae606-12a4-453b-bfb4-73ca9c22b8b5",
+        printed: PrintedCharacteristics {
+            name: "Spider-Byte, Web Warden".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Avatar".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, target.clone()),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(target))],
+            }])],
+            text_box: "When Spider-Byte enters, return up to one target nonland permanent to its owner's hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn agent_venom() -> CardDefinition {
+    CardDefinition {
+        key: "spm.agent_venom",
+        scryfall_id: "f5f80d82-d64c-466f-8874-9cfb00469f02",
+        printed: PrintedCharacteristics {
+            name: "Agent Venom".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Symbiote".into(), "Soldier".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                )),
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::LoseLife { player: PlayerSelector::You, amount: 1.into() },
+                ]
+                .into(),
+            }],
+            text_box: "Flash\nMenace\nWhenever another nontoken creature you control dies, you draw a card and lose 1 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ezekiel_sims_spider_totem() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate::subtype("Spider")));
+    CardDefinition {
+        key: "spm.ezekiel_sims_spider_totem",
+        scryfall_id: "bb7c3ae2-6b01-4472-8bd1-9a7456401ddc",
+        printed: PrintedCharacteristics {
+            name: "Ezekiel Sims, Spider-Totem".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Advisor".into()],
+            power: Some(3),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(target),
+                        Modification::pump(2, 2),
+                    )],
+                }]
+                .into(),
+            }],
+            text_box: "Reach\nAt the beginning of combat on your turn, target Spider you control gets +2/+2 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn guy_in_the_chair() -> CardDefinition {
+    let target = TargetSpec::from(ObjectClause::permanent(CardPredicate::subtype("Spider")));
+    creature_card(
+        "spm.guy_in_the_chair",
+        "65e97c06-55a6-4841-be0f-055c015df90a",
+        PrintedCharacteristics {
+            name: "Guy in the Chair".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            subtypes: vec!["Human".into(), "Advisor".into()],
+            power: Some(2),
+            toughness: Some(3),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}{G}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(target.clone()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Target(target),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add one mana of any color.\nWeb Support \u{2014} {2}{G}, {T}: Put a +1/+1 counter on target Spider. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
 }
