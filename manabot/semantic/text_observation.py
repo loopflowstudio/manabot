@@ -540,6 +540,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "BecomeCreature": "is also a creature",
         "AllCreatureTypes": "has all creature types",
         "Nonlegendary": "isn't legendary",
+        "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
         "CantBeBlocked": "can't be blocked",

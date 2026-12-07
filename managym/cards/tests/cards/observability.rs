@@ -338,6 +338,7 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::BecomeCreature",
             Seen::Permanent(permanent::ANIMATED),
         ),
+        Modification::Legendary => ("Modification::Legendary", Seen::Card(card::IS_LEGENDARY)),
         Modification::Nonlegendary => {
             ("Modification::Nonlegendary", Seen::Card(card::IS_LEGENDARY))
         }
@@ -558,6 +559,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::BecomeCreature),
         permanent(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
         permanent(Modification::Nonlegendary),
+        permanent(Modification::Legendary),
         permanent(Modification::LoseAllAbilities),
         permanent(Modification::Firebending(2)),
         permanent(Modification::base_pt(Some(4), None)),

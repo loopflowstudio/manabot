@@ -84,6 +84,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: loses the legendary supertype ("except it isn't
     /// legendary", CR 707.9b).
     Nonlegendary,
+    /// Layer 4: gains the legendary supertype (CR 205.4); timestamp-ordered
+    /// against `Nonlegendary`.
+    Legendary,
     /// Layer 6: gains keywords.
     AddKeywords(Keywords),
     /// Layer 6: loses all abilities (CR 613.1f).
@@ -290,6 +293,7 @@ impl<N> Modification<N> {
             Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
             Self::LoseAllAbilities => Modification::LoseAllAbilities,
             Self::LoseNonManaAbilities => Modification::LoseNonManaAbilities,
@@ -371,6 +375,11 @@ pub enum CopyException<N = i32> {
     /// static of the same kind, whatever its amount.
     GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
+    /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
+    /// copy of the copy keeps it.
+    SetName(String),
+    /// "Except it's legendary" (CR 707.9b).
+    Legendary,
     AddKeywords(Keywords),
     SetBasePt {
         power: Option<N>,
@@ -404,6 +413,8 @@ impl<N> CopyException<N> {
                 CopyException::GrantStaticIfAbsent(ability.clone())
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
+            Self::SetName(name) => CopyException::SetName(name.clone()),
+            Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
     }
@@ -432,6 +443,8 @@ impl<N: Clone> CopyException<N> {
                 Modification::GrantStatic(ability.clone())
             }
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
         }
     }
@@ -548,6 +561,16 @@ impl CopyException {
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::SetName(name) => definition.name = name.clone(),
+            Self::Legendary => {
+                if !definition
+                    .supertypes
+                    .iter()
+                    .any(|supertype| supertype.eq_ignore_ascii_case("legendary"))
+                {
+                    definition.supertypes.push("Legendary".into());
+                }
+            }
             Self::AddKeywords(keywords) => {
                 definition.keywords = definition.keywords.union(*keywords);
             }

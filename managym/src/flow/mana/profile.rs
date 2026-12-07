@@ -209,6 +209,7 @@ impl BoardArithmeticProfile {
             | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
+            | Legendary
             | LoseAllAbilities
             | LoseNonManaAbilities
             | CantActivateAbilities

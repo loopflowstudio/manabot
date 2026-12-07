@@ -1544,7 +1544,7 @@ impl<N> Operation<N> {
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
-                Modification::Nonlegendary => SUPERTYPES,
+                Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
                 Modification::SetColors(_) | Modification::AddColors(_) => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
                     ABILITIES | KEYWORDS
@@ -1753,7 +1753,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::AddTypes(_)
         | Modification::SetTypes { .. }
         | Modification::BecomeCreature
-        | Modification::Nonlegendary => Layer::Type,
+        | Modification::Nonlegendary
+        | Modification::Legendary => Layer::Type,
         Modification::SetColors(_) | Modification::AddColors(_) => Layer::Color,
         Modification::AddKeywords(_)
         | Modification::LoseNonManaAbilities
@@ -3925,6 +3926,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Nonlegendary => {
                     if self.view(id).is_legendary {
                         self.view_mut(id).is_legendary = false;
+                    }
+                }
+                Modification::Legendary => {
+                    if !self.view(id).is_legendary {
+                        self.view_mut(id).is_legendary = true;
                     }
                 }
                 Modification::SetColors(colors) => {

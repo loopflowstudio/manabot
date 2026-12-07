@@ -3438,6 +3438,7 @@ fn continuous_description_in(
             format!("{subject} becomes a creature in addition to its other types{until}")
         }
         Modification::Nonlegendary => format!("{subject} isn't legendary{until}"),
+        Modification::Legendary => format!("{subject} is legendary{until}"),
         Modification::AddKeywords(keywords) => {
             format!("{subject} gains {}{until}", keywords_description(keywords))
         }
