@@ -20,6 +20,7 @@ from uuid import uuid4
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
+    Code,
     Match,
     Seating,
     TournamentRun,
@@ -360,8 +361,9 @@ class PhaseWork:
     roots: int
     commands: int
     forward_rows: int
-    plies: float
-    turns: float | None
+    total_plies: float
+    total_turns: float
+    nonterminal_roots: int
 
 
 @dataclass(frozen=True)
@@ -376,6 +378,7 @@ class HeldComparison:
     phases: tuple[PhaseWork, ...] = ()
     timing_issues: tuple[str, ...] = ()
     historical: bool = False
+    arms: tuple[SearchArm, SearchArm | Code] | None = None
 
 
 def live_results(
@@ -519,8 +522,9 @@ def search_work(
             coalesce(sum(commands) filter (where reason = 'search'), 0),
             coalesce(sum(commands - round(root_branches * terminal))
                 filter (where reason = 'search'), 0)::bigint,
-            avg(mean_leaf_ply) filter (where reason = 'search'),
-            avg(leaf_turn - turn_number) filter (where reason = 'search'),
+            sum(mean_leaf_ply) filter (where reason = 'search'),
+            coalesce(sum(leaf_turn - turn_number) filter (where reason = 'search'), 0),
+            count(leaf_turn) filter (where reason = 'search'),
             sum(root_truncated + truncated_decisions),
             count(*) filter (where reason = 'search' and terminal is null)
         from decisions group by seat, turn_phase
@@ -537,6 +541,7 @@ def search_work(
         forward_rows,
         plies,
         turns,
+        nonterminal_roots,
         truncated,
         missing,
     ) in rows:
@@ -546,7 +551,16 @@ def search_work(
             )
         if roots:
             phases.append(
-                PhaseWork(seat, phase, roots, commands, forward_rows, plies, turns)
+                PhaseWork(
+                    seat,
+                    phase,
+                    roots,
+                    commands,
+                    forward_rows,
+                    plies,
+                    turns,
+                    nonterminal_roots,
+                )
             )
     return tuple(phases)
 
@@ -612,6 +626,7 @@ def read_member(
             sorted({deal.timing_issue for deal in run.deals if deal.timing_issue})
         ),
         historical=historical,
+        arms=(run.candidate, run.opponent),
     )
 
 
@@ -708,15 +723,22 @@ def search_cost(records: Sequence[HeldComparison]) -> list[str]:
             f"    {roots} searched roots · {sum(w.commands for w in phases) / roots:.1f} Commands/root"
             f" · {sum(w.forward_rows for w in phases) / roots:.1f} forward rows/root"
         )
-        for work in phases if len(records) == 1 else ():
-            turns = (
-                f"{work.turns:.2f} turns"
-                if work.turns is not None
-                else "no nonterminal leaves"
-            )
-            lines.append(
-                f"    {work.phase} ({work.roots} roots) · {work.plies:.2f} plies · {turns}"
-            )
+        if len(records) == 1:
+            by_phase = defaultdict(list)
+            for work in phases:
+                by_phase[work.phase].append(work)
+            for phase, group in by_phase.items():
+                phase_roots = sum(work.roots for work in group)
+                plies = sum(work.total_plies for work in group) / phase_roots
+                nonterminal = sum(work.nonterminal_roots for work in group)
+                turns = (
+                    f"{sum(work.total_turns for work in group) / nonterminal:.2f} turns"
+                    if nonterminal
+                    else "no nonterminal leaves"
+                )
+                lines.append(
+                    f"    {phase} ({phase_roots} roots) · {plies:.2f} plies · {turns}"
+                )
     if len(latencies) == 2:
         auto, manual = latencies[0], latencies[1]
         lines.append(
@@ -728,16 +750,38 @@ def search_cost(records: Sequence[HeldComparison]) -> list[str]:
     return lines
 
 
+def merge_confirm_retry(
+    primary: HeldComparison, retry: HeldComparison
+) -> HeldComparison:
+    missing = {deal.key for deal in primary.deals if deal.score is None}
+    if (
+        primary.panel != "confirm"
+        or primary.arms is None
+        or primary.arms != retry.arms
+        or primary.environment != retry.environment
+        or not {deal.key for deal in retry.deals} <= missing
+    ):
+        raise ValueError(
+            f"choose one held copy of {primary.population} {primary.panel} {primary.label}"
+            f" (found {primary.path} and {retry.path})"
+        )
+    completed = {deal.key: deal for deal in retry.deals if deal.score is not None}
+    return replace(
+        primary,
+        path=f"{primary.path} · retry {retry.path}",
+        deals=tuple(completed.get(deal.key, deal) for deal in primary.deals),
+        phases=primary.phases + retry.phases,
+        timing_issues=primary.timing_issues + retry.timing_issues,
+    )
+
+
 def summarize(records: Sequence[HeldComparison]) -> str:
     by_arm = defaultdict(dict)
     for record in records:
         key = record.panel, record.label
         if record.population in by_arm[key]:
             earlier = by_arm[key][record.population]
-            raise ValueError(
-                f"choose one held copy of {record.population} {record.panel} {record.label}"
-                f" (found {earlier.path} and {record.path})"
-            )
+            record = merge_confirm_retry(earlier, record)
         by_arm[key][record.population] = record
 
     lines = [

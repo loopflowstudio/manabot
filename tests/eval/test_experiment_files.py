@@ -483,8 +483,8 @@ def test_search_auto_mana_confirmation_pools_decisions_and_root_work() -> None:
         "test-environment",
         (DealResult(1, score=0.5, times=((0.1,) * 20, (0.2,) * 20)),),
         phases=(
-            PhaseWork(0, "early", 4, 20, 16, 2.0, 1.0),
-            PhaseWork(1, "early", 9, 80, 64, 3.0, 1.0),
+            PhaseWork(0, "early", 4, 20, 16, 8.0, 4.0, 4),
+            PhaseWork(1, "early", 9, 80, 64, 27.0, 9.0, 9),
         ),
     )
     fdn = replace(
@@ -493,8 +493,8 @@ def test_search_auto_mana_confirmation_pools_decisions_and_root_work() -> None:
         path="fdn/",
         deals=(DealResult(2, score=1.0, times=((0.5,), (1.0,))),),
         phases=(
-            PhaseWork(0, "late", 1, 20, 14, 6.0, 1.0),
-            PhaseWork(1, "late", 1, 40, 36, 8.0, 1.0),
+            PhaseWork(0, "late", 1, 20, 14, 6.0, 1.0, 1),
+            PhaseWork(1, "late", 1, 40, 36, 8.0, 1.0, 1),
         ),
     )
     pooled = summarize((tla, fdn)).split("Pooled · ")[1]
@@ -503,6 +503,40 @@ def test_search_auto_mana_confirmation_pools_decisions_and_root_work() -> None:
     assert "5 searched roots · 8.0 Commands/root · 6.0 forward rows/root" in pooled
     assert "manual mean/p95 decision latency 238.1/200.0 ms" in pooled
     assert "10 searched roots · 12.0 Commands/root · 10.0 forward rows/root" in pooled
+
+
+def test_search_auto_mana_retry_fills_only_missing_held_deals() -> None:
+    from experiments.search_auto_mana import (
+        HeldComparison,
+        PhaseWork,
+        rollout_arm,
+        summarize,
+    )
+    from manabot.eval.search_benchmark import DealResult
+
+    primary = HeldComparison(
+        "tla",
+        "confirm",
+        "end-of-turn-auto-vs-manual",
+        "first/",
+        "test-environment",
+        (DealResult(1, score=0.5, times=((0.1,) * 4, ())), DealResult(2)),
+        phases=(PhaseWork(0, "early", 4, 16, 14, 12.0, 2.0, 2),),
+        arms=(rollout_arm("end-of-turn", "auto"), rollout_arm("end-of-turn", "manual")),
+    )
+    retry = replace(
+        primary,
+        path="retry/",
+        deals=(DealResult(2, score=1.0, times=((0.4,), ())),),
+        phases=(PhaseWork(0, "early", 1, 4, 4, 3.0, 2.0, 1),),
+    )
+    result = summarize((primary, retry))
+    assert "75.0% [50.0%, 100.0%], 2/2 deals" in result
+    assert "early (5 roots) · 3.00 plies · 1.33 turns" in result
+    with pytest.raises(ValueError, match="choose one held copy"):
+        summarize((primary, replace(retry, deals=primary.deals[:1])))
+    with pytest.raises(ValueError, match="choose one held copy"):
+        summarize((primary, replace(retry, environment="other revision")))
 
 
 def test_search_auto_mana_raw_shard_has_no_search_evidence_column() -> None:
