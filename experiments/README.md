@@ -79,6 +79,7 @@ has not been run, so typing the command again launches what is new.
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
+| [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
 | [search_exit](search_exit.py) | Search Expert Iteration (ExIt) vs continued pure RL at equal compute ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `pure-rl`, `exit-pure`, and `exit-hybrid` from warm `champion-u4000` u1600, two seeds each | 64-deal closed-deck TLA H2H, vs warm start and `native-v4`, Value Lens, and `search_benchmark` `SCREEN` | equal-compute learning curves, paired H2H and behavioral breakdown |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
@@ -321,6 +322,52 @@ launch to the reader with a separate `--run` to pool TLA and FDN and pair
 matched controls from earlier launches. The tree starts at 1,536 Commands.
 Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report
 the observed latency ratio.
+
+### Automatic mana payment in search rollouts and live evals
+
+`experiments/search_auto_mana.py` measures two questions on the `u1868`
+checkpoint across held-out TLA and FDN deals: (1) closed-deck live `auto` vs
+`manual` parity on raw `u1868` (paired win rates, surfaced decisions/game, and
+`games/s` head-to-head and against `native-v4`), and (2) rollout-only
+`ManaPayment::Auto` vs `ManaPayment::Manual` inside `flat_mirror` on live
+`manual` open-deck games across `depth12`, `end-of-turn` (`turns=1`, cap 48),
+and `full-turn-cycle` (`turns=2`, cap 64) at `beta=0.05`, `worlds=32`, and
+`gate="no_mana_payment"` on both arms.
+
+Fetch the TLA and FDN corpora once with the [experiment data workflow](#data),
+then run a local CPU smoke check or read completed Etude launches offline:
+
+```sh
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn --deals 1
+uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
+  --input r2://manabot/jobs/search_auto_mana --run <held-run>
+```
+
+- `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
+  covering both mixed-seat live `auto` vs `manual` vector play and rollout-auto
+  vs rollout-manual search (four replay-verified legs each, zero truncations)
+  with zero cloud spend.
+- `summarize` reads stored Etude runs (repeating `--run` to pool across waves
+  and launches) and reports paired whole-deal bootstrap 95% intervals for live
+  parity (win rates, decisions/game, `games/s`) and search rollouts (paired
+  `auto - manual` differences, Commands and forward rows per searched root,
+  mean/p95 decision latency and in-duel ratios, realized leaf plies by turn
+  phase, and effective turn horizon). Screen slices (16 deals/set) and
+  single-set confirmation slices (32 deals/set) are labelled preliminary beside
+  the pooled 64-deal confirmation headline.
+
+Etude declares `MANABOT_AUTO_MANA_WAVE=live-parity` by default (64 closed-deck
+deals/set, `0..63`, on TLA and FDN). Set `MANABOT_AUTO_MANA_WAVE` to
+`search-tla` (TLA `380..395`), `search-fdn` (FDN `200..215`), or `confirm`
+(32 TLA `404..435` + 32 FDN `224..255`). Wave `confirm` reads
+`MANABOT_AUTO_MANA_HORIZON` (`depth12`, `end-of-turn`, or `full-turn-cycle`)
+to pair the selected horizon's `auto` and `manual` rollout arms head-to-head
+and against `native-v4`. Set `MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
+(default) or `rp-l40s-s6` when submitting via RunPod. See
+[`docs/evaluation.md`](../docs/evaluation.md#rollout-only-automatic-mana-payment)
+for `flat_mirror`'s `rollout_mana_payment` parameter and `CheckpointPlayer`
+seat override semantics.
 
 ### Search Expert Iteration (ExIt) experiment
 

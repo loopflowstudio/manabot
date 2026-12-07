@@ -319,11 +319,11 @@ A caller can supply its own cache to run the entire wave on a chosen device.
 Every maintained evaluation callback runs through `play_deals` (which delegates
 to `manabot.eval.vector.play_pairings` over one `RecordedVectorEnv` per worker).
 `admit_pairing` admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`
-— checkpoints (including `local_update` search and `blank_decision_memory` flat
-in `Player.config`) and code anchors (`heuristic` with `version="native-v4"`,
-`scripted_greedy`, `random`), with no `PlayerRegistration` blob in
-`Player.config`. Code-only matches build their seats without initializing a
-device.
+— checkpoints (including `local_update` search, `blank_decision_memory`, and
+per-seat `mana_payment` overrides flat in `Player.config`) and code anchors
+(`heuristic` with `version="native-v4"`, `scripted_greedy`, `random`), with no
+`PlayerRegistration` blob in `Player.config`. Code-only matches build their
+seats without initializing a device.
 
 Each worker runs one vector at a time with a configurable slot ceiling
 (default 64). It sizes each vector from the remaining legs and backfills
@@ -347,7 +347,22 @@ cleanly (a failed load is never held). A deal encodes at the larger row budget f
 limit across its seated checkpoints. For example, a 512-fact control plays a
 2,048-fact candidate at 2,048. Deals can share a vector when their resulting
 layout, action overflow and decision-memory capture settings match. Each seat
-keeps its own mana settings. [Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
+keeps its own mana settings; a `CheckpointPlayer` may override its checkpoint's
+trained `DecisionSettings.mana_payment` for live vectorized play by setting
+`config={"mana_payment": "auto"}` or `config={"mana_payment": "manual"}`
+(validated as a literal string, leaving replay verification and the opponent
+seat untouched). Because Etude keys a `CheckpointPlayer` by checkpoint bytes
+plus flat `Player.config`, seating the same checkpoint under `"auto"` and
+`"manual"` produces distinct participants in one paired tournament:
+
+```python
+from etude.eval.records import CheckpointPlayer
+
+auto_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "auto"})
+manual_seat = CheckpointPlayer(checkpoint=u1868_ref, config={"mana_payment": "manual"})
+```
+
+[Checkpoint compatibility](observation-and-model.md#observation-limits-and-compatibility)
 
 When a leg finishes, the slot writes one `LegContext`
 (`manabot.sim.card_evidence.LegContext`) to `record.context["evaluation"]` and
@@ -730,10 +745,13 @@ runner. The shared internal harness lives in
 [`manabot/eval/search_benchmark.py`](../manabot/eval/search_benchmark.py) (off
 the published API, no `__all__`, and no backend/Torch/MLX imports);
 [`experiments/search_ladder.py`](../experiments/search_ladder.py) holds the
-pinned deployments, deal panels, CLI, and standing leaderboard schedule, and
+pinned deployments, deal panels, CLI, and standing leaderboard schedule,
 [`experiments/search_u1868_meta.py`](../experiments/search_u1868_meta.py) runs
 strong-policy meta-parameter sweeps and per-bucket lift attribution across TLA
-and FDN.
+and FDN, and
+[`experiments/search_auto_mana.py`](../experiments/search_auto_mana.py)
+benchmarks rollout-only automatic mana payment on live manual games alongside
+closed-deck live `auto` vs `manual` parity.
 
 ### Writing and seating a chooser
 
@@ -1022,6 +1040,70 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   causal lift claims come from matched-deal selective-gate ablations), and exact
   offline `beta` counterfactuals from the stored evidence.
 
+### Rollout-only automatic mana payment
+
+In `flat_mirror`, set `params={"rollout_mana_payment": "auto"}` to let the
+engine auto-pay accepted mana costs inside simulated rollout worlds while
+keeping the live game on the checkpoint's trained `mana_payment` (typically
+`"manual"`). Pair it with `gate="no_mana_payment"` so root `mana_payment`
+prompts skip search without changing the live game record:
+
+```python
+from manabot.eval.search_benchmark import SearchArm
+
+AUTO_ROLLOUT_EOT = SearchArm(
+    algorithm="flat_mirror",
+    params={
+        "worlds": 32,
+        "beta": 0.05,
+        "turns": 1,
+        "depth": 48,
+        "gate": "no_mana_payment",
+        "rollout_mana_payment": "auto",
+    },
+)
+```
+
+Run a local CPU smoke check across both live-parity and rollout-auto fixtures,
+or summarize completed Etude runs across TLA and FDN:
+
+```bash
+uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
+uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
+  --input r2://manabot/jobs/search_auto_mana --run <held-run>
+```
+
+For example, `summarize` formats paired whole-deal win rates (with 95%
+bootstrap intervals), work per searched root (`cmds/root`, `rows/root`), mean
+and p95 decision latency (with in-duel `auto / manual` ratios), realized leaf
+plies by turn phase, and effective turn horizon:
+
+```text
+matchup                          deals  win% (95% CI)          cmds/root  mean_s  p95_s  horizon_t
+eot(auto) vs eot(manual) [H2H]      64  52.3% [47.1%, 57.6%]       284.2   0.412  0.985       1.12
+eot(auto) vs native-v4              64  73.4% [67.8%, 78.9%]       281.0   0.408  0.971       1.11
+eot(manual) vs native-v4            64  71.5% [65.9%, 77.0%]       418.6   0.579  1.384       1.04
+```
+
+- **Rollout override boundary:** `flat_mirror` reads
+  `params["rollout_mana_payment"]` (`"auto"` or `"manual"`; omitted or `None`
+  inherits the live snapshot's setting; any other value raises `ValueError`).
+  When set, restored rollout worlds apply that mode to both seats while the live
+  `Env`, live Commands, root action ordering, and `walk(read_record(...))`
+  replay verification remain unchanged on the live game's `mana_payment`.
+- **Optional cost prompts:** `gate="no_mana_payment"` skips committed
+  `mana_payment` roots (`TAP_FOR_COST`, `WATERBEND`, all-mana-ability prompts,
+  and `MANA_UPFRONT`) while keeping strategic optional `[PayCost, Decline]`
+  prompts (such as Ward or Kicker) searchable; stepping `PayCost` inside an
+  `"auto"` rollout commits the choice and auto-pays on the following tick.
+- **Decision-memory shift:** for a checkpoint trained with
+  `mana_payment="manual"` and `decision_memory_include_own=True`, running under
+  `"auto"` omits the seat's own mana-tap decisions from decision memory after
+  every cast, both inside rollouts and in live-auto games. Measuring live
+  `auto` vs `manual` parity directly on the raw checkpoint via
+  `CheckpointPlayer(..., config={"mana_payment": "auto"})` separates that
+  distribution shift from rollout-only search effects.
+
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
@@ -1044,10 +1126,13 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   `raw` (samples the base policy prior, or picks `argmax(prior)` when
   `params={"greedy": True}`), `flat_mirror` (extracted incumbent from
   `flat_choice`: optional decision-bucket `params={"gate": ...}` defaulting to
-  `"all"`, 1% root probability gate, skip choice, shared world prefix, signed
-  outcomes, either total rollouts via `budget` or per-offer world count via
-  `params={"worlds": ...}` — mutually exclusive — and mirror update defaulting
-  to `beta = 0.02`, overridable via `params={"beta": ...}`), and `mirror_tree`
+  `"all"`, optional rollout payment override
+  `params={"rollout_mana_payment": "auto" | "manual"}` (omitted inherits the
+  live snapshot's `mana_payment`), 1% root probability gate, skip choice, shared
+  world prefix, signed outcomes, either total rollouts via `budget` or per-offer
+  world count via `params={"worlds": ...}` — mutually exclusive — and mirror
+  update defaulting to `beta = 0.02`, overridable via `params={"beta": ...}`),
+  and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
   defaulting to `beta = 0.02`, which expands every root sibling per world even
   past its nominal Command budget). When `params["gate"]` is not `"all"`,
