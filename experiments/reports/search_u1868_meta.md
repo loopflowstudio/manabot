@@ -82,6 +82,13 @@ fixed.
   either eight-shard Blackwell pack or a six-shard L40S fallback. Both
   Blackwell packs have a combined cap of USD 16.80. The preflight ended
   with zero submissions and zero new spend.
+- Later on December 7, mini-heart quoted both eight-shard Blackwell packs at
+  USD 6.05 each before admission. It admitted TLA from `a959e53cb7`, which
+  carries the same evaluation code and worker lock as `dcc5e4d57d`. All
+  eight shards started on `rp-pro6000-s8-8b858b74537c`, and the 0.7.0 reader
+  resolved all eight run and attempt pairs to `rp-pro6000-s8`. The controller
+  refused the FDN re-quote while TLA held the template's single rental. TLA
+  scoring and settled cost are pending.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -91,3 +98,14 @@ fixed.
 | β = 0.25 | `evals-6b614d176b3e` | `evals-497983d84c93` |
 | β = 0.50 | `evals-3048a93d08d1` | `evals-5d0a1b7c970f` |
 | Greedy u1868 | `evals-a0b877df51a8` | `evals-d2f312a0068b` |
+
+| Allocation screen arm | TLA held run |
+| --- | --- |
+| 32 worlds, depth 12 | `evals-bf31a28af486` |
+| 96 total rollouts | `evals-c4271a5343f6` |
+| 128 worlds | `evals-90a024e26428` |
+| Depth 6 | `evals-f50ca1517c71` |
+| Depth 24 | `evals-a16ebcc5f883` |
+| End of turn | `evals-6c0685f32458` |
+| Full turn cycle | `evals-37ac7a317dbf` |
+| Mirror tree | `evals-805997e473a0` |
