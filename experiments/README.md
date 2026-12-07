@@ -155,6 +155,25 @@ preliminary ladders at `u200`/`u400`, plus `u600` cross-arm and cross-seed
 head-to-heads; never `mini-r2`). See the [E3 report](reports/curriculum_2x2.md)
 for the study specification, paired 2×2 contrasts, and findings.
 
+Read the stored scores without starting any games. Pass physical evaluation
+launch or tournament paths relative to the same source used for evaluation:
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.curriculum_2x2 \
+    --source r2://manabot/jobs PATH_TO_EVAL_LAUNCH \
+    > e3-strength.md
+```
+
+For the local smoke, use `--source "$ETUDE_TRACK_DIR"` and the four
+`curriculum_2x2/<format>-native-v4-smoke-…` tournament directories. Each
+should show one complete deal. The readout counts complete, delivered,
+scheduled, and target deals separately. It combines explicitly selected
+retries without counting a deal twice and rejects conflicting scores. The
+factorial estimates use only deals complete in all four arms and leave the
+pooled estimate blank if any required format/seed stratum is empty. Compare
+the deal intervals with the seed gaps and same-arm head-to-heads before
+interpreting an effect.
+
 ### Closed-decklist belief experiment
 
 `experiments/deck_belief.py` compares the format-uniform floor, Full-Corpus

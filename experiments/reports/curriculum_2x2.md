@@ -34,6 +34,9 @@ at u600, with 160 crossed deals per set and seed. Use whole-deal differences
 within each set and seed for intervals on the two main effects and their
 interaction. Report u200/u400 and the u600 cross-arm and cross-seed matches
 separately at 32 deals. A deal counts only if all four legs score.
+The [stored-score readout](../README.md#automated-2x2-curriculum-experiment)
+shows coverage against the target, paired native-v4 effects, and the
+seed-to-seed spread without rerunning any games.
 
 ## Cost and status
 
