@@ -33,3 +33,17 @@ fn rhystic_study_draws_unless_the_caster_pays_one() {
         assert_eq!(hand(&s, 1).len(), before + usize::from(!pay));
     }
 }
+
+/// The payment prompt appears when the trigger resolves, with the spell that
+/// caused it still on the stack.
+#[test]
+fn rhystic_study_trigger_resolves_before_the_spell_that_caused_it() {
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Rhystic Study", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Rhystic Study");
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
+}

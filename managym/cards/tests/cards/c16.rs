@@ -41,6 +41,57 @@ fn kraum_draws_on_the_opponents_second_spell_only() {
     assert_eq!(hand(&s, 1).len(), before + 1, "second spell draws");
 }
 
+/// Kraum triggers once per turn: a third spell draws nothing more.
+#[test]
+fn kraum_triggers_only_once_each_turn() {
+    let mut s = five_color_setup(&[
+        "Kraum, Ludevic's Opus",
+        "Gray Ogre",
+        "Hill Giant",
+        "Swiftfoot Boots",
+    ]);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    let before = hand(&s, 1).len();
+    for name in ["Gray Ogre", "Hill Giant", "Swiftfoot Boots"] {
+        cast(&mut s, name);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(hand(&s, 1).len(), before + 1, "only the second spell draws");
+}
+
+/// The second spell of the turn counts even if the first was cast before
+/// Kraum entered the battlefield.
+#[test]
+fn kraum_counts_a_spell_cast_before_it_entered() {
+    let mut s = five_color_setup(&["Kraum, Ludevic's Opus", "Gray Ogre", "Hill Giant"]);
+    let before = hand(&s, 1).len();
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+/// Kraum's draw resolves while the second spell is still on the stack.
+#[test]
+fn kraum_trigger_resolves_before_the_second_spell() {
+    let mut s = five_color_setup(&["Kraum, Ludevic's Opus", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Kraum, Ludevic's Opus");
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let before = hand(&s, 1).len();
+    let second = cast(&mut s, "Hill Giant");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 1);
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Stack));
+}
+
 /// Scry, then reveal the new top: a land enters tapped, otherwise draw.
 #[test]
 fn thrasios_puts_a_revealed_land_onto_the_battlefield_tapped_else_draws() {

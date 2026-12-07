@@ -1067,3 +1067,48 @@ fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
     move_card(&mut s, konrad_obj, ZoneType::Graveyard);
     check(&mut s, 0, "Konrad's own death");
 }
+
+/// Kenrith's first ability affects only creatures on the battlefield when it
+/// resolves.
+#[test]
+fn kenrith_haste_and_trample_skip_creatures_that_enter_later() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords};
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Kenrith, the Returned King", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "20RGWUB");
+    let kenrith = s.force_permanent_on_battlefield(0, "Kenrith, the Returned King");
+    clear_summoning_sickness(&mut s, kenrith);
+    activate(&mut s, kenrith, 0);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+    assert!(keywords(&s, kenrith).has(Keyword::Trample));
+}
+
+/// A creature that dies at the same time as Konrad still triggers it, once for
+/// each such creature.
+#[test]
+fn syr_konrad_triggers_for_creatures_dying_with_it() {
+    use crate::support::{game::clear_summoning_sickness, play::spend_colorless};
+
+    let mut s = five_color_setup(&[
+        "Syr Konrad, the Grim",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Day of Judgment",
+    ]);
+    let konrad = s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    clear_summoning_sickness(&mut s, konrad);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let life = s.life(1);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Syr Konrad, the Grim")
+        .is_empty());
+    s.assert_life(1, life - 2);
+}

@@ -810,3 +810,39 @@ fn traxos_scourge_of_kroog_untaps_only_for_historic_spells() {
     settle(&mut s);
     assert!(!tapped(&s, traxos), "a historic spell untaps it");
 }
+
+/// Traxos's untap resolves while the historic spell is still on the stack,
+/// and a spell that is legendary and an artifact untaps it once.
+#[test]
+fn traxos_untap_resolves_before_a_legendary_artifact_spell() {
+    use crate::support::{
+        inspect::{tapped, zone_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    let spell = cast(&mut s, "Traxos, Scourge of Kroog");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(!tapped(&s, traxos), "the trigger resolved");
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+}
+
+/// A historic permanent that enters without being cast does not untap Traxos.
+#[test]
+fn traxos_ignores_a_historic_permanent_that_was_not_cast() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Swiftfoot Boots"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    settle(&mut s);
+    assert!(tapped(&s, traxos));
+}

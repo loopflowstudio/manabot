@@ -2,10 +2,10 @@
 
 use crate::support::{
     game::{clear_summoning_sickness, five_color_unfunded_setup},
-    play::{activate, choose_mode, offers_ability, tapped_dual_land_pays_either_color},
+    play::{activate, choose_mode, tapped_dual_land_pays_either_color},
 };
-use managym::state::{game_object::PlayerId, mana::Mana};
 use managym::agent::action::ActionSpaceKind;
+use managym::state::{game_object::PlayerId, mana::Mana};
 
 /// Return to Ravnica's five Guildgates enter tapped, do nothing else as they
 /// enter, are Gates and pay either of their two colors, and no other.
@@ -190,8 +190,7 @@ fn chromatic_lantern_gives_you_and_your_lands_any_color() {
     let theirs = s.force_permanent_on_battlefield(1, "Forest");
     s.pass_priority();
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
-    assert!(offers_ability(&mut s, theirs, 0));
-    activate(&mut s, theirs, 0);
+    crate::support::play::tap_for_mana(&mut s, theirs);
     assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("G"));
 }
 
@@ -206,6 +205,18 @@ fn chromatic_lantern_leaving_removes_only_the_granted_ability() {
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let object = card_of(&s, lantern);
     move_card(&mut s, object, ZoneType::Graveyard);
-    activate(&mut s, mountain, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut s, mountain);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+}
+
+/// Chromatic Lantern adds an ability to lands but changes neither their land
+/// types nor their own mana abilities.
+#[test]
+fn chromatic_lantern_leaves_land_types_alone() {
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let subtypes = s.game().characteristics(mountain).subtypes.clone();
+    assert_eq!(subtypes, ["Mountain"]);
 }

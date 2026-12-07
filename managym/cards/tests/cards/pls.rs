@@ -210,3 +210,44 @@ fn diabolic_intent_sacrifices_a_creature_then_tutors_any_card() {
     crate::support::play::settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Once a card is on offer, the tutor is mandatory: declining is not an option.
+#[test]
+fn diabolic_intent_must_choose_a_card_from_a_nonempty_library() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_cards_with_aliases,
+        play::{cast_owned, select_card},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Diabolic Intent", "Gray Ogre", "Forest", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Diabolic Intent");
+    let mut selections = 0;
+    for _ in 0..60 {
+        let actions = &s.action_space().actions;
+        if actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            assert!(
+                !actions.iter().any(|a| matches!(a, Action::Decline { .. })),
+                "selection offers a decline"
+            );
+            selections += 1;
+            if selections == 2 {
+                return;
+            }
+            let card = offered_cards_with_aliases(&s)[0];
+            select_card(&mut s, card);
+            continue;
+        }
+        let index = actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("tutor selection never offered");
+}

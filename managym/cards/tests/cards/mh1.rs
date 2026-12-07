@@ -402,3 +402,14 @@ fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
     assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
     assert_eq!(hand(&s, 0).len(), cards);
 }
+
+/// Protection from Humans names only the creature type: a spell cast by a
+/// player (not a Human creature) still targets Yawgmoth.
+#[test]
+fn yawgmoth_can_be_targeted_by_a_player_spell() {
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Lightning Bolt"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    crate::support::play::bolt(&mut s, yawgmoth);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::permanent(&s, yawgmoth).damage, 3);
+}

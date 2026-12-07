@@ -662,3 +662,25 @@ fn dovins_veto_counters_a_noncreature_spell() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 20);
 }
+
+/// A counterspell may target Dovin's Veto; Veto isn't countered and still
+/// counters its own target.
+#[test]
+fn dovins_veto_survives_a_counterspell_and_still_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast_owned, settle},
+    };
+    use managym::state::{game_object::PlayerId, target::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dovin's Veto", "Lightning Bolt", "Counterspell"]);
+    let bolt = cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let veto = cast_owned(&mut s, "Dovin's Veto");
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    cast_owned(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(veto)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 20);
+}

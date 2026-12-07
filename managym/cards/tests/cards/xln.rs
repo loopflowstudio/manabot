@@ -659,3 +659,32 @@ fn captain_lannery_storm_attack_trigger_creates_a_treasure() {
     resolve_top(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
+
+/// Treasures sacrificed to cast Lannery don't pump her: she isn't on the
+/// battlefield yet.
+#[test]
+fn captain_lannery_storm_ignores_treasures_sacrificed_to_cast_her() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_named,
+        play::{activate_first, cast, pay_rest, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    for _ in 0..4 {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        let treasure = permanent_named(&s, "Treasure Token");
+        activate_first(&mut s, treasure);
+        crate::support::play::choose_mode(&mut s, 3);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+    cast(&mut s, "Captain Lannery Storm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let captain = s.battlefield_permanents_named(0, "Captain Lannery Storm")[0];
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+}
