@@ -967,9 +967,9 @@ unique. To run an end-to-end local check or slice stored Etude deliveries by
 decision bucket and replay `beta` values offline:
 
 ```bash
-uv run python -m experiments.search_u1868_meta smoke --population tla --deals 1
-uv run python -m experiments.search_u1868_meta smoke --population fdn --deals 1
-uv run --extra evaluation python -m experiments.search_u1868_meta attribute \
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population tla --deals 1
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population fdn --deals 1
+uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta attribute \
   --input r2://manabot/jobs/search_u1868_meta --run <held-run>
 ```
 
@@ -998,12 +998,15 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   not add up.
 - **Held-out metrics and offline `beta` replay:** searched roots record
   `RootEvidence` (`actions`, `prior`, `q_even`, `q_odd`, `terminal_frac`,
-  `leaf_turns`) plus the decision `seed`; skipped roots record `evidence=None`.
-  `attribute` computes held-out split-half `q_lift` (action chosen from even
-  worlds, scored on odd worlds, eliminating same-sample selection bias; roots
-  with `< 2` worlds are excluded), cross-world agreement, effective leaf-turn
-  horizon averaged over rollouts still live at depth (with terminal rollouts
-  reported via `terminal_frac`), common-draw override rate
+  `leaf_turns`) as a JSON column plus the decision `seed`. `prior` spans the
+  full legal policy prefix and the Q arrays follow `actions`, the retained
+  indices. Skipped roots have an empty evidence cell.
+  `attribute` computes held-out split-half `q_lift` by scoring the even-world
+  choice and the common raw draw on odd worlds. It reports the number of roots
+  where both estimates are available. Agreement is the fraction of even- and
+  odd-world choices that agree under the same draw. Effective horizon measures
+  elapsed full turns over rollouts still live at depth, alongside the terminal
+  fraction. The table includes common-draw override rate
   (`a_search != sample_search_target(prior, seed)` beside `!= argmax(prior)`),
   first-divergence win flips on paired `native-v4` legs (descriptive only —
   causal lift claims come from matched-deal selective-gate ablations), and exact
@@ -1086,7 +1089,7 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
     keeps `208..435` eligible on `panel="confirm"` for TLA.
   - **FDN open-deck panels (`search_u1868_meta`):** `200..223` screen and
     `224..255` confirm (disjoint from `fdn_vs_fdn_tla` `0..159`). Pass custom
-    `deal`, `corpus_input`, `eligible` panel bounds, and a matching
+    `deal`, `corpus`, `eligible` panel bounds, and a matching
     `search_environment` to `search_eval_jobs`, alongside a population-aware
     `pairing` callback to `play_search_match`, to run non-TLA populations on
     the same harness.
@@ -1094,7 +1097,7 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   `208..271` for comparison with published arms, and uses a fresh panel from
   `380..435` for promotion.
 - **Records, pairing, and uncertainty.** Decision latency rows (including
-  `DecisionBucket` fields, decision `seed`, and `RootEvidence` arrays on
+  `DecisionBucket` fields, decision `seed`, and encoded `RootEvidence` on
   searched roots), four terminal play receipts, and Command records live under
   one Etude match. `delivery_rows` remains backward-compatible when reading
   historical DuckDB tables that lack the bucket and evidence columns.

@@ -280,12 +280,15 @@ matched-time `mirror_tree`) on the `u1868` checkpoint across held-out TLA
 confirm) open-deck deals, then attributes search lift by `turn_phase ×
 decision_kind` and tests causal selective-search gates:
 
+The CPU smoke uses the held-out pools. Fetch the two corpora once with the
+[experiment data workflow](#data).
+
 ```sh
-uv run python -m experiments.search_u1868_meta smoke --population tla --deals 1
-uv run python -m experiments.search_u1868_meta smoke --population fdn --deals 1
-uv run --extra evaluation python -m experiments.search_u1868_meta summarize \
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population tla --deals 1
+uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population fdn --deals 1
+uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta summarize \
   --input r2://manabot/jobs/search_u1868_meta --run <held-run>
-uv run --extra evaluation python -m experiments.search_u1868_meta attribute \
+uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta attribute \
   --input r2://manabot/jobs/search_u1868_meta --run <held-run>
 ```
 
@@ -304,6 +307,14 @@ uv run --extra evaluation python -m experiments.search_u1868_meta attribute \
   matched `native-v4` legs. See
   [`docs/evaluation.md`](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)
   for bucket definitions, named gates, and `RootEvidence` semantics.
+
+Etude declares the beta screen by default. `MANABOT_SEARCH_WAVE=allocation`
+reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=confirm` and
+`gates` read `MANABOT_SEARCH_WINNER` as a JSON `SearchArm`. Pass each held
+launch to the reader with a separate `--run` to pool TLA and FDN and pair
+matched controls from earlier launches. The tree starts at 1,536 Commands.
+Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report
+the observed latency ratio.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
