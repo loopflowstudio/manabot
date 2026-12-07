@@ -287,6 +287,7 @@ def policy_cache(
     capacity: int = 4,
     *,
     layout: InferenceLayout | None = None,
+    compiled: bool = True,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None
@@ -296,6 +297,7 @@ def policy_cache(
             load_with_precision,
             device=device,
             layout=layout,
+            compiled=compiled,
             profiler=profiler,
             metrics=metrics,
         ),

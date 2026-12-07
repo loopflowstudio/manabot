@@ -41,12 +41,20 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
     from manabot.backends.torch.checkpoint import save_checkpoint
     from manabot.backends.torch.policy import ActorCritic
     from manabot.env.observation import ObservationSpace
+    from manabot.eval import agent_loader
     from manabot.infra.config import ModelConfig, ObservationConfig
     from manabot.infra.identity import file_sha256
     from managym import PlayerConfig
 
     torch.set_num_threads(1)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    load_evaluator = agent_loader.load_evaluator
+
+    def eager_evaluator(*args, compiled, **kwargs):
+        assert not compiled  # CPU alone would mask an accidental CUDA compile request.
+        return load_evaluator(*args, compiled=compiled, **kwargs)
+
+    monkeypatch.setattr(agent_loader, "load_evaluator", eager_evaluator)
     space = ObservationSpace(
         ObservationConfig(mana_payment="manual", mana_floats="usable")
     )
@@ -77,6 +85,7 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
     picked = obs.action_space.actions[choose(env, obs, 456)]
     assert reply.action == ("keep" if picked.mode_index == 0 else "mulligan")
     assert seat.receipt()["checkpoint_sha256"] == file_sha256(path)
+    assert seat.receipt()["compiled"] is False
     assert seat.receipt()["sampling"] == "deterministic"
 
     different = request.model_copy(update={"decks": (deck[1:], deck)})

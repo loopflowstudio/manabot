@@ -1310,7 +1310,7 @@ drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/b
 ## Forge external evaluation
 
 `manabot.eval.forge` plays `managym`'s `native-v4` heuristic or a local Manabot
-checkpoint (with optional PIMC search) against
+checkpoint against
 [Forge](https://github.com/Card-Forge/forge)'s built-in AI (`2.0.16`) inside
 headless Forge. Forge runs as the match referee. On every nontrivial decision,
 Forge sends the viewer-safe board state and legal Forge options over
@@ -1370,7 +1370,9 @@ bridge, but they are too few to compare playing strength.
 
 To smoke-test a local checkpoint, pass `--seat checkpoint` and `--checkpoint`.
 The runner admits the decks against the checkpoint's world binding and records
-the file's SHA-256, backend device, precision, and sampling mode.
+the file's SHA-256, backend device, precision, and sampling mode. Checkpoint
+inference is eager so a cold CUDA compile cannot consume Forge's 30-second
+decision window.
 
 ```sh
 uv run python -m manabot.eval.forge.run \

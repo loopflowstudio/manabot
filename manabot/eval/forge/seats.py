@@ -81,7 +81,7 @@ class EvaluationSeat:
             sampler.admit(config)
         return Match(config).to_rust()
 
-    def receipt(self) -> dict[str, str | None]:
+    def receipt(self) -> dict[str, str | bool | None]:
         sampler = self.sampler
         settings = decision_settings(sampler.space) if sampler else None
         return {
@@ -92,6 +92,7 @@ class EvaluationSeat:
             "checkpoint_sha256": sampler.policy.inputs.sha256 if sampler else None,
             "device": self.device,
             "precision": sampler.policy.key[1] if sampler else None,
+            "compiled": sampler.policy.execution.compiled if sampler else None,
             "sampling": ("deterministic" if sampler.deterministic else "seeded-pcg64")
             if sampler
             else None,
@@ -103,7 +104,8 @@ def checkpoint_seat(
 ) -> EvaluationSeat:
     ref = local_checkpoint_ref(path)
     device = select_device(checkpoints=(ref.path,))
-    policy = policy_cache(device, capacity=1).forward(ref, "float32")
+    # Forge's socket deadline also applies to the first decision of a cold worker.
+    policy = policy_cache(device, capacity=1, compiled=False).forward(ref, "float32")
     sampler = Sampler(
         ref.key, policy, deterministic=deterministic, allow_deck_repetition=True
     )
