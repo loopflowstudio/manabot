@@ -3,10 +3,14 @@
 use super::{Scene, Word};
 #[cfg(feature = "python")]
 use pyo3::{
+    exceptions::{PyKeyError, PyValueError},
+    ffi,
     prelude::*,
     types::{PyBytes, PyDict},
 };
 use std::collections::HashMap;
+#[cfg(feature = "python")]
+use std::{ffi::c_int, sync::Arc};
 
 macro_rules! tables {
     ($($field:ident: $table:ident[$width:literal]),+ $(,)?) => {
@@ -172,12 +176,52 @@ impl PackedScenes {
         }
         batch
     }
+}
 
-    #[cfg(feature = "python")]
-    pub fn tables<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+#[cfg(feature = "python")]
+#[pyclass(name = "_PackedScenes", frozen, module = "managym._managym")]
+pub struct PackedScenesHandle(pub Arc<PackedScenes>);
+
+#[cfg(feature = "python")]
+impl From<PackedScenes> for PackedScenesHandle {
+    fn from(batch: PackedScenes) -> Self {
+        Self(Arc::new(batch))
+    }
+}
+
+#[cfg(feature = "python")]
+#[pymethods]
+#[allow(clippy::useless_conversion)]
+impl PackedScenesHandle {
+    #[staticmethod]
+    fn from_bytes(tables: &Bound<'_, PyDict>) -> PyResult<Self> {
+        let bytes = SceneTable::ALL
+            .into_iter()
+            .map(|table| {
+                let name = table.name();
+                Ok(tables
+                    .get_item(name)?
+                    .ok_or_else(|| PyKeyError::new_err(name))?
+                    .downcast_into::<PyBytes>()?)
+            })
+            .collect::<PyResult<Vec<_>>>()?;
+        PackedScenes::from_raw_bytes(std::array::from_fn(|i| bytes[i].as_bytes()))
+            .map(Self::from)
+            .map_err(PyValueError::new_err)
+    }
+
+    fn table_view(&self, name: &str) -> PyResult<SceneTableView> {
+        let table = SceneTable::ALL
+            .into_iter()
+            .find(|table| table.name() == name)
+            .ok_or_else(|| PyKeyError::new_err(name.to_owned()))?;
+        Ok(SceneTableView(Arc::clone(&self.0), table))
+    }
+
+    fn tables<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let out = PyDict::new_bound(py);
         for table in SceneTable::ALL {
-            let words = self.table_words(table);
+            let words = self.0.table_words(table);
             let bytes = PyBytes::new_bound_with(py, std::mem::size_of_val(words), |bytes| {
                 for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
                     *chunk = word.to_ne_bytes();
@@ -187,5 +231,37 @@ impl PackedScenes {
             out.set_item(table.name(), bytes)?;
         }
         Ok(out)
+    }
+}
+
+#[cfg(feature = "python")]
+#[pyclass(name = "_SceneTableView", frozen, module = "managym._managym")]
+struct SceneTableView(Arc<PackedScenes>, SceneTable);
+
+#[cfg(feature = "python")]
+#[pymethods]
+impl SceneTableView {
+    unsafe fn __getbuffer__(
+        slf: PyRef<'_, Self>,
+        view: *mut ffi::Py_buffer,
+        flags: c_int,
+    ) -> PyResult<()> {
+        let words = slf.0.table_words(slf.1);
+        // The read-only Python view retains this Arc for the life of the buffer.
+        let status = unsafe {
+            ffi::PyBuffer_FillInfo(
+                view,
+                slf.as_ptr(),
+                words.as_ptr().cast_mut().cast(),
+                size_of_val(words) as isize,
+                1,
+                flags,
+            )
+        };
+        if status < 0 {
+            Err(PyErr::fetch(slf.py()))
+        } else {
+            Ok(())
+        }
     }
 }

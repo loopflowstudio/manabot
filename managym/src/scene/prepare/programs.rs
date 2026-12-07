@@ -85,6 +85,25 @@ impl SceneCatalog {
         Ok(catalog)
     }
 
+    #[cfg(feature = "python")]
+    pub fn card_bank(&self) -> Vec<Vec<Vec<(u16, i32)>>> {
+        self.definitions
+            .iter()
+            .map(|rules| {
+                rules
+                    .iter()
+                    .map(|&id| {
+                        self.programs[id]
+                            .text
+                            .iter()
+                            .map(|&[kind, value]| (kind as u16, value))
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     pub(super) fn word(&self, [kind, value]: Token) -> Result<i64, String> {
         self.words
             .get(&[kind, value])

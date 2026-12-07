@@ -5,7 +5,6 @@ from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from random import Random
-from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -29,6 +28,7 @@ from tests.fixtures.scene_nodes import (
     enable_messages,
     offer_edges,
     reordered_opt_rows,
+    replace_packed,
     word,
 )
 
@@ -42,13 +42,7 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
     policy = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
     enable_messages(policy)
 
-    with patch.object(
-        scene_input, "read_numeric", wraps=scene_input.read_numeric
-    ) as read:
-        prepared = policy.prepare_admitted(rows)
-    assert read.call_count == sum(
-        bool(len(values)) for values in prepared.graph.node_values
-    )
+    prepared = policy.prepare_admitted(rows)
     scalar = policy.prepare_many(rows.scenes)
     scalar_graph = policy.pack_inputs(scalar)
     actual = array_fields((prepared.graph, prepared.programs), np.ndarray)
@@ -131,7 +125,7 @@ def test_scene_execution_chunk_scatters_reordered_and_repeated_offers() -> None:
     live = offered >= 0
     assert live.sum() > 1
     offered[live] = offered[live][::-1]
-    reordered = replace(packed, edges=edges)
+    reordered = replace_packed(packed, edges=edges)
     rows = SceneRows(
         (reordered.row(2), reordered.row(0), packed.row(2), reordered.row(2)), 64
     )

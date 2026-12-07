@@ -480,14 +480,14 @@ impl PyVectorEnv {
     }
 
     #[pyo3(signature = (active, capacity, action_overflow, card_frames=false))]
-    fn _scene_rows<'py>(
+    fn _scene_rows(
         &mut self,
-        py: Python<'py>,
+        py: Python<'_>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
         card_frames: bool,
-    ) -> PyResult<(Bound<'py, PyDict>, Vec<(usize, String, String)>)> {
+    ) -> PyResult<(crate::PackedScenesHandle, Vec<(usize, String, String)>)> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
                 "Scene action capacity must be positive",
@@ -512,7 +512,7 @@ impl PyVectorEnv {
                 Ok((batch, errors))
             })
             .map_err(map_write_error)?;
-        Ok((batch.tables(py)?, errors))
+        Ok((batch.into(), errors))
     }
 
     fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {

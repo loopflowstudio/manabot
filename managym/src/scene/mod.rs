@@ -248,11 +248,8 @@ pub struct Scene {
 #[pymethods]
 impl Scene {
     #[staticmethod]
-    fn pack<'py>(
-        py: Python<'py>,
-        scenes: Vec<PyRef<'py, Self>>,
-    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).tables(py)
+    fn pack(scenes: Vec<PyRef<'_, Self>>) -> packed::PackedScenesHandle {
+        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).into()
     }
 
     #[staticmethod]
