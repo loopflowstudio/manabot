@@ -360,7 +360,8 @@ experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs
 training  2 runs, up to 88 machine-hours, $12.00
   tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
   tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
+next: etude run experiments/tla_trial_template.py
+GPU quote: etude run experiments/tla_trial_template.py --gpu NAME --quote
 ```
 
 Set the experiment's spending ceiling, quote and launch training, play the

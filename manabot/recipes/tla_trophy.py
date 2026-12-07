@@ -6,6 +6,7 @@ A trial derives its settings from this baseline and calls train_settings.
 from collections.abc import Callable, Sequence
 from typing import Literal
 
+from etude import Resources
 from etude.jobs import TrainingJob
 from etude.report import Report
 from etude.spec import Input, Variable
@@ -37,6 +38,7 @@ import managym
 
 RECIPE_VERSION = "tla-v3"
 TEACHER = LARGE_40902.player(2000)
+DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
 
 
 class Config(SelfPlayRecipe):
@@ -223,8 +225,9 @@ def training_job[C: Config](
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
     inputs: Sequence[Input] = (),
+    resources: Resources | None = DEFAULT_TRAINING_RESOURCES,
 ) -> TrainingJob[C]:
-    """Declare a training job with its preset's checkpoint grid and caps."""
+    """Declare a training job with its preset's checkpoint grid, caps and machine share."""
     if (config.updates, config.checkpoint_every) != (
         preset.updates,
         preset.checkpoint_every,
@@ -248,6 +251,7 @@ def training_job[C: Config](
         setup=machine_setup(" --extra artifacts"),
         inputs=(corpus_input(), *inputs),
         extras=("artifacts",),
+        resources=resources,
         max_hours=preset.max_hours,
         max_usd=preset.max_usd,
         max_attempts=preset.max_attempts,
