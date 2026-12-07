@@ -1983,12 +1983,16 @@ impl Observation {
                 link.source == permanent.object
                     && game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
             }),
-            counters: permanent
-                .counters
-                .iter()
-                .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
-                .map(|(kind, count)| (kind.name().to_string(), count))
-                .collect(),
+            counters: if permanent.counters.is_empty() {
+                BTreeMap::new()
+            } else {
+                permanent
+                    .counters
+                    .iter()
+                    .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
+                    .map(|(kind, count)| (kind.name().to_string(), count))
+                    .collect()
+            },
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
             attached_to: permanent
@@ -2212,10 +2216,13 @@ impl Observation {
                 .state
                 .object_counters
                 .get(&object_id)
-                .into_iter()
-                .flat_map(|counters| counters.iter())
-                .map(|(kind, count)| (kind.name().to_string(), count))
-                .collect(),
+                .map(|counters| {
+                    counters
+                        .iter()
+                        .map(|(kind, count)| (kind.name().to_string(), count))
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -3252,6 +3259,31 @@ mod characteristics_tests {
             111,
             false,
         )
+    }
+
+    #[test]
+    fn permanent_projects_distinct_combat_seats_after_its_counters_change() {
+        use crate::flow::proposed_event::ProposedDamageTarget;
+
+        let mut game = game();
+        let token = game.create_token("token.spirit", PlayerId(0)).unwrap();
+        let source = game.permanent_object(token);
+        for player in [PlayerId(1), PlayerId(0), PlayerId(1)] {
+            assert!(
+                game.commit_damage(source, ProposedDamageTarget::Player(player), 1, true)
+                    .committed
+            );
+            game.state
+                .change_counters(token, CounterKind::PlusOnePlusOne, 1);
+        }
+        // Damage snapshots retain different powers for the two hits on seat 1.
+        assert_eq!(game.state.turn.combat_hit_sources.len(), 3);
+        game.state.change_counters(token, CounterKind::Charge, 2);
+        let observation = Observation::for_player(&game, PlayerId(0));
+        let row = &observation.agent_permanents[0];
+        assert_eq!(row.combat_damage_to_players, [0, 1]);
+        assert_eq!(row.plus1_counters, 3);
+        assert_eq!(row.counters, [("charge".into(), 2)].into());
     }
 
     #[test]
