@@ -429,7 +429,7 @@ pub(super) struct PlayerPlayRules {
 }
 
 impl PlayerPlayRules {
-    pub(super) fn has_activation_price_modifiers(&self) -> bool {
+    fn has_activation_price_modifiers(&self) -> bool {
         self.activation_cost_modifiers.iter().any(|source| {
             source.modifier.target.is_none()
                 && matches!(source.modifier.change, CostChange::Reduce { .. })
@@ -1515,11 +1515,10 @@ impl Game {
         let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref) else {
             return view;
         };
-        let price_modifiers = self.with_layer_board(|board| {
-            let rules = &board.play_rules[permanent.controller.0];
-            rules.has_activation_price_modifiers()
-        });
-        if !price_modifiers && !view.has_dynamic_activations() {
+        let board = self.layer_board();
+        if !board.play_rules[permanent.controller.0].has_activation_price_modifiers()
+            && !view.has_dynamic_activations()
+        {
             return view;
         }
 
@@ -1527,7 +1526,7 @@ impl Game {
             let ability = &view.activated_abilities[index];
             let cost = ability.mana_cost.clone();
             let cost = if cost.x == 0 {
-                self.price_activation_cost(id, &view, ability, cost, price_modifiers)
+                self.price_activation_cost(&board, id, ability, cost)
             } else {
                 cost
             };

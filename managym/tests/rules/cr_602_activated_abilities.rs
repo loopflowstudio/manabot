@@ -79,6 +79,10 @@ fn cr_602_prices_targeted_activation_after_announcing_x() {
         mode_labels(&s),
         ["X = 0", "X = 1", "X = 2", "X = 3", "X = 4", "X = 5"]
     );
+    // A previously offered X must still be payable when chosen.
+    s.set_player_mana_pool(0, "0");
+    assert_eq!(s.game_mut().step(5).unwrap_err().0, "illegal value of X");
+    s.set_player_mana_pool(0, "1");
     choose_mode(&mut s, 3);
     assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
     assert!(s.choose_target(Target::Permanent(giant)));

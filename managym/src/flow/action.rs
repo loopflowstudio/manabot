@@ -1142,7 +1142,9 @@ impl Game {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
-                    self.has_legal_activation_x(player, permanent_id, ability_index, ability)
+                    self.legal_activation_x_values(player, permanent_id, ability_index, ability)
+                        .next()
+                        .is_some()
                 } else {
                     // The target check above priced each candidate after its reduction.
                     self.activation_priced_by_targets(player, ability)

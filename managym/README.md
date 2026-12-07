@@ -1335,12 +1335,11 @@ zero mana and no mana abilities trigger from that tap.
 Bloom Tenders sharing a controller read one color union per layer board.
 An output restricted to matching permanents checks its predicate at each use.
 A sacrificed source keeps its entry choice for output that depends
-on its chosen color or type. An announced non-mana activated ability likewise
-keeps its finalized definition through X selection, then carries its
-substituted and reduced cost through targeting and payment: if
-paying its mana cost ends a static effect that granted it or shifts ability
-indices on the permanent, the announced ability still goes on the stack (card
-activations still verify the card remains in its activation zone).
+on its chosen color or type. A non-mana activated ability carries its
+announced X and reduced mana cost through targeting and payment. The same
+ability goes on the stack even if paying mana ends the effect that granted
+it or shifts its index on the permanent. Card activations also check that
+the card remains in its activation zone.
 
 For Boolean affordability on independent boards, the engine builds an
 index of equivalent single-unit taps. One permanent has one unit of capacity,

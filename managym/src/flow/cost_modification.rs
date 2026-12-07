@@ -3,7 +3,7 @@
 use super::{
     game::{ActivationSource, CastChoices, Game},
     layers::matches_view,
-    statics::{Asker, Characteristics},
+    statics::{Asker, LayerBoard},
 };
 use crate::state::{
     ability::EffectValue,
@@ -16,7 +16,7 @@ use crate::state::{
     permanent::CounterKind,
     zone::ZoneType,
 };
-use std::{borrow::Cow, iter, sync::Arc};
+use std::{iter, sync::Arc};
 
 /// A functioning battlefield or command-zone modifier, indexed by the payer.
 #[derive(Clone, Debug, PartialEq)]
@@ -340,59 +340,54 @@ impl Game {
 
     pub(super) fn price_activation_cost(
         &self,
+        board: &LayerBoard,
         id: PermanentId,
-        view: &Characteristics,
         ability: &ActivatedAbilityDefinition,
         cost: ManaCost,
-        has_modifiers: bool,
     ) -> ManaCost {
         let permanent = self.live_permanent(id);
         let player = permanent.controller;
         let object = permanent.object;
-        let board = has_modifiers.then(|| self.layer_board());
-        let battlefield = board.iter().flat_map(|board| {
-            board.play_rules[player.0]
-                .activation_cost_modifiers
-                .iter()
-                .filter_map(|source| {
-                    let modifier = &source.modifier;
-                    if modifier.target.is_some()
-                        || !matches!(modifier.change, CostChange::Reduce { .. })
-                    {
-                        return None;
+        let battlefield = board.play_rules[player.0]
+            .activation_cost_modifiers
+            .iter()
+            .filter_map(|source| {
+                let modifier = &source.modifier;
+                if modifier.target.is_some()
+                    || !matches!(modifier.change, CostChange::Reduce { .. })
+                {
+                    return None;
+                }
+                let subject = match &modifier.subject {
+                    CostSubject::Activated {
+                        source: predicate,
+                        ability: kind,
+                        other,
+                    } => {
+                        kind.is_none_or(|kind| ability.is_kind(kind))
+                            && !(*other && source.object == object)
+                            && {
+                                let asker = self.object_predicate_source(
+                                    Asker::Source(source.object),
+                                    predicate,
+                                    |id| Some(board.view(id)),
+                                );
+                                matches_view(self, id, predicate, board.view(id), asker)
+                            }
                     }
-                    let subject = match &modifier.subject {
-                        CostSubject::Activated {
-                            source: predicate,
-                            ability: kind,
-                            other,
-                        } => {
-                            kind.is_none_or(|kind| ability.is_kind(kind))
-                                && !(*other && source.object == object)
-                                && {
-                                    let asker = self.object_predicate_source(
-                                        Asker::Source(source.object),
-                                        predicate,
-                                        |id| Some(board.view(id)),
-                                    );
-                                    matches_view(self, id, predicate, view, asker)
-                                }
-                        }
-                        CostSubject::ThisActivated { ability: kind } => {
-                            source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
-                        }
-                        CostSubject::This | CostSubject::Spells { .. } => false,
-                    };
-                    if !subject
-                        || !self.modifier_condition(modifier, source.controller, source.object)
-                    {
-                        return None;
+                    CostSubject::ThisActivated { ability: kind } => {
+                        source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    mana_reduction(&modifier.change, |value| {
-                        self.bound_value(value, source.controller, Some(source.object), None)
-                    })
+                    CostSubject::This | CostSubject::Spells { .. } => false,
+                };
+                if !subject || !self.modifier_condition(modifier, source.controller, source.object)
+                {
+                    return None;
+                }
+                mana_reduction(&modifier.change, |value| {
+                    self.bound_value(value, source.controller, Some(source.object), None)
                 })
-        });
+            });
         let power_up = (ability.restrictions.power_up
             && permanent.entered_this_turn(self.state.turn.turn_number))
         .then(|| self.copiable_printed(object).mana_cost.as_ref())
@@ -406,30 +401,6 @@ impl Game {
                 .chain(self.own_activation_reductions(player, object, ability))
                 .chain(battlefield),
         )
-    }
-
-    pub(super) fn announced_activation<'a>(
-        &self,
-        id: PermanentId,
-        ability: &'a ActivatedAbilityDefinition,
-        x: u8,
-    ) -> Cow<'a, ActivatedAbilityDefinition> {
-        if ability.mana_cost.x == 0 {
-            return Cow::Borrowed(ability);
-        }
-        let cost = ability.mana_cost.with_x(x);
-        let cost = if let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref)
-        {
-            let board = self.layer_board();
-            let has_modifiers =
-                board.play_rules[permanent.controller.0].has_activation_price_modifiers();
-            self.price_activation_cost(id, board.view(id), ability, cost, has_modifiers)
-        } else {
-            cost
-        };
-        let mut announced = ability.clone();
-        announced.mana_cost = cost;
-        Cow::Owned(announced)
     }
 
     pub(crate) fn activation_priced_by_targets(
