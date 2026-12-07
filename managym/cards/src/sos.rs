@@ -3015,6 +3015,7 @@ fn repartee(program: Vec<Effect>) -> Ability {
                     false,
                 )),
             },
+            owner: Default::default(),
         },
         intervening_if: None,
         program: program.into(),
