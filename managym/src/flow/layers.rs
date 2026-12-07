@@ -824,6 +824,10 @@ impl ReadSet {
         if p.equipped || p.modified {
             fields |= SUBTYPES;
         }
+        // "Modified" counts only Auras its controller controls (CR 700.9).
+        if p.modified {
+            fields |= CONTROL;
+        }
         if !p.colors_any.is_empty() {
             fields |= COLORS;
         }

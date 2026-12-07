@@ -200,16 +200,21 @@ impl PaymentReceipt {
     }
 
     /// CR 707.10: a spell copy carries the original's contributing objects
-    /// but was never cast with the original's mana.
+    /// and whether its mayhem cost was paid, but was never cast, so it keeps
+    /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
-        if self.mana().is_empty() && self.paid().cast_with.is_none() {
-            return self.clone();
-        }
         let mut receipt = Self::default();
-        for paid in self.contributions() {
+        for paid in self
+            .contributions()
+            .iter()
+            .filter(|paid| paid.toward != Toward::WebSlinging)
+        {
             receipt.contribute(paid.object, paid.how, paid.toward);
         }
         receipt.pay_life(self.life());
+        if let Some(keyword) = self.paid().cast_with {
+            receipt.cast_with(keyword);
+        }
         receipt
     }
 

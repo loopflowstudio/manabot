@@ -10755,7 +10755,7 @@ fn traveling_chocobo() -> CardDefinition {
                     PlayScope::LibraryTop { owner: Actor::You },
                     PlayTerms {
                         play_lands: true,
-                        predicate: CardPredicate::subtype("Bird"),
+                        predicate: land_or_bird.clone(),
                         ..PlayTerms::default()
                     },
                 ))),

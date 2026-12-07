@@ -214,7 +214,6 @@ impl PlayPermission<'_> {
             Some(PlayScope::ThisCard(_)) => match self.keyword {
                 Some(PlayKeyword::Flashback) => 4,
                 Some(PlayKeyword::Disturb) => 10,
-                Some(PlayKeyword::Mayhem) => 13,
                 _ => 9,
             },
             Some(PlayScope::Zone {
@@ -930,11 +929,15 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Mayhem),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
-                        (PlayScope::ThisCard(ZoneType::Graveyard), None, PlayLimit::Unlimited) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Graveyard),
+                            None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             Some(PlayKeyword::Disturb),

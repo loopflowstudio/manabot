@@ -968,7 +968,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 60] {
         ),
         (
             "discarded_this_turn",
-            Seen::Via("card column discarded_this_turn"),
+            Seen::Via("cast permission: legal actions offer the mayhem cast only for the discarded card (play route codes 7 and 9)"),
         ),
         (
             "graveyard_arrivals",
