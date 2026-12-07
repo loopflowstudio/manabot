@@ -17,7 +17,6 @@ from pathlib import Path
 from types import ModuleType
 
 from etude.checkpoints import CheckpointRecord
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
 from etude.eval.records import (
     TOURNAMENT_FILE,
@@ -37,7 +36,7 @@ from etude.jobs import (
     checkpoint_inputs,
     evaluation_group,
 )
-from etude.page import experiment_files
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.records import ArtifactRef, Continuation, RunRecord, SourceKey
 from etude.report import Curve, Matches, Ranking, Series
 from etude.train.read import RunData
@@ -276,7 +275,16 @@ def defined_functions(path: Path) -> set[str]:
     }
 
 
-def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
+def experiment_files(directory: Path) -> list[Path]:
+    hooks = {"training_jobs", "eval_jobs", "report"}
+    return [
+        path
+        for path in sorted(directory.glob("*.py"))
+        if not path.name.startswith("_") and defined_functions(path) & hooks
+    ]
+
+
+def test_current_experiment_files_match_inventory() -> None:
     found = {path.stem for path in experiment_files(EXPERIMENTS)}
     assert found - NOT_YET_RUNNABLE == {
         "batched_baseline",

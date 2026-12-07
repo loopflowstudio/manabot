@@ -175,12 +175,11 @@ A win rate can rise while a specific skill is missing. Beside paired win rate:
 
 Train the two-update local recipe, then score its final EMA policy against the
 native heuristic on the selected Allies/Lessons setup using
-`manabot.eval.head_to_head` (requires `--extra evaluation` for Etude
-`evaluating` and DuckDB `statsdb`):
+`manabot.eval.head_to_head`:
 
 ```sh
 uv run etude train manabot/recipes/local.py
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic \
   --deal-seed 101 --out .runs/local-check
@@ -275,7 +274,6 @@ close to initialization while the raw policy is improving.
 
 ## Etude evaluation
 
-Install the evaluation extra with `uv sync --locked --extra evaluation`.
 Etude runs every evaluation as a plain, importable top-level synchronous
 function inside its persistent worker pool: `play(match)` for one match at a
 time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
@@ -612,7 +610,7 @@ and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 raise `ValueError` naming the variable), then the first available device in the
 order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
 unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
+`uv sync --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
 MLX policy casts fixed weights once to the declared dtype and caches the
 encoded catalog. Attention runs eagerly in both precisions. The worker prepares
 the inputs and calls the forward. The checkpoint sampler uses each decision's
@@ -838,7 +836,7 @@ tables:
 
 ```bash
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra evaluation python -m experiments.search_ladder summarize \
+uv run python -m experiments.search_ladder summarize \
   --input .runs/search-ladder --run <held-run>
 ```
 
@@ -868,10 +866,9 @@ probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel. The ladder puts each matchup in a separate
-Etude slot so a stage of three default comparisons (`raw`, `flat_mirror`,
-`mirror_tree`) packs five shards. Quote the
-whole stage before submitting it.
+schedule a fresh promotion panel. The three default comparisons (`raw`, `flat_mirror`,
+`mirror_tree`) produce five matchup shards. Each shard reserves a whole machine.
+Quote the whole stage before submitting it.
 
 `summarize` reads stored tournaments and their deliveries. Repeat `--run` for
 the shards of a ladder stage to pair both anchors on shared complete deals.
@@ -890,14 +887,13 @@ needed for historical stages that lack in-match raw-seat timings). If you use
 the same file.
 
 ```bash
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+uv run etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
+uv run python -m experiments.search_ladder summarize \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run> \
   --comparison top2_flat --target 0.5
-uv run --extra evaluation python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --input .runs/search-ladder --run <held-screen> --stage screen.json \
   --comparison flat --target 0.5
 ```
@@ -910,14 +906,12 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
-For launched Etude timings, run `summarize` and `calibrate` with a client
-compatible with the selected Etude launcher. Use
-`uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
-The reader joins each delivery's worker attempt to its held allocation. Without
-the allocation, the summary shows the original replay scores but cannot verify
-placement or match timing. Historical screens without placement in their
-schedule show their observed latencies, labeled unverified, and cannot set a new
-budget.
+For launched Etude timings, run `summarize` and `calibrate` with the repository's
+locked Etude client. The reader joins each delivery's worker attempt to its held
+allocation. A missing allocation leaves placement and match timing unverified.
+The summary still shows the original replay scores. Historical screens without
+placement in their schedule show their observed latencies, labeled unverified,
+and cannot set a new budget.
 
 Once a screen or confirmation stops, retry missing deals from the original
 Etude stage and exact scoring source with `etude queue --retry-failed`. Keep the
@@ -1030,7 +1024,7 @@ Every maintained evaluator resumes through Etude `evaluating(..., resume=True)`:
 
 ```sh
 # Local head-to-head: re-run against the same --out directory to finish missing or failed deals
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic --deal-seed 101 --deal-seed 102 --out .runs/local-check
 
@@ -1077,7 +1071,7 @@ the card table, render a self-contained HTML page, or audit the blobs by
 replaying the games:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
+uv run python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
 ```
 
 ```json
@@ -1092,9 +1086,9 @@ uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /t
 ```
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
-uv run --extra evaluation python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
+uv run python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
 ```
 
 `data` prints tab-separated rows by default and writes JSON with `--json`.
@@ -1113,7 +1107,7 @@ through `batch_play.play_deals`; checkpoints are seated by their bytes, so a
 resumed tournament keeps its match keys across revisions:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
+uv run python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
 ```
 
 **Columns.** GP (games with the card in deck), OH (opening-hand copies), GD
@@ -1143,7 +1137,7 @@ An existing run keeps its declared rollups, and a changed rollup needs a new
 name. Only games stored with card tables appear on the page. An experiment
 with no such games reports “this experiment has no card evaluations”.
 
-**Arena logs.** `uv run --extra evaluation python -m manabot.eval.cards export-log
+**Arena logs.** `uv run python -m manabot.eval.cards export-log
 --experiment EXP --source .runs/eval --run RUN --game GAME --viewer 0
 --mapping printings.json --out game.log` writes seat 0's
 [Arena-style log](engine-python.md#export-an-arena-style-log) through managym's
