@@ -10322,3 +10322,67 @@ fn the_ten_rings_refills_hand_to_ten_at_end_step() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), 10);
 }
+
+/// Ms. Marvel: a spell targeting a creature you control draws a card and sets
+/// her base power to the hand size until end of turn.
+#[test]
+fn ms_marvel_draws_and_takes_hand_size_power_when_you_target_your_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{cast_owned, settle},
+    };
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Ms. Marvel, Kamala Khan", "Bite Down", "Gray Ogre"]);
+    let marvel = s.force_permanent_on_battlefield(0, "Ms. Marvel, Kamala Khan");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(marvel).power, 1);
+    cast_owned(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(marvel)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let cards = hand(&s, 0).len() as i32;
+    assert!(cards > 0);
+    assert_eq!(s.game().characteristics(marvel).power, cards);
+}
+
+/// Iron Fist gains a tap-for-damage ability only after a spell targets a creature you control.
+#[test]
+fn iron_fist_gains_tap_ability_when_you_target_your_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle},
+    };
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Iron Fist, Living Weapon", "Bite Down", "Gray Ogre"]);
+    let fist = s.force_permanent_on_battlefield(0, "Iron Fist, Living Weapon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(s.game().characteristics(fist).activated_abilities.is_empty());
+    cast_owned(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(fist)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(fist).activated_abilities.len(), 1);
+}
+
+/// Wiccan exiles another nonland, nontoken permanent when you cast a
+/// noncreature spell, and it returns at the next end step.
+#[test]
+fn wiccan_flickers_a_permanent_until_the_next_end_step() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle, target_opponent},
+    };
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Wiccan, Rising Magician", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Wiccan, Rising Magician");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_owned(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    if s.choose_target(Target::Permanent(ogre)) {}
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}

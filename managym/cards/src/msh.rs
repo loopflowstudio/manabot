@@ -30,6 +30,9 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ironheart_clever_champion(),
+        wiccan_rising_magician(),
+        iron_fist_living_weapon(),
+        ms_marvel_kamala_khan(),
         quicksilver_brash_blur(),
         monica_rambeau(),
         construct_a_cosmic_cube(),
@@ -8040,4 +8043,136 @@ fn the_ten_rings() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn spell_targets_your_creature() -> TriggerCondition {
+    TriggerCondition::Casts {
+        owner: Default::default(),
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+        nth: None,
+        targets: SpellTargetFilter::Matches {
+            quantifier: SpellTargetQuantifier::Any,
+            player: None,
+            permanent: Some(TriggerSubject::matching(
+                Actor::You,
+                CardPredicate::creature(),
+                false,
+            )),
+        },
+    }
+}
+
+fn wiccan_rising_magician() -> CardDefinition {
+    let spec = || {
+        TargetSpec::permanent(CardPredicate {
+            token: false,
+            ..CardPredicate::nonland()
+        })
+    };
+    legendary_creature(
+        "msh.wiccan_rising_magician",
+        "5d27ddec-716d-47e5-ac48-365e91b88ff1",
+        "Wiccan, Rising Magician",
+        "{4}{U}",
+        &["Mutant", "Warlock", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(spec()),
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(spec())),
+                        Effect::at_next_end_step(
+                            ObjectSelector::Moved,
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        ),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Flying\nWhenever you cast a noncreature spell, exile another target nonland, nontoken permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn iron_fist_living_weapon() -> CardDefinition {
+    let ping = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::another_target(TargetSpec::any_target(), |spec| {
+            vec![Effect::deal_damage(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                ObjectSelector::Target(spec),
+            )]
+        })],
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.iron_fist_living_weapon",
+        "5cc2d948-ac8b-4466-b604-3fabc0ab6bb9",
+        "Iron Fist, Living Weapon",
+        "{2}{R}",
+        &["Human", "Warrior", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: spell_targets_your_creature(),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::GrantActivated(Box::new(ping)),
+                )]
+                .into(),
+            }],
+            text_box: "Whenever you cast a spell that targets a creature you control, Iron Fist gains \"{T}: Iron Fist deals damage equal to his power to any other target\" until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ms_marvel_kamala_khan() -> CardDefinition {
+    let hand = EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand);
+    legendary_creature(
+        "msh.ms_marvel_kamala_khan",
+        "9dd2d627-10fc-4045-8545-03bcf75e60ca",
+        "Ms. Marvel, Kamala Khan",
+        "{2}{U}",
+        &["Mutant", "Inhuman", "Hero"],
+        (1, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Vigilance]),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
+            ))],
+            abilities: vec![Ability::Triggered {
+                condition: spell_targets_your_creature(),
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                            StaticScope::This,
+                            None,
+                            vec![Modification::SetBasePt {
+                                power: Some(hand),
+                                toughness: None,
+                            }],
+                        ))),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Reach, vigilance\nYou have no maximum hand size.\nEmbiggen Fist \u{2014} Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\"".into(),
+            ..Default::default()
+        },
+    )
 }
