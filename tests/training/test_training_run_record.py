@@ -13,7 +13,7 @@ from unittest.mock import Mock
 from etude.errors import LauncherError
 from etude.launch.storage.files import select_output
 from etude.out import MEMBERSHIP, OutFiles
-from etude.records import Continuation
+from etude.records import Continuation, RunRecord
 from etude.run import sync
 from etude.spec import Input
 from etude.storage import DirectoryStorage, run_prefix
@@ -420,7 +420,7 @@ def test_child_retains_inherited_save_after_parent_recovery(
     monkeypatch.delenv("ETUDE_OUT", raising=False)
     with open_run(run=parent_address) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None and parent.id == parent_address
         parent_out = run.out
     parent_records = parent_out / parent_path
@@ -856,7 +856,7 @@ def test_continued_child_uses_inputs_bound_to_the_inherited_save(
         seed=SEED,
     ) as run:
         self_play(settings, run, updates=1)
-        parent = run.files.run_file()
+        parent = RunRecord.read(run.files.root)
         assert parent is not None
         parent_out = run.out
 
