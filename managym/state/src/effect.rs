@@ -110,6 +110,9 @@ pub enum Modification<N = i32> {
     /// Rules effect: doesn't untap during its controller's untap step
     /// (CR 502.3).
     DoesntUntap,
+    /// Rules effect: it can't become untapped, by the untap step or any
+    /// effect (CR 101.2); a stun counter on it stays (CR 122.1d).
+    CantBecomeUntapped,
     /// The Mount is saddled (CR 702.171b): a designation with no rules
     /// meaning of its own, read by "while saddled" abilities.
     Saddled,
@@ -295,6 +298,7 @@ impl<N> Modification<N> {
             Self::CantBeBlocked => Modification::CantBeBlocked,
             Self::CantBlock => Modification::CantBlock,
             Self::DoesntUntap => Modification::DoesntUntap,
+            Self::CantBecomeUntapped => Modification::CantBecomeUntapped,
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,

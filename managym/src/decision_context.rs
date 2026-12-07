@@ -739,6 +739,8 @@ impl Game {
                     }
                     None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
                 },
+                CostComponent::ReturnToHand(_) =>
+                    ("additional_cost", "Choose a permanent to return to its owner's hand. The selection is reserved until the announced payment completes."),
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>

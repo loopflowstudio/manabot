@@ -1357,6 +1357,7 @@ class Permanent:
     exhausted_abilities: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
+    counters_put_this_turn: list[str]
     once_each_turn_used: int
     granted_firebending: int
     chosen: str | None

@@ -250,6 +250,11 @@ impl ZoneEntry {
             source_identity: Some(AbilitySource::exact(source)),
             kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
             x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+            spent: self
+                .spell
+                .as_ref()
+                .and_then(|spell| spell.payment.clone())
+                .unwrap_or_default(),
             ..EffectFrame::new(controller, Vec::new())
         }
     }
@@ -268,14 +273,24 @@ impl ZoneEntry {
         self.face_down || self.face == EntryFace::Manifested
     }
 
-    /// Apply entry counters granted by the mana spent to cast this spell.
-    pub(crate) fn from_spell(controller: PlayerId, spell: SpellEntry) -> Self {
+    /// Apply entry counters granted by the mana spent to cast this spell and
+    /// any stack-bound entry counter grants.
+    pub(crate) fn from_spell(
+        controller: PlayerId,
+        spell: SpellEntry,
+        extra_entry_counters: Option<&Counters>,
+    ) -> Self {
         let mut counters = Counters::default();
         if let Some(receipt) = &spell.payment {
             counters.change(
                 CounterKind::PlusOnePlusOne,
                 i32::from(receipt.entry_counters()),
             );
+        }
+        if let Some(extra) = extra_entry_counters {
+            for (kind, count) in extra.iter() {
+                counters.change(kind, count);
+            }
         }
         Self {
             controller: Some(controller),
@@ -780,6 +795,7 @@ impl ReplacementCandidate {
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
+                DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
                     format!("Prevent the damage and remove {} counters", kind.name())
@@ -851,6 +867,10 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    /// The permanent healed by this replacement, even if a later replacement
+    /// redirects the damage to a different recipient.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    heal_prior: Option<ObjectId>,
     /// The instructions a draw replacement runs in place of this draw
     /// (CR 614.1a), as the replacement's source controller. Draws among them
     /// carry this event's applied replacements (CR 614.5).
@@ -1048,6 +1068,9 @@ impl EventBatch {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) enum EventBinding {
     None,
+    /// A `PutCounters` instruction: `Condition::CountersPut` reads whether any
+    /// counter was placed.
+    CountersPut,
     Moved {
         linked: Option<(crate::state::ability::LinkedAbilitySource, bool)>,
         shuffle: bool,
@@ -1419,6 +1442,7 @@ impl Game {
             entry_payment: None,
             prevented: shield_removal.is_some(),
             counter_removal: shield_removal,
+            heal_prior: None,
             instead: None,
             reflexive: None,
             exile_link: None,
@@ -1784,6 +1808,19 @@ impl Game {
         // Departure LKI and look-back sources still see both kinds of counters.
         if matches!(batch.binding, EventBinding::Deaths) {
             self.annihilate_opposing_counters();
+        }
+        // Heal removes damage marked before this batch, so simultaneous damage
+        // from several sources at once still accumulates (CR 120.3).
+        for pending in &batch.events {
+            if let (Some(object), ProposedEvent::Damage { amount, .. }) =
+                (pending.heal_prior, &pending.event)
+            {
+                if *amount > 0 && !pending.prevented {
+                    if let Some(id) = self.state.permanent_of(object) {
+                        self.state.clear_damage(id);
+                    }
+                }
+            }
         }
         for (pending, departing_lki) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3013,7 +3050,7 @@ impl Game {
                 kind,
                 provenance,
                 delta,
-                ..
+                by,
             } if *delta > 0 => {
                 let Ok(id) = self.lookup_current_permanent(*target) else {
                     return Vec::new();
@@ -3025,6 +3062,7 @@ impl Game {
                 self.counter_replacements(
                     controller,
                     provenance.is_effect(),
+                    *by,
                     |source, affected, predicate| {
                         affected.is_none_or(|k| k == *kind)
                             && self.permanent_matches_predicate(
@@ -3142,6 +3180,7 @@ impl Game {
             candidates.extend(self.counter_replacements(
                 self.entry_controller(object, entry),
                 true,
+                Some(self.entry_controller(object, entry)),
                 |source, affected, predicate| {
                     entry
                         .counters
@@ -3158,12 +3197,15 @@ impl Game {
         &'a self,
         controller: PlayerId,
         from_effect: bool,
+        by: Option<PlayerId>,
         applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
             + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
-        self.matching_replacements(Some(controller), move |source, _, effect| {
-            matches!(effect, ReplacementEffect::ModifyCounters { kind, predicate, effects_only, .. }
-                if (!effects_only || from_effect) && applies(source, *kind, predicate))
+        self.matching_replacements(Some(controller), move |source, you, effect| {
+            matches!(effect, ReplacementEffect::ModifyCounters { kind, predicate, effects_only, who, .. }
+                if (!effects_only || from_effect)
+                    && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
+                    && applies(source, *kind, predicate))
         })
     }
 
@@ -3624,6 +3666,14 @@ impl Game {
         if filter.this {
             return damage_source == Some(replacement_source);
         }
+        if filter.attached {
+            let host = self
+                .state
+                .permanent_of(replacement_source)
+                .and_then(|id| self.attached_permanent(id))
+                .and_then(|id| self.permanent_object(id));
+            return damage_source.is_some() && damage_source == host;
+        }
         (filter.by == Actor::AnyPlayer
             || source_controller.is_some_and(|p| filter.by.includes(controller, p)))
             && filter.predicate.as_ref().is_none_or(|predicate| {
@@ -3781,6 +3831,11 @@ impl Game {
                     *amount = amount.saturating_add(added);
                 }
                 DamageTransform::Add(_) => {}
+                DamageTransform::HealPriorDamage => {
+                    if let ProposedDamageTarget::Object(object) = *target {
+                        pending.heal_prior = Some(object);
+                    }
+                }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable = !self.damage_can_be_prevented();
                     pending.counter_removal = Some(PreventedCounterRemoval {
@@ -4048,10 +4103,8 @@ impl Game {
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
-        if kind == CounterKind::Lore {
-            if let Some(saga) = self.permanent_object(permanent) {
-                self.state.turn.record_lore_counter(saga, by);
-            }
+        if let Some(object) = self.permanent_object(permanent) {
+            self.state.turn.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
             permanent,
@@ -4340,6 +4393,7 @@ mod tests {
                             predicate: CardPredicate::default(),
                             multiplier,
                             additional,
+                            who: crate::state::ability::Actor::AnyPlayer,
                         }];
                 }
                 let mut batch = game.event_batch(
@@ -4398,6 +4452,54 @@ mod tests {
                 );
                 assert_eq!(provenance.replaced, modified || cause == EventCause::Effect);
             }
+        }
+    }
+
+    #[test]
+    fn counter_replacement_who_scopes_to_the_player_putting_the_counters() {
+        use crate::state::ability::Actor;
+        use crate::state::card::ReplacementEffect;
+        use crate::state::predicate::CardPredicate;
+        for (by, expected) in [(PlayerId(0), 2), (PlayerId(1), 1)] {
+            let (mut game, target) = game_with_ogre();
+            let source = game
+                .scenario_force_battlefield(PlayerId(0), "Mountain", true)
+                .unwrap();
+            let object = game.state.permanents[source].as_ref().unwrap().object;
+            game.state[object].replacement_effects = vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: None,
+                predicate: CardPredicate::default(),
+                multiplier: 1,
+                additional: 1,
+                who: Actor::You,
+            }];
+            let mut batch = game.event_batch(
+                EventBinding::None,
+                [ProposedEvent::CounterChange {
+                    target: game.permanent_object(target).unwrap(),
+                    kind: CounterKind::Loyalty,
+                    delta: 1,
+                    by: Some(by),
+                    provenance: CounterProvenance::new(EventCause::Effect),
+                }],
+            );
+            while let super::BatchProgress::Decision(decision) =
+                game.advance_event_batch(&mut batch, None)
+            {
+                let super::Decision::OrderReplacement { candidates, .. } = *decision else {
+                    panic!("expected a replacement choice")
+                };
+                game.choose_replacement(&mut batch, &candidates[0]);
+            }
+            assert_eq!(
+                game.state.permanents[target]
+                    .as_ref()
+                    .unwrap()
+                    .counter_count(CounterKind::Loyalty),
+                expected,
+                "counters put by player {by:?}"
+            );
         }
     }
 

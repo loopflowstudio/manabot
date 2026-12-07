@@ -473,12 +473,13 @@ pub struct TurnState {
     )]
     pub crewed_this_turn: Vec<(ObjectId, ObjectId)>,
     /// Exact battlefield appearances each player put a lore counter on this
-    /// turn, sorted and deduplicated; a Saga's entry counter included.
+    /// `(permanent_object, by_player, kind)` for counters put on permanents this
+    /// turn, sorted and deduplicated; entry counters included (CR 122.6).
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    pub lore_counters_put_this_turn: Vec<(ObjectId, PlayerId)>,
+    pub counters_put_this_turn: Vec<(ObjectId, PlayerId, crate::state::permanent::CounterKind)>,
     /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
@@ -538,14 +539,16 @@ impl TurnState {
     /// turn, in seat order. A later appearance of the same card is a new
     /// object with no hits (CR 400.7).
     pub fn combat_players(&self, source: ObjectId) -> Vec<PlayerId> {
-        let mut players: Vec<PlayerId> = self
+        let mut players = Vec::new();
+        for hit in self
             .combat_hit_sources
             .iter()
             .filter(|hit| hit.source.object == source)
-            .map(|hit| hit.player)
-            .collect();
-        players.sort_unstable();
-        players.dedup();
+        {
+            if let Err(index) = players.binary_search(&hit.player) {
+                players.insert(index, hit.player);
+            }
+        }
         players
     }
 
@@ -641,16 +644,63 @@ impl TurnState {
         }
     }
 
-    pub(crate) fn record_lore_counter(&mut self, saga: ObjectId, by: PlayerId) {
-        if let Err(index) = self.lore_counters_put_this_turn.binary_search(&(saga, by)) {
-            self.lore_counters_put_this_turn.insert(index, (saga, by));
+    pub fn record_counter_put(
+        &mut self,
+        object: ObjectId,
+        by: PlayerId,
+        kind: crate::state::permanent::CounterKind,
+    ) {
+        if let Err(index) = self
+            .counters_put_this_turn
+            .binary_search(&(object, by, kind))
+        {
+            self.counters_put_this_turn
+                .insert(index, (object, by, kind));
         }
     }
 
-    pub fn put_lore_counter_on(&self, by: PlayerId, saga: ObjectId) -> bool {
-        self.lore_counters_put_this_turn
-            .binary_search(&(saga, by))
-            .is_ok()
+    /// `(by_player, kind)` entries recorded on `object` this turn, in sorted order.
+    pub fn counters_put_entries(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = (PlayerId, crate::state::permanent::CounterKind)> + '_ {
+        let start = self
+            .counters_put_this_turn
+            .partition_point(|&(obj, _, _)| obj < object);
+        self.counters_put_this_turn[start..]
+            .iter()
+            .take_while(move |&&(obj, _, _)| obj == object)
+            .map(|&(_, player, kind)| (player, kind))
+    }
+
+    /// Kinds `by` put on `object` this turn, in kind order.
+    pub fn counters_put_by(
+        &self,
+        object: ObjectId,
+        by: PlayerId,
+    ) -> impl Iterator<Item = crate::state::permanent::CounterKind> + '_ {
+        let start = self
+            .counters_put_this_turn
+            .partition_point(|&(obj, player, _)| (obj, player) < (object, by));
+        self.counters_put_this_turn[start..]
+            .iter()
+            .take_while(move |&&(obj, player, _)| obj == object && player == by)
+            .map(|&(_, _, kind)| kind)
+    }
+
+    pub fn put_counter_on(
+        &self,
+        by: PlayerId,
+        object: ObjectId,
+        kind: Option<crate::state::permanent::CounterKind>,
+    ) -> bool {
+        match kind {
+            Some(kind) => self
+                .counters_put_this_turn
+                .binary_search(&(object, by, kind))
+                .is_ok(),
+            None => self.counters_put_by(object, by).next().is_some(),
+        }
     }
 
     /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
@@ -681,7 +731,7 @@ impl TurnState {
 
             attacks_this_turn: Vec::new(),
             crewed_this_turn: Vec::new(),
-            lore_counters_put_this_turn: Vec::new(),
+            counters_put_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             combat_hit_sources: Vec::new(),
             history: Default::default(),
@@ -898,7 +948,7 @@ impl TurnState {
         self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
-        self.lore_counters_put_this_turn.clear();
+        self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
         let active_player = self.active_player;

@@ -222,6 +222,7 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
             predicate: CardPredicate::default(),
             multiplier: 1,
             additional: 1,
+            who: managym::state::ability::Actor::AnyPlayer,
         });
     let spell = cast(&mut s, "Chandra, Torch of Defiance");
     (s, spell)

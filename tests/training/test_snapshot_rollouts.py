@@ -127,10 +127,12 @@ def small_agent(
     space: ObservationSpace | None = None,
     *,
     kind: Literal["scalar", "categorical_wdl"] = "scalar",
+    hidden_dim: int = 16,
 ) -> ActorCritic:
+    """Small ActorCritic for rollout tests; width 16 avoids all-dead ReLU value heads when catalog growth shifts RNG draws."""
     return ActorCritic(
         space if space is not None else ObservationSpace(),
-        ModelConfig(attention_on=False, hidden_dim=8, value_kind=kind),
+        ModelConfig(attention_on=False, hidden_dim=hidden_dim, value_kind=kind),
     )
 
 

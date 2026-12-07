@@ -1291,10 +1291,14 @@ Three scopes are available through `--subset`:
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
-earlier fixed-villain, six-family suite failed calibration. The 40-position
-win-or-lose launch has its own held-out comparison.
+earlier fixed-villain, six-family suite failed calibration. On the retained
+TLA cohort, the 91-position `tla` subset tracks held-out win rate for `w160l8`
+(Spearman ρ 0.93) but not for `w64` (ρ 0.01), whose solve rate stays flat after
+update 100 while its win rate keeps rising. Read the suite per category and
+pair it with tournaments.
 [Earlier calibration](../experiments/reports/tactics_calibration.md),
-[Win-or-lose calibration](../experiments/reports/tactics_win_or_lose_calibration.md).
+[Win-or-lose calibration](../experiments/reports/tactics_win_or_lose_calibration.md),
+[91-position recalibration](../experiments/reports/tactics_recalibration.md).
 
 ### Score a checkpoint
 

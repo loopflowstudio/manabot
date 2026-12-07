@@ -476,6 +476,12 @@ impl Effects {
                     on,
                     kind: CounterKind::PlusOnePlusOne,
                     amount,
+                }
+                | Effect::MoveCounters {
+                    to: on,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: amount,
+                    ..
                 } => {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);
@@ -518,7 +524,9 @@ impl Effects {
                             self.remove(affected, Removal::Disable)
                         }
                         Modification::CantBlock => self.remove(affected, Removal::CantBlock),
-                        Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
+                        Modification::DoesntUntap | Modification::CantBecomeUntapped => {
+                            self.remove(affected, Removal::Freeze)
+                        }
                         Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
                             self.animates_source |= matches!(affected, ObjectSelector::This);
@@ -681,7 +689,8 @@ impl Profile {
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
-                    subject: TriggerSubject::This
+                    subject: TriggerSubject::This,
+                    ..
                 }
             ) {
                 profile.entry_bonus += impact;
@@ -723,7 +732,9 @@ impl Profile {
                         attached_removal = match rule.kind {
                             Restriction::CantAttackOrBlock
                             | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
-                            Restriction::DoesntUntap => Some(Removal::Freeze),
+                            Restriction::DoesntUntap | Restriction::CantBecomeUntapped => {
+                                Some(Removal::Freeze)
+                            }
                             _ => attached_removal,
                         };
                     }
@@ -760,6 +771,12 @@ impl Profile {
                         Modification::DoesntUntap => {
                             attached_removal = Some(Removal::Freeze);
                             profile.attached_restrictions.push(Restriction::DoesntUntap);
+                        }
+                        Modification::CantBecomeUntapped => {
+                            attached_removal = Some(Removal::Freeze);
+                            profile
+                                .attached_restrictions
+                                .push(Restriction::CantBecomeUntapped);
                         }
                         Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),
