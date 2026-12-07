@@ -1776,6 +1776,28 @@ fn msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
     }
 }
 
+/// The MSH-03 check lands tap for colors only once they entered this turn or
+/// you control a basic land (a nonbasic land with a basic type is not enough).
+#[test]
+fn msh_check_lands_need_a_basic_land_or_a_fresh_entry() {
+    use crate::support::{game::five_color_unfunded_setup, play::{castable, play_land}};
+    let mut s = five_color_unfunded_setup(&["Dark Fortress", "Typhoid Rats"]);
+    let land = play_land(&mut s, "Dark Fortress");
+    let rats = force_new_card_in_hand(&mut s, 0, "Typhoid Rats");
+    // Entered this turn: colored mana is available.
+    assert!(castable(&mut s, rats));
+    // A later turn without a basic land: only {C}.
+    s.game_mut().state.permanents[land].as_mut().unwrap().entry_turn = 0;
+    assert!(!castable(&mut s, rats));
+    // Another check land is not a basic land.
+    let other = s.force_permanent_on_battlefield(0, "Dark Fortress");
+    s.game_mut().state.permanents[other].as_mut().unwrap().entry_turn = 0;
+    assert!(!castable(&mut s, rats));
+    // A basic land turns the colors on.
+    s.force_permanent_on_battlefield(0, "Forest");
+    assert!(castable(&mut s, rats));
+}
+
 /// Jennifer Walters (and She-Hulk) shut opponents out of casting only on
 /// their controller's turn.
 #[test]

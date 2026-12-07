@@ -109,6 +109,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(teamwork_cards())
     .chain(power_up_cards())
     .chain(gain_lands())
+    .chain(basic_check_lands())
     .collect()
 }
 
@@ -213,6 +214,62 @@ fn gain_lands() -> Vec<CardDefinition> {
             "Subterranean Cavern",
             ["B", "G"],
         ),
+    ]
+}
+
+/// A land of the MSH-03 cycle: taps for {C}, or for either of two colors
+/// only if it entered this turn or you control a basic land.
+fn basic_check_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let text_box = format!(
+        "{{T}}: Add {{C}}.\n{{T}}: Add {{{}}} or {{{}}}. Activate only if this land entered this turn or if you control a basic land.",
+        colors[0], colors[1]
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::AnyOf(vec![
+                        Condition::SourceMatches(CardPredicate {
+                            entered_this_turn: true,
+                            ..Default::default()
+                        }),
+                        Condition::at_least(
+                            ObjectSelector::each_you_control(CardPredicate::basic_land()).count(),
+                            1,
+                        ),
+                    ])),
+                    ..Default::default()
+                },
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn basic_check_lands() -> Vec<CardDefinition> {
+    vec![
+        basic_check_land("msh.dark_fortress", "c16fd43c-7c47-4c1b-860f-91146532e89d", "Dark Fortress", ["B", "R"]),
+        basic_check_land("msh.gathering_place", "081cdbd0-5081-4a9e-90ba-f5baf4ac137e", "Gathering Place", ["G", "W"]),
+        basic_check_land("msh.gleaming_bastion", "c9131bf5-17e3-4aa6-97ed-ed6426b247d0", "Gleaming Bastion", ["W", "U"]),
+        basic_check_land("msh.hidden_lair", "0742ddb6-71ed-444e-91ad-84f876725a4a", "Hidden Lair", ["U", "B"]),
+        basic_check_land("msh.training_compound", "c91e28db-307f-462a-88aa-581d10e77f10", "Training Compound", ["R", "G"]),
     ]
 }
 
