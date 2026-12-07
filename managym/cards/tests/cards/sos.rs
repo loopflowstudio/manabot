@@ -4253,6 +4253,49 @@ fn conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step() {
     assert_eq!(s.battlefield_permanents_named(1, "Runeclaw Bear").len(), 1);
 }
 
+/// An exiled creature's Aura goes to the graveyard, its Equipment becomes
+/// unattached, and the creature returns as a new object without counters.
+#[test]
+fn conciliators_duelist_exile_resets_attachments_counters_and_identity() {
+    use crate::support::{game::{move_to_hand, set_counters}, inspect::counters_of};
+    use managym::state::{game_object::AttachmentTarget, permanent::CounterKind};
+
+    let mut s = response_priority_setup(&[
+        "Conciliator's Duelist",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Pacifism",
+        "Trusty Boomerang",
+    ]);
+    s.force_permanent_on_battlefield(0, "Conciliator's Duelist");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let bear_card = card_of(&s, bear);
+    set_counters(&mut s, bear, CounterKind::PlusOnePlusOne, 2);
+    let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
+        let id = s.force_permanent_on_battlefield(1, name);
+        s.game_mut().state.permanents[id].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(bear_card));
+        id
+    });
+    let aura_card = card_of(&s, aura);
+
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let returned = s.battlefield_permanents_named(1, "Runeclaw Bear");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(counters_of(&s, returned[0], CounterKind::PlusOnePlusOne), 0);
+    assert_ne!(card_of(&s, returned[0]), bear_card, "it returns as a new object");
+}
+
 /// Striking Palette copies the next instant or sorcery even when it has no
 /// targets to choose new ones for.
 #[test]
