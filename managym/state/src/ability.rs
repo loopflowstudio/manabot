@@ -3464,6 +3464,16 @@ pub enum Effect {
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
+    /// "[Player] exiles cards from the top of their library until they
+    /// exile a [predicate] card": each player `player` names exiles in turn,
+    /// then `effects` run with the matching card bound as `Selected` and the
+    /// cards exiled before it as `Unselected`. The cards are in exile; with
+    /// no match, the whole library is exiled and `Selected` is empty.
+    ExileUntil {
+        player: PlayerSelector,
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
     /// discards it. With `optional` ("you may choose"), the controller may
@@ -5044,6 +5054,7 @@ impl Effect {
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
             | Self::RevealUntil { effects, .. }
+            | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
             Self::Modal(Modes { modes, .. }) => modes.iter().flatten().any(test),
@@ -5308,6 +5319,7 @@ impl Effect {
             | Effect::EachPlayerChooses { effects, .. }
             | Effect::OpponentChoosesRevealed { effects, .. }
             | Effect::RevealUntil { effects, .. }
+            | Effect::ExileUntil { effects, .. }
             | Effect::ChooseValue { effects, .. }
             | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
             Effect::BecomeCopy { .. }

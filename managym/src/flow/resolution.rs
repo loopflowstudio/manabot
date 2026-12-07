@@ -3427,6 +3427,26 @@ impl Game {
                 frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
                 None
             }
+            Effect::ExileUntil {
+                player,
+                predicate,
+                effects,
+            } => {
+                let players: Vec<_> = self.selected_players(player, frame).collect();
+                let (mut found, mut passed) = (None, Vec::new());
+                for player in players {
+                    let (exiled, hit) = self.exile_until(player, |game, top| {
+                        game.object_matches_predicate(top, predicate, Asker::Frame(frame))
+                    });
+                    passed.extend(exiled);
+                    found = hit;
+                }
+                if let Some(hit) = found {
+                    passed.retain(|&object| object != hit);
+                }
+                frame.select_scope(found.into_iter().collect(), passed, None, effects.clone());
+                None
+            }
             Effect::RevealHandDiscardChosen {
                 predicate,
                 optional,

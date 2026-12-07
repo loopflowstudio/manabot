@@ -11341,3 +11341,55 @@ fn zemo_connives_when_you_cast_a_black_spell_from_your_hand() {
     crate::support::play::resolve_until_priority(&mut s);
     assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Library), library - 1, "Zemo connived: drew a card");
 }
+
+/// Black Widow's trigger exiles the defender's top cards through the first
+/// nonland; taking the +1/+1 counter forgoes the cast, declining grants it
+/// (CR 608.2d: with her gone the counter is impossible, so the cast stays).
+fn black_widow_connects(take_counter: bool) -> (Table, PermanentId, Vec<ObjectId>) {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_library_top},
+        play::{attack_with, pass_until, select_card},
+    };
+    use managym::agent::action::ActionType;
+    let mut s = five_color_unfunded_setup(&["Black Widow, Super Spy", "Gray Ogre"]);
+    let widow = s.force_permanent_on_battlefield(0, "Black Widow, Super Spy");
+    let pinned = pin_library_top(&mut s, 1, &["Forest", "Forest", "Gray Ogre"]);
+    clear_summoning_sickness(&mut s, widow);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, widow);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    if take_counter {
+        let this = card_of(&s, widow);
+        select_card(&mut s, this);
+    } else {
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    }
+    (s, widow, pinned)
+}
+
+#[test]
+fn black_widow_counter_choice_forgoes_the_cast() {
+    use crate::support::inspect::{counters, zone_of};
+    use managym::state::zone::ZoneType;
+    let (mut s, widow, pinned) = black_widow_connects(true);
+    assert_eq!(counters(&s, widow), 1);
+    for &card in &pinned {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_cast(&mut s, pinned[2]));
+}
+
+#[test]
+fn black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell() {
+    use crate::support::inspect::{can_cast, counters};
+    let (mut s, widow, pinned) = black_widow_connects(false);
+    assert_eq!(counters(&s, widow), 0);
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&mut s, pinned[2]), "any mana type pays for it");
+    assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
+}

@@ -19,7 +19,7 @@ use managym_state::{
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
-    mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+    mana::{Color, Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
@@ -5242,6 +5242,7 @@ fn events_cards() -> Vec<CardDefinition> {
         beast_erudite_aerialist(),
         justice_vance_astrovik(),
         kid_loki(),
+        black_widow_super_spy(),
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
@@ -5694,6 +5695,60 @@ fn beast_erudite_aerialist() -> CardDefinition {
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: "As long as you've put one or more +1/+1 counters on Beast this turn, he has flying.\nWhenever Beast deals combat damage to a player, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn black_widow_super_spy() -> CardDefinition {
+    let nonland = CardPredicate::nonland();
+    legendary_creature(
+        "msh.black_widow_super_spy",
+        "63ce0909-7d7d-410d-ab6c-c87fa3e23877",
+        "Black Widow, Super Spy",
+        "{1}{B}",
+        &["Human", "Spy", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::ExileUntil {
+                    player: PlayerSelector::TriggeringPlayer,
+                    predicate: nonland,
+                    effects: vec![
+                        Effect::Remember {
+                            what: ObjectSelector::Selected,
+                        },
+                        Effect::SelectCards {
+                            from: ObjectSelector::This,
+                            predicate: CardPredicate::default(),
+                            max_mana_value: None,
+                            min: 1,
+                            max: 1.into(),
+                            may: true,
+                            distinct_names: false,
+                            random: false,
+                            effects: vec![plus_one(ObjectSelector::Selected)],
+                            if_declined: vec![Effect::GrantPlay {
+                                what: ObjectSelector::Remembered,
+                                until: PlayDuration::ThisTurn,
+                                terms: Box::new(PlayTerms {
+                                    spending: Some(ManaSpending::AnyType),
+                                    ..PlayTerms::default()
+                                }),
+                            }],
+                        },
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Menace\nWhenever Black Widow deals combat damage to a player, that player exiles cards from the top of their library until they exile a nonland card. You may put a +1/+1 counter on Black Widow. If you don't, you may cast the exiled nonland card until end of turn and mana of any type can be spent to cast that spell.".into(),
             ..Default::default()
         },
     )
