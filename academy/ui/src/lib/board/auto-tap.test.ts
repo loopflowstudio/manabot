@@ -7,10 +7,14 @@ import { boardView } from './view';
 
 const PLAYERS = { you: 'You', opponent: 'Manabot' };
 const fixture = JSON.parse(
-  readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-w17-smart-payment.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-v1.json', import.meta.url), 'utf8'),
 ) as { positions: Record<string, { frame: ExperienceFrame }> };
 
-const payFrame = fixture.positions.PAY_OR_NOT.frame;
+const payment = fixture.positions.PAY_OR_NOT.frame;
+const payFrame = {
+  ...payment,
+  offers: payment.offers.filter(offer => ['Tap Forest for {G}', 'Pay the cost'].includes(offer.label)),
+};
 
 describe('auto-tap', () => {
   it('auto-submits mandatory pure-mana PAY_OR_NOT prompts when enabled and not in full control', () => {

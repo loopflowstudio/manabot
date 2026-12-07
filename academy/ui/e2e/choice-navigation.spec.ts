@@ -1,6 +1,6 @@
 import { gameReply } from './fixtures/game';
 import { expect, test, type Page } from '@playwright/test';
-import positionsJson from '../../../managym/academy/fixtures/choice-navigation-opening-v1.json' with { type: 'json' };
+import positionsJson from '../../../managym/academy/fixtures/choice-navigation-v1.json' with { type: 'json' };
 import boltJson from '../../../protocol/fixtures/bolt-target.json' with { type: 'json' };
 import type { Command, ExperienceFrame, RecoveryEnvelope } from '../src/lib/types';
 
@@ -134,6 +134,8 @@ for (const family of ['CHOOSE_TARGET', 'DISCARD'] as const) {
     test.skip(Boolean(process.env.ACADEMY_REVIEW_CHOICE && process.env.ACADEMY_REVIEW_CHOICE !== family));
     const position = positions[family];
     await page.addInitScript(config => {
+      // The prefix drives the game through the socket faster than the board animates.
+      localStorage.setItem('academy.table.pace', 'off');
       const state: Window['__choiceNavigation'] = {
         socket: null, frame: null, status: '', working: false,
       };
@@ -192,7 +194,8 @@ for (const family of ['CHOOSE_TARGET', 'DISCARD'] as const) {
       window.__choiceNavigation.frame!,
     );
     expect(actual.offers).toEqual(position.frame.offers);
-    expect(actual.projection).toEqual(position.frame.projection);
+    // The Python fixture test compares the rest of the projection with frame-local IDs.
+    expect(actual.projection.decision_context).toEqual(position.frame.projection.decision_context);
     if (process.env.ACADEMY_REVIEW_CHOICE === family) {
       await page.pause();
       return;

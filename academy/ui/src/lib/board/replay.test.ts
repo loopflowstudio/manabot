@@ -15,7 +15,7 @@ import { boardView } from './view';
 const PLAYERS = { you: 'You', opponent: 'Heuristic' };
 
 const FIXTURES = new URL('../../../../../managym/academy/fixtures/', import.meta.url);
-const navigation = (JSON.parse(readFileSync(new URL('choice-navigation-w17-smart-payment.json', FIXTURES), 'utf8')) as {
+const navigation = (JSON.parse(readFileSync(new URL('choice-navigation-v1.json', FIXTURES), 'utf8')) as {
   positions: Record<string, { frame: ExperienceFrame }>;
 }).positions;
 const frame = Object.values(navigation).map(position => position.frame).find(candidate => candidate.offers.length >= 3)!;
