@@ -1155,6 +1155,15 @@ impl TrackedState {
         history.cards_drawn
     }
 
+    pub(crate) fn record_damage_dealt(&mut self, permanent: PermanentId) {
+        self.note_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.damage_history.record_dealt() {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {

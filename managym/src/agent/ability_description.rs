@@ -1325,6 +1325,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         toughness_greater_than_power,
         attacked_this_turn,
         dealt_damage_this_turn,
+        has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         equipped,
         min_mana_value,
@@ -1439,6 +1440,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *dealt_damage_this_turn {
         terms.push("that was dealt damage this turn".into());
+    }
+    if *has_dealt_damage_this_turn {
+        terms.push("that dealt damage this turn".into());
     }
     if let Some(kind) = counter_put_by_you_this_turn {
         terms.push(format!("that you put a {kind:?} counter on this turn"));

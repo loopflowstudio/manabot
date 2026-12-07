@@ -224,6 +224,11 @@ pub struct CardPredicate {
     /// matching refuses it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dealt_damage_this_turn: bool,
+    /// "that dealt damage this turn" (CR 120.2): the permanent dealt positive
+    /// damage this turn. Distinct from `dealt_damage_this_turn`, which means
+    /// it was dealt damage.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_dealt_damage_this_turn: bool,
     /// "that you've put one or more +1/+1 counters on this turn" (CR 122.6):
     /// the permanent's controller put a counter of this kind on this exact
     /// appearance, entry counters included, even if it has since left.
@@ -305,6 +310,7 @@ impl CardPredicate {
                 max_power: None,
                 attacked_this_turn: false,
                 dealt_damage_this_turn: false,
+                has_dealt_damage_this_turn: false,
                 counter_put_by_you_this_turn: None,
                 equipped: false,
                 min_mana_value: None,
@@ -588,6 +594,7 @@ impl CardPredicate {
                 && !p.attacking_alone
                 && !p.attacked_this_turn
                 && !p.dealt_damage_this_turn
+                && !p.has_dealt_damage_this_turn
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.equipped
                 && !p.tapped

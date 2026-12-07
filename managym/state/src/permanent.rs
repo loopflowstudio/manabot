@@ -380,6 +380,7 @@ pub struct PermanentDamageHistory(u8);
 impl PermanentDamageHistory {
     const TAKEN_THIS_TURN: u8 = 1;
     const DEALT_COMBAT: u8 = 2;
+    const DEALT_THIS_TURN: u8 = 4;
 
     /// This permanent was dealt damage this turn, even if it is no longer marked.
     pub fn taken_this_turn(self) -> bool {
@@ -405,8 +406,20 @@ impl PermanentDamageHistory {
         first
     }
 
+    /// This permanent dealt positive damage this turn (CR 120.2, 400.7).
+    pub fn dealt_this_turn(self) -> bool {
+        self.0 & Self::DEALT_THIS_TURN != 0
+    }
+
+    /// Return whether this is the first damage it dealt this turn.
+    pub fn record_dealt(&mut self) -> bool {
+        let first = !self.dealt_this_turn();
+        self.0 |= Self::DEALT_THIS_TURN;
+        first
+    }
+
     fn clear_turn(&mut self) {
-        self.0 &= !Self::TAKEN_THIS_TURN;
+        self.0 &= !(Self::TAKEN_THIS_TURN | Self::DEALT_THIS_TURN);
     }
 }
 
@@ -419,6 +432,9 @@ impl serde::Serialize for PermanentDamageHistory {
         }
         if self.dealt_combat() {
             map.serialize_entry("dealt_combat_damage", &true)?;
+        }
+        if self.dealt_this_turn() {
+            map.serialize_entry("has_dealt_damage_this_turn", &true)?;
         }
         map.end()
     }

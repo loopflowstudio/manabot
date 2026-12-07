@@ -4971,6 +4971,7 @@ fn events_cards() -> Vec<CardDefinition> {
         beast_erudite_aerialist(),
         justice_vance_astrovik(),
         kid_loki(),
+        red_guardian_super_soldier(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5431,6 +5432,30 @@ fn kid_loki() -> CardDefinition {
             })],
             abilities: vec![Ability::on_second_draw(vec![plus_one(ObjectSelector::This)])],
             text_box: "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.\nWhenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn red_guardian_super_soldier() -> CardDefinition {
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        has_dealt_damage_this_turn: true,
+        ..CardPredicate::creature()
+    });
+    legendary_creature(
+        "msh.red_guardian_super_soldier",
+        "c08f8163-319a-4a31-b15a-93974cacd5b7",
+        "Red Guardian, Super-Soldier",
+        "{2}{W}",
+        &["Human", "Soldier", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![on_target(
+                target.clone(),
+                vec![Effect::destroy(ObjectSelector::Target(target))],
+            )])],
+            text_box: "Flash\nWhen Red Guardian enters, destroy target creature an opponent controls that dealt damage this turn.".into(),
             ..Default::default()
         },
     )

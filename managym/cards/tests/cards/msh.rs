@@ -7309,3 +7309,26 @@ fn kid_loki_gives_hexproof_to_creatures_you_put_counters_on() {
     assert!(keywords(&s, ogre).has(Keyword::Hexproof));
     assert!(!keywords(&s, other).has(Keyword::Hexproof));
 }
+
+/// Red Guardian targets only an opponent's creature that dealt damage this
+/// turn, not one that merely took damage or one you control.
+#[test]
+fn red_guardian_destroys_only_an_opposing_creature_that_dealt_damage() {
+    use crate::support::{game::five_color_setup, play::enter_until_target};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Red Guardian, Super-Soldier", "Gray Ogre"]);
+    let dealer = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (id, dealt) in [(dealer, true), (mine, true)] {
+        let history = &mut s.game_mut().state.permanents[id].as_mut().unwrap().damage_history;
+        assert!(dealt && history.record_dealt());
+    }
+    s.game_mut().state.permanents[victim].as_mut().unwrap().damage_history.record_taken();
+    enter_until_target(&mut s, "Red Guardian, Super-Soldier");
+    assert!(!s.choose_target(Target::Permanent(victim)), "was dealt damage only");
+    assert!(!s.choose_target(Target::Permanent(mine)), "you control it");
+    assert!(s.choose_target(Target::Permanent(dealer)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[dealer].is_none());
+}

@@ -230,6 +230,11 @@ impl Game {
             }
         }
 
+        if let Some(source) = source {
+            if let Ok(permanent) = self.lookup_current_permanent(source) {
+                self.state.record_damage_dealt(permanent);
+            }
+        }
         if let Some(source) = source.filter(|_| combat) {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_combat_damage_dealt(permanent);
