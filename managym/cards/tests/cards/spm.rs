@@ -997,6 +997,37 @@ fn carnage_crimson_chaos_reanimates_a_creature_that_must_attack() {
     assert_eq!(declines, 0, "must attack if able");
 }
 
+/// The returned creature is sacrificed when it connects, and a summoning-sick
+/// one is not forced to attack (CR 508.1c "if able").
+#[test]
+fn carnage_crimson_chaos_sacrifices_on_connect_and_spares_summoning_sick() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{attack_with_group, cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Carnage, Crimson Chaos", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Carnage, Crimson Chaos");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, ogre)).expect("ogre returned");
+    clear_summoning_sickness(&mut s, back);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[back]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Graveyard),
+        graveyard + 1,
+        "ogre sacrificed after connecting"
+    );
+    assert!(permanent_of(&s, now(&s, ogre)).is_none());
+}
+
 /// Oscorp Industries is playable from the graveyard only the turn it was
 /// discarded, uses the land play, enters tapped and costs 2 life from there.
 #[test]
