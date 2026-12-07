@@ -23,7 +23,7 @@ use crate::{
     state::{
         ability::{Effect, EffectValue},
         card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
-        game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, ManaCost},
         payment::Toward,
         player::ManaFloats,
@@ -907,40 +907,18 @@ impl Game {
         }
     }
 
-    /// Cards `player` might play at priority: their hand and graveyard, and
-    /// exiled cards they hold grants for, and a library top a permanent lets
-    /// them cast. `priority_actions_for_object` prices each route.
-    fn priority_candidate_objects<'a>(
+    /// Exiled cards with play permissions, then permitted library tops.
+    fn exile_and_library_plays<'a>(
         &'a self,
         player: PlayerId,
-        board: &'a LayerBoard,
+        rules: &'a PlayerPlayRules,
     ) -> impl Iterator<Item = ObjectId> + 'a {
-        let rules = &board.play_rules[player.0];
         let library_top = [player, PlayerId(1 - player.0)].into_iter().filter_map(move |owner| {
             rules.play_permissions.iter().any(|entry| {
                 matches!(entry.ability.from, PlayScope::LibraryTop { owner: who } if who.includes(entry.controller, owner))
             }).then(|| self.library_top_card(owner)).flatten()
         });
-        let other = PlayerId(1 - player.0);
-        let other_zone = move |zone| {
-            rules
-                .play_permissions
-                .iter()
-                .any(|entry| {
-                    matches!(entry.ability.from, PlayScope::Zone { zone: from, owner }
-                    if from == zone && owner.includes(entry.controller, other))
-                })
-                .then(|| self.state.zone_cards(zone, other))
-                .into_iter()
-                .flatten()
-        };
-        self.state
-            .zone_cards(ZoneType::Hand, player)
-            .chain(other_zone(ZoneType::Hand))
-            .chain(self.state.zone_cards(ZoneType::Graveyard, player))
-            .chain(other_zone(ZoneType::Graveyard))
-            .map(|card| self.state.object_of(card))
-            .chain(self.exile_playable_objects(player, rules))
+        self.exile_playable_objects(player, rules)
             .chain(library_top.map(|card| self.state.object_of(card)))
     }
 
@@ -974,11 +952,58 @@ impl Game {
             }
             actions.push(action);
         };
-        for object in self.priority_candidate_objects(player, &board) {
+        // Collect card activations during the same visit as casts. Their
+        // public action indices follow every cast and battlefield activation.
+        let mut card_activations = Vec::new();
+        for zone in [ZoneType::Hand, ZoneType::Graveyard] {
+            for holder in [player, self.next_player(player)] {
+                let zone_permission = rules.play_permissions.iter().any(|entry| {
+                    matches!(entry.ability.from, PlayScope::Zone { zone: from, owner }
+                        if from == zone && (holder == player || owner.includes(entry.controller, holder)))
+                });
+                if holder != player && !zone_permission {
+                    continue;
+                }
+                for card in self.state.zone_cards(zone, holder) {
+                    let object = self.state.object_of(card);
+                    let definition = &self.state[object];
+                    if zone == ZoneType::Hand
+                        || zone_permission
+                        || self.issued_grants(object).next().is_some()
+                        || definition
+                            .statics
+                            .iter()
+                            .any(|s| s.play_scope() == Some(PlayScope::ThisCard(zone)))
+                    {
+                        self.priority_actions_for_object(player, object, locked, rules, &mut offer);
+                    }
+                    if holder == player && !definition.activated_abilities.is_empty() {
+                        self.append_priority_card_abilities(
+                            player,
+                            card,
+                            zone,
+                            locked,
+                            &mut card_activations,
+                        );
+                    }
+                }
+            }
+        }
+        for object in self.exile_and_library_plays(player, rules) {
             self.priority_actions_for_object(player, object, locked, rules, &mut offer);
         }
         let mut floats = Vec::new();
         self.append_priority_activations(player, mode, locked, &board, &mut actions, &mut floats);
+        actions.extend(card_activations);
+        actions.extend(
+            self.state
+                .zone_cards(ZoneType::Hand, player)
+                .filter(|card| self.can_foretell(player, *card))
+                .map(|card| Action::Foretell {
+                    player,
+                    object: self.state.object_of(card),
+                }),
+        );
         actions.push(Action::PassPriority { player });
         match mode {
             ManaFloats::Off => {}
@@ -1030,15 +1055,7 @@ impl Game {
 
     pub(crate) fn manifest_cost(&self, object: ObjectId) -> Option<&ManaCost> {
         self.state.permanent_of(object)?;
-        let card = &self.state[object];
-        if !card.is_face_down() {
-            return None;
-        }
-        let (_, printing) = card.retained_base();
-        printing
-            .mana_cost
-            .as_ref()
-            .filter(|_| printing.types.is_creature())
+        manifest_turn_up_cost(&self.state[object])
     }
 
     /// `locked` is `nonmana_priority_locked(player)` for this enumeration.
@@ -1056,8 +1073,7 @@ impl Game {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if self
-                .manifest_cost(permanent.object)
+            if manifest_turn_up_cost(&self.state[permanent.object])
                 .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
             {
                 actions.push(Action::TurnFaceUp {
@@ -1147,58 +1163,33 @@ impl Game {
                 }
             }
         }
-        self.append_priority_card_abilities(player, actions);
-        actions.extend(
-            self.state
-                .zone_cards(ZoneType::Hand, player)
-                .filter(|card| self.can_foretell(player, *card))
-                .map(|card| Action::Foretell {
-                    player,
-                    object: self.state.object_of(card),
-                }),
-        );
     }
 
-    /// Abilities that function from `player`'s hand or graveyard. Their
-    /// costs are mana, life, sacrifices and discarding the card itself.
-    fn append_priority_card_abilities(&self, player: PlayerId, actions: &mut Vec<Action>) {
-        for zone in [ZoneType::Hand, ZoneType::Graveyard] {
-            for card in self.state.zone_cards(zone, player) {
-                for ability_index in 0..self.state[self.state.object_of(card)]
-                    .activated_abilities
-                    .len()
-                {
-                    let Some(ability) = self.card_ability_in_zone(player, card, ability_index)
-                    else {
-                        continue;
-                    };
-                    let source = ActivationSource::Card(card);
-                    if self
-                        .check_activation_terms(player, self.state.object_of(card), ability)
-                        .is_err()
-                        || !self.activation_costs_payable(
-                            player,
-                            self.state.object_of(card),
-                            ability,
-                        )
-                        || !self.activation_targets_available(
-                            player,
-                            source,
-                            ability_index,
-                            ability,
-                            0,
-                        )
-                    {
-                        continue;
-                    }
-                    if self.activation_payable(player, source, ability_index, ability, 0) {
-                        actions.push(Action::ActivateCardAbility {
-                            player,
-                            object: self.state.object_of(card),
-                            ability_index,
-                        });
-                    }
-                }
+    /// The caller is visiting this card in the player's hand or graveyard.
+    fn append_priority_card_abilities(
+        &self,
+        player: PlayerId,
+        card: CardId,
+        zone: ZoneType,
+        locked: bool,
+        actions: &mut Vec<Action>,
+    ) {
+        let object = self.state.object_of(card);
+        let source = ActivationSource::Card(card);
+        for (ability_index, ability) in self.state[object].activated_abilities.iter().enumerate() {
+            if ability.zone.zone() == zone
+                && (ability.is_mana_ability()
+                    || !(locked || self.nonmana_source_prohibited(object)))
+                && self.check_activation_terms(player, object, ability).is_ok()
+                && self.activation_costs_payable(player, object, ability)
+                && self.activation_targets_available(player, source, ability_index, ability, 0)
+                && self.activation_payable(player, source, ability_index, ability, 0)
+            {
+                actions.push(Action::ActivateCardAbility {
+                    player,
+                    object,
+                    ability_index,
+                });
             }
         }
     }
@@ -1884,6 +1875,18 @@ impl Game {
     }
 }
 
+/// Turning a battlefield object face up uses the creature printing it conceals.
+fn manifest_turn_up_cost(card: &Object) -> Option<&ManaCost> {
+    if !card.is_face_down() {
+        return None;
+    }
+    let (_, printing) = card.retained_base();
+    printing
+        .mana_cost
+        .as_ref()
+        .filter(|_| printing.types.is_creature())
+}
+
 /// Announcing X offers each payable value as a `ChooseMode` whose mode is X.
 fn x_action_space(
     player: PlayerId,
@@ -1984,6 +1987,95 @@ mod identity_tests {
 
     use super::*;
     use crate::{search_state::witness, state::player::PlayerConfig};
+
+    #[test]
+    fn priority_preserves_graveyard_routes_and_card_activation_order() {
+        use crate::{
+            flow::cast_permission::PlayGrant,
+            state::{
+                card::{ActivatedAbilityDefinition, StaticAbility},
+                permission::{PlayDuration, PlayTerms, StaticPlay},
+            },
+        };
+        let deck = BTreeMap::from([("Mountain".into(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            490,
+            false,
+        );
+        game.keep_opening_hands();
+        let player = game.active_player();
+        game.state.turn.current_phase = 1;
+        game.state.turn.current_step = 0;
+        game.scenario_clear_hand(player);
+        game.scenario_force_card_in_hand(player, "Mountain")
+            .unwrap();
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let [self_play, granted, dead] = [(); 3].map(|()| {
+            let object = game.state.zones.zone_objects(ZoneType::Library, player)[0];
+            game.move_object(object, ZoneType::Graveyard)
+        });
+        let terms = PlayTerms {
+            play_lands: true,
+            ..Default::default()
+        };
+        game.state[self_play].statics = vec![StaticAbility::PlayPermission(
+            StaticPlay::new(PlayScope::ThisCard(ZoneType::Graveyard), terms.clone()).into(),
+        )];
+        for (object, zone) in [
+            (hand, ActivationZone::Hand),
+            (granted, ActivationZone::Graveyard),
+            (dead, ActivationZone::Hand),
+        ] {
+            game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+                zone,
+                ..Default::default()
+            }];
+        }
+
+        let play = |object| Action::PlayLand {
+            player,
+            object,
+            profile: SpellProfile::Front,
+            route: None,
+        };
+        let activate = |object| Action::ActivateCardAbility {
+            player,
+            object,
+            ability_index: 0,
+        };
+        let actions = |game: &Game| game.compute_player_actions(player);
+        assert_eq!(
+            actions(&game),
+            [
+                play(hand),
+                play(self_play),
+                activate(hand),
+                activate(granted),
+                Action::PassPriority { player }
+            ]
+        );
+        game.state.cast_permissions.grant(PlayGrant::new(
+            granted,
+            player,
+            PlayDuration::ThisTurn,
+            terms,
+        ));
+        assert_eq!(
+            actions(&game),
+            [
+                play(hand),
+                play(self_play),
+                play(granted),
+                activate(hand),
+                activate(granted),
+                Action::PassPriority { player }
+            ]
+        );
+    }
 
     #[test]
     fn stale_card_action_cannot_follow_a_card_back_to_hand() {
