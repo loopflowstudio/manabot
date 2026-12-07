@@ -29,3 +29,5 @@
 
 9. **The 2.0 s screen (Batch 2D, ~USD 3.50) is kept:**
    - `calibrate` needs all 16 screen deals and `FROZEN` holds only measured screens. Passed over: extrapolating the 2.0 s budget from the 0.1 s and 0.5 s points and letting confirmation measure it, which would free enough to run the heavy confirmation at 32 deals but freezes an unmeasured budget. If the cap forces a choice, this is the cheapest thing to give up.
+
+10. **Use an explicit study source when Etude selects the saved remote server.** After unsetting `ETUDE_SERVER_URL` and `ETUDE_SERVER_KEY`, the installed 0.5.3 client still selects the saved launcher and rejects source inference (`a server launch needs --source`). Supply `--source r2://manabot/jobs/search_ladder` for study state and keep the launcher storage at `r2://manabot/jobs` for the pinned cross-experiment checkpoint grants. This changes no stage or worker scoring identity.

@@ -1,0 +1,36 @@
+{
+  "deployment": "w384l8-g4",
+  "panel": "screen",
+  "pass_id": "beta002-probe",
+  "workers": 1,
+  "compiled": true,
+  "search_execution": {
+    "placement": "rp-l40s-s6",
+    "threads": 1
+  },
+  "deals": null,
+  "positions": [
+    192,
+    193
+  ],
+  "comparisons": [
+    {
+      "name": "compiled",
+      "candidate": {
+        "algorithm": "flat_mirror",
+        "budget": 96,
+        "params": {
+          "beta": 0.02
+        }
+      },
+      "opponent": {
+        "algorithm": "raw",
+        "budget": null,
+        "params": {}
+      },
+      "target_seconds": null
+    }
+  ],
+  "max_hours_per_job": 2.0,
+  "max_usd_per_job": "1.00"
+}
