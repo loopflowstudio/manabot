@@ -165,6 +165,17 @@ individual decision clocks.
 
 ## Methods and receipts
 
+Scoring revisions `e4d0ade886` and `ede2bc3be2` both lacked the
+face-down permanent reveal fix in `b547b40dbe`. Both arms of each live
+parity and confirmation comparison used the same scoring source. The
+preliminary screens pair new auto runs with held manual runs from earlier
+revisions that also lacked the fix. The engine fix was restored after
+scoring, and there were no new scoring runs.
+
+The `mana_payment` bucket also includes `MANA_SPEND` and payment-time
+`MANA_CHOICE` in this study. The [earlier search sweep](search_u1868_meta.md)
+used the narrower bucket.
+
 Closed-deck sampled `u1868` played both seat and deck assignments on 64 TLA
 and 64 FDN held-out deals per matchup (indices `0..63`). Each game used
 the payment mode assigned to its seat. All 384 four-leg deals delivered,
