@@ -246,5 +246,8 @@ fn describes_batch_etb_and_second_main_phase() {
     );
     let second_main = TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You);
     let second_main_text = super::condition_description(&second_main, "enchanted creature");
-    assert_eq!(second_main_text, "At the beginning of your second main phase");
+    assert_eq!(
+        second_main_text,
+        "At the beginning of your second main phase"
+    );
 }

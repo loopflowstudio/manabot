@@ -288,10 +288,14 @@ impl Game {
             None => self.targeting_source(player, identity.object()),
         };
         let raw = |requirement| {
-            self.targets_for_characteristics(requirement, identity, targeting, context.x, context.spent)
-                .filter(|target| {
-                    spell.is_none_or(|(object, _)| *target != Target::StackSpell(object))
-                })
+            self.targets_for_characteristics(
+                requirement,
+                identity,
+                targeting,
+                context.x,
+                context.spent,
+            )
+            .filter(|target| spell.is_none_or(|(object, _)| *target != Target::StackSpell(object)))
         };
         let pricing = match context.producer {
             TargetProducer::Activation {

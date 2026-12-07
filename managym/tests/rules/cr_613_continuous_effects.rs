@@ -799,7 +799,9 @@ fn cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits() {
         ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(0, name));
     let trigger = Ability::Triggered {
         condition: TriggerCondition::OnceEachTurn {
-            condition: Box::new(TriggerCondition::enters(TriggerSubject::any(CardPredicate::card_type(CardType::Land)))),
+            condition: Box::new(TriggerCondition::enters(TriggerSubject::any(
+                CardPredicate::card_type(CardType::Land),
+            ))),
         },
         intervening_if: None,
         program: vec![Effect::put_counters(
@@ -2183,10 +2185,10 @@ fn cr_611_3c_entry_triggers_see_the_static_boost_immediately() {
             watcher,
             Ability::Triggered {
                 condition: TriggerCondition::enters(TriggerSubject::any(CardPredicate {
-                        min_power: Some(min_power),
-                        max_power: Some(max_power),
-                        ..CardPredicate::creature()
-                    })),
+                    min_power: Some(min_power),
+                    max_power: Some(max_power),
+                    ..CardPredicate::creature()
+                })),
                 intervening_if: None,
                 program: vec![Effect::gain_life(life)].into(),
             },

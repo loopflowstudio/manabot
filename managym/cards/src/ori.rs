@@ -103,10 +103,12 @@ fn elemental_bond() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate {
                         min_power: Some(3),
                         ..CardPredicate::creature()
-                    })),
+                    },
+                )),
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
             }],
             text_box: text_box.into(),

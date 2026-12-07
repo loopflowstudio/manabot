@@ -252,9 +252,9 @@ fn witness_protection_removes_the_enchantment_trigger_it_would_cause() {
             &mut s,
             drake_card,
             Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::card_type(
-                        CardType::Enchantment,
-                    ))),
+                condition: TriggerCondition::enters(TriggerSubject::you_control(
+                    CardPredicate::card_type(CardType::Enchantment),
+                )),
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
             },

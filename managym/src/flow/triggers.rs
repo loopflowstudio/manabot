@@ -147,14 +147,11 @@ struct BatchEntryFilter {
 
 impl BatchEntryFilter {
     fn combine(self, inner: Self) -> Option<Self> {
-        let from = match (self.from, inner.from) {
-            (Some(a), Some(b)) if a != b => return None,
-            (Some(a), None) | (None, Some(a)) => Some(a),
-            (Some(a), Some(_)) => Some(a),
-            (None, None) => None,
-        };
+        if matches!((self.from, inner.from), (Some(a), Some(b)) if a != b) {
+            return None;
+        }
         Some(Self {
-            from,
+            from: self.from.or(inner.from),
             was_created: self.was_created || inner.was_created,
         })
     }
@@ -1074,16 +1071,19 @@ impl Game {
     /// with no `EnterBatch` watcher pay zero per-ETB allocation or trigger-scan
     /// overhead.
     fn check_enter_batch_triggers(&mut self, events: &[GameEvent]) {
-        if !events.iter().any(|event| {
-            matches!(
-                event,
-                GameEvent::CardMoved {
-                    from,
-                    to: ZoneType::Battlefield,
-                    ..
-                } if *from != Some(ZoneType::Battlefield)
-            )
-        }) {
+        let battlefield_entry = |event: &GameEvent| match event {
+            GameEvent::CardMoved {
+                object_id,
+                from,
+                to: ZoneType::Battlefield,
+                ..
+            } if *from != Some(ZoneType::Battlefield) => Some((*object_id, *from)),
+            _ => None,
+        };
+        if !events
+            .iter()
+            .any(|event| battlefield_entry(event).is_some())
+        {
             return;
         }
         let sources = self.indexed_sources(EventKinds::of(EventKind::EnterBatch));
@@ -1099,22 +1099,15 @@ impl Game {
         }
         let entries: Vec<_> = events
             .iter()
-            .filter_map(|event| match event {
-                GameEvent::CardMoved {
-                    object_id,
+            .filter_map(battlefield_entry)
+            .filter_map(|(object, from)| {
+                let permanent = self.state.permanent_of(object)?;
+                let controller = self.state.permanents[permanent].as_ref()?.controller;
+                Some(crate::flow::event::BattlefieldEntry {
+                    object,
                     from,
-                    to: ZoneType::Battlefield,
-                    ..
-                } if *from != Some(ZoneType::Battlefield) => {
-                    let permanent = self.state.permanent_of(*object_id)?;
-                    let controller = self.state.permanents[permanent].as_ref()?.controller;
-                    Some(crate::flow::event::BattlefieldEntry {
-                        object: *object_id,
-                        from: *from,
-                        controller,
-                    })
-                }
-                _ => None,
+                    controller,
+                })
             })
             .collect();
         if entries.is_empty() {
@@ -1695,7 +1688,9 @@ impl Game {
                     .iter()
                     .filter(|entry| {
                         !self.entry_triggers_suppressed(entry.object)
-                            && entry_filter.from.is_none_or(|zone| entry.from == Some(zone))
+                            && entry_filter
+                                .from
+                                .is_none_or(|zone| entry.from == Some(zone))
                             && (!entry_filter.was_created
                                 || (entry.from.is_none()
                                     && self

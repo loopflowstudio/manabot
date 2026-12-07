@@ -6549,9 +6549,9 @@ fn mabel_valley_hero() -> CardDefinition {
             power: Some(1),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
-                        CardPredicate::creature(),
-                    )))),
+                condition: TriggerCondition::enters(TriggerSubject::ThisOr(Box::new(
+                    TriggerSubject::another_you_control(CardPredicate::creature()),
+                ))),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::Target(target),

@@ -44,9 +44,11 @@ impl CastPermissionData {
             play_lands: grant.terms.play_lands,
             pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
             put_lore_counter_on_source: grant.terms.condition
-                == Some(crate::state::ability::Condition::PutCounterOnSourceThisTurn {
-                    kind: Some(crate::state::permanent::CounterKind::Lore),
-                })
+                == Some(
+                    crate::state::ability::Condition::PutCounterOnSourceThisTurn {
+                        kind: Some(crate::state::permanent::CounterKind::Lore),
+                    },
+                )
                 && grant.source.is_some_and(|source| {
                     game.state.turn.put_counter_on(
                         caster,

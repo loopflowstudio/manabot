@@ -42,7 +42,9 @@ fn venom_connoisseur() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate::creature())),
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 program: vec![
                     grant(ObjectSelector::This),

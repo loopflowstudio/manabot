@@ -3489,7 +3489,9 @@ fn voldaren_bloodcaster() -> CardDefinition {
                 // it alone (CR 701.27f).
                 Ability::Triggered {
                     condition: TriggerCondition::WasCreated {
-                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(blood_token()))),
+                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(
+                            blood_token(),
+                        ))),
                     },
                     intervening_if: Some(you_control_at_least(5, blood_token())),
                     program: vec![Effect::transform_this()].into(),
@@ -3837,9 +3839,9 @@ fn anje_maid_of_dishonor() -> CardDefinition {
             // removes her Vampire type; once each turn, however many enter.
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::enters(TriggerSubject::ThisOr(Box::new(
-                            TriggerSubject::another_you_control(vampire()),
-                        )))),
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::ThisOr(
+                        Box::new(TriggerSubject::another_you_control(vampire())),
+                    ))),
                 },
                 intervening_if: None,
                 program: vec![Effect::create_tokens(BLOOD, 1)].into(),
@@ -4073,10 +4075,12 @@ fn welcoming_vampire() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: Box::new(TriggerCondition::enters(
+                        TriggerSubject::another_you_control(CardPredicate {
                             max_power: Some(2),
                             ..CardPredicate::creature()
-                        }))),
+                        }),
+                    )),
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),

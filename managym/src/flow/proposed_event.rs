@@ -1966,8 +1966,7 @@ impl Game {
                     ..
                 } = event
                 {
-                    let arrival = result.arrivals().next();
-                    entering_blocks.extend(entry.blocked_attacker.zip(arrival));
+                    entering_blocks.extend(entry.blocked_attacker.zip(result.arrivals().next()));
                 }
                 // "When you do" fires only if the replaced move happened.
                 if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {

@@ -50,7 +50,9 @@ fn gate_colossus() -> CardDefinition {
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::InGraveyard {
-                    condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::subtype("Gate")))),
+                    condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(
+                        CardPredicate::subtype("Gate"),
+                    ))),
                 },
                 intervening_if: None,
                 program: vec![Effect::OptionalPayment {
@@ -95,7 +97,9 @@ fn gateway_sneak() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::subtype("Gate"))),
+                    condition: TriggerCondition::enters(TriggerSubject::you_control(
+                        CardPredicate::subtype("Gate"),
+                    )),
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,

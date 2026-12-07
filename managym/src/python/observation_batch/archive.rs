@@ -170,13 +170,10 @@ fn earlier_archive_layout(
     kind.kind = ValueKind::Category { size: 11 };
     kind.range = "1..11; 0 padding";
     let facts = before_occurrences.arrays.get_mut("facts").unwrap();
-    for (kind, name) in [
-        (FactKind::CombatDamageSource, "combat_damage_source"),
-        (FactKind::CounterPutThisTurn, "counter_put_this_turn"),
-    ] {
-        facts.row_kinds.remove(&(kind as u8));
-        facts.row_kind_names.remove(name);
-    }
+    facts
+        .row_kinds
+        .remove(&(FactKind::CombatDamageSource as u8));
+    facts.row_kind_names.remove("combat_damage_source");
     facts.columns[fact::KIND].value.kind = ValueKind::Category {
         size: FactKind::ChosenParity as u16,
     };

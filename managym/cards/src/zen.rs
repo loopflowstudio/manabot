@@ -85,9 +85,9 @@ fn lotus_cobra() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })),
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                })),
                 program: vec![Effect::mana_choice(
                     ["W", "U", "B", "R", "G"].map(Mana::parse),
                 )]

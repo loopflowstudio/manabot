@@ -571,7 +571,11 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(program(&counter)?);
             }
             // CR 122.6: kinds its controller put on this appearance this turn.
-            for kind in game.state.turn.counters_put_by(perm.object, perm.controller) {
+            for kind in game
+                .state
+                .turn
+                .counters_put_by(perm.object, perm.controller)
+            {
                 let mut put = vec![TextTerm::CounterPutThisTurn.word()];
                 put.extend(program(&kind)?);
                 self.nodes[node].programs.push(put);

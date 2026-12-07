@@ -1188,7 +1188,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddSpellEntryCounters {
             spell: ObjectSelector::Triggering,
             kind: CounterKind::PlusOnePlusOne,
-            amount: ObjectSelector::Triggering.property(ObjectProperty::ColorsSpent, Aggregate::Sum),
+            amount: ObjectSelector::Triggering
+                .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
         },
         Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),

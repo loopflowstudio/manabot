@@ -2,8 +2,7 @@
 //! reflexive MoveCounters, EnterBatch simultaneous tokens, twobrid Converge
 //! payment, and Infusion life-gain history invalidations.
 use super::{
-    actions, advance_to, before_resolution, combat, first_action, follow,
-    hob::distinct_cards,
+    actions, advance_to, before_resolution, combat, first_action, follow, hob::distinct_cards,
     settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat,
 };
 use managym::state::{mana::Mana, permanent::CounterKind};
@@ -235,7 +234,10 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let spell = before_resolution(follow(root, &[("cast", 0)]), false);
             let trigger = before_resolution(follow(&spell, &[("resolve", 0)]), false);
             points.push(("resolution".into(), trigger.fork().unwrap()));
-            let ordering = advance_to(follow(&trigger, &[("resolve", 0)]), ActionSpaceKind::OrderTriggers);
+            let ordering = advance_to(
+                follow(&trigger, &[("resolve", 0)]),
+                ActionSpaceKind::OrderTriggers,
+            );
             assert_eq!(actions(&mut ordering.fork().unwrap()).len(), 4);
             points.push(("order-triggers".into(), ordering));
         }
@@ -304,7 +306,10 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                     env.step(pass as i64).unwrap();
                 }
             }
-            assert_eq!(env.fixture_game_mut().state.stack_objects.len(), size - half);
+            assert_eq!(
+                env.fixture_game_mut().state.stack_objects.len(),
+                size - half
+            );
             points.push(("later-gain".into(), env));
         }
         _ => unreachable!(),

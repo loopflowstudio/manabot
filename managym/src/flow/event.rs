@@ -383,8 +383,8 @@ pub enum GameEvent {
         deaths: Vec<Death>,
     },
     /// The permanents one simultaneous event put onto the battlefield, for
-    /// "whenever one or more ... enter" triggers (CR 603.2c).
-    /// Trigger-only (`Game::emit_trigger_event`).
+    /// "whenever one or more ... enter" triggers (CR 603.2c). Derived on demand
+    /// in `drain_pending_events`.
     EnterBatch {
         entries: Vec<BattlefieldEntry>,
     },

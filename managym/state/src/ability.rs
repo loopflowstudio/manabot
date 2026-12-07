@@ -6222,8 +6222,7 @@ impl TriggerCondition {
                 active_if,
                 condition,
             } => {
-                active_if.reads_counters_put_this_turn()
-                    || condition.reads_counters_put_this_turn()
+                active_if.reads_counters_put_this_turn() || condition.reads_counters_put_this_turn()
             }
             Self::AnyOf(alternatives) => {
                 alternatives.iter().any(Self::reads_counters_put_this_turn)

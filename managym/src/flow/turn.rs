@@ -697,17 +697,9 @@ impl TurnState {
                 .counters_put_this_turn
                 .binary_search(&(object, by, kind))
                 .is_ok(),
-            None => {
-                let start = self
-                    .counters_put_this_turn
-                    .partition_point(|&(obj, player, _)| (obj, player) < (object, by));
-                self.counters_put_this_turn
-                    .get(start)
-                    .is_some_and(|&(obj, player, _)| obj == object && player == by)
-            }
+            None => self.counters_put_by(object, by).next().is_some(),
         }
     }
-
 
     /// Whether `crewer` crewed `vehicle` this turn, both as these exact appearances.
     pub fn crewed_by(&self, crewer: ObjectId, vehicle: ObjectId) -> bool {

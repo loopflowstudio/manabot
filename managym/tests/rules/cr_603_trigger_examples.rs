@@ -738,12 +738,17 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
 #[test]
 fn cr_603_2c_enter_batch_triggers_once_and_respects_suppression() {
     use managym::state::{
-        ability::{Effect, Per, TriggerCondition, TriggerSubject},
+        ability::{Per, TriggerCondition, TriggerSubject},
         card::StaticAbility,
         predicate::CardPredicate,
     };
 
-    let mut s = five_color_setup(&["Sol Ring", "Rise of the Dark Realms", "Gray Ogre", "Bear Cub"]);
+    let mut s = five_color_setup(&[
+        "Sol Ring",
+        "Rise of the Dark Realms",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
     let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
     watch(
         &mut s,
@@ -760,7 +765,9 @@ fn cr_603_2c_enter_batch_triggers_once_and_respects_suppression() {
     let watcher_card = card_of(&suppressed, watcher);
     suppressed.game_mut().state[watcher_card]
         .statics
-        .push(StaticAbility::SuppressEntersTriggers(CardPredicate::creature()));
+        .push(StaticAbility::SuppressEntersTriggers(
+            CardPredicate::creature(),
+        ));
     suppressed.game_mut().scenario_refresh_priority().unwrap();
 
     // Two creatures enter simultaneously: batch trigger fires ONCE (+1 life, not +2).
@@ -772,5 +779,4 @@ fn cr_603_2c_enter_batch_triggers_once_and_respects_suppression() {
     cast(&mut suppressed, "Rise of the Dark Realms");
     settle(&mut suppressed);
     suppressed.assert_life(0, 20);
-    let _ = Effect::gain_life(1);
 }

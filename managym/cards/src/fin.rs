@@ -1282,9 +1282,9 @@ fn sazh_s_chocobo() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })),
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                })),
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,

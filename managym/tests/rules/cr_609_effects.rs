@@ -9,8 +9,7 @@ use managym::{
     agent::action::ActionSpaceKind,
     state::{
         ability::{
-            Ability, Actor, Condition, Effect, ObjectSelector, TargetSpec, TriggerCondition,
-            TriggerSubject,
+            Ability, Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::ReplacementEffect,
         game_object::{ObjectId, PlayerId},
@@ -118,27 +117,25 @@ fn cr_122_5_and_609_3_move_counters() {
     settle(&mut same);
     assert_eq!(counters(&same, source), 2);
     same.assert_life(0, 20);
-    assert!(
-        !same
-            .game()
-            .state
-            .turn
-            .put_counter_on(PlayerId(0), source_obj, None)
-    );
+    assert!(!same
+        .game()
+        .state
+        .turn
+        .put_counter_on(PlayerId(0), source_obj, None));
 
     // Moving more counters than available moves all available (CR 609.3), applies
     // ModifyCounters replacement on placement, fires both removal & placement triggers,
     // and records counters_put_this_turn on the recipient (CR 122.6).
     let mut clamped = s.clone();
-    clamped.game_mut().state[dest_obj]
-        .replacement_effects
-        .push(ReplacementEffect::ModifyCounters {
+    clamped.game_mut().state[dest_obj].replacement_effects.push(
+        ReplacementEffect::ModifyCounters {
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::creature(),
             multiplier: 2,
             additional: 0,
             effects_only: true,
-        });
+        },
+    );
     let spell = move_to_hand(&mut clamped, "Day of Judgment");
     clamped.game_mut().state[spell].spell_effects = vec![Effect::MoveCounters {
         from: ObjectSelector::each_you_control(CardPredicate::subtype("Ogre")),
@@ -159,20 +156,16 @@ fn cr_122_5_and_609_3_move_counters() {
         dest_obj,
         Some(CounterKind::PlusOnePlusOne),
     ));
-    assert!(
-        clamped
-            .game()
-            .state
-            .turn
-            .put_counter_on(PlayerId(0), dest_obj, None)
-    );
-    assert!(
-        !clamped
-            .game()
-            .state
-            .turn
-            .put_counter_on(PlayerId(0), dest_obj, Some(CounterKind::Lore))
-    );
+    assert!(clamped
+        .game()
+        .state
+        .turn
+        .put_counter_on(PlayerId(0), dest_obj, None));
+    assert!(!clamped.game().state.turn.put_counter_on(
+        PlayerId(0),
+        dest_obj,
+        Some(CounterKind::Lore)
+    ));
 
     // Moving 0 available counters does nothing and fires no triggers.
     let mut empty = s.clone();
@@ -192,13 +185,9 @@ fn cr_122_5_and_609_3_move_counters() {
     settle(&mut empty);
     assert_eq!(counters(&empty, dest), 0);
     empty.assert_life(0, 20);
-    assert!(
-        !empty
-            .game()
-            .state
-            .turn
-            .put_counter_on(PlayerId(0), dest_obj, None)
-    );
-    // Suppress unused import warning if Condition isn't used elsewhere in this file.
-    let _ = Condition::PutCounterOnSourceThisTurn { kind: None };
+    assert!(!empty
+        .game()
+        .state
+        .turn
+        .put_counter_on(PlayerId(0), dest_obj, None));
 }

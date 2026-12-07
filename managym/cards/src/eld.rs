@@ -220,8 +220,8 @@ fn the_great_henge() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::you_control(
-                        CardPredicate::creature().and_not(CardPredicate::token()),
-                    )),
+                    CardPredicate::creature().and_not(CardPredicate::token()),
+                )),
                 program: vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
@@ -255,8 +255,8 @@ fn wildborn_preserver() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::another_you_control(
-                        CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
-                    )),
+                    CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
+                )),
                 program: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,

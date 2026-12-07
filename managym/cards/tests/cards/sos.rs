@@ -735,7 +735,10 @@ fn prepare_copy_is_made_from_the_prepare_spell_not_the_modified_creature() {
     let (s, glasswright) = glasswright_with_a_different_inset();
     // The creature now has Quill-Blade Laureate's copiable values, but the copy in exile is
     // still Craft with Pride: a sorcery that is not a creature.
-    assert_ne!(s.game().characteristics(glasswright).name, "Goblin Glasswright");
+    assert_ne!(
+        s.game().characteristics(glasswright).name,
+        "Goblin Glasswright"
+    );
     let copy = only_exiled(&s, "Craft with Pride");
     let object = &s.game().state[copy];
     assert_eq!(object.kind(), ObjectKind::SpellCopy);
@@ -1249,7 +1252,10 @@ fn emeritus_of_conflict_counts_its_own_cast_as_the_first_spell() {
     assert!(!is_prepared(&s, emeritus), "second spell");
     cast(&mut s, "Gray Ogre");
     settle(&mut s);
-    assert!(is_prepared(&s, emeritus), "Emeritus plus two spells is the third");
+    assert!(
+        is_prepared(&s, emeritus),
+        "Emeritus plus two spells is the third"
+    );
 }
 
 /// Casting the prepared copy as the third spell unprepares it, and the cast
@@ -1276,7 +1282,10 @@ fn emeritus_of_conflict_reprepares_when_its_bolt_is_the_third_spell() {
     s.set_player_mana_pool(0, "R");
     cast_copy(&mut s, bolt, Some(Target::Player(PlayerId(1))));
     s.assert_life(1, 17);
-    assert!(is_prepared(&s, emeritus), "the third spell prepares it again");
+    assert!(
+        is_prepared(&s, emeritus),
+        "the third spell prepares it again"
+    );
     assert!(prepared_copy(&s, "Lightning Bolt").is_some());
 }
 
@@ -1297,7 +1306,11 @@ fn prepare_triggers_on_a_spell_resolve_before_it_even_when_it_is_countered() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     s.pass_priority();
     cast_card(&mut s, counter);
-    assert_eq!(s.game().state.stack_objects.len(), 3, "the lone spell is the target");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        3,
+        "the lone spell is the target"
+    );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
     assert!(is_prepared(&s, abigale));
@@ -1317,7 +1330,11 @@ fn prepare_triggers_on_a_spell_resolve_before_it_even_when_it_is_countered() {
     pass_until(&mut s, ActionSpaceKind::Priority);
     s.pass_priority();
     cast_card(&mut s, counter);
-    assert_eq!(s.game().state.stack_objects.len(), 3, "the lone spell is the target");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        3,
+        "the lone spell is the target"
+    );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
     assert!(is_prepared(&s, emeritus));
@@ -1344,12 +1361,18 @@ fn emeritus_of_abundance_rechecks_eight_lands_when_its_attack_trigger_resolves()
     kept.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut kept, emeritus);
     settle(&mut kept);
-    assert!(is_prepared(&kept, emeritus), "eight lands at trigger and resolution");
+    assert!(
+        is_prepared(&kept, emeritus),
+        "eight lands at trigger and resolution"
+    );
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, emeritus);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(!s.game().state.stack_objects.is_empty(), "the attack trigger waits on the stack");
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "the attack trigger waits on the stack"
+    );
     let forest = s.battlefield_permanents_named(0, "Forest")[0];
     let land = card_of(&s, forest);
     move_card(&mut s, land, ZoneType::Graveyard);
@@ -1532,7 +1555,10 @@ fn converge_counts_colors_of_taxed_and_reduced_casts_and_is_zero_when_free() {
     // and the fifth stays unspent.
     let mut reduced = five_color_unfunded_setup(&["Arcane Omens", "Archmage of Runes"]);
     reduced.force_permanent_on_battlefield(0, "Archmage of Runes");
-    opponent_hand(&mut reduced, &["Plains", "Island", "Swamp", "Mountain", "Forest"]);
+    opponent_hand(
+        &mut reduced,
+        &["Plains", "Island", "Swamp", "Mountain", "Forest"],
+    );
     only_pool(&mut reduced, "WUBRG");
     cast_owned(&mut reduced, "Arcane Omens");
     assert!(reduced.choose_target(Target::Player(PlayerId(1))));
@@ -1572,7 +1598,6 @@ fn converge_counts_colors_of_taxed_and_reduced_casts_and_is_zero_when_free() {
 fn archaic_s_agony_converge_exiles_excess_damage_with_marked_damage_and_deathtouch() {
     use crate::support::{
         game::{five_color_unfunded_setup, pin_top},
-        inspect::{can_cast, hand},
         play::{cast_owned, resolve_top},
     };
 
@@ -1642,16 +1667,11 @@ fn archaic_s_agony_converge_exiles_excess_damage_with_marked_damage_and_deathtou
     settle(&mut dt);
     dt.assert_zone_size(1, ZoneType::Graveyard, 1);
     dt.assert_zone_size(0, ZoneType::Exile, 2);
-    let _ = (can_cast, hand);
 }
 
 #[test]
 fn snarl_song_converge_creates_two_fractals_with_counters_and_gains_life() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::counters,
-        play::cast_owned,
-    };
+    use crate::support::{game::five_color_unfunded_setup, inspect::counters, play::cast_owned};
 
     let mut s = five_color_unfunded_setup(&["Snarl Song"]);
     only_pool(&mut s, "WUBRGW");
@@ -1725,7 +1745,10 @@ fn sundering_archaic_converge_bounds_etb_target_mv_and_tucks_graveyard_card() {
     only_pool(&mut one_color, "GGGGGG");
     cast_owned(&mut one_color, "Sundering Archaic");
     settle(&mut one_color);
-    assert_eq!(zone_of(&one_color, bears_obj_one), Some(ZoneType::Battlefield));
+    assert_eq!(
+        zone_of(&one_color, bears_obj_one),
+        Some(ZoneType::Battlefield)
+    );
 
     // Activated ability {2}: Put target card from a graveyard on the bottom of its owner's library.
     let opp_gy = plant_in_graveyard(&mut s, 1, "Gray Ogre");
@@ -2054,7 +2077,11 @@ fn spiritcall_enthusiast_scrollboost_batch_etb_suppression_and_targets() {
     batch.assert_zone_size(0, ZoneType::Exile, 1);
 
     // Scrollboost works with 1 target AND with 2 targets (+2/+2 until end of turn).
-    let copy = batch.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = batch
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(batch.game().state[copy].name, "Scrollboost");
 
     let mut one_target = batch.clone();
@@ -2188,7 +2215,11 @@ fn scheming_silvertongue_sign_in_blood_second_main_intervening_if() {
     // Cast Sign in Blood ({B}{B}) targeting opponent: opponent draws 2 and loses 2 life.
     gained.set_player_mana_pool(0, "BB");
     gained.game_mut().scenario_refresh_priority().unwrap();
-    let copy = gained.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = gained
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(gained.game().state[copy].name, "Sign in Blood");
     let opp_hand_before = hand(&gained, 1).len();
     cast_card(&mut gained, copy);
@@ -2250,7 +2281,11 @@ fn grave_researcher_reanimate_surveil_clone_x_and_lethal_etb_timing() {
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "BBBB");
     s.game_mut().scenario_refresh_priority().unwrap();
-    let reanimate_copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let reanimate_copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(s.game().state[reanimate_copy].name, "Reanimate");
 
     let mut reanimate_x = s.clone();
@@ -2363,7 +2398,11 @@ fn emeritus_of_ideation_ancestral_recall_exile_eight_and_already_prepared() {
 
     // Cast Ancestral Recall targeting self -> draws 3 cards and unprepares Emeritus.
     let hand_before = hand(&s, 0).len();
-    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(s.game().state[copy].name, "Ancestral Recall");
     cast_card(&mut s, copy);
     assert!(s.choose_target(Target::Player(PlayerId(0))));
@@ -2415,7 +2454,11 @@ fn emeritus_of_woe_demonic_tutor_two_deaths_intervening_if() {
     s.assert_zone_size(0, ZoneType::Exile, 1);
 
     // Cast Demonic Tutor: search library for a card and put it into hand (unprepares Emeritus).
-    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(s.game().state[copy].name, "Demonic Tutor");
     let hand_before = hand(&s, 0).len();
     cast_card(&mut s, copy);
@@ -2545,7 +2588,11 @@ fn leech_collector_bloodletting_first_life_gain_each_turn() {
     s.assert_zone_size(0, ZoneType::Exile, 1);
 
     // Cast Bloodletting: opponent loses 2 life and Leech Collector becomes unprepared.
-    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(s.game().state[copy].name, "Bloodletting");
     cast_card(&mut s, copy);
     settle(&mut s);
@@ -2582,7 +2629,11 @@ fn lluwen_exchange_student_pest_friend_pest_token_and_sorcery_activation() {
     s.assert_zone_size(0, ZoneType::Exile, 1);
 
     // Cast Pest Friend -> creates 1/1 B/G Pest token with attack life-gain trigger.
-    let copy = s.game().state.zones.zone_objects(ZoneType::Exile, PlayerId(0))[0];
+    let copy = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
     assert_eq!(s.game().state[copy].name, "Pest Friend");
     cast_card(&mut s, copy);
     settle(&mut s);
@@ -2697,13 +2748,11 @@ fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
     //    Increment still passes intervening-if at resolution!
     let mut swapped = five_color_setup(&["Berta, Wise Extrapolator", "Runeclaw Bear"]);
     let b = swapped.force_permanent_on_battlefield(0, "Berta, Wise Extrapolator");
-    let b_obj = card_of(&swapped, b);
     let bear = move_to_hand(&mut swapped, "Runeclaw Bear");
     cast_card(&mut swapped, bear);
     spend_colorless(&mut swapped);
     assert_eq!(swapped.game().state.stack_objects.len(), 2);
     until_end_of_turn(&mut swapped, b, Modification::pump(2, -3));
-    let _ = b_obj;
     assert_eq!(
         (
             swapped.game().characteristics(b).power,
@@ -2741,7 +2790,10 @@ fn increment_rules_thresholds_swap_buff_countered_and_noncreature() {
             subtypes: vec![],
         },
     );
-    noncreature_trigger.game_mut().scenario_refresh_priority().unwrap();
+    noncreature_trigger
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
     cast(&mut noncreature_trigger, "Runeclaw Bear");
     spend_colorless(&mut noncreature_trigger);
     assert_eq!(noncreature_trigger.game().state.stack_objects.len(), 1);
@@ -2778,7 +2830,8 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
         predicate::CardPredicate,
     };
 
-    let mut base = response_priority_setup(&["Ambitious Augmenter", "Hero's Downfall", "Gray Ogre"]);
+    let mut base =
+        response_priority_setup(&["Ambitious Augmenter", "Hero's Downfall", "Gray Ogre"]);
     let aug = base.force_permanent_on_battlefield(0, "Ambitious Augmenter");
     let aug_obj = card_of(&base, aug);
     let kill = |s: &mut Scenario, target: PermanentId| {
@@ -2869,7 +2922,6 @@ fn ambitious_augmenter_transfers_counters_including_minus_and_token_multiplier()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 2);
     doubled.game_mut().scenario_refresh_priority().unwrap();
-    let _ = CardPredicate::creature();
     kill(&mut doubled, aug);
     let fractals = doubled.battlefield_permanents_named(0, "Fractal Token");
     assert_eq!(fractals.len(), 2);
@@ -2909,7 +2961,10 @@ fn berta_wise_extrapolator_stack_mana_trigger_and_x_fractal() {
     // Let Berta's trigger resolve -> controller chooses color (mode 1 = Blue).
     s.pass_priority();
     choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
-    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("U"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("U")
+    );
     settle(&mut s);
 
     // {X}, {T}: Create a 0/0 Fractal token and put X +1/+1 counters on it.
@@ -2928,8 +2983,7 @@ fn berta_wise_extrapolator_stack_mana_trigger_and_x_fractal() {
 #[test]
 fn fractal_tender_ward_and_each_end_step_counter_history() {
     use crate::support::{
-        game::move_to_hand,
-        inspect::{counters, offered_targets},
+        inspect::counters,
         play::{activate, cast_card, choose, resolve_top, spend_colorless},
     };
     use managym::state::{
@@ -3007,13 +3061,18 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
     // Decline ward payment -> Hero's Downfall is countered.
     choose(&mut ward, |a| matches!(a, Action::Decline { .. }));
     settle(&mut ward);
-    assert_eq!(ward.battlefield_permanents_named(0, "Fractal Tender").len(), 1);
+    assert_eq!(
+        ward.battlefield_permanents_named(0, "Fractal Tender").len(),
+        1
+    );
 
     // 2) No counter put this turn -> end step does NOT trigger.
     let mut none = s.clone();
     none.advance_to_active_step(0, StepKind::End);
     settle(&mut none);
-    assert!(none.battlefield_permanents_named(0, "Fractal Token").is_empty());
+    assert!(none
+        .battlefield_permanents_named(0, "Fractal Token")
+        .is_empty());
 
     // 3) Opponent puts a counter on Fractal Tender -> does NOT trigger ("if you put").
     let mut by_opp = s.clone();
@@ -3023,7 +3082,9 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
     assert_eq!(counters(&by_opp, tender), 1);
     by_opp.advance_to_active_step(0, StepKind::End);
     settle(&mut by_opp);
-    assert!(by_opp.battlefield_permanents_named(0, "Fractal Token").is_empty());
+    assert!(by_opp
+        .battlefield_permanents_named(0, "Fractal Token")
+        .is_empty());
 
     // 4) Intervening-if: putting a counter DURING end step does not retroactively trigger.
     let mut during_end = s.clone();
@@ -3031,7 +3092,9 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
     assert!(during_end.game().state.stack_objects.is_empty());
     activate(&mut during_end, helper, 0);
     settle(&mut during_end);
-    assert!(during_end.battlefield_permanents_named(0, "Fractal Token").is_empty());
+    assert!(during_end
+        .battlefield_permanents_named(0, "Fractal Token")
+        .is_empty());
 
     // 5) You put a counter before end step -> triggers at YOUR end step and makes a 3/3 Fractal,
     //    and does NOT trigger again on opponent's end step unless you put a counter on their turn.
@@ -3054,7 +3117,10 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
     yours.advance_to_active_step(1, StepKind::End);
     assert_eq!(yours.game().state.stack_objects.len(), 1);
     settle(&mut yours);
-    assert_eq!(yours.battlefield_permanents_named(0, "Fractal Token").len(), 2);
+    assert_eq!(
+        yours.battlefield_permanents_named(0, "Fractal Token").len(),
+        2
+    );
 
     // 6) Blinking Fractal Tender resets its identity (CR 400.7): old counter history does not carry.
     let mut blinked = s.clone();
@@ -3064,13 +3130,11 @@ fn fractal_tender_ward_and_each_end_step_counter_history() {
     settle(&mut blinked);
     blinked.advance_to_active_step(0, StepKind::End);
     assert!(blinked.game().state.stack_objects.is_empty());
-    let _ = (move_to_hand, offered_targets);
 }
 
 #[test]
 fn tester_of_the_tangential_reflexive_move_counters() {
     use crate::support::{
-        game::move_to_hand,
         inspect::{counters, hand, offered_targets},
         play::{cast_card, choose, resolve_top, spend_colorless},
     };
@@ -3096,7 +3160,10 @@ fn tester_of_the_tangential_reflexive_move_counters() {
     // 1) Normal move X=2 onto Pensive Professor: target chosen AFTER paying X via reflexive trigger,
     //    opponent can respond to reflexive trigger, and Pensive Professor draws a card!
     let pay_x = |s: &mut Scenario, x: usize| {
-        choose(s, |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x));
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+        );
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
             choose(s, |a| matches!(a, Action::PayCost { .. }));
         }
@@ -3129,15 +3196,15 @@ fn tester_of_the_tangential_reflexive_move_counters() {
     //    doubles the placed counters to 6!
     let mut doubled = base.clone();
     let ogre_obj = card_of(&doubled, ogre);
-    doubled.game_mut().state[ogre_obj]
-        .replacement_effects
-        .push(ReplacementEffect::ModifyCounters {
+    doubled.game_mut().state[ogre_obj].replacement_effects.push(
+        ReplacementEffect::ModifyCounters {
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::creature(),
             multiplier: 2,
             additional: 0,
             effects_only: true,
-        });
+        },
+    );
     doubled.advance_to_active_step(0, StepKind::BeginningOfCombat);
     doubled.set_player_mana_pool(0, "CCCCC");
     resolve_top(&mut doubled);
@@ -3177,7 +3244,6 @@ fn tester_of_the_tangential_reflexive_move_counters() {
     settle(&mut departed);
     assert_eq!(counters(&departed, prof), 0);
     assert_eq!(hand(&departed, 0).len(), hand_before);
-    let _ = move_to_hand;
 }
 
 #[test]
@@ -3218,10 +3284,8 @@ fn increment_supporting_cards_professor_tabulator_lecturer_colony_graffalon() {
     assert_eq!(zone_of(&tab_s, top_before), Some(ZoneType::Graveyard));
 
     // 3) Topiary Lecturer (1/2): {T} adds {G} equal to its power (1 -> 2 after Increment).
-    let mut lec_s = crate::support::game::five_color_unfunded_setup(&[
-        "Topiary Lecturer",
-        "Runeclaw Bear",
-    ]);
+    let mut lec_s =
+        crate::support::game::five_color_unfunded_setup(&["Topiary Lecturer", "Runeclaw Bear"]);
     let lec = lec_s.force_permanent_on_battlefield(0, "Topiary Lecturer");
     lec_s.allow_priority_floats();
 
@@ -3322,8 +3386,8 @@ fn opus_exhibition_tidecaller_big_small_countered_and_cost_reduction() {
     let cs = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
     cast_card(&mut s, claws);
     assert!(s.choose_target(Target::Player(PlayerId(1)))); // Opus trigger targets opponent
-    // Player 0 passes priority with Claws Out + Opus trigger on stack; player 1 counters Claws Out
-    // (sole spell on stack -> auto-targeted under skip_trivial).
+                                                           // Player 0 passes priority with Claws Out + Opus trigger on stack; player 1 counters Claws Out
+                                                           // (sole spell on stack -> auto-targeted under skip_trivial).
     s.pass_priority();
     cast_card(&mut s, cs);
     settle(&mut s);
@@ -3373,7 +3437,8 @@ fn opus_colorstorm_stallion_copy_pump_and_become_copy() {
     settle(&mut s);
     assert_eq!(pt(&s, stallion), (4, 4));
     assert_eq!(
-        s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        s.battlefield_permanents_named(0, "Colorstorm Stallion")
+            .len(),
         1
     );
 
@@ -3402,7 +3467,8 @@ fn opus_colorstorm_stallion_copy_pump_and_become_copy() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        s.battlefield_permanents_named(0, "Colorstorm Stallion")
+            .len(),
         4
     );
 
@@ -3426,7 +3492,9 @@ fn opus_colorstorm_stallion_copy_pump_and_become_copy() {
     spend_colorless(&mut copy_s);
     settle(&mut copy_s);
     assert_eq!(
-        copy_s.battlefield_permanents_named(0, "Colorstorm Stallion").len(),
+        copy_s
+            .battlefield_permanents_named(0, "Colorstorm Stallion")
+            .len(),
         1
     );
 
@@ -3451,11 +3519,7 @@ fn opus_colorstorm_stallion_copy_pump_and_become_copy() {
 
 #[test]
 fn opus_molten_core_maestro_stack_mana_and_updated_power() {
-    use crate::support::{
-        game::move_to_hand,
-        inspect::keywords,
-        play::resolve_top,
-    };
+    use crate::support::{game::move_to_hand, inspect::keywords, play::resolve_top};
 
     // Rulings #1-#2: Menace; <5 mana adds +1/+1 counter and no mana; >=5 mana uses the stack
     // (NOT a mana ability), puts the +1/+1 counter FIRST, then adds {R} equal to updated power.
@@ -3530,7 +3594,7 @@ fn opus_remaining_seven_cards() {
     let opp_bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let mascot = s.force_permanent_on_battlefield(0, "Elemental Mascot");
     let firedancer = s.force_permanent_on_battlefield(0, "Expressive Firedancer");
-    let seeker = s.force_permanent_on_battlefield(0, "Muse Seeker");
+    s.force_permanent_on_battlefield(0, "Muse Seeker");
     let skywhale = s.force_permanent_on_battlefield(0, "Spectacular Skywhale");
     let artist = s.force_permanent_on_battlefield(0, "Tackle Artist");
     let soloist = s.force_permanent_on_battlefield(0, "Thunderdrum Soloist");
@@ -3575,7 +3639,11 @@ fn opus_remaining_seven_cards() {
             .iter()
             .any(|a| matches!(a, Action::SelectCard { .. }))
         {
-            let hand_obj = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0))[0];
+            let hand_obj = s
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))[0];
             select_card(&mut s, hand_obj);
         } else if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
             s.step_action(0);
@@ -3624,7 +3692,6 @@ fn opus_remaining_seven_cards() {
     assert_eq!(counters(&s, artist), 3); // 1 + 2
     assert_eq!(pt(&s, artist), (9, 8)); // 4/3 + 3/3 + 2/2
     s.assert_life(1, 13);
-    let _ = seeker;
 
     // Elemental Mascot ruling #2: exiled card can be played until end of your next turn, obeying
     // land timing (not on opponent's turn, playable on your next main phase, expires after that).
@@ -3733,18 +3800,15 @@ fn infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki() {
     cast_card(&mut s, cs); // Counterspell auto-targets sole spell favor3 under skip_trivial
     resolve_top(&mut s); // Counterspell counters original favor3
     resolve_top(&mut s); // Cast trigger still copies favor3 from departed-spell LKI!
-    // Keep same target (ogre) by declining retarget.
+                         // Keep same target (ogre) by declining retarget.
     crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_eq!(pt(&s, ogre), (6, 10)); // +2/+4 from copy despite original countered!
 
     // 4) Ruling #1: if target becomes illegal and no other legal target exists, copy keeps
     //    the illegal target and fizzles cleanly.
-    let mut illegal_s = response_priority_setup(&[
-        "Lumaret's Favor",
-        "Runeclaw Bear",
-        "Hero's Downfall",
-    ]);
+    let mut illegal_s =
+        response_priority_setup(&["Lumaret's Favor", "Runeclaw Bear", "Hero's Downfall"]);
     let sole = illegal_s.force_permanent_on_battlefield(0, "Runeclaw Bear");
     let sole_obj = card_of(&illegal_s, sole);
     illegal_s.game_mut().state[sole_obj]
@@ -3763,7 +3827,9 @@ fn infusion_lumaret_s_favor_cast_trigger_retarget_and_countered_lki() {
     cast_card(&mut illegal_s, kill); // sole creature auto-targeted
     settle(&mut illegal_s); // kill destroys sole, then trigger creates copy with illegal target, both fizzle cleanly
     assert!(illegal_s.game().state.stack_objects.is_empty());
-    assert!(illegal_s.battlefield_permanents_named(0, "Runeclaw Bear").is_empty());
+    assert!(illegal_s
+        .battlefield_permanents_named(0, "Runeclaw Bear")
+        .is_empty());
 }
 
 #[test]
@@ -4124,11 +4190,16 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     cast_card(&mut s, fate1);
     assert!(s.choose_target(Target::Permanent(opp_bear)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Runeclaw Bear")
+        .is_empty());
     s.assert_life(1, 20);
 
     // 3) Follow the Lumarets without life gain: looks at top 4, takes at most 1 creature/land (revealed!).
-    let top4 = pin_top(&mut s, &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"]);
+    let top4 = pin_top(
+        &mut s,
+        &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"],
+    );
     let lib_forest = top4[0];
     let forest_def = s.game().state[lib_forest].definition_id;
     let follow1 = move_to_hand(&mut s, "Follow the Lumarets");
@@ -4139,7 +4210,14 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     settle(&mut s);
     assert_eq!(zone_of(&s, lib_forest), Some(ZoneType::Hand));
     // Revealed card is recorded in player 0's known_hand (visible to opponent)!
-    assert!(s.game().state.players[0].known_hand.get(&forest_def).copied().unwrap_or(0) >= 1);
+    assert!(
+        s.game().state.players[0]
+            .known_hand
+            .get(&forest_def)
+            .copied()
+            .unwrap_or(0)
+            >= 1
+    );
 
     // 4) Withering Curse without life gain: -2/-2 kills 2/2, leaves 3/3 Hill Giant at 1/1.
     let opp_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -4147,7 +4225,9 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     let curse1 = move_to_hand(&mut s, "Withering Curse");
     cast_card(&mut s, curse1);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Runeclaw Bear")
+        .is_empty());
     assert_eq!(pt(&s, opp_giant), (1, 1));
 
     // --- Now gain life (activate Infusion!) ---
@@ -4170,7 +4250,9 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     cast_card(&mut s, fate2);
     assert!(s.choose_target(Target::Permanent(opp_bear3)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Runeclaw Bear")
+        .is_empty());
     s.assert_life(1, 17);
 
     // 7) Foolish Fate ruling #1: illegal target at resolution -> fizzles, NO life loss!
@@ -4186,7 +4268,10 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     s.assert_life(1, 17); // unchanged!
 
     // 8) Follow the Lumarets WITH life gain: may reveal and take TWO creature/land cards!
-    let top4_b = pin_top(&mut s, &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"]);
+    let top4_b = pin_top(
+        &mut s,
+        &["Forest", "Runeclaw Bear", "Hill Giant", "Lightning Bolt"],
+    );
     let f2_forest = top4_b[0];
     let f2_bear = top4_b[1];
     let bear_def = s.game().state[f2_bear].definition_id;
@@ -4198,7 +4283,14 @@ fn infusion_spells_efflorescence_follow_foolish_fate_withering_curse() {
     settle(&mut s);
     assert_eq!(zone_of(&s, f2_forest), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, f2_bear), Some(ZoneType::Hand));
-    assert!(s.game().state.players[0].known_hand.get(&bear_def).copied().unwrap_or(0) >= 1);
+    assert!(
+        s.game().state.players[0]
+            .known_hand
+            .get(&bear_def)
+            .copied()
+            .unwrap_or(0)
+            >= 1
+    );
 
     // 9) Withering Curse WITH life gain: destroys all creatures instead of -2/-2
     //    (kills 3/3 opp_giant, leaves indestructible bear alive at full toughness!).
@@ -4252,7 +4344,7 @@ fn repartee_triggers_only_when_spell_targets_a_creature() {
     assert_eq!(pt(&s, demo), (5, 5)); // Hopesinger counter plus its own +1/+0
     s.assert_life(0, 21);
     s.assert_life(1, 20 - 3 - 1);
-    let _ = keywords(&s, demo);
+    assert!(keywords(&s, demo).has(Keyword::Lifelink));
 }
 
 /// 603.2 / 707.10: Repartee triggers on cast only, resolves above its spell and
@@ -4262,7 +4354,8 @@ fn repartee_resolves_above_its_spell_and_ignores_later_target_changes() {
     use crate::support::{game::move_to_hand, inspect::counters_of, play::resolve_top};
     use managym::state::permanent::CounterKind;
 
-    let mut s = response_priority_setup(&["Lecturing Scornmage", "Runeclaw Bear", "Lightning Bolt"]);
+    let mut s =
+        response_priority_setup(&["Lecturing Scornmage", "Runeclaw Bear", "Lightning Bolt"]);
     let scorn = s.force_permanent_on_battlefield(0, "Lecturing Scornmage");
     let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     s.set_player_mana_pool(0, "RR");
@@ -4284,7 +4377,9 @@ fn repartee_resolves_above_its_spell_and_ignores_later_target_changes() {
     resolve_top(&mut s);
     assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Runeclaw Bear")
+        .is_empty());
     assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
 }
 
@@ -4311,7 +4406,11 @@ fn repartee_resolves_after_its_spell_is_countered_and_its_target_dies() {
     let bolt = move_to_hand(&mut s, "Lightning Bolt");
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(bear)));
-    assert_eq!(s.game().state.stack_objects.len(), 2, "Bolt and the trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Bolt and the trigger"
+    );
 
     let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
     let kill = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -4323,7 +4422,9 @@ fn repartee_resolves_after_its_spell_is_countered_and_its_target_dies() {
     assert!(s.choose_target(Target::Permanent(bear)));
     assert_eq!(s.game().state.stack_objects.len(), 4);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Runeclaw Bear")
+        .is_empty());
     assert_eq!(s.game().state.stack_objects.len(), 0);
     assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
     s.assert_life(1, 20);
@@ -4397,7 +4498,11 @@ fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
-    assert_eq!(counters_of(&s, ogre, CounterKind::Fire), 3, "every kind moves");
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::Fire),
+        3,
+        "every kind moves"
+    );
 }
 
 /// Counters annihilate before the death trigger, but it uses last-known
@@ -4417,7 +4522,9 @@ fn scolding_administrator_killed_by_minus_counters_copies_both_kinds_from_lki() 
     // Toughness 2 + 1 - 3 is 0: it dies and asks for its up-to-one target.
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Scolding Administrator").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Scolding Administrator")
+        .is_empty());
     // Hill Giant received one +1/+1 and three -1/-1 counters, which cancel to net -2.
     assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
@@ -4447,7 +4554,12 @@ fn forum_necroscribe_repartee_returns_a_creature_card_from_the_graveyard() {
         inspect::zone_of,
     };
 
-    let mut s = response_priority_setup(&["Forum Necroscribe", "Runeclaw Bear", "Lightning Bolt", "Gray Ogre"]);
+    let mut s = response_priority_setup(&[
+        "Forum Necroscribe",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Forum Necroscribe");
     let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
@@ -4480,7 +4592,8 @@ fn snooping_page_cannot_be_blocked_after_repartee() {
 fn conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step() {
     use crate::support::game::move_to_hand;
 
-    let mut s = response_priority_setup(&["Conciliator's Duelist", "Runeclaw Bear", "Lightning Bolt"]);
+    let mut s =
+        response_priority_setup(&["Conciliator's Duelist", "Runeclaw Bear", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Conciliator's Duelist");
     let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
     let bear_card = card_of(&s, bear);
@@ -4500,7 +4613,10 @@ fn conciliators_duelist_repartee_exiles_a_creature_until_the_next_end_step() {
 /// unattached, and the creature returns as a new object without counters.
 #[test]
 fn conciliators_duelist_exile_resets_attachments_counters_and_identity() {
-    use crate::support::{game::{move_to_hand, set_counters}, inspect::counters_of};
+    use crate::support::{
+        game::{move_to_hand, set_counters},
+        inspect::counters_of,
+    };
     use managym::state::{game_object::AttachmentTarget, permanent::CounterKind};
 
     let mut s = response_priority_setup(&[
@@ -4516,8 +4632,10 @@ fn conciliators_duelist_exile_resets_attachments_counters_and_identity() {
     set_counters(&mut s, bear, CounterKind::PlusOnePlusOne, 2);
     let [aura, equipment] = ["Pacifism", "Trusty Boomerang"].map(|name| {
         let id = s.force_permanent_on_battlefield(1, name);
-        s.game_mut().state.permanents[id].as_mut().unwrap().attached_to =
-            Some(AttachmentTarget::Permanent(bear_card));
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(bear_card));
         id
     });
     let aura_card = card_of(&s, aura);
@@ -4536,7 +4654,11 @@ fn conciliators_duelist_exile_resets_attachments_counters_and_identity() {
     let returned = s.battlefield_permanents_named(1, "Runeclaw Bear");
     assert_eq!(returned.len(), 1);
     assert_eq!(counters_of(&s, returned[0], CounterKind::PlusOnePlusOne), 0);
-    assert_ne!(card_of(&s, returned[0]), bear_card, "it returns as a new object");
+    assert_ne!(
+        card_of(&s, returned[0]),
+        bear_card,
+        "it returns as a new object"
+    );
 }
 
 /// Striking Palette copies the next instant or sorcery even when it has no
@@ -4564,7 +4686,13 @@ fn striking_palette_copies_the_next_spell_without_targets() {
         .filter(|o| matches!(o, StackObject::Spell(_)))
         .count();
     assert_eq!(spells, 1, "the copy triggers before it joins the stack");
-    while s.game().state.stack_objects.iter().any(|o| !matches!(o, StackObject::Spell(_))) {
+    while s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .any(|o| !matches!(o, StackObject::Spell(_)))
+    {
         s.pass_priority();
     }
     let spells = s

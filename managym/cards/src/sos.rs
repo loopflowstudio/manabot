@@ -1,15 +1,12 @@
 //! Secrets of Strixhaven.
 use super::enters_prepared;
 use managym_cards_shared::lightning_bolt_printed;
-use managym_state::ability::Modes;
-use managym_state::ability::TriggerProgram;
-use managym_state::ability::{CompareOp, ObjectClause, PlayerQuantity};
-use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, LibraryEnd, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep, Whose,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd, Modes,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -18,6 +15,7 @@ use managym_state::{
     },
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
     permanent::CounterKind,
     permission::PlayDuration,
     predicate::CardPredicate,
@@ -1036,9 +1034,9 @@ fn tam_observant_sequencer() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })),
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                })),
                 intervening_if: None,
                 program: vec![Effect::Prepare {
                     what: ObjectSelector::This,
@@ -1362,13 +1360,7 @@ fn magmablood_archaic() -> CardDefinition {
             text_box: text.into(),
             replacement_effects: vec![converge_entry_counters()],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::casts(
-                    Actor::You,
-                    CardPredicate {
-                        card_types_any: vec![CardType::Instant, CardType::Sorcery],
-                        ..Default::default()
-                    },
-                ),
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -2216,10 +2208,7 @@ fn tester_of_the_tangential() -> CardDefinition {
             abilities: vec![
                 increment(),
                 Ability::Triggered {
-                    condition: TriggerCondition::beginning_of(
-                        TurnStep::Combat,
-                        Actor::You,
-                    ),
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                     intervening_if: None,
                     program: vec![Effect::OptionalManaPaymentX {
                         if_paid: vec![Effect::WhenYouDo {
@@ -2264,11 +2253,7 @@ fn textbook_tabulator() -> CardDefinition {
             text_box: text.into(),
             abilities: vec![
                 increment(),
-                Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::This),
-                    intervening_if: None,
-                    program: vec![Effect::Surveil { count: 2 }].into(),
-                },
+                Ability::enters(vec![Effect::Surveil { count: 2 }]),
             ],
             ..Default::default()
         },
@@ -2277,9 +2262,8 @@ fn textbook_tabulator() -> CardDefinition {
 }
 
 fn topiary_lecturer() -> CardDefinition {
-    let text = format!(
-        "{INCREMENT_TEXT}\n{{T}}: Add an amount of {{G}} equal to this creature's power."
-    );
+    let text =
+        format!("{INCREMENT_TEXT}\n{{T}}: Add an amount of {{G}} equal to this creature's power.");
     CardDefinition {
         key: "sos.topiary_lecturer",
         scryfall_id: "4f16a1c2-0a80-45e4-b025-3aa0c0b03812",
@@ -3079,28 +3063,29 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             power: Some(4),
             toughness: Some(3),
             text_box: text.into(),
-            abilities: vec![Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::This),
-                    intervening_if: None,
-                    program: vec![
-                        Effect::draw_cards(1.into()),
-                        Effect::LoseLife {
-                            player: PlayerSelector::EachPlayer,
-                            amount: 1.into(),
-                        },
-                    ]
-                    .into(),
-                },
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::EachPlayer,
+                        amount: 1.into(),
+                    },
+                ]),
                 repartee(vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                     effects: vec![
                         Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                         Effect::at_next_end_step(
                             ObjectSelector::Moved,
-                            vec![Effect::return_to_owner(ObjectSelector::Remembered, false, None)],
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
                         ),
                     ],
-                }])],
+                }]),
+            ],
             ..Default::default()
         },
         ..Default::default()
@@ -3123,7 +3108,9 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             text_box: text.into(),
             statics: vec![StaticAbility::Ward(PaymentCost::Discard)],
             abilities: vec![repartee(vec![Effect::put_onto_battlefield(
-                ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate::creature())),
+                ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
+                    CardPredicate::creature(),
+                )),
                 false,
             )])],
             ..Default::default()
@@ -3142,7 +3129,9 @@ fn graduation_day() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             text_box: text.into(),
-            abilities: vec![repartee(vec![plus_counter(ObjectSelector::Target(TargetSpec::creature_you_control()))])],
+            abilities: vec![repartee(vec![plus_counter(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))])],
             ..Default::default()
         },
         ..Default::default()
@@ -3211,8 +3200,15 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             power: Some(3),
             toughness: Some(4),
             text_box: text.into(),
-            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
-            abilities: vec![repartee(Effect::pump_and_grant_until_end_of_turn(ObjectSelector::This, 1, 0, Keyword::Lifelink))],
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{2}",
+            )))],
+            abilities: vec![repartee(Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::This,
+                1,
+                0,
+                Keyword::Lifelink,
+            ))],
             ..Default::default()
         },
         ..Default::default()
@@ -3280,7 +3276,10 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Vigilance]),
             text_box: text.into(),
-            abilities: vec![repartee(vec![Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1))])],
+            abilities: vec![repartee(vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::pump(1, 1),
+            )])],
             ..Default::default()
         },
         ..Default::default()
@@ -3303,7 +3302,8 @@ When this creature dies, if it had counters on it, put those counters on up to o
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
             text_box: text.into(),
-            abilities: vec![repartee(vec![plus_counter(ObjectSelector::This)]),
+            abilities: vec![
+                repartee(vec![plus_counter(ObjectSelector::This)]),
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: Some(Condition::TriggeringHadCounters),
@@ -3315,7 +3315,8 @@ When this creature dies, if it had counters on it, put those counters on up to o
                         }],
                     }]
                     .into(),
-                }],
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()
@@ -3336,7 +3337,8 @@ Whenever this creature deals combat damage to a player, you draw a card and lose
             power: Some(2),
             toughness: Some(3),
             text_box: text.into(),
-            abilities: vec![repartee(vec![Effect::until_end_of_turn(
+            abilities: vec![
+                repartee(vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::CantBeBlocked,
                 )]),
@@ -3355,7 +3357,8 @@ Whenever this creature deals combat damage to a player, you draw a card and lose
                         },
                     ]
                     .into(),
-                }],
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()
@@ -3377,7 +3380,9 @@ Repartee — Whenever you cast an instant or sorcery spell that targets a creatu
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
             text_box: text.into(),
-            abilities: vec![repartee(vec![plus_counter(ObjectSelector::each_you_control(CardPredicate::creature()))])],
+            abilities: vec![repartee(vec![plus_counter(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+            )])],
             ..Default::default()
         },
         ..Default::default()

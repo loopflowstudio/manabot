@@ -1666,9 +1666,15 @@ fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
     game.state
         .turn
         .record_counter_put(object, PlayerId(0), CounterKind::Lore);
-    assert!(has_put(&game), "the Ogre's controller put a lore counter this turn");
+    assert!(
+        has_put(&game),
+        "the Ogre's controller put a lore counter this turn"
+    );
     game.state.turn.counters_put_this_turn.clear();
-    assert!(!has_put(&game), "a counter from a prior turn leaves no program");
+    assert!(
+        !has_put(&game),
+        "a counter from a prior turn leaves no program"
+    );
 }
 
 #[test]

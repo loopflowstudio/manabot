@@ -802,7 +802,9 @@ fn airbender_ascension() -> CardDefinition {
                     .into(),
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::creature())),
+                    condition: TriggerCondition::enters(TriggerSubject::you_control(
+                        CardPredicate::creature(),
+                    )),
                     intervening_if: None,
                     program: vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -1258,10 +1260,12 @@ fn avatar_enthusiasts() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
-                    })),
+                    },
+                )),
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
@@ -2411,10 +2415,12 @@ fn crescent_island_temple() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Shrine".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::create_tokens("token.monk", 1)].into(),
                 },
             ],
@@ -3030,10 +3036,12 @@ fn earth_kings_lieutenant() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Ally".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
@@ -3209,10 +3217,12 @@ fn earthbender_ascension() -> CardDefinition {
                     .into(),
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::you_control(
+                        CardPredicate {
                             card_type: Some(CardType::Land),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     intervening_if: None,
                     // The reflexive trigger's "if" is asked as it would trigger.
                     program: vec![
@@ -3643,7 +3653,9 @@ fn fire_lord_zuko() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::FromZone {
                         zone: ZoneType::Exile,
-                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(CardPredicate::default()))),
+                        condition: Box::new(TriggerCondition::enters(TriggerSubject::you_control(
+                            CardPredicate::default(),
+                        ))),
                     },
                     intervening_if: None,
                     program: counter_each_creature().into(),
@@ -4773,10 +4785,12 @@ fn haru_hidden_talent() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
-                    })),
+                    },
+                )),
                 program: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(1),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -5914,10 +5928,12 @@ fn kyoshi_island_plaza() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Shrine".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::search_library(
                         CardPredicate::basic_land(),
                         EffectValue::Fixed(1),
@@ -6515,11 +6531,13 @@ fn momo_friendly_flier() -> CardDefinition {
             }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate {
                         keyword: Some(Keyword::Flying),
                         card_type: Some(CardType::Creature),
                         ..Default::default()
-                    })),
+                    },
+                )),
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
@@ -6707,10 +6725,12 @@ fn northern_air_temple() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Shrine".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
                     }]
@@ -7388,9 +7408,9 @@ fn rabaroo_troop() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    })),
+                    card_type: Some(CardType::Land),
+                    ..Default::default()
+                })),
                 program: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
@@ -8468,9 +8488,9 @@ fn south_pole_voyager() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::enters(TriggerSubject::you_control(CardPredicate {
-                        subtype: Some("Ally".into()),
-                        ..Default::default()
-                    })),
+                    subtype: Some("Ally".into()),
+                    ..Default::default()
+                })),
                 program: vec![
                     Effect::gain_life(1),
                     Effect::OnNthResolutionThisTurn {
@@ -8512,10 +8532,12 @@ fn southern_air_temple() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Shrine".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::put_counters(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         CounterKind::PlusOnePlusOne,
@@ -9609,10 +9631,12 @@ fn the_spirit_oasis() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                    condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                        CardPredicate {
                             subtype: Some("Shrine".into()),
                             ..Default::default()
-                        })),
+                        },
+                    )),
                     program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
                 },
             ],
@@ -10617,10 +10641,12 @@ fn wartime_protestors() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Haste]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::enters(TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::enters(TriggerSubject::another_you_control(
+                    CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
-                    })),
+                    },
+                )),
                 program: vec![
                     Effect::put_counters(
                         ObjectSelector::Triggering,
