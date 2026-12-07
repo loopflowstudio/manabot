@@ -1,0 +1,64 @@
+at: cb94ab5b3dbd5cd5c2591d0e71a48b7ca317c0f0
+first:
+  - path: managym/state/src/card.rs
+    why: Exile-self mana cost, delayed suffix, and AttachedToThis scope
+  - path: managym/state/src/effect.rs
+    why: Entry-time EffectValue on Modification::EntersWithCounters
+  - path: managym/state/src/ability.rs
+    why: Remove deleted TargetCreaturesDealPowerDamageToLastTarget variant
+  - path: managym/src/flow/resolution.rs
+    why: Multi-source DealDamage with per-source Affected value evaluation
+  - path: managym/src/flow/mana.rs
+    why: Unify source_departure and payment-inert delayed-trigger suffixes
+  - path: managym/src/flow/mana/coupled.rs
+  - path: managym/src/flow/mana/matcher.rs
+  - path: managym/src/flow/decision.rs
+  - path: managym/src/flow/proposed_event.rs
+    why: Entry-time counter evaluation preserving effect controller
+  - path: managym/src/flow/statics.rs
+    why: Match StaticScope::AttachedToThis for trigger doubling
+  - path: managym/src/flow/layers.rs
+    why: AttachedToThis reads and hoisted target-independent P/T parts
+  - path: managym/src/agent/observation.rs
+    why: Projection, vocabulary, descriptions, and heuristic bite updates
+  - path: managym/src/agent/record_vocabulary.rs
+  - path: managym/src/agent/ability_description.rs
+  - path: managym/src/agent/heuristic/knowledge.rs
+  - path: managym/src/cards/token_renames.rs
+  - path: managym/src/scene/choices.rs
+  - path: managym/cards/src/fin.rs
+    why: 53 new FIN history and characteristic query cards
+  - path: managym/cards/src/rav.rs
+    why: Dark Confidant reprint in Ravnica set file
+  - path: managym/cards/src/dmu.rs
+    why: Migrate six callers onto multi-source DealDamage
+  - path: managym/cards/src/fdn.rs
+  - path: managym/cards/src/hob.rs
+  - path: managym/cards/src/tla.rs
+  - path: managym/cards/src/vow.rs
+  - path: managym/cards/tests/cards/fin.rs
+    why: Directed behavior and ruling tests for all 54 cards
+  - path: managym/cards/tests/cards/rav.rs
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Value-slot audit updates and engine unit tests
+  - path: managym/cards/tests/cards/observability.rs
+  - path: managym/src/flow/mana/tests.rs
+  - path: managym/examples/bench_states/fin_history.rs
+    why: Seven FIN 5 scaling stress boards for bench_states
+  - path: managym/tests/rules/oracle_rulings_ledger.rs
+    why: Update FIN closed-set count and 80 ruling entries
+  - path: .lf/wave/coverage/review.jsonl
+    why: Remove 54 admitted FIN 5 cards from ledger
+  - path: docs/engine.md
+    why: Drop deleted effect invariant note
+hide:
+  - path: conformance/
+    why: Regenerated conformance receipts for shifted catalog IDs
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy opening fixtures for shifted catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Generated Scryfall printing snapshot from refresh_card_fixture.py
+  - path: managym/cards/src/oracle_ids.tsv
+    why: Generated Scryfall printing tables from refresh_printings.py
+  - path: managym/cards/src/reprints.tsv
+  - path: managym/cards/src/boosters.tsv
