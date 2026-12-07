@@ -2375,6 +2375,10 @@ fn web_slinging_never_duplicates_a_mana_creature_offer() {
         .filter(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
         .collect();
     assert_eq!(taps.len(), 1, "one TapForMana offer for the elves");
+    assert!(
+        s.game().action_aliases().is_empty(),
+        "the lone Elf has no aliases"
+    );
 }
 
 /// A mana ability that taps other creatures as its cost (Supportive Parents)

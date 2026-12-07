@@ -177,7 +177,7 @@ impl Game {
                 .filter(|id| self.permanent_is_battlefield_creature(*id))
         };
         creatures().any(|id| self.state.permanents[id].as_ref().is_some_and(|p| p.tapped))
-            || !self.creature_tap_actions(player).is_empty()
+            || self.has_creature_tap_action(player)
     }
 
     /// Tapped creatures the opponent of `player` controls.

@@ -29,6 +29,7 @@ use std::{
     cell::{LazyCell, RefCell},
     collections::VecDeque,
     num::NonZeroUsize,
+    ops::ControlFlow,
     sync::{Arc, OnceLock},
 };
 
@@ -4830,10 +4831,7 @@ impl Game {
     /// spell's own mana (CR 702.188a, 601.2h). While none is tapped, the mana
     /// step stays open so the player can tap one for mana.
     pub(super) fn awaiting_tapped_return(&self, player: PlayerId, payment: &Payment) -> bool {
-        self.awaiting_return_needs_tap(player, payment)
-            && !self
-                .creature_tap_actions_with(&self.payment_model(player, None), player)
-                .is_empty()
+        self.awaiting_return_needs_tap(player, payment) && self.has_creature_tap_action(player)
     }
 
     fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
@@ -4843,27 +4841,28 @@ impl Game {
         })
     }
 
-    /// Mana actions that tap a creature `player` controls and leave it on the
-    /// battlefield, so web-slinging has a tapped creature to return whether or
-    /// not its mana pays anything. Each action appears once.
-    pub(crate) fn creature_tap_actions(&self, player: PlayerId) -> Vec<Action> {
-        self.creature_tap_actions_with(&self.payment_model(player, None), player)
+    pub(super) fn has_creature_tap_action(&self, player: PlayerId) -> bool {
+        self.try_for_each_creature_tap(&self.payment_model(player, None), player, |_| {
+            ControlFlow::Break(())
+        })
+        .is_break()
     }
 
-    fn creature_tap_actions_with(&self, model: &PaymentModel, player: PlayerId) -> Vec<Action> {
+    /// Mana actions that leave a tapped creature available to return, whether
+    /// or not its mana pays for the spell (CR 702.188a).
+    fn try_for_each_creature_tap(
+        &self,
+        model: &PaymentModel,
+        player: PlayerId,
+        mut visit: impl FnMut(Action) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         let pool = self.pooled_mana(player);
-        let obligations = self.payment_obligations_for(player, &model);
+        let obligations = self.payment_obligations_for(player, model);
         let untapped_creature = |id: PermanentId| {
             self.permanent_is_battlefield_creature(id)
                 && self.state.permanents[id]
                     .as_ref()
                     .is_some_and(|p| !p.tapped)
-        };
-        let mut actions: Vec<Action> = Vec::new();
-        let mut push = |action: Option<Action>| {
-            if let Some(action) = action.filter(|a| !actions.contains(a)) {
-                actions.push(action);
-            }
         };
         for (source_index, source) in model.sources.iter().enumerate() {
             let taps_itself = source.untapped && untapped_creature(source.permanent);
@@ -4875,10 +4874,10 @@ impl Game {
                         pool.clone(),
                         obligations.clone(),
                     ) {
-                        push(Some(Action::TapForMana {
+                        visit(Action::TapForMana {
                             player,
                             permanent: source.permanent,
-                        }));
+                        })?;
                     }
                 }
             }
@@ -4896,11 +4895,13 @@ impl Game {
                         PaymentQuery::new(&pool, &obligations).activating(source_index, pos),
                     )
                 {
-                    push(ability.kind.step(source.permanent).action(player));
+                    if let Some(action) = ability.kind.step(source.permanent).action(player) {
+                        visit(action)?;
+                    }
                 }
             }
         }
-        actions
+        ControlFlow::Continue(())
     }
 
     pub(super) fn compute_announced_mana_actions(
@@ -4917,13 +4918,13 @@ impl Game {
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
         let mut awaiting = false;
         if payment.paying_mana() && self.awaiting_return_needs_tap(player, payment) {
-            let creature_taps = self.creature_tap_actions_with(&model, player);
-            awaiting = !creature_taps.is_empty();
-            for action in creature_taps {
+            let _ = self.try_for_each_creature_tap(&model, player, |action| {
+                awaiting = true;
                 if !actions.contains(&action) {
                     actions.push(action);
                 }
-            }
+                ControlFlow::Continue(())
+            });
         }
         let help = self.help_actions(
             player,
@@ -4945,10 +4946,14 @@ impl Game {
                     need_taps: false,
                 },
             ) {
-                for tap in taps {
-                    if !actions.contains(&tap) {
-                        actions.push(tap);
+                if awaiting {
+                    for tap in taps {
+                        if !actions.contains(&tap) {
+                            actions.push(tap);
+                        }
                     }
+                } else {
+                    actions.extend(taps);
                 }
             }
         }
