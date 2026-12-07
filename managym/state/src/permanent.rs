@@ -380,6 +380,8 @@ pub struct PermanentDamageHistory(u8);
 impl PermanentDamageHistory {
     const TAKEN_THIS_TURN: u8 = 1;
     const DEALT_COMBAT: u8 = 2;
+    const DEALT_THIS_TURN: u8 = 4;
+    const TAPPED_THIS_TURN: u8 = 8;
 
     /// This permanent was dealt damage this turn, even if it is no longer marked.
     pub fn taken_this_turn(self) -> bool {
@@ -405,8 +407,42 @@ impl PermanentDamageHistory {
         first
     }
 
+    /// This permanent dealt positive damage this turn (CR 120.2, 400.7).
+    pub fn dealt_this_turn(self) -> bool {
+        self.0 & Self::DEALT_THIS_TURN != 0
+    }
+
+    /// Return whether this is the first damage it dealt this turn.
+    pub fn record_dealt(&mut self) -> bool {
+        let first = !self.dealt_this_turn();
+        self.0 |= Self::DEALT_THIS_TURN;
+        first
+    }
+
+    /// This permanent became tapped this turn (CR 701.26a); entering tapped is not that.
+    pub fn tapped_this_turn(self) -> bool {
+        self.0 & Self::TAPPED_THIS_TURN != 0
+    }
+
+    /// The same history without the first-tap flag, for comparisons that
+    /// only care about it when a "first time each turn" trigger exists.
+    pub fn without_tapped(self) -> Self {
+        Self(self.0 & !Self::TAPPED_THIS_TURN)
+    }
+
+    fn record_tapped(&mut self) {
+        self.0 |= Self::TAPPED_THIS_TURN;
+    }
+
+    const THIS_TURN: u8 = Self::TAKEN_THIS_TURN | Self::DEALT_THIS_TURN | Self::TAPPED_THIS_TURN;
+
+    /// Whether any per-turn flag is set, so the cleanup step must clear it.
+    pub fn any_this_turn(self) -> bool {
+        self.0 & Self::THIS_TURN != 0
+    }
+
     fn clear_turn(&mut self) {
-        self.0 &= !Self::TAKEN_THIS_TURN;
+        self.0 &= !Self::THIS_TURN;
     }
 }
 
@@ -419,6 +455,12 @@ impl serde::Serialize for PermanentDamageHistory {
         }
         if self.dealt_combat() {
             map.serialize_entry("dealt_combat_damage", &true)?;
+        }
+        if self.dealt_this_turn() {
+            map.serialize_entry("has_dealt_damage_this_turn", &true)?;
+        }
+        if self.tapped_this_turn() {
+            map.serialize_entry("tapped_this_turn", &true)?;
         }
         map.end()
     }
@@ -643,6 +685,7 @@ impl Permanent {
 
     pub fn tap(&mut self) {
         self.tapped = true;
+        self.damage_history.record_tapped();
     }
 
     pub fn clear_damage(&mut self) {

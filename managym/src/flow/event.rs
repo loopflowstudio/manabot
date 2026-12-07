@@ -212,6 +212,9 @@ pub enum GameEvent {
         /// The cost this tap paid, when it paid one (crew, saddle, teamwork).
         #[serde(skip_serializing_if = "Option::is_none")]
         toward: Option<Toward>,
+        /// It had not become tapped yet this turn.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        first_this_turn: bool,
     },
     /// A permanent transitioned from tapped to untapped.
     PermanentUntapped {
@@ -227,6 +230,12 @@ pub enum GameEvent {
     /// 702.21): `by` is a `Target::StackSpell` or `Target::StackAbility`.
     PermanentTargeted {
         permanent: PermanentId,
+        by: Target,
+        by_controller: PlayerId,
+    },
+    /// A player became the target of a spell or ability (CR 115.1).
+    PlayerTargeted {
+        player: PlayerId,
         by: Target,
         by_controller: PlayerId,
     },
@@ -442,6 +451,7 @@ pub enum EventKind {
     CardDrawn,
     PermanentTapped,
     PermanentTargeted,
+    PlayerTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -520,6 +530,7 @@ impl GameEvent {
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
+            GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,

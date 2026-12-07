@@ -17,12 +17,15 @@ use managym_state::{
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn tokens() -> Vec<TokenDefinition> {
     vec![
         ally(),
+        zabu(),
+        moloid(),
         axe(),
         bird_soldier_4_4_w_flying(),
         ballistic_boulder(),
@@ -1913,6 +1916,60 @@ fn hero_3_2_w_vigilance() -> TokenDefinition {
                 2,
                 [Color::White],
             )
+        },
+    )
+}
+
+fn zabu() -> TokenDefinition {
+    let base = named_face(
+        "Zabu",
+        [CardType::Creature],
+        &["Cat"],
+        "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on Zabu.",
+    );
+    token(
+        "token.zabu",
+        "8ff55043-379e-400c-9847-30b75e4a1322",
+        PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..creature(base, 2, 2, [Color::Green])
+        },
+    )
+}
+
+fn moloid() -> TokenDefinition {
+    let base = named_face(
+        "Moloid",
+        [CardType::Creature],
+        &["Minion"],
+        "Whenever this token attacks, you may mill a card.",
+    );
+    token(
+        "token.moloid",
+        "57bcf5f4-da1e-4b6a-85ef-aad91d2276cf",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::MillCards {
+                        count: 1.into(),
+                        target: None,
+                        player: None,
+                    }],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            ..creature(base, 1, 1, [Color::Green])
         },
     )
 }

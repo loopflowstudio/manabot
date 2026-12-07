@@ -761,7 +761,7 @@ impl Game {
                     ("additional_cost", "Choose which kind of counter to remove from the chosen creature. Each mode is one counter kind on it."),
                 CostComponent::TapPays { .. } =>
                     ("payment", "Choose what the permanent just tapped pays: an owed color or {1} by convoke, {1} by improvise, or {1} of the waterbend cost. Each mode names the same payment in every decision; only payable ones are offered."),
-                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
+                CostComponent::Life(_) | CostComponent::RemoveSourceCounters(..) | CostComponent::AddCounters(..) | CostComponent::GetCounters(..) | CostComponent::Loyalty(_) | CostComponent::Source(_) | CostComponent::ExileGrantor(_) | CostComponent::TapGrantor(_) =>
                     unreachable!("paid as the payment completes, after its mana"),
                 CostComponent::TapPower { toward: Toward::Saddle, .. } =>
                     ("additional_cost", "Choose creatures to saddle. When their total power is enough, you can finish or choose more. They tap together when you finish."),
@@ -831,6 +831,7 @@ impl Game {
                 Decision::SearchNamed { owner, name, remaining, any_number, .. } if !self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number) => ("private_search", "Choose a matching card to exile. You must exile all graveyard matches before you can stop and shuffle."),
                 Decision::SearchNamed { .. } => ("private_search", "Inspect the searched zones. Choose a matching card to exile, or stop and shuffle."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Discard)) => ("resolution_payment", "Choose a card from your hand to discard, or decline."),
+                Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::GetCounters(..))) => ("resolution_payment", "Get the stated counters for the resolving effect, or decline. The counters are put on you at once."),
                 Decision::Payment(progress) if matches!(progress.owed.first(), Some(CostComponent::Life(_))) => ("resolution_payment", "Pay the stated life for the resolving effect, or decline. Paying is offered only when your life total is at least that amount, and the life is lost at once."),
                 Decision::Payment(_) => ("resolution_payment", "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed."),
                 Decision::NameCard { scope, .. } if scope.artifact_only && !scope.is_leaf() => ("name_card", "Choose the group containing the artifact card name you want. Choosing a group only narrows the prompt."),

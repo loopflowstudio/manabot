@@ -275,8 +275,8 @@ impl<'game> Projection<'game> {
                 }
                 zones
             }
-            OfferedCards::LibraryTop(object) => {
-                self.inspected_cards(node, std::slice::from_ref(object))?;
+            OfferedCards::Library(objects) => {
+                self.inspected_cards(node, objects)?;
                 ZoneSet::single(ZoneType::Library)
             }
             OfferedCards::ExiledWith { source, owner } => {
@@ -1895,6 +1895,7 @@ impl<'game> Projection<'game> {
                     CostComponent::Life(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
+                    | CostComponent::GetCounters(..)
                     | CostComponent::Loyalty(_)
                     | CostComponent::Source(_)
                     | CostComponent::ExileGrantor(_)

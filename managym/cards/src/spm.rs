@@ -27,6 +27,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         supportive_parents(),
+        web_up(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -472,7 +473,10 @@ fn city_pigeon() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::LeavesTheBattlefield { subject: TriggerSubject::This },
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    to: None,
+                },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.food", 1)].into(),
             }],
@@ -1693,6 +1697,7 @@ fn costume_closet() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::LeavesTheBattlefield {
                     subject: TriggerSubject::you_control(modified()),
+                    to: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -1860,6 +1865,26 @@ fn sp_dr_piloted_by_peni() -> CardDefinition {
                 modified_creature_hits_a_player(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
             ],
             text_box: format!("Vigilance\nWhen SP//dr enters, put a +1/+1 counter on target creature.\nWhenever a modified creature you control deals combat damage to a player, draw a card. {MODIFIED_REMINDER}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn web_up() -> CardDefinition {
+    let text_box = "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.";
+    CardDefinition {
+        key: "spm.web_up",
+        scryfall_id: "1ab7c1e6-54af-4002-8a81-23a1ccafa3ff",
+        printed: PrintedCharacteristics {
+            name: "Web Up".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
+                1,
+            )])],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

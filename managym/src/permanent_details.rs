@@ -26,6 +26,12 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Life(n) => format!("Pay {n} life"),
         PaymentCost::LifeValue(_) => "Pay life".into(),
+        PaymentCost::GetCounters { kind, count } => {
+            format!(
+                "Get {count} {} counters",
+                crate::agent::ability_description::counter_description(*kind)
+            )
+        }
         PaymentCost::Reveal(_) => "Reveal a card".into(),
         PaymentCost::Discard | PaymentCost::DiscardMatching(_) => "Discard a card".into(),
         PaymentCost::Waterbend { .. } => {
@@ -130,6 +136,8 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             }
         ) =>
         {

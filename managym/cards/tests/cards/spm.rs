@@ -1718,3 +1718,9 @@ fn spider_sense_counters_a_triggered_ability() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Graveyard, graveyard);
 }
+
+/// Web Up exiles its target until it leaves (CR 610.3c) and returns it then.
+#[test]
+fn web_up_exiles_its_target_until_it_leaves_and_binds_both_appearances() {
+    crate::support::cards::assert_linked_exile_departure("Web Up", false, 0);
+}
