@@ -467,3 +467,57 @@ fn the_soul_stone_harness_cost_then_upkeep_reanimation() {
     settle(&mut s);
     assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
 }
+
+/// Wild Pack Squad's combat trigger grants first strike and vigilance to the
+/// chosen creature, and "up to one" may decline the target.
+#[test]
+fn wild_pack_squad_grants_to_one_target_or_none() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{choose, settle},
+    };
+    use managym::{flow::turn::StepKind, state::{card::Keyword, game_object::Target}};
+    for take_target in [true, false] {
+        let mut s = five_color_setup(&["Wild Pack Squad", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Wild Pack Squad");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        if take_target {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let k = keywords(&s, ogre);
+        assert_eq!(k.has(Keyword::FirstStrike), take_target);
+        assert_eq!(k.has(Keyword::Vigilance), take_target);
+    }
+}
+
+/// Spectacular Spider-Man: {1} grants flying; sacrificing it gives your
+/// creatures hexproof and indestructible.
+#[test]
+fn spectacular_spider_man_flies_or_sacrifices_for_protection() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate_named, resolve_top, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Spectacular Spider-Man", "Gray Ogre"]);
+    let spidey = s.force_permanent_on_battlefield(0, "Spectacular Spider-Man");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2");
+    activate_named(&mut s, "Spectacular Spider-Man", 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, spidey).has(Keyword::Flying));
+    assert!(!keywords(&s, ogre).has(Keyword::Hexproof));
+    activate_named(&mut s, "Spectacular Spider-Man", 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[spidey].is_none(), "sacrificed");
+    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
