@@ -9,7 +9,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -63,6 +64,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prison_break(),
         scarlet_spider_kaine(),
         ultimate_green_goblin(),
+        carnage_crimson_chaos(),
     ]
 }
 
@@ -1239,6 +1241,73 @@ fn ultimate_green_goblin() -> CardDefinition {
             }],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{2}{B/R}")))],
             text_box: "At the beginning of your upkeep, discard a card, then create a Treasure token.\nMayhem {2}{B/R} (You may cast this card from your graveyard for {2}{B/R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn carnage_crimson_chaos() -> CardDefinition {
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "spm.carnage_crimson_chaos",
+        scryfall_id: "930befba-6068-493e-baa2-e9371cd99e93",
+        printed: PrintedCharacteristics {
+            name: "Carnage, Crimson Chaos".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Symbiote".into(), "Villain".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(fallen.clone()),
+                effects: vec![
+                    Effect::Move {
+                        unrevealed: false,
+                        face_down: false,
+                        library_end: None,
+                        what: ObjectSelector::Targets(fallen),
+                        to: ZoneType::Battlefield,
+                        tapped: false,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: None,
+                        entry_modifications: Vec::new(),
+                        linked: None,
+                        attach_to: None,
+                    },
+                    Effect::indefinitely(
+                        ObjectSelector::Moved,
+                        Modification::GrantStatic(Box::new(StaticAbility::Restriction(
+                            StaticRestriction {
+                                scope: StaticScope::This,
+                                unless: None,
+                                kind: Restriction::AttacksEachCombat,
+                            },
+                        ))),
+                    ),
+                    Effect::indefinitely(
+                        ObjectSelector::Moved,
+                        Modification::GrantTriggered(Box::new(Ability::Triggered {
+                            condition: TriggerCondition::DealsCombatDamage {
+                                subject: TriggerSubject::This,
+                                to: Some(Actor::AnyPlayer),
+                                per: Per::Object,
+                            },
+                            intervening_if: None,
+                            program: vec![Effect::sacrifice_this()].into(),
+                        })),
+                    ),
+                ],
+            }])],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{B}{R}")))],
+            text_box: "Trample\nWhen Carnage enters, return target creature card with mana value 3 or less from your graveyard to the battlefield. It gains \"This creature attacks each combat if able\" and \"When this creature deals combat damage to a player, sacrifice it.\"\nMayhem {B}{R} (You may cast this card from your graveyard for {B}{R} if you discarded it this turn. Timing rules still apply.)".into(),
             ..Default::default()
         },
         ..Default::default()

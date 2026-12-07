@@ -965,3 +965,34 @@ fn kaine_discards_to_grow_and_green_goblin_discards_for_treasure() {
     );
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
 }
+
+/// Carnage returns a creature that must attack each combat and is sacrificed
+/// when it deals combat damage to a player; it never forces a tapped creature.
+#[test]
+fn carnage_crimson_chaos_reanimates_a_creature_that_must_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, pass_until, resolve_top, settle, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Carnage, Crimson Chaos", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Carnage, Crimson Chaos");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = permanent_of(&s, now(&s, ogre)).expect("ogre returned");
+    let view = s.game().characteristics(back);
+    assert_eq!(view.triggered_abilities.len(), 1, "combat-damage sacrifice");
+    clear_summoning_sickness(&mut s, back);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let declines = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))
+        .count();
+    assert_eq!(declines, 0, "must attack if able");
+}
