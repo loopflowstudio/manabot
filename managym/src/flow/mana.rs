@@ -905,6 +905,14 @@ struct ManaActivation {
     facts: ActivationFacts,
 }
 
+/// The permanents a mana ability's tap cost may choose, when it has enough.
+fn tapped_by_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
+    ability
+        .chosen
+        .as_ref()
+        .filter(|chosen| chosen.how == How::Tapped && chosen.candidates.len() >= chosen.remaining as usize)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ManaActivationKind {
     FixedTap,
@@ -4399,7 +4407,8 @@ impl Game {
     /// battlefield afterwards (a tapping mana ability that does not sacrifice
     /// or otherwise remove its source).
     pub(crate) fn permanents_tappable_for_mana(&self, player: PlayerId) -> Vec<PermanentId> {
-        self.payment_model(player, None)
+        let model = self.payment_model(player, None);
+        let mut tappable: Vec<PermanentId> = model
             .sources
             .iter()
             .filter(|source| {
@@ -4410,7 +4419,18 @@ impl Game {
                         }))
             })
             .map(|source| source.permanent)
-            .collect()
+            .collect();
+        // A mana ability that taps other permanents as its cost taps them too.
+        for source in model.sources.iter() {
+            for chosen in source.abilities.iter().filter_map(tapped_by_cost) {
+                for &candidate in chosen.candidates.iter() {
+                    if !tappable.contains(&candidate) {
+                        tappable.push(candidate);
+                    }
+                }
+            }
+        }
+        tappable
     }
 
     pub(crate) fn can_activate_mana_ability(
@@ -4862,6 +4882,20 @@ impl Game {
                 });
             }
             for ability in source.abilities.iter().filter(|a| a.tap_source) {
+                actions.extend(ability.kind.step(source.permanent).action(player));
+            }
+        }
+        // Abilities that tap other creatures as their cost (Supportive Parents).
+        for source in model.sources.iter() {
+            for ability in source.abilities.iter().filter(|a| {
+                !a.tap_source
+                    && tapped_by_cost(a).is_some_and(|chosen| {
+                        chosen.candidates.iter().any(|&c| {
+                            self.permanent_is_battlefield_creature(c)
+                                && self.state.permanents[c].as_ref().is_some_and(|p| !p.tapped)
+                        })
+                    })
+            }) {
                 actions.extend(ability.kind.step(source.permanent).action(player));
             }
         }

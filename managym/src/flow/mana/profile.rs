@@ -413,6 +413,10 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
             Value::Array(values) => values.iter().any(mentions_zone),
             Value::Object(fields) => fields.iter().any(|(key, value)| {
+                // A granted trigger resolves later; it is not read while paying.
+                if key == "GrantTriggered" {
+                    return false;
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement

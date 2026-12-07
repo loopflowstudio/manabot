@@ -2071,6 +2071,49 @@ fn web_slinging_with_a_mana_creature_completes_in_both_mana_modes() {
     }
 }
 
+/// A mana ability that taps other creatures as its cost (Supportive Parents)
+/// funds web-slinging and leaves tapped creatures to return.
+#[test]
+fn web_slinging_with_a_tap_cost_mana_ability_completes() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::can_cast,
+        play::cast_card,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            "Spider-Man, Web-Slinger",
+            "Supportive Parents",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = mode;
+        for name in ["Supportive Parents", "Gray Ogre"] {
+            let id = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, id);
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let label = format!("Parents + Ogre in {mode:?}");
+        assert!(can_cast(&s, spell), "{label}: not castable");
+        cast_card(&mut s, spell);
+        for _ in 0..10 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            assert!(!s.action_space().actions.is_empty(), "{label}: empty");
+            let pay = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, managym::agent::action::Action::PayCost { .. }))
+                .unwrap_or(0);
+            s.step_action(pay);
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority, "{label}");
+    }
+}
+
 /// Release notes: a leaves-the-battlefield trigger from the returned creature
 /// goes on the stack after casting finishes, above the spell it paid for.
 #[test]
