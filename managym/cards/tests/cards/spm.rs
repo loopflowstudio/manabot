@@ -111,7 +111,8 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
         play::{cast_card, pay_rest},
     };
     use managym::agent::action::ActionSpaceKind;
-    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Spider-Sense"]);
+    let mut s =
+        five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Spider-Sense"]);
     s.force_permanent_on_battlefield(0, "Plains");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
@@ -175,7 +176,8 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
 fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
     use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
     use managym::flow::zones::TransformCause;
-    let mut s = five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
     for land in ["Forest", "Plains", "Island"] {
         s.force_permanent_on_battlefield(0, land);
     }
@@ -187,11 +189,16 @@ fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, teval), "front face grants nothing");
 
-    s.game_mut().transform_permanent(peter, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(can_cast(&s, teval), "web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre");
+    assert!(
+        can_cast(&s, teval),
+        "web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre"
+    );
 
-    s.game_mut().transform_permanent(peter, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, teval), "transforming back loses the grant");
 }
@@ -210,11 +217,21 @@ fn aunt_may_gains_life_for_others_and_grows_entering_spiders() {
     enter_and_settle(&mut s, "Gray Ogre");
     s.assert_life(0, 21);
     let ogre = permanent_named(&s, "Gray Ogre");
-    assert_eq!(permanent(&s, ogre).counters.get(CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(
+        permanent(&s, ogre)
+            .counters
+            .get(CounterKind::PlusOnePlusOne),
+        0
+    );
     enter_and_settle(&mut s, "Spider-Man, Web-Slinger");
     s.assert_life(0, 22);
     let spider = permanent_named(&s, "Spider-Man, Web-Slinger");
-    assert_eq!(permanent(&s, spider).counters.get(CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(
+        permanent(&s, spider)
+            .counters
+            .get(CounterKind::PlusOnePlusOne),
+        1
+    );
 }
 
 #[test]
@@ -274,4 +291,44 @@ fn mob_lookout_connives_a_creature_you_control() {
     assert!(hand(&s, 0).is_empty());
     let lookout = permanent_named(&s, "Mob Lookout");
     assert_eq!(counters_of(&s, lookout, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// City Pigeon leaves a Food; Common Crook dies into a Treasure.
+#[test]
+fn city_pigeon_and_common_crook_leave_tokens() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle},
+    };
+    for (name, token) in [
+        ("City Pigeon", "Food Token"),
+        ("Common Crook", "Treasure Token"),
+    ] {
+        let mut s = five_color_setup(&[name, "Lightning Bolt"]);
+        let creature = s.force_permanent_on_battlefield(0, name);
+        bolt(&mut s, creature);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, token).len(), 1, "{name}");
+    }
+}
+
+/// Starling's entry trigger grants flying to another creature you control.
+#[test]
+fn starling_grants_flying_to_another_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_named},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Starling, Aerial Ally", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    enter_until_target(&mut s, "Starling, Aerial Ally");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    let starling = permanent_named(&s, "Starling, Aerial Ally");
+    assert!(keywords(&s, starling).has(Keyword::Flying));
 }
