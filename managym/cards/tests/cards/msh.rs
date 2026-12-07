@@ -9278,6 +9278,31 @@ fn i_am_iron_man_makes_a_noncreature_artifact_a_flying_four_four_and_draws() {
         .contains(&CardType::Creature));
 }
 
+/// CR 205.1a, 205.3d: setting the types to artifact creature drops Land (and
+/// its Forest subtype) from a land creature but keeps its creature types.
+#[test]
+fn i_am_iron_man_strips_land_and_its_subtype_from_a_land_creature() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::{card::CardType, game_object::Target};
+    let mut s = five_color_setup(&["I Am Iron Man", "Dryad Arbor"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    let before = s.game().characteristics(arbor);
+    assert!(before.types.types.contains(&CardType::Land));
+    assert!(before.subtypes.iter().any(|t| t == "Forest"));
+    cast(&mut s, "I Am Iron Man");
+    assert!(s.choose_target(Target::Permanent(arbor)));
+    settle(&mut s);
+    let c = s.game().characteristics(arbor);
+    assert!(
+        c.types.types.contains(&CardType::Artifact) && c.types.types.contains(&CardType::Creature)
+    );
+    assert!(!c.types.types.contains(&CardType::Land), "loses Land");
+    assert!(!c.subtypes.iter().any(|t| t == "Forest"), "loses Forest");
+    assert!(c.subtypes.iter().any(|t| t == "Dryad"), "keeps Dryad");
+    assert_eq!((c.power, c.toughness), (4, 4));
+}
+
 #[test]
 fn multiversal_incursion_copies_each_nontoken_creature_without_legendary() {
     use crate::support::{game::five_color_setup, play::cast};
