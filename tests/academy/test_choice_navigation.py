@@ -1,5 +1,6 @@
 """Retained navigation positions come from ordinary selected-matchup Commands."""
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -56,6 +57,30 @@ def test_frame_local_ids_survive_an_unrelated_catalog_insertion() -> None:
     # A new card entered ahead of both visible definitions and remains unseen.
     after = projection(103, 202)
     assert frame_local_ids(after) == frame_local_ids(before) == projection(0, 1)
+
+
+def test_checked_in_academy_fixtures_avoid_catalog_dumps() -> None:
+    fixtures = sorted(NAVIGATION.parent.glob("*.json"))
+    assert fixtures
+
+    def check(node: object, path: Path) -> None:
+        if isinstance(node, dict):
+            assert "manifest_digest" not in node, path.name
+            assert "content_pack_manifest" not in node, path.name
+            names = node.get("definition_names")
+            if isinstance(names, dict):
+                assert len(names) < 100, (path.name, len(names))
+                assert sorted(names, key=int) == [str(i) for i in range(len(names))], (
+                    path.name
+                )
+            for value in node.values():
+                check(value, path)
+        elif isinstance(node, list):
+            for value in node:
+                check(value, path)
+
+    for fixture in fixtures:
+        check(json.loads(fixture.read_text()), fixture)
 
 
 @pytest.mark.parametrize("family", list(POSITIONS))
