@@ -86,8 +86,8 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
         body, predicate, _, _ = (prepared.text_node == watcher).nonzero().flatten()
         # The two branches name different source cards. Remove just that join
         # before attributing any change to the watcher's text.
-        printed = prepared.printed_text.clone()
-        printed[watcher] = 0
+        card_rows = prepared.node_card.clone()
+        card_rows[watcher] = 0
         branch = {"native": read_priority(policy, prepared, watcher)}
         for label, hide in [
             ("intact", []),
@@ -99,7 +99,7 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             for slot in hide:
                 text[slot] = 0  # shared empty program
             branch[label] = read_priority(
-                policy, replace(prepared, printed_text=printed, node_text=text), watcher
+                policy, replace(prepared, node_card=card_rows, node_text=text), watcher
             )
         readings.append(branch)
     left, right = readings

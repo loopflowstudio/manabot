@@ -605,9 +605,9 @@ def test_scene_and_v11_share_paired_tla_games(
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog
-    printing, *other_printings = catalog.printed
+    rules, *other_rules = catalog.card_rules
     changed = replace(
-        vocabulary, catalog=replace(catalog, printed=(printing * 2, *other_printings))
+        vocabulary, catalog=replace(catalog, card_rules=(rules * 2, *other_rules))
     )
     with pytest.raises(ValueError, match="resumed Scene architecture or input"):
         resume_setup(
