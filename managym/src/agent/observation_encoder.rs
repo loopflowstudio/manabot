@@ -18,8 +18,9 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, ContinuousEffectData, EventData, Observation, PermanentData, PlayerData,
-        RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
+        ward_life, ward_program, ward_value, CardData, CardTypeData, CastPermissionData,
+        ContinuousEffectData, EventData, KeywordData, Observation, PermanentData, PlayerData,
+        RestrictedManaData, StackObjectData, StackObjectKindData, TurnData, VisibleCard,
     },
     cards::{
         content_pack::default_content_pack,
@@ -29,7 +30,9 @@ use crate::{
     state::{
         ability::DayNight,
         card::{Keyword, SourceQuality},
+        game_object::ObjectId,
         mana::ManaRestriction,
+        zone::ZoneType,
     },
 };
 
@@ -234,9 +237,43 @@ impl fmt::Display for ObservationEncodeError {
 
 impl std::error::Error for ObservationEncodeError {}
 
+/// Only visible sideboard identities occupy card slots, after the viewer's
+/// in-game cards. Their features distinguish an opponent's revealed candidate.
+#[derive(Clone, Copy)]
+pub(super) struct SideboardSlot {
+    pub candidate_id: i32,
+    pub registry_key: i32,
+    pub is_mine: bool,
+}
+
+fn observed_sideboard(
+    obs: &Observation,
+) -> impl ExactSizeIterator<Item = SideboardSlot> + Clone + '_ {
+    obs.agent_sideboard.iter().map(|card| SideboardSlot {
+        candidate_id: card.candidate_id,
+        registry_key: card.registry_key,
+        is_mine: card.owner_id == obs.agent.id,
+    })
+}
+
+#[cfg(any(feature = "python", test))]
 pub(super) fn object_coordinates(
     obs: &Observation,
     limits: super::observation_limits::ObservationLimits,
+) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
+    coordinates_with_cards(
+        obs,
+        limits,
+        [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        observed_sideboard(obs),
+    )
+}
+
+fn coordinates_with_cards(
+    obs: &Observation,
+    limits: super::observation_limits::ObservationLimits,
+    cards: [&[impl EncodingCard]; 2],
+    sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
 ) -> Result<HashMap<i32, i32>, ObservationEncodeError> {
     // Every link addresses the checkpoint's configured object coordinates, even
     // when its destination stores only live rows.
@@ -248,9 +285,9 @@ pub(super) fn object_coordinates(
         .saturating_add(limits.stack_objects);
     check_capacity("object coordinates", object_capacity, i32::MAX as usize)?;
     let mut objects = HashMap::with_capacity(
-        2 + obs.agent_cards.len()
-            + obs.agent_sideboard.len()
-            + obs.opponent_cards.len()
+        2 + cards[0].len()
+            + sideboard.len()
+            + cards[1].len()
             + 2 * (obs.agent_permanents.len()
                 + obs.opponent_permanents.len()
                 + obs.stack_objects.len()),
@@ -258,13 +295,17 @@ pub(super) fn object_coordinates(
     let permanent_start = 2 + 2 * limits.cards_per_player;
     let stack_start = permanent_start + 2 * limits.permanents_per_player;
     let seats = [
-        (&obs.agent, &obs.agent_cards, &obs.agent_permanents),
-        (&obs.opponent, &obs.opponent_cards, &obs.opponent_permanents),
+        (&obs.agent, &obs.agent_permanents),
+        (&obs.opponent, &obs.opponent_permanents),
     ];
-    for (seat, &(player, cards, permanents)) in seats.iter().enumerate() {
+    let agent_cards = cards[0].len();
+    for (seat, ((player, permanents), cards)) in seats.into_iter().zip(cards).enumerate() {
         objects.insert(player.id, seat as i32);
         for (i, card) in cards.iter().enumerate() {
-            objects.insert(card.id, (2 + seat * limits.cards_per_player + i) as i32);
+            objects.insert(
+                card.facts().id,
+                (2 + seat * limits.cards_per_player + i) as i32,
+            );
         }
         for (i, permanent) in permanents.iter().enumerate() {
             let index = (permanent_start + seat * limits.permanents_per_player + i) as i32;
@@ -274,8 +315,8 @@ pub(super) fn object_coordinates(
             }
         }
     }
-    for (i, card) in obs.agent_sideboard.iter().enumerate() {
-        objects.insert(card.candidate_id, (2 + obs.agent_cards.len() + i) as i32);
+    for (i, card) in sideboard.enumerate() {
+        objects.insert(card.candidate_id, (2 + agent_cards + i) as i32);
     }
     for (i, object) in obs.stack_objects.iter().enumerate() {
         let index = (stack_start + i) as i32;
@@ -292,27 +333,36 @@ pub fn encode_rows(
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    encode_with_decklists(obs, config, out, |_, player| {
-        let maps = [
-            &player.main_counts,
-            &player.unseen_counts,
-            &player.sideboard_counts,
-            &player.remaining_sideboard_counts,
-        ];
-        let mut rows = DecklistRows::new();
-        for (column, counts) in maps.into_iter().enumerate() {
-            for (&definition, &count) in counts.iter().flatten() {
-                rows.entry(definition).or_default()[column] = count;
+    encode_board_rows(
+        obs,
+        [&obs.agent_cards[..], &obs.opponent_cards[..]],
+        observed_sideboard(obs),
+        config,
+        out,
+        |_, player| {
+            let maps = [
+                &player.main_counts,
+                &player.unseen_counts,
+                &player.sideboard_counts,
+                &player.remaining_sideboard_counts,
+            ];
+            let mut rows = DecklistRows::new();
+            for (column, counts) in maps.into_iter().enumerate() {
+                for (&definition, &count) in counts.iter().flatten() {
+                    rows.entry(definition).or_default()[column] = count;
+                }
             }
-        }
-        rows
-    })
+            rows
+        },
+    )
 }
 
 pub(super) type DecklistRows = BTreeMap<u32, [u32; 4]>;
 
-pub(super) fn encode_with_decklists(
+pub(super) fn encode_board_rows(
     obs: &Observation,
+    cards: [&[impl EncodingCard]; 2],
+    sideboard: impl ExactSizeIterator<Item = SideboardSlot> + Clone,
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
     mut decklist_rows: impl FnMut(usize, &PlayerData) -> DecklistRows,
@@ -333,14 +383,10 @@ pub(super) fn encode_with_decklists(
     for (field, actual, capacity) in [
         (
             "agent_cards plus sideboard",
-            obs.agent_cards.len() + obs.agent_sideboard.len(),
+            cards[0].len() + sideboard.len(),
             limits.cards_per_player,
         ),
-        (
-            "opponent_cards",
-            obs.opponent_cards.len(),
-            limits.cards_per_player,
-        ),
+        ("opponent_cards", cards[1].len(), limits.cards_per_player),
         (
             "agent_permanents",
             obs.agent_permanents.len(),
@@ -426,11 +472,10 @@ pub(super) fn encode_with_decklists(
         super::decision_memory::write(log, out)?;
     }
 
-    let objects = object_coordinates(obs, limits)?;
+    let objects = coordinates_with_cards(obs, limits, cards, sideboard.clone())?;
     let seats = [
         (
             &obs.agent,
-            &obs.agent_cards,
             &obs.agent_permanents,
             Table::AgentPlayer,
             Table::AgentCards,
@@ -438,7 +483,6 @@ pub(super) fn encode_with_decklists(
         ),
         (
             &obs.opponent,
-            &obs.opponent_cards,
             &obs.opponent_permanents,
             Table::OpponentPlayer,
             Table::OpponentCards,
@@ -460,8 +504,8 @@ pub(super) fn encode_with_decklists(
         viewer_id: obs.agent.id,
         turn_number: obs.turn.turn_number,
     };
-    for (seat, (player, cards, permanents, player_table, card_table, permanent_table)) in
-        seats.into_iter().enumerate()
+    for (seat, ((player, permanents, player_table, card_table, permanent_table), seat_cards)) in
+        seats.into_iter().zip(cards).enumerate()
     {
         let mine = flag(seat == 0);
         let mut row = [Cell::ZERO; PLAYER_DIM];
@@ -470,28 +514,30 @@ pub(super) fn encode_with_decklists(
         out.write(player_table, 0, 0, &row)?;
         let row = turn_state_row(player, &obs.turn);
         out.write(Table::PlayerTurnState, 0, seat, &row)?;
-        for (slot, card) in cards.iter().enumerate() {
+        let card_count = seat_cards.len();
+        for (slot, card) in seat_cards.iter().enumerate() {
+            let columns = card.columns();
             let mut row = [Cell::ZERO; CARD_DIM];
-            encode_card_features(card, mine, &context, &mut row);
+            encode_card_features(&columns, card.facts().grants, mine, &context, &mut row);
             out.write(card_table, 0, slot, &row)?;
             out.write(
                 Table::SemanticCards,
                 seat,
                 slot,
-                &[Integer(i64::from(card.registry_key) + 1)],
+                &[Integer(i64::from(columns.registry_key) + 1)],
             )?;
             out.write(
                 Table::CardTurnState,
                 seat,
                 slot,
-                &[flag(card.from_battlefield_this_turn)],
+                &[flag(columns.from_battlefield_this_turn)],
             )?;
         }
         if seat == 0 {
-            for (i, card) in obs.agent_sideboard.iter().enumerate() {
-                let slot = cards.len() + i;
+            for (i, card) in sideboard.clone().enumerate() {
+                let slot = card_count + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                row[card::IS_MINE] = flag(card.owner_id == obs.agent.id);
+                row[card::IS_MINE] = flag(card.is_mine);
                 for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
@@ -571,7 +617,14 @@ pub(super) fn encode_with_decklists(
         row[stack::SOURCE] = link(object.source_permanent_id);
         out.write(Table::Stack, 0, slot, &row)?;
     }
-    encode_facts(obs, &objects, &ranks, limits.facts, out)?;
+    encode_facts(
+        obs,
+        cards.into_iter().flatten().map(EncodingCard::facts),
+        &objects,
+        &ranks,
+        limits.facts,
+        out,
+    )?;
     super::shared_effects::encode(obs, &objects, &ranks, limits, out)?;
     let continuation_rows = super::continuation::write_rows(
         &obs.continuation,
@@ -775,13 +828,152 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::ADDITIONAL_END_STEPS] = Integer(i64::from(player.additional_end_steps));
 }
 
-/// Facts every card row of one observation reads.
+/// Only the visible card values consumed by policy columns and their joins.
+#[derive(Clone)]
+pub(super) struct CardColumns {
+    registry_key: i32,
+    zone: ZoneType,
+    power: i32,
+    toughness: i32,
+    printed_loyalty: Option<i32>,
+    mana_value: u8,
+    card_types: CardTypeData,
+    keywords: KeywordData,
+    is_token: bool,
+    is_ally: bool,
+    is_lesson: bool,
+    is_legendary: bool,
+    has_ward: bool,
+    ward_cost: i32,
+    kicker_cost: i32,
+    x: Option<i32>,
+    from_battlefield_this_turn: bool,
+    put_into_graveyard_this_turn: bool,
+}
+
+/// Sparse card facts and their public object join. Coordinate and fact passes
+/// can read these without reconstructing a row of numeric features.
+pub(super) struct CardFacts<'a> {
+    id: i32,
+    keywords: KeywordData,
+    grants: &'a [CastPermissionData],
+    counters: &'a BTreeMap<String, i32>,
+}
+
+pub(super) trait EncodingCard {
+    fn facts(&self) -> CardFacts<'_>;
+    fn columns(&self) -> CardColumns;
+}
+
+pub(super) struct ProjectedCard {
+    id: i32,
+    columns: CardColumns,
+    grants: Vec<CastPermissionData>,
+    counters: BTreeMap<String, i32>,
+}
+
+impl ProjectedCard {
+    pub fn project(
+        game: &crate::flow::game::Game,
+        id: ObjectId,
+        zone: ZoneType,
+        card: VisibleCard,
+    ) -> Self {
+        let face = &game.state[id];
+        let ward = face.ward();
+        let ward_cost = ward_value(ward);
+        let columns = CardColumns {
+            registry_key: card.registry_key,
+            zone,
+            power: card.power_toughness.0,
+            toughness: card.power_toughness.1,
+            printed_loyalty: face.loyalty,
+            mana_value: face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+            card_types: CardTypeData::from_types(&face.types),
+            keywords: KeywordData::from_keywords(&face.keywords),
+            is_token: card.is_token,
+            is_ally: face.has_subtype("Ally"),
+            is_lesson: card.is_lesson,
+            is_legendary: face.is_legendary(),
+            has_ward: ward_cost > 0 || ward_life(ward) > 0 || !ward_program(ward).is_empty(),
+            ward_cost,
+            kicker_cost: face
+                .optional_cost()
+                .map_or(0, |cost| i32::from(cost.mana_value)),
+            x: None,
+            from_battlefield_this_turn: card.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+        };
+        Self {
+            id: card.id,
+            columns,
+            grants: card.cast_permissions,
+            counters: card.counters,
+        }
+    }
+}
+
+impl EncodingCard for ProjectedCard {
+    fn facts(&self) -> CardFacts<'_> {
+        CardFacts {
+            id: self.id,
+            keywords: self.columns.keywords,
+            grants: &self.grants,
+            counters: &self.counters,
+        }
+    }
+
+    fn columns(&self) -> CardColumns {
+        self.columns.clone()
+    }
+}
+
+impl EncodingCard for CardData {
+    fn facts(&self) -> CardFacts<'_> {
+        CardFacts {
+            id: self.id,
+            keywords: self.keywords,
+            grants: &self.cast_permissions,
+            counters: &self.counters,
+        }
+    }
+
+    fn columns(&self) -> CardColumns {
+        CardColumns {
+            registry_key: self.registry_key,
+            zone: self.zone,
+            power: self.power,
+            toughness: self.toughness,
+            printed_loyalty: self.printed_loyalty,
+            mana_value: self.mana_cost.mana_value,
+            card_types: self.card_types.clone(),
+            keywords: self.keywords,
+            is_token: self.is_token,
+            is_ally: self.is_ally,
+            is_lesson: self.is_lesson,
+            is_legendary: self.is_legendary,
+            has_ward: self.ward_cost > 0 || self.ward_life > 0 || !self.ward_program.is_empty(),
+            ward_cost: self.ward_cost,
+            kicker_cost: self.kicker_cost,
+            x: self.x,
+            from_battlefield_this_turn: self.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: self.put_into_graveyard_this_turn,
+        }
+    }
+}
+
 struct CardContext {
     viewer_id: i32,
     turn_number: u32,
 }
 
-fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, out: &mut [Cell]) {
+fn encode_card_features(
+    card: &CardColumns,
+    grants: &[CastPermissionData],
+    is_mine: Cell,
+    context: &CardContext,
+    out: &mut [Cell],
+) {
     let zone_index = (card.zone as i32 & 0xFF) as usize;
     if zone_index < ZONE_DIM {
         out[card::ZONE_LIBRARY + zone_index] = Integer(1);
@@ -789,7 +981,7 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_MINE] = is_mine;
     out[card::POWER] = Scalar(card.power as f32 / 10.0);
     out[card::TOUGHNESS] = Scalar(card.toughness as f32 / 10.0);
-    out[card::MANA_VALUE] = Scalar(card.mana_cost.mana_value as f32 / 10.0);
+    out[card::MANA_VALUE] = Scalar(card.mana_value as f32 / 10.0);
     out[card::IS_LAND] = flag(card.card_types.is_land);
     out[card::IS_CREATURE] = flag(card.card_types.is_creature);
     out[card::IS_ARTIFACT] = flag(card.card_types.is_artifact);
@@ -811,15 +1003,14 @@ fn encode_card_features(card: &CardData, is_mine: Cell, context: &CardContext, o
     out[card::IS_TOKEN] = flag(card.is_token);
     out[card::IS_ALLY] = flag(card.is_ally);
     out[card::IS_LESSON] = flag(card.is_lesson);
-    out[card::HAS_WARD] =
-        flag(card.ward_cost > 0 || !card.ward_program.is_empty() || card.ward_life > 0);
+    out[card::HAS_WARD] = flag(card.has_ward);
     out[card::WARD_COST] = Scalar(card.ward_cost as f32 / 10.0);
     out[card::HAS_KICKER] = flag(card.kicker_cost > 0);
     out[card::KICKER_COST] = Scalar(card.kicker_cost as f32 / 10.0);
     out[card::HEXPROOF] = flag(card.keywords.has(Keyword::Hexproof));
     out[card::INDESTRUCTIBLE] = flag(card.keywords.has(Keyword::Indestructible));
     out[card::IS_LEGENDARY] = flag(card.is_legendary);
-    if let Some(permission) = card.cast_permissions.first() {
+    if let Some(permission) = grants.first() {
         out[card::PERMISSION] = Integer(1);
         out[card::PERMISSION_IS_MINE] = flag(permission.player_id == context.viewer_id);
         if let Some(cost) = &permission.cost {
@@ -1018,7 +1209,7 @@ struct Fact {
 /// The facts `PlayerData`, `CardData` and `PermanentData` state as open
 /// vocabularies, in object order (agent, opponent, agent cards, opponent
 /// cards, agent permanents, opponent permanents).
-fn facts(obs: &Observation) -> Vec<Fact> {
+fn facts<'a>(obs: &Observation, cards: impl Iterator<Item = CardFacts<'a>> + Clone) -> Vec<Fact> {
     let mut out = Vec::new();
     for player in [&obs.agent, &obs.opponent] {
         for &(definition, legendary) in &player.combat_damage_sources {
@@ -1072,11 +1263,11 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     // Counters and open keywords on a visible card off the battlefield.
-    for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
+    for card in cards.clone() {
         for name in card.keywords.open_keywords() {
             push(card.id, FactKind::Keyword, name_value(name), 1);
         }
-        for (kind, count) in &card.counters {
+        for (kind, count) in card.counters {
             push(
                 card.id,
                 FactKind::Counter,
@@ -1312,7 +1503,7 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             }
         }
     }
-    permission_facts(obs, &mut out);
+    permission_facts(obs, cards, &mut out);
     // Spend effects and combat expiry: one program per pooled class on its player.
     for player in [&obs.agent, &obs.opponent] {
         for class in &player.pooled_mana_classes {
@@ -1332,7 +1523,11 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     out
 }
 
-fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
+fn permission_facts<'a>(
+    obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>>,
+    out: &mut Vec<Fact>,
+) {
     // Each occurrence starts at ordinal zero. The owner join identifies the
     // card or granting permanent; player terms are relative to this viewer.
     let mut program = |object, label, tokens: &[(u16, i32)]| {
@@ -1349,9 +1544,9 @@ fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {
         }
     };
     let pack = crate::cards::content_pack::default_content_pack;
-    for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        for grant in &card.cast_permissions {
-            let overlapping = card.cast_permissions.len() > 1;
+    for card in cards {
+        for grant in card.grants {
+            let overlapping = card.grants.len() > 1;
             let terms = PlayGrantTerms::of(grant, obs.agent.id);
             if !overlapping && grant.source_permanent_id.is_none() && !terms.has_tail() {
                 continue;
@@ -1451,14 +1646,15 @@ fn timestamp_ranks(obs: &Observation) -> BTreeMap<i32, i64> {
         .collect()
 }
 
-fn encode_facts(
+fn encode_facts<'a>(
     obs: &Observation,
+    cards: impl Iterator<Item = CardFacts<'a>> + Clone,
     object_to_index: &HashMap<i32, i32>,
     ranks: &BTreeMap<i32, i64>,
     capacity: usize,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
-    let facts = facts(obs);
+    let facts = facts(obs, cards);
     check_capacity("facts", facts.len(), capacity)?;
     for (slot, fact) in facts.iter().enumerate() {
         let mut row = [Cell::ZERO; FACT_DIM];

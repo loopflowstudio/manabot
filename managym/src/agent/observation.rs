@@ -1481,13 +1481,13 @@ impl Observation {
             policy_history: Default::default(),
         };
         for (owner, object) in game.emblems() {
-            observation.push_card(Self::card_data(game, object, ZoneType::Command), owner);
+            observation.push_public_card(game, object, ZoneType::Command, owner);
         }
         for owner in [first, second] {
             for zone in [ZoneType::Graveyard, ZoneType::Exile] {
                 for &object in game.state.zones.zone_objects(zone, owner).iter() {
                     if Self::public_card_zone(game, object) == Some(zone) {
-                        observation.push_card(Self::card_data(game, object, zone), owner);
+                        observation.push_public_card(game, object, zone, owner);
                     }
                 }
             }
@@ -1550,6 +1550,25 @@ impl Observation {
     {
         let visible = game.visible_objects(agent_player);
         let mut obs = Self::project_board(&visible, recent_events, expose_actions)?;
+        [obs.agent_cards, obs.opponent_cards] = obs.project_cards(&visible, Self::card_data);
+        obs.agent_sideboard = visible_sideboard(game, agent_player)
+            .map(|card| {
+                let face = game
+                    .state
+                    .objects
+                    .retained_base(game.state.object_of(card))
+                    .expect("roster printing")
+                    .1;
+                let card = game.state.cards[card];
+                SideboardCardData {
+                    candidate_id: card.public_id.0 as i32,
+                    owner_id: game.state.players[card.owner.0].id.0 as i32,
+                    registry_key: card.definition.0 as i32,
+                    name: face.name.clone(),
+                    text_box: Arc::clone(&face.text_box),
+                }
+            })
+            .collect();
         for data in [&mut obs.agent, &mut obs.opponent] {
             let mut counts: [BTreeMap<u32, u32>; 4] = Default::default();
             if visit_decklist(&visible, data, |column, definition, count| {
@@ -1569,8 +1588,8 @@ impl Observation {
         game.action_space().and_then(|space| space.player) == Some(viewer)
     }
 
-    /// Project the board and decision. Each destination adds the viewer's decklist
-    /// counts in its own representation using the same visibility ledger.
+    /// Project shared board and decision records. Each destination adds visible
+    /// zone cards and decklists from this viewer's ledger.
     pub(super) fn project_board<'a>(
         visible: &VisibleObjects<'_>,
         recent_events: impl IntoIterator<Item = &'a GameEvent>,
@@ -1639,7 +1658,6 @@ impl Observation {
                 .collect(),
         };
 
-        obs.populate_cards(game, visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
@@ -1838,28 +1856,14 @@ impl Observation {
         }
     }
 
-    fn populate_cards(&mut self, game: &Game, visible: &VisibleObjects<'_>) {
+    /// Both destinations see the same ordered objects and graveyard Lesson counts.
+    pub(super) fn project_cards<C>(
+        &mut self,
+        visible: &VisibleObjects<'_>,
+        project: impl Fn(&Game, ObjectId, ZoneType, VisibleCard) -> C,
+    ) -> [Vec<C>; 2] {
+        let game = visible.game;
         let agent_player = visible.viewer;
-        let revealed = game
-            .revealed_outside_game()
-            .into_iter()
-            .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
-        for card in game.remaining_sideboard(agent_player).chain(revealed) {
-            let record = game
-                .state
-                .objects
-                .retained_base(game.state.object_of(card))
-                .expect("roster printing")
-                .1;
-            self.agent_sideboard.push(SideboardCardData {
-                candidate_id: game.state.cards[card].public_id.0 as i32,
-                owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
-                registry_key: game.state.cards[card].definition.0 as i32,
-                name: record.name.clone(),
-                text_box: Arc::clone(&record.text_box),
-            });
-        }
-
         let other = PlayerId(1 - agent_player.0);
         let agent_cap = game.state.zones.size(ZoneType::Hand, agent_player)
             + game.state.zones.size(ZoneType::Graveyard, agent_player)
@@ -1868,15 +1872,19 @@ impl Observation {
         let opp_cap = game.state.zones.size(ZoneType::Graveyard, other)
             + game.state.zones.size(ZoneType::Exile, other)
             + visible.opponent_hand().len();
-        self.agent_cards.reserve(agent_cap);
-        self.opponent_cards.reserve(opp_cap);
-
-        visit_visible_cards(game, visible, |object_id, zone| {
-            self.push_card(
-                Self::card_data(game, object_id, zone),
-                game.state[object_id].owner,
-            );
+        let mut cards = [Vec::with_capacity(agent_cap), Vec::with_capacity(opp_cap)];
+        visit_visible_cards(game, visible, |id, zone| {
+            let seat = usize::from(game.state[id].owner != agent_player);
+            let player = if seat == 0 {
+                &mut self.agent
+            } else {
+                &mut self.opponent
+            };
+            let card = VisibleCard::new(game, id, zone);
+            player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
+            cards[seat].push(project(game, id, zone, card));
         });
+        cards
     }
 
     /// A spell owns characteristics and identity; a copy is never a card.
@@ -1897,7 +1905,11 @@ impl Observation {
                 CharacteristicsData {
                     power,
                     toughness,
-                    ..Self::printed_characteristics_data(game, spell.object)
+                    ..Self::printed_characteristics_data(
+                        game,
+                        spell.object,
+                        object.has_subtype("Lesson"),
+                    )
                 }
             },
         }
@@ -1932,16 +1944,15 @@ impl Observation {
     }
 
     /// List a card on `side`, its owner's.
-    fn push_card(&mut self, card_data: CardData, side: PlayerId) {
+    fn push_public_card(&mut self, game: &Game, id: ObjectId, zone: ZoneType, side: PlayerId) {
         let (player, cards) = if side.0 == self.agent.player_index as usize {
             (&mut self.agent, &mut self.agent_cards)
         } else {
             (&mut self.opponent, &mut self.opponent_cards)
         };
-        if card_data.zone == ZoneType::Graveyard && !card_data.is_token && card_data.is_lesson {
-            player.graveyard_lessons += 1;
-        }
-        cards.push(card_data);
+        let card = VisibleCard::new(game, id, zone);
+        player.graveyard_lessons += i32::from(card.graveyard_lesson(zone));
+        cards.push(Self::card_data(game, id, zone, card));
     }
 
     fn add_permanent(
@@ -2226,65 +2237,33 @@ impl Observation {
         }
     }
 
-    /// A card's row. On the battlefield every characteristic reads the
-    /// layered view (`Game::characteristics`); elsewhere CDAs still set
-    /// power and toughness.
-    fn card_data(game: &Game, object_id: ObjectId, zone: ZoneType) -> CardData {
-        let mut card = Self::printed_card_data(game, object_id, zone);
-        (card.characteristics.power, card.characteristics.toughness) = game.object_pt(object_id);
-        if game.state[object_id].kind() == crate::state::game_object::ObjectKind::Emblem {
-            card.characteristics.name = game.unnamed_label(object_id).into();
+    fn card_data(game: &Game, id: ObjectId, zone: ZoneType, card: VisibleCard) -> CardData {
+        let mut characteristics = Self::printed_characteristics_data(game, id, card.is_lesson);
+        (characteristics.power, characteristics.toughness) = card.power_toughness;
+        if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
+            characteristics.name = game.unnamed_label(id).into();
         }
-        card
-    }
-
-    fn printed_card_data(game: &Game, object_id: ObjectId, zone: ZoneType) -> CardData {
-        let object = &game.state[object_id];
         CardData {
+            characteristics,
             zone,
-            owner_id: game.state.players[object.owner.0].id.0 as i32,
-            id: object.id.0 as i32,
-            registry_key: object.registry_key.0 as i32,
-            is_token: matches!(
-                object.kind(),
-                crate::state::game_object::ObjectKind::Token
-                    | crate::state::game_object::ObjectKind::SpellCopy
-            ),
-            characteristics: Self::printed_characteristics_data(game, object_id),
-            face_down: game.is_face_down_in_exile(object_id),
-            cast_permissions: game
-                .play_grants_on(object_id)
-                .filter_map(|(grant, caster)| {
-                    let face = game.grant_display_face(grant)?;
-                    Some(CastPermissionData::from_grant(game, grant, caster, face))
-                })
-                .collect(),
+            owner_id: game.state.players[game.state[id].owner.0].id.0 as i32,
+            id: card.id,
+            registry_key: card.registry_key,
+            is_token: card.is_token,
+            face_down: game.is_face_down_in_exile(id),
+            cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_from_battlefield(object)),
-            put_into_graveyard_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_this_turn(object)),
-            counters: game
-                .state
-                .object_counters
-                .get(&object_id)
-                .map(|counters| {
-                    counters
-                        .iter()
-                        .map(|(kind, count)| (kind.name().to_string(), count))
-                        .collect()
-                })
-                .unwrap_or_default(),
+            from_battlefield_this_turn: card.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            counters: card.counters,
         }
     }
 
-    fn printed_characteristics_data(game: &Game, object_id: ObjectId) -> CharacteristicsData {
+    fn printed_characteristics_data(
+        game: &Game,
+        object_id: ObjectId,
+        is_lesson: bool,
+    ) -> CharacteristicsData {
         let object = &game.state[object_id];
         CharacteristicsData {
             name: object.name.clone(),
@@ -2294,7 +2273,7 @@ impl Observation {
             printed_loyalty: object.loyalty,
             is_legendary: object.is_legendary(),
             is_ally: object.has_subtype("Ally"),
-            is_lesson: object.has_subtype("Lesson"),
+            is_lesson,
             ward_cost: ward_value(object.ward()),
             ward_life: ward_life(object.ward()),
             ward_program: ward_program(object.ward()),
@@ -3167,19 +3146,19 @@ impl Observation {
 }
 
 /// A ward cost's mana value; 0 without ward and for a ward paid in life.
-fn ward_value(cost: Option<&PaymentCost>) -> i32 {
+pub(super) fn ward_value(cost: Option<&PaymentCost>) -> i32 {
     cost.and_then(PaymentCost::mana)
         .map_or(0, |cost| i32::from(cost.mana_value))
 }
 
 /// The life a ward costs; 0 without ward and for a ward paid in mana.
-fn ward_life(cost: Option<&PaymentCost>) -> i32 {
+pub(super) fn ward_life(cost: Option<&PaymentCost>) -> i32 {
     cost.map_or(0, |cost| cost.life() as i32)
 }
 
 /// A ward cost `ward_cost` cannot state, in learning tokens: empty without
 /// ward and for a ward whose price is its mana value.
-fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
+pub(super) fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
     match cost {
         Some(cost) if !matches!(cost, PaymentCost::Mana(_) | PaymentCost::Waterbend { .. }) => {
             crate::cards::tokens::rules_tokens(cost, default_content_pack())
@@ -3516,6 +3495,80 @@ mod characteristics_tests {
     }
 }
 
+/// Outside candidates follow the viewer's zone cards in checkpoint coordinates.
+pub(super) fn visible_sideboard(
+    game: &Game,
+    viewer: PlayerId,
+) -> impl Iterator<Item = crate::state::game_object::CardId> + '_ {
+    let revealed = game
+        .revealed_outside_game()
+        .into_iter()
+        .filter_map(move |object| game.outside_game_card(game.next_player(viewer), object));
+    game.remaining_sideboard(viewer).chain(revealed)
+}
+
+/// Per-appearance fields shared by scalar card records and policy rows.
+pub(super) struct VisibleCard {
+    pub is_lesson: bool,
+    pub id: i32,
+    pub registry_key: i32,
+    pub power_toughness: (i32, i32),
+    pub is_token: bool,
+    pub cast_permissions: Vec<CastPermissionData>,
+    pub from_battlefield_this_turn: bool,
+    pub put_into_graveyard_this_turn: bool,
+    pub counters: BTreeMap<String, i32>,
+}
+
+impl VisibleCard {
+    fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
+        let object = &game.state[object_id];
+        Self {
+            is_lesson: object.has_subtype("Lesson"),
+            power_toughness: game.object_pt(object_id),
+            id: object.id.0 as i32,
+            registry_key: object.registry_key.0 as i32,
+            is_token: matches!(
+                object.kind(),
+                crate::state::game_object::ObjectKind::Token
+                    | crate::state::game_object::ObjectKind::SpellCopy
+            ),
+            cast_permissions: game
+                .play_grants_on(object_id)
+                .filter_map(|(grant, caster)| {
+                    let face = game.grant_display_face(grant)?;
+                    Some(CastPermissionData::from_grant(game, grant, caster, face))
+                })
+                .collect(),
+            from_battlefield_this_turn: zone == ZoneType::Graveyard
+                && game
+                    .state
+                    .live(object_id)
+                    .is_some_and(|object| game.state.turn.in_graveyard_from_battlefield(object)),
+            put_into_graveyard_this_turn: zone == ZoneType::Graveyard
+                && game
+                    .state
+                    .live(object_id)
+                    .is_some_and(|object| game.state.turn.in_graveyard_this_turn(object)),
+            counters: game
+                .state
+                .object_counters
+                .get(&object_id)
+                .map(|counters| {
+                    counters
+                        .iter()
+                        .map(|(kind, count)| (kind.name().to_string(), count))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+
+    fn graveyard_lesson(&self, zone: ZoneType) -> bool {
+        zone == ZoneType::Graveyard && !self.is_token && self.is_lesson
+    }
+}
+
 /// Walk the viewer's face-up card objects in observation order. Kept separate
 /// from card data so other policy views can use the same reveal permissions.
 pub(crate) fn visit_visible_cards(
@@ -3754,6 +3807,81 @@ mod tests {
                 assert_eq!(
                     player.graveyard_lessons,
                     [0, 2][player.player_index as usize]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn packed_cards_respect_face_down_permissions_and_counter_facts() {
+        use crate::agent::{
+            observation_encoder::{FactKind, ObservationEncoderConfig},
+            observation_layout::{configured_arrays, fact},
+            observation_rows::{InputRows, PackedRows},
+        };
+        use crate::state::permanent::{CounterKind, Counters};
+
+        let owner = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("opponent", BTreeMap::from([("Island".into(), 20)])),
+                PlayerConfig::new("owner", BTreeMap::from([("Sozin's Comet".into(), 20)]))
+                    .with_sideboard(BTreeMap::from([("Mountain".into(), 1)])),
+            ],
+            7,
+            true,
+        );
+        game.keep_opening_hands();
+        let hand = game.state.zones.zone_objects(ZoneType::Hand, owner)[0];
+        let card = game.state.card_of(hand).unwrap();
+        game.complete_foretell(owner, card);
+        let exiled = game.state.object_of(card);
+        let mut counters = Counters::default();
+        counters.change(CounterKind::Stash, 2);
+        game.state.object_counters.insert(exiled, counters);
+
+        let config = ObservationEncoderConfig::default();
+        let arrays = configured_arrays(&config.layout).unwrap();
+        let mut expected = PackedRows::new(&arrays);
+        let mut actual = PackedRows::new(&arrays);
+        for viewer in [owner, PlayerId(0)] {
+            let obs = Observation::for_player(&game, viewer);
+            let shown = obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .find(|c| c.id == game.state[exiled].id.0 as i32);
+            let encoded = InputRows::read(&obs, &config).unwrap();
+            let mut counter_rows = encoded
+                .seat("facts", 0)
+                .iter()
+                .filter(|row| row[fact::KIND] == FactKind::Counter as u8 as f32);
+            if viewer == owner {
+                let shown = shown.unwrap();
+                assert!(shown.face_down && shown.cast_permissions[0].foretold);
+                let slot = obs
+                    .agent_cards
+                    .iter()
+                    .position(|card| card.id == shown.id)
+                    .unwrap();
+                let fact = counter_rows.next().unwrap();
+                assert_eq!(fact[fact::OBJECT], (3 + slot) as f32); // two player slots, one-based link
+                assert_eq!(fact[fact::VALUE], 0.2);
+                assert_eq!(obs.agent_sideboard.len(), 1);
+            } else {
+                assert!(shown.is_none());
+            }
+            assert!(counter_rows.next().is_none());
+            expected.append(&obs, &config).unwrap();
+            actual.append_game(&game, viewer, &config).unwrap();
+            for (name, table) in &expected.tables {
+                assert_eq!(
+                    actual.tables[name].offsets, table.offsets,
+                    "{name} {viewer:?}"
+                );
+                assert_eq!(
+                    actual.tables[name].values, table.values,
+                    "{name} {viewer:?}"
                 );
             }
         }

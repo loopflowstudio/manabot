@@ -6,10 +6,10 @@
 //! benchmarks that inspect a column.
 
 use super::{
-    observation::{visit_decklist, Observation},
+    observation::{visible_sideboard, visit_decklist, Observation},
     observation_encoder::{
-        encode_rows, encode_with_decklists, DecklistRows, ObservationEncodeError,
-        ObservationEncoderConfig,
+        encode_board_rows, encode_rows, DecklistRows, ObservationEncodeError,
+        ObservationEncoderConfig, ProjectedCard, SideboardSlot,
     },
     observation_layout::{ArrayLayout, PackedField, Storage},
 };
@@ -249,6 +249,8 @@ fn offset_overflow() -> ObservationEncodeError {
 /// errors, while row capacity and rollback belong to the destination.
 pub struct ProjectedRows {
     board: Observation,
+    cards: [Vec<ProjectedCard>; 2],
+    sideboard: Vec<SideboardSlot>,
     decklists: [DecklistRows; 2],
 }
 
@@ -268,7 +270,18 @@ impl ProjectedRows {
         expose_actions: bool,
     ) -> Result<Self, super::action::AgentError> {
         let visible = game.visible_objects(viewer);
-        let board = Observation::project_board(&visible, events, expose_actions)?;
+        let mut board = Observation::project_board(&visible, events, expose_actions)?;
+        let cards = board.project_cards(&visible, ProjectedCard::project);
+        let sideboard = visible_sideboard(game, viewer)
+            .map(|id| {
+                let card = game.state.cards[id];
+                SideboardSlot {
+                    candidate_id: card.public_id.0 as i32,
+                    registry_key: card.definition.0 as i32,
+                    is_mine: card.owner == viewer,
+                }
+            })
+            .collect();
         let decklists = [&board.agent, &board.opponent].map(|player| {
             let mut rows = DecklistRows::new();
             visit_decklist(&visible, player, |column, definition, count| {
@@ -276,7 +289,12 @@ impl ProjectedRows {
             });
             rows
         });
-        Ok(Self { board, decklists })
+        Ok(Self {
+            board,
+            cards,
+            sideboard,
+            decklists,
+        })
     }
 
     pub fn append_to(
@@ -285,9 +303,14 @@ impl ProjectedRows {
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationEncodeError> {
         rows.append_with(|out| {
-            encode_with_decklists(&self.board, config, out, |seat, _| {
-                std::mem::take(&mut self.decklists[seat])
-            })
+            encode_board_rows(
+                &self.board,
+                self.cards.each_ref().map(Vec::as_slice),
+                self.sideboard.iter().copied(),
+                config,
+                out,
+                |seat, _| std::mem::take(&mut self.decklists[seat]),
+            )
         })
     }
 }
