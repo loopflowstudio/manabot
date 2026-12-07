@@ -11787,6 +11787,33 @@ fn zemo_connives_when_you_cast_a_black_spell_from_your_hand() {
     );
 }
 
+/// The cast trigger is independent of the spell: countering the black spell
+/// from hand before the trigger resolves still connives Zemo (CR 603.3).
+#[test]
+fn zemo_connives_even_when_the_cast_spell_is_countered_first() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::now,
+        play::cast,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Baron Helmut Zemo", "Typhoid Rats", "Gray Ogre"]);
+    let zemo = s.force_permanent_on_battlefield(0, "Baron Helmut Zemo");
+    clear_summoning_sickness(&mut s, zemo);
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let rats = cast(&mut s, "Typhoid Rats");
+    let rats_now = now(&s, rats);
+    move_card(&mut s, rats_now, ZoneType::Graveyard);
+    let library = s.zone_size(0, ZoneType::Library);
+    crate::support::play::resolve_until_priority(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "Zemo connived though the spell was countered"
+    );
+}
+
 /// Black Widow's trigger exiles the defender's top cards through the first
 /// nonland; taking the +1/+1 counter forgoes the cast, declining grants it
 /// (CR 608.2d: with her gone the counter is impossible, so the cast stays).
