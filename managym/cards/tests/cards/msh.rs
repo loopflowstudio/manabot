@@ -10398,6 +10398,35 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
     assert_eq!(run(3, 0), None, "mana value 4 is above X = 3");
 }
 
+/// Vision Quest searching only the graveyard does not shuffle: the library
+/// keeps its order (CR 701.23b, only a library search shuffles).
+#[test]
+fn vision_quest_graveyard_search_leaves_the_library_order() {
+    use crate::support::{
+        game::move_card,
+        inspect::{library, library_card},
+    };
+    use managym::state::zone::ZoneType;
+    let drone = "Wakandan Drone Flock";
+    let mut s = five_color_unfunded_setup(&["Vision Quest", drone, "Gray Ogre", "Sol Ring"]);
+    let buried = library_card(&s, 0, drone);
+    move_card(&mut s, buried, ZoneType::Graveyard);
+    let card = force_new_card_in_hand(&mut s, 0, "Vision Quest");
+    let expected = library(&s, 0);
+    s.set_player_mana_pool(0, "4UR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 4);
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, drone).len(), 1);
+    assert_eq!(library(&s, 0), expected);
+}
+
 /// Winter Soldier returns from the graveyard with a finality counter and may
 /// then take an Equipment; declining leaves it unequipped.
 #[test]
