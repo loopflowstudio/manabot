@@ -1424,6 +1424,35 @@ mod tests {
     }
 
     #[test]
+    fn departed_external_token_target_has_no_catalog_definition() {
+        let mut decision = fixture().remove("stack").unwrap();
+        let viewer = PlayerId(decision.position.viewer);
+        let card = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 2)
+            .unwrap();
+        card.name = Some("Uncatalogued Elf".into());
+        card.token = true;
+        decision.position.seats[card.owner].library_size += 1;
+        let (mut game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let object = ids.cards[&2].0;
+        let permanent = game.state.permanent_of(object).unwrap();
+        game.move_object(object, ZoneType::Graveyard);
+
+        assert_eq!(
+            game.departed_permanent_lki(permanent)
+                .unwrap()
+                .definition_id,
+            CardDefId::ANONYMOUS
+        );
+        let target = game.target_reference(Target::Permanent(permanent), viewer);
+        assert_eq!(target.object, None);
+        assert_eq!(target.definition, None);
+    }
+
+    #[test]
     fn projection_rejects_a_departed_combat_defender_instead_of_following_its_card() {
         let decision = fixture().remove("declareBlockers").unwrap();
         let viewer = PlayerId(decision.position.viewer);
