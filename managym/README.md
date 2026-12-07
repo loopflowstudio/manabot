@@ -449,6 +449,10 @@ Public hand knowledge is a minimum multiset of `CardDefId` counts on `Player`,
 not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
+A face-down permanent reveals its printing when it leaves the battlefield or
+the game ends. A bounce adds one known copy to its owner's hand.
+[Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
+
 Private moves discard uncertain locations and both world samplers preserve the
 remaining facts. Under CR 401.5, a top card that changes during a cast,
 activation or special action stays concealed through costs and nested mana

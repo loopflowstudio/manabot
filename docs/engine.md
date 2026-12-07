@@ -125,6 +125,11 @@ keeps the slot. Every viewer sees an empty card reference when a card enters
 face down, leaves the battlefield face down for hand or library, or enters hand
 from outside the game.
 
+When a face-down permanent moves to hand, library, or face-down exile after
+replacement effects, a single `CARD_REVEALED` row precedes `CARD_MOVED` (CR
+708.9). It identifies the owner and gives `(DEFINITION, definition_id, -1)` as
+its source. For a public destination, `CARD_MOVED` shows the card face up.
+
 For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
 
 ```python
@@ -441,8 +446,13 @@ Native knowledge retains public hand minima and exact card definitions at
 library positions counted from the top. Each player has an opponent-visible
 and an owner-visible position map. Inspection and chosen ordering record only
 what that viewer sees. A draw shifts known positions; a known top card drawn
-into hand becomes a hand minimum. A shuffle or an unspecified private reorder
-forgets the affected order. Public and private maps independently retain ten
+into hand becomes a hand minimum. A card whose printing is public as it enters
+a hidden zone likewise keeps that knowledge at its destination: bouncing a
+face-up creature or a manifested permanent (CR 708.9) to hand increments its
+owner's `known_hand` minimum by one, and putting it into a library records its
+placed position in `known_library`. A shuffle or an unspecified private reorder
+forgets the affected order while `known_decklist` retains any revealed printing.
+Public and private maps independently retain ten
 positions: eight nearest the top and two nearest the bottom among known facts.
 The owner reads their union, so private retention cannot erase a public fact.
 
@@ -2607,6 +2617,14 @@ public object reference. Spells already targeting it still target the same
 permanent. A subsequent token copy sees the revealed creature, including its
 back face when it can transform.
 
+When Unsummon returns a manifested Gray Ogre to hand, both players learn its
+printing. The owner's `known_hand` minimum for Gray Ogre increases by one.
+The opponent sees no hand slot for it. [Recent events and hidden-zone moves](#recent-events-and-hidden-zone-moves)
+
+At game end, each owner reveals their remaining face-down permanents, including
+phased-out ones (CR 708.9). Each emits `CARD_REVEALED` and stays face down.
+Hands, libraries, and face-down exile keep their usual visibility.
+
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
@@ -2614,7 +2632,8 @@ records `face_down` and effective `power` and `toughness` from the layered view
 (and, when `card_frames` is enabled, `is_creature` and public `+1/+1` counters,
 while `mana_value`, other card types, `is_legendary`, and evergreen keywords
 stay zero while concealed). Only a viewer entitled to see the concealed
-printing gets its definition.
+printing gets its definition during play. In terminal observations, both viewers
+receive its `registry_key` while `face_down` remains true.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback

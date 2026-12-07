@@ -12,13 +12,14 @@ use crate::{
             CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain,
             SelectionOrigin,
         },
+        event::GameEvent,
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
     },
     state::{
         ability::{
             CastFrom, CastWindow, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-            EffectValue, ObjectSelector, PlayerControlDuration,
+            EffectValue, LibraryEnd, ObjectSelector, PlayerControlDuration,
         },
         binding::ZoneSelection,
         card::CardType,
@@ -61,6 +62,223 @@ fn choose(game: &mut Game, matches: impl Fn(&Action) -> bool) {
 
 fn main(game: &Game) -> BTreeMap<String, usize> {
     game.known_decklist(VIEWER).unwrap().known_main
+}
+
+#[test]
+fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
+    let mut game = game(&[("Gray Ogre", 4), ("Island", 26)], &[]);
+    game.scenario_clear_hand(OWNER);
+    let backing = game
+        .library_from_top(OWNER)
+        .filter(|&object| game.state[object].name == "Gray Ogre")
+        .max_by_key(|object| object.slot())
+        .unwrap();
+    // The viewer controls the manifest but loses permission to identify it
+    // as a physical card when it goes back to the opponent's hand.
+    let definition = game.state[backing].definition_id;
+    let manifest = game.manifest(backing, VIEWER);
+    let card = game.state.card_of(manifest).unwrap();
+    game.take_observation_events();
+    let arrival = game.move_object(manifest, ZoneType::Hand);
+    let events = game.take_observation_events();
+    assert!(matches!(
+        events.as_slice(),
+        [GameEvent::CardRevealed { owner: OWNER, definition: revealed },
+         GameEvent::CardMoved { controller: VIEWER, object_id, .. }]
+        if *revealed == definition && *object_id == arrival
+    ));
+    assert_eq!(game.state.players[OWNER.0].known_hand[&definition], 1);
+    assert!(game.state.players[VIEWER.0].known_hand.is_empty());
+    assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
+    assert!(game.visible_objects(VIEWER).opponent_hand().is_empty());
+
+    game.state.disclosure = DecklistDisclosure::Open;
+    game.scenario_refresh_priority().unwrap();
+    game.determinize(VIEWER, 31).unwrap();
+    assert!(game.hand_knowledge_holds(OWNER));
+    assert_eq!(
+        game.state.zones.zone_of(game.state.object_of(card)),
+        Some(ZoneType::Library)
+    );
+}
+
+#[test]
+fn face_down_departure_to_library_keeps_the_placed_rank() {
+    let mut root = game(&[("Island", 30)], &[]);
+    let card = root.library_from_top(OWNER).next().unwrap();
+    let definition = root.state[card].definition_id;
+    let manifest = root.manifest(card, OWNER);
+    root.take_observation_events();
+    let bottom = root.library_from_top(OWNER).count();
+    for (end, rank) in [
+        (LibraryEnd::Top, 0),
+        (LibraryEnd::Bottom, bottom),
+        (LibraryEnd::FromTop(3), 2),
+    ] {
+        let mut game = root.clone();
+        let proposal = game.zone_move_proposal(
+            manifest,
+            ZoneType::Library,
+            ZoneEntry {
+                library_end: Some(end),
+                ..Default::default()
+            },
+        );
+        assert!(game.apply_immediate_event(proposal));
+        for viewer in [OWNER, VIEWER] {
+            assert_eq!(
+                game.library_facts(OWNER, viewer),
+                BTreeMap::from([(rank, definition)])
+            );
+        }
+        assert!(matches!(
+            game.take_observation_events().as_slice(),
+            [GameEvent::CardRevealed { owner: OWNER, definition: shown },
+             GameEvent::CardMoved { to: ZoneType::Library, .. }] if *shown == definition
+        ));
+    }
+}
+
+#[test]
+fn face_down_departure_to_graveyard_uses_the_replaced_destination() {
+    use crate::state::card::{GraveyardMover, Redirect, ReplacementEffect};
+
+    for redirect in [
+        None,
+        Some(Redirect::Exile),
+        Some(Redirect::OwnerLibrary {
+            end: Some(LibraryEnd::Bottom),
+            reveal: false,
+        }),
+        Some(Redirect::OwnerLibrary {
+            end: None,
+            reveal: false,
+        }),
+        Some(Redirect::OwnerLibrary {
+            end: None,
+            reveal: true,
+        }),
+    ] {
+        let mut game = game(&[("Island", 30)], &[]);
+        if let Some(to) = redirect {
+            let emblem = game.create_emblem("emblem.chandra_torch_of_defiance", VIEWER);
+            game.state[emblem].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::all_cards(CardPredicate::creature()),
+                to,
+            }];
+        }
+        let card = game.library_from_top(OWNER).next().unwrap();
+        let definition = game.state[card].definition_id;
+        let manifest = game.manifest(card, OWNER);
+        game.take_observation_events();
+        let arrival = game.move_object(manifest, ZoneType::Graveyard);
+        let expected_zone = match redirect {
+            None => ZoneType::Graveyard,
+            Some(Redirect::Exile) => ZoneType::Exile,
+            Some(Redirect::OwnerLibrary { .. }) => ZoneType::Library,
+        };
+        assert_eq!(
+            game.state.zones.zone_of(arrival),
+            Some(expected_zone),
+            "{redirect:?}"
+        );
+        let events = game.take_observation_events();
+        let reveals = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CardRevealed { owner, definition } => Some((*owner, *definition)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if expected_zone == ZoneType::Library {
+            assert_eq!(reveals, [(OWNER, definition)], "{redirect:?}");
+        } else {
+            assert!(reveals.is_empty(), "{redirect:?}");
+            assert_eq!(game.state[arrival].definition_id, definition);
+            assert!(events.iter().any(|event| matches!(event,
+                GameEvent::CardMoved { object_id, face_down: false, .. } if *object_id == arrival
+            )));
+        }
+        let facts = if matches!(
+            redirect,
+            Some(Redirect::OwnerLibrary {
+                end: Some(LibraryEnd::Bottom),
+                ..
+            })
+        ) {
+            BTreeMap::from([(game.library_from_top(OWNER).count() - 1, definition)])
+        } else {
+            BTreeMap::new()
+        };
+        assert_eq!(game.library_facts(OWNER, VIEWER), facts);
+        assert_eq!(game.library_facts(OWNER, OWNER), facts);
+        assert!(game.state.players[OWNER.0].known_hand.is_empty());
+        assert_eq!(main(&game), counts(&[("Island", 1)]));
+    }
+}
+
+#[test]
+fn simultaneous_face_down_departures_keep_copy_counts_after_order_or_visibility_is_lost() {
+    use crate::agent::observation::{EventEntityKind, EventType, Observation};
+
+    for (zone, count) in [
+        (ZoneType::Exile, 1),
+        (ZoneType::Exile, 2),
+        (ZoneType::Library, 2),
+    ] {
+        let mut game = game(&[("Island", 30)], &[]);
+        let cards: Vec<_> = game.library_from_top(OWNER).take(count).collect();
+        let definition = game.state[cards[0]].definition_id;
+        let manifests: Vec<_> = cards
+            .into_iter()
+            .map(|card| game.manifest(card, OWNER))
+            .collect();
+        game.take_observation_events();
+        let proposals = manifests.into_iter().map(|object| {
+            game.zone_move_proposal(
+                object,
+                zone,
+                ZoneEntry {
+                    face_down: zone == ZoneType::Exile,
+                    library_end: (zone == ZoneType::Library).then_some(LibraryEnd::BottomRandom),
+                    ..Default::default()
+                },
+            )
+        });
+        let batch = game.event_batch(EventBinding::None, proposals);
+        game.complete_immediate_batch(batch);
+        assert_eq!(main(&game), counts(&[("Island", count)]));
+        assert!(game.library_facts(OWNER, VIEWER).is_empty());
+        assert!(game.library_facts(OWNER, OWNER).is_empty());
+        let events = game.take_observation_events();
+        let moves: Vec<_> = events
+            .iter()
+            .flat_map(|event| Observation::event_data(&game, event, VIEWER))
+            .filter(|row| {
+                [EventType::CardMoved as i32, EventType::CardRevealed as i32]
+                    .contains(&row.event_type)
+            })
+            .collect();
+        assert_eq!(moves.len(), count * 2);
+        for pair in moves.chunks_exact(2) {
+            let reveal = &pair[0];
+            let moved = &pair[1];
+            assert_eq!(reveal.event_type, EventType::CardRevealed as i32);
+            assert_eq!(
+                (
+                    reveal.source_kind,
+                    reveal.source_id,
+                    reveal.source_incarnation
+                ),
+                (EventEntityKind::Definition as i32, definition.0 as i32, -1)
+            );
+            assert_eq!(moved.event_type, EventType::CardMoved as i32);
+            assert_eq!(
+                (moved.source_kind, moved.source_id, moved.source_incarnation),
+                (EventEntityKind::None as i32, -1, -1)
+            );
+        }
+    }
 }
 
 #[test]
@@ -847,6 +1065,15 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
     assert!(game.state[object].name.is_empty());
     assert!(!game.state[object].is_face_down());
     assert_eq!(main(&game), counts(&[("Clone", 1)]));
+
+    game.take_observation_events();
+    game.move_object(object, ZoneType::Hand);
+    assert!(game.state.players[OWNER.0].known_hand.is_empty());
+    assert_eq!(main(&game), counts(&[("Clone", 1)]));
+    assert!(!game
+        .take_observation_events()
+        .iter()
+        .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
 }
 
 #[test]
