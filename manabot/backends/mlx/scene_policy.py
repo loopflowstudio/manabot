@@ -62,9 +62,13 @@ class Board(NamedTuple):
     value_indices: mx.array  # viewer, turn
 
 
-def _board_capacity(size: int) -> int:
-    # Round up in strides of eight, doubling the stride every octave above 32.
-    step = 1 << max(3, (size - 1).bit_length() - 2)
+def _board_capacity(size: int, game_capacity: int) -> int:
+    # Small vectors spend proportionally more time tracing new shapes.
+    exponent = (size - 1).bit_length()
+    if game_capacity <= 4:
+        return 1 << max(3, exponent)
+    # Limit padding on larger vectors where attention and messages cost more.
+    step = 1 << max(3, exponent - 2)
     return max(step, ((size + step - 1) // step) * step)
 
 
@@ -373,7 +377,7 @@ class MLXScenePolicy(nn.Module):
         binding = self._encode_bindings(scene, programs)
 
         game_capacity = 1 << (batch.batch - 1).bit_length()
-        length = _board_capacity(max(scene.node_lengths))
+        length = _board_capacity(max(scene.node_lengths), game_capacity)
         games = scene.node_games
         # Place packed nodes in dense per-game lanes, keeping row zero for the sink.
         live = 1 + np.arange(len(games)) + (games * length - scene.node_offsets[games])
@@ -387,7 +391,7 @@ class MLXScenePolicy(nn.Module):
         counts[batch.batch :, 0] = 1
 
         edge_count = len(scene.edge_source)
-        edge_capacity = _board_capacity(edge_count)
+        edge_capacity = _board_capacity(edge_count, game_capacity)
         edge_indices = np.zeros((3, edge_capacity), dtype=np.int32)
         edge_indices[0, :edge_count] = live[scene.edge_source]
         edge_indices[1, :edge_count] = live[scene.edge_target]

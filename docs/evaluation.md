@@ -465,7 +465,8 @@ phase and transfer diagnostics. Paired Etude results record the resolved
 layout, precision, compilation, device and backend for each checkpoint seat in
 `Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
 `load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
-record `compiled=true` for the bucketed board scorer.
+record `compiled=true` for the bucketed board trunk.
+[Scene profiling on M4 Max](../manabot/backends/mlx.md#scene-profiling-on-m4-max)
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.

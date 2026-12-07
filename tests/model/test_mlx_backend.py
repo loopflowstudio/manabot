@@ -203,7 +203,7 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
 
     batches = [
         evaluator.policy.prepare(rows.select(selection))
-        for selection in ([0, 1], [1, 2], [0, 1, 2], [1, 1], [0, 1])
+        for selection in ([0, 1], [1, 2], [0, 1, 2], [1, 1], [0, 1], [0, 1] * 4)
     ]
     first, second, *_ = batches
     assert first.graph.node_lengths != second.graph.node_lengths
@@ -218,7 +218,12 @@ def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> 
         np.testing.assert_allclose(scores, expected_scores, atol=1e-4, rtol=1e-4)
         np.testing.assert_allclose(critic, expected_critic, atol=1e-4, rtol=1e-4)
 
-    assert traces == [(2, 24, 8, True), (4, 24, 16, True), (2, 16, 8, True)]
+    assert traces == [
+        (2, 32, 8, True),
+        (4, 32, 16, True),
+        (2, 16, 8, True),
+        (8, 24, 24, True),
+    ]
 
 
 def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -> None:

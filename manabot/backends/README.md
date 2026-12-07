@@ -43,7 +43,7 @@ sessions over the same `Prepared` (`PreparedScene` for Scene) host contract.
   checkpoints with a nondefault unsupported `ModelConfig` field fall back to
   Torch MPS or CPU on a Mac.
   [Etude evaluation](../../docs/evaluation.md#etude-evaluation) ·
-  [MLX Metal evaluation](mlx.md)
+  [MLX Metal evaluation](mlx.md) · [Scene profiling on M4 Max](mlx.md#scene-profiling-on-m4-max)
 
 ## Layout
 
