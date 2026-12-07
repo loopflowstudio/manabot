@@ -6023,3 +6023,24 @@ fn doctor_doom_enters_with_two_doombots_and_is_indestructible() {
     assert_eq!(s.battlefield_permanents_named(0, "Doombot").len(), 2);
     assert!(keywords(&s, doom).has(Keyword::Indestructible));
 }
+
+/// Roxxon Brutes puts a counter on a creature only for the turn's second
+/// draw, not the first.
+#[test]
+fn roxxon_brutes_counters_a_creature_on_the_second_draw_only() {
+    let mut s = five_color_unfunded_setup(&["Roxxon Brutes"]);
+    let brutes = s.force_permanent_on_battlefield(0, "Roxxon Brutes");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(pt(&s, brutes), (4, 4));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the second-draw trigger".into(),
+    );
+    settle(&mut s);
+    assert_eq!(pt(&s, brutes), (5, 5));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.stack_objects.is_empty());
+}
