@@ -265,3 +265,6 @@ Target 4 partial: skycoach_waypoint witness added + ledger remapped (oracle_ruli
 
 ## Pass 6
 Target 4 partial: repartee (ordering/target-leaves/two targets/stack copy) and scolding_administrator mixed-counter LKI witnesses added; oracle_rulings + mechanic_rulings remapped and pass. Pass 7: conciliators_duelist_exile_resets_attachments_counters_and_identity added, 08cb2aae9576 remapped. Remaining target 4: converge (`1519ae085925`,`8da39b548b02`,`f83828396d0e`; free/reduced/tax), abigale/emeritus_of_conflict/abundance. Then target 5.
+
+## Pass 8
+Target 4 done: converge taxed/reduced/free witness (3d22bd837) and Abigale/Conflict countered-spell + Abundance eight-land recheck witnesses; ledgers remapped, oracle_rulings/mechanic_rulings pass, sos 79/79. Remaining: target 5 only (rebuild/install .so, judge_qa_census, handoff checks, Handoff Verification Record).
