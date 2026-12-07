@@ -170,6 +170,57 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
     assert_eq!(counters, 3, "Gray Ogre has mana value 3");
 }
 
+/// Ruling 2025-09-19: X counts as 0 for the returned creature's mana value,
+/// and a normal (non-web-slinging) cast puts no counters on Scarlet Spider.
+#[test]
+fn scarlet_spider_counts_x_as_zero_and_normal_cast_adds_none() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, permanent_named},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+    let counters_after = |normal: bool| {
+        let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Guiding Hydra"]);
+        for land in ["Mountain", "Forest"] {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        if normal {
+            for land in ["Mountain", "Forest", "Mountain", "Forest"] {
+                s.force_permanent_on_battlefield(0, land);
+            }
+        } else {
+            let hydra = s.force_permanent_on_battlefield(0, "Guiding Hydra");
+            s.game_mut().state.permanents[hydra]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+        }
+        let spider = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, spider));
+        cast_card(&mut s, spider);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            pay_rest(&mut s);
+        }
+        resolve_top(&mut s);
+        let id = permanent_named(&s, "Scarlet Spider, Ben Reilly");
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!(
+        counters_after(false),
+        1,
+        "Guiding Hydra {{X}}{{W}} is mana value 1"
+    );
+    assert_eq!(counters_after(true), 0, "no web-slinging, no counters");
+}
+
 /// Amazing Spider-Man (CR 702.188b) gives each colored legendary spell
 /// web-slinging {G}{W}{U}; transforming back removes the grant.
 #[test]
@@ -1076,6 +1127,27 @@ fn carnage_crimson_chaos_reanimates_a_creature_that_must_attack() {
     assert_eq!(declines, 0, "must attack if able");
 }
 
+/// Ruling 2025-09-19: a graveyard card with {X} in its cost has X = 0, so
+/// Fblthp ({X}{G}{G}) is mana value 2 and Carnage can return it.
+#[test]
+fn carnage_crimson_chaos_treats_x_as_zero_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Carnage, Crimson Chaos", "Fblthp, Knows the Way"]);
+    let fblthp = plant_in_graveyard(&mut s, 0, "Fblthp, Knows the Way");
+    cast(&mut s, "Carnage, Crimson Chaos");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, now(&s, fblthp)).is_some(),
+        "mana value 2 is legal"
+    );
+}
+
 /// The returned creature is sacrificed when it deals combat damage to a player.
 #[test]
 fn carnage_crimson_chaos_sacrifices_the_creature_when_it_connects() {
@@ -1268,6 +1340,30 @@ fn costume_closet_counts_modified_creatures_that_leave_together() {
     settle(&mut s);
     let counters = permanent(&s, closet).counter_count(CounterKind::PlusOnePlusOne);
     assert_eq!(counters, 3, "only your modified creature is counted");
+}
+
+/// Ruling 2025-09-19: a creature with any kind of counter is modified, so a
+/// wrath that kills a stun-countered creature still grows Costume Closet.
+#[test]
+fn costume_closet_counts_a_creature_with_a_noncreature_counter_kind() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Costume Closet", "Gray Ogre", "Day of Judgment"]);
+    let closet = s.force_permanent_on_battlefield(0, "Costume Closet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, closet).counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
 }
 
 /// Costume Closet's {T} moves one +1/+1 counter onto your creature.
