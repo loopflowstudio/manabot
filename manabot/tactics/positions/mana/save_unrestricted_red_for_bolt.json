@@ -1,0 +1,49 @@
+{
+  "name": "save_unrestricted_red_for_bolt",
+  "category": "mana",
+  "note": "Use the Hideout's restricted red for Combustion Technique. Spending the Mountain on that Lesson strands the Bolt needed to finish the opponent.",
+  "decks": {
+    "hero": {"Combustion Technique": 1, "Forest": 35, "Glider Kids": 1, "Lightning Bolt": 1, "Mountain": 1, "White Lotus Hideout": 1},
+    "villain": {"Plains": 38, "Rough Rhino Cavalry": 1, "Walltop Sentries": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": ["Combustion Technique", "Lightning Bolt"],
+      "battlefield": [
+        {"name": "Glider Kids"},
+        {"name": "White Lotus Hideout"},
+        {"name": "Mountain"},
+        {"name": "Forest"}
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {"name": "Walltop Sentries", "damage": 1},
+        {"name": "Rough Rhino Cavalry", "tapped": true}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Combustion Technique"},
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"}
+  ],
+  "tactic_steps": 1,
+  "win": [
+    {"kind": "activate", "card": "White Lotus Hideout", "index": 1},
+    {"kind": "mode", "mode": 3},
+    {"kind": "pay", "card": "Forest"},
+    {"kind": "cast", "card": "Lightning Bolt"},
+    {"kind": "target", "side": "villain", "player": true},
+    {"kind": "attack", "card": "Glider Kids"}
+  ],
+  "allow_prefixes": [
+    [{"kind": "pay", "card": "Forest"}]
+  ],
+  "traps": [
+    [{"kind": "pay", "card": "Mountain"}],
+    [{"kind": "pay", "card": "White Lotus Hideout"}]
+  ],
+  "win_by": 1
+}

@@ -1,0 +1,32 @@
+{
+  "name": "stun_before_the_all_in",
+  "category": "alpha_strike",
+  "note": "Attack with the Villagers and sacrifice the Boomerang for a stun counter. A tap alone lets the Cavalry untap into lethal.",
+  "decks": {
+    "hero": {"Plains": 38, "Trusty Boomerang": 1, "Vengeful Villagers": 1},
+    "villain": {"Plains": 39, "Rough Rhino Cavalry": 1}
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "battlefield": [{"name": "Vengeful Villagers"}, {"name": "Trusty Boomerang"}]
+    },
+    "villain": {
+      "life": 6,
+      "battlefield": [{"name": "Rough Rhino Cavalry"}]
+    }
+  },
+  "tactic_steps": 2,
+  "win": [
+    {"kind": "attack", "card": "Vengeful Villagers"},
+    {"kind": "select", "card": "Trusty Boomerang"},
+    {"kind": "pass"}, {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Vengeful Villagers"},
+    {"kind": "decline"}
+  ],
+  "traps": [
+    [{"kind": "attack", "card": "Vengeful Villagers"}, {"kind": "decline"}]
+  ],
+  "win_by": 3
+}

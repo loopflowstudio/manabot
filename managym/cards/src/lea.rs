@@ -1,5 +1,5 @@
 //! Limited Edition Alpha.
-use managym_cards_shared::lightning_bolt_printed;
+use managym_cards_shared::{lightning_bolt_printed, swords_to_plowshares_printed};
 use managym_state::ability::ObjectClause;
 use managym_state::{
     ability::{CopyTargets, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
@@ -25,6 +25,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         clone(),
         counterspell(),
         craw_wurm(),
+        dark_ritual(),
         forest(),
         giant_spider(),
         gray_ogre(),
@@ -39,6 +40,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         shivan_dragon(),
         sol_ring(),
         swamp(),
+        swords_to_plowshares(),
         wall_of_stone(),
         war_mammoth(),
         howling_mine(),
@@ -46,6 +48,22 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         copy_artifact(),
         mind_twist(),
     ]
+}
+
+fn dark_ritual() -> CardDefinition {
+    CardDefinition {
+        key: "lea.dark_ritual",
+        scryfall_id: "ebb6664d-23ca-456e-9916-afcd6f26aa7f",
+        printed: PrintedCharacteristics {
+            name: "Dark Ritual".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::add_mana(Mana::parse("BBB"))],
+            text_box: "Add {B}{B}{B}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn mind_twist() -> CardDefinition {
@@ -86,6 +104,15 @@ fn fork() -> CardDefinition {
             text_box: "Copy target instant or sorcery spell, except that the copy is red. You may choose new targets for the copy.".into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn swords_to_plowshares() -> CardDefinition {
+    CardDefinition {
+        key: "lea.swords_to_plowshares",
+        scryfall_id: "386ea9eb-abc1-4862-aa2d-8fb808d79490",
+        printed: swords_to_plowshares_printed(),
         ..Default::default()
     }
 }
