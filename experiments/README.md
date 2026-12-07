@@ -313,8 +313,10 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_m
   for bucket definitions, named gates, and `RootEvidence` semantics.
 
 Etude declares the beta screen by default. `MANABOT_SEARCH_WAVE=allocation`
-reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=confirm` and
-`gates` read `MANABOT_SEARCH_WINNER` as a JSON `SearchArm`. Pass each held
+reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=horizons` uses
+the same beta and screen deals to play each turn-boundary arm directly against
+fixed depths 12 and 24. `MANABOT_SEARCH_WAVE=confirm` and `gates` read
+`MANABOT_SEARCH_WINNER` as a JSON `SearchArm`. Pass each held
 launch to the reader with a separate `--run` to pool TLA and FDN and pair
 matched controls from earlier launches. The tree starts at 1,536 Commands.
 Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report

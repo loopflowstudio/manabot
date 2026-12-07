@@ -985,7 +985,8 @@ mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8  
   first decision with native turn number at least the root turn plus `turns`,
   at game end, or at the ply cap. Nonterminal leaves use the signed critic
   value at that decision. `attribute` shows the mean of each searched root's
-  leaf plies by starting turn phase.
+  leaf plies by starting turn phase. The `horizons` wave plays each cutoff
+  directly against fixed depths 12 and 24 on the same screen deals.
 - **Decision buckets (`manabot/sim/search/decision_bucket.py`):** every root is
   classified into `turn_phase ∈ {mulligan, early (T1–3), mid (T4–6), late (T7+)}`
   (`full_turn = (turn_number + 1) // 2`, `0` for mulligan) and

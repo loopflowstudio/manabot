@@ -70,6 +70,14 @@ p95 latency, and realized plies by root turn phase. Each arm plays sampled
 u1868. The paired comparison holds deal, checkpoint and rollout precision
 fixed.
 
+The direct horizon duels ask whether either cutoff wins when the opposing
+u1868 also searches. Each cutoff meets fixed depths 12 and 24 at the same
+beta and 32 worlds per retained offer, on the 16 screen deals per set.
+We expect end-of-turn to stay closer to depth 12 in latency and a longer
+turn cycle to cost more on late turns. The panels reuse the allocation
+screen deals, so strength still needs fresh confirmation. Per-shard caps
+allow up to USD 8.40 on Blackwell within the USD 20 study cap.
+
 ## Run notes
 
 - The beta screen reserves six slots per population. RunPod reported no L40S

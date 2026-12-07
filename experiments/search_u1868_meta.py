@@ -171,6 +171,17 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
             *(Comparison(f"b{beta:g}", flat(beta)) for beta in BETAS),
             Comparison("greedy", RAW_GREEDY),
         )
+    if wave == "horizons":
+        beta = float(os.environ["MANABOT_SEARCH_BETA"])
+        return tuple(
+            Comparison(
+                f"{horizon}-vs-depth{depth}",
+                turn_boundary(beta, horizon),
+                (flat(beta, depth=depth),),
+            )
+            for horizon in TURN_HORIZONS
+            for depth in (12, 24)
+        )
     if wave == "allocation":
         beta = float(os.environ["MANABOT_SEARCH_BETA"])
         commands = int(os.environ.get("MANABOT_SEARCH_TREE_COMMANDS", "1536"))
@@ -193,7 +204,7 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
         )
     if wave not in ("confirm", "gates"):
         raise ValueError(
-            "MANABOT_SEARCH_WAVE must be beta, allocation, confirm or gates"
+            "MANABOT_SEARCH_WAVE must be beta, allocation, horizons, confirm or gates"
         )
     winner = SearchArm.model_validate_json(os.environ["MANABOT_SEARCH_WINNER"])
     if wave == "confirm":
@@ -231,7 +242,9 @@ def jobs_for(
     panel = "confirm" if confirm else "screen"
     eligible = CONFIRM[population] if confirm else SCREEN[population]
     default = eligible[
-        : {"beta": 16, "allocation": 16, "confirm": 32, "gates": 24}[wave]
+        : {"beta": 16, "allocation": 16, "horizons": 16, "confirm": 32, "gates": 24}[
+            wave
+        ]
     ]
     corpus = population_input(population)
     environment = search_environment(corpus=corpus, extra_sources=(Path(__file__),))
@@ -240,6 +253,7 @@ def jobs_for(
     screen_caps = {
         "beta": "1.05" if blackwell else "0.60",
         "allocation": "1.05" if blackwell else "0.70",
+        "horizons": "1.05" if blackwell else "0.70",
     }
     return [
         job.model_copy(
@@ -523,6 +537,14 @@ def summary_row(
     return f"| {population} | {label} | {opponent} | {score_text(deals)} | {paired} | {paired24} | {latency} | {ratio} |"
 
 
+def opponent_name(opponent: SearchArm | Code) -> str:
+    if isinstance(opponent, Code):
+        return "native-v4"
+    if opponent.algorithm == "flat_mirror":
+        return f"flat mirror depth {opponent.positive_int('depth', 12)}"
+    return opponent.algorithm
+
+
 def summarize(records: Sequence[SearchEvidence]) -> str:
     groups = defaultdict(list)
     lines = [
@@ -550,7 +572,7 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
     missing = []
     for record in records:
         run = record.run
-        opponent = "native-v4" if isinstance(run.opponent, Code) else "raw"
+        opponent = opponent_name(run.opponent)
         groups[
             run.pass_id,
             opponent,
@@ -781,7 +803,7 @@ def attribute(records: Sequence[SearchEvidence]) -> str:
             for row in game
             if row["seat"] == 0
         ]
-        opponent = "native-v4" if vs_heuristic else "raw"
+        opponent = opponent_name(record.run.opponent)
         sections.append(
             f"### {record.population.upper()} {record.run.pass_id} vs {opponent}"
         )

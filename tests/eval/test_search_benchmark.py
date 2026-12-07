@@ -925,6 +925,72 @@ def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatc
     assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
 
 
+def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
+    tmp_path, monkeypatch
+):
+    from etude.eval.tournament import evaluating
+
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    run_ids = []
+    for population in search_u1868_meta.POPULATIONS:
+        jobs = search_u1868_meta.jobs_for(
+            population,
+            "horizons",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )
+        duels = set()
+        for job in jobs:
+            run = job.tournament.name
+            run_ids.append(run)
+            with evaluating(
+                job.tournament,
+                experiment=search_u1868_meta.EXPERIMENT,
+                directory=tmp_path,
+                run=run,
+            ) as held:
+                (match,) = held.matches
+                horizon, fixed = (
+                    search.SearchArm.model_validate(player.config)
+                    for player in match.players
+                )
+                assert fixed.algorithm == horizon.algorithm == "flat_mirror"
+                assert fixed.params == {
+                    "beta": 0.05,
+                    "worlds": 32,
+                    "depth": fixed.params["depth"],
+                }
+                assert horizon.params["worlds"] == 32
+                assert horizon.params["beta"] == 0.05
+                assert (
+                    horizon.params["depth"] == {1: 48, 2: 64}[horizon.params["turns"]]
+                )
+                duels.add((horizon.params["turns"], fixed.params["depth"]))
+                held.store(
+                    match,
+                    stored_result(
+                        0.2, execution={"placement": "local", "threads": 1}, wins=3
+                    ),
+                )
+        assert len(jobs) == 4
+        assert duels == {(1, 12), (1, 24), (2, 12), (2, 24)}
+
+    assert len(set(run_ids)) == 8
+    summary = search_u1868_meta.summarize(
+        search_u1868_meta.read_runs(tmp_path, run_ids, evidence=False)
+    )
+    assert (
+        "| TLA + FDN | horizons-end-of-turn-vs-depth12 | flat mirror depth 12 | 75.0%"
+        in summary
+    )
+    assert (
+        "| TLA + FDN | horizons-full-turn-cycle-vs-depth24 | flat mirror depth 24 | 75.0%"
+        in summary
+    )
+
+
 def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
