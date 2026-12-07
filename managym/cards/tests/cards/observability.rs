@@ -1186,7 +1186,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 114;
+const EFFECT_VARIANTS: usize = 115;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1331,6 +1331,11 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
+        Effect::ExileUntil {
+            player: PlayerSelector::You,
+            predicate: CardPredicate::creature(),
+            effects: vec![],
+        },
         Effect::If {
             condition: Condition::YourTurn,
             then: draw(),
@@ -2135,6 +2140,7 @@ fn condition_witnesses() -> Vec<Condition> {
             source: CardPredicate::creature(),
         },
         Condition::AnyOf(vec![Condition::YourTurn]),
+        Condition::TriggeringSpellCastFrom(ZoneType::Hand),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
             owner: Some(Actor::You),
