@@ -567,6 +567,10 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// The legend rule can only apply when at least two layered views are legendary.
+    pub(super) multiple_legends: bool,
+    /// Sagas with chapter abilities, in permanent slot order.
+    pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -915,6 +919,8 @@ impl Game {
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut legends = 0usize;
+            let mut final_chapters = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -975,6 +981,12 @@ impl Game {
                 }
                 if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
                     storied[entry.controller.0] = true;
+                }
+                legends += usize::from(entry.view.is_legendary);
+                if !entry.view.triggered_abilities.is_empty() {
+                    if let Some(chapter) = entry.view.final_chapter() {
+                        final_chapters.push((id, chapter));
+                    }
                 }
                 objects.push(Some(entry.view));
             }
@@ -1038,6 +1050,8 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                multiple_legends: legends >= 2,
+                final_chapters,
             }
         })
     }
