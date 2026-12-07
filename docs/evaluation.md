@@ -1806,31 +1806,11 @@ uv run python -m manabot.eval.forge.setup
 uv run python -m manabot.eval.forge.run --pairs 2 --seed 42 --out /tmp/forge-smoke.json
 ```
 
-```json
-{
-  "pairs": 2,
-  "pairs_verified_mirrored": true,
-  "games": {"wins": 1, "losses": 3, "draws": 0, "timeout_draws": 0},
-  "win_rate": 0.25,
-  "bridged_decisions": 201,
-  "legal_set_agreement": {"forge_in_managym": 1.0, "managym_in_forge": 1.0},
-  "fallback_count": 0,
-  "fallback_rate": 0.0,
-  "delegated_payments": 0,
-  "rebuilt_stack_non_spell_total": 12,
-  "rebuilt_stack_executable": 12,
-  "rebuilt_stack_executable_rate": 1.0,
-  "opaque_stack_prompt_rate": 0.0,
-  "translation_errors": 0
-}
-```
-
 Setup verifies the release SHA-256, compiles the controller and indexes Forge's
 card catalog under `~/.cache/manabot/forge/2.0.16/`. Each pair plays both seats
-with identical main decks. The runner prints the JSON receipt (trimmed above to
-its headline fidelity fields), writes it to `--out`, and sends JVM diagnostics
-to a sibling `.forge.log` file. The worker uses a 1536 MiB heap cap and a
-30-second decision timeout.
+with identical main decks. The runner prints the JSON receipt, writes it to
+`--out`, and sends JVM diagnostics to a sibling `.forge.log` file. The worker
+uses a 1536 MiB heap cap and a 30-second decision timeout.
 
 - **Checkpoint.** Pass `--seat checkpoint --checkpoint PATH` for a local
   safetensors policy. The runner admits the decks, uses the saved mana settings

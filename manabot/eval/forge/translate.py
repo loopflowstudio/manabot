@@ -125,18 +125,6 @@ def match_offers(
     }
 
 
-def _public(ref: Ref, ids: PublicIds) -> Iterable[int]:
-    if ref.kind == "player":
-        if ref.id in ids["player"]:
-            yield ids["player"][ref.id]
-    elif ref.kind == "card":
-        for domain in ("card", "permanent"):
-            if ref.id in ids[domain]:
-                yield ids[domain][ref.id]
-    elif ref.id in ids["stack"]:
-        yield ids["stack"][ref.id]
-
-
 def _forge_menu(prompt: Decision, ids: PublicIds) -> dict[int, Offer | None]:
     menu: dict[int, Offer | None] = {}
     zones = {card.id: card.zone for card in prompt.position.cards}
@@ -240,23 +228,24 @@ def _choose(
     return index, actions[index]
 
 
-def _target(target: StackTarget, menu: list[Ref], ids: PublicIds) -> Ref:
-    public_id = next(
-        (
-            value
-            for value in (
-                target.player_id,
-                target.permanent_id,
-                target.card_id,
-                target.stack_object_id,
-            )
-            if value is not None
-        ),
-        None,
-    )
-    matches = [ref for ref in menu if public_id in _public(ref, ids)]
-    if len(matches) == 1:
-        return matches[0]
+def _target(target: StackTarget, ids: PublicIds, menu: list[Ref] | None) -> Ref:
+    for domain, public_id in (
+        ("player", target.player_id),
+        ("permanent", target.permanent_id),
+        ("card", target.card_id),
+        ("stack", target.stack_object_id),
+    ):
+        if public_id is None:
+            continue
+        kind = "card" if domain == "permanent" else domain
+        mapping = ids[domain]
+        candidates = (
+            mapping if menu is None else (ref.id for ref in menu if ref.kind == kind)
+        )
+        matches = [key for key in candidates if mapping.get(key) == public_id]
+        if len(matches) == 1:
+            return Ref(kind=kind, id=matches[0])
+        break
     raise CannotTranslate("unmatched_target")
 
 
@@ -270,29 +259,15 @@ def _announced(
     if len(clauses) != len(committed.targets):
         raise CannotTranslate("unmatched_target")
     groups: list[list[Ref]] = [[] for _ in range(count)]
-    visible: list[Ref] | None = None
+    # Forge supplies the first ordinary clause's menu up front. It validates
+    # dependent and modal targets after installing the earlier choices.
+    first_menu = None
+    if menu and not modes and not committed.kicked and committed.announced_x is None:
+        first_menu = menu[0].candidates
     for clause, target in zip(clauses, committed.targets):
         if clause >= len(groups):
             raise CannotTranslate("unmatched_target_group")
-        if (
-            clause == 0
-            and menu
-            and not modes
-            and not committed.kicked
-            and committed.announced_x is None
-        ):
-            candidates = menu[0].candidates
-        else:
-            # Later clauses and cast choices can introduce new menus. Forge
-            # verifies the chosen references after applying the announcements.
-            if visible is None:
-                visible = [
-                    Ref(kind=kind, id=key)
-                    for kind in ("player", "card", "stack")
-                    for key in ids[kind]
-                ]
-            candidates = visible
-        groups[clause].append(_target(target, candidates, ids))
+        groups[clause].append(_target(target, ids, first_menu if clause == 0 else None))
     return Announced(
         target_groups=groups,
         kicked=committed.kicked,

@@ -72,6 +72,25 @@ def test_translates_exact_cast_and_target(positions, setup, manual):
     assert ActionEnum.CHOOSE_TARGET in seen
 
 
+@pytest.mark.parametrize("copies", [0, 2])
+def test_cast_requires_one_match_in_the_first_target_menu(positions, setup, copies):
+    prompt = positions["stack"]
+    group = prompt.options[0].target_groups[0]
+    group.candidates[:] = group.candidates * copies
+
+    def choose(_env, observation):
+        return next(
+            i
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type
+            in (ActionEnum.PRIORITY_CAST_SPELL, ActionEnum.CHOOSE_TARGET)
+        )
+
+    assert translate(prompt, setup, choose, DecisionMetrics(), seed=42) == Reply(
+        action="fallback", reason="unmatched_target"
+    )
+
+
 def test_surveil_orders_kept_cards_after_selecting_graveyard_cards(positions, setup):
     options = [
         Option(

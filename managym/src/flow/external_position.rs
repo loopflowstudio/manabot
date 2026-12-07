@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 mod ability_match;
 mod projection;
 
-use ability_match::{AbilityRef, ResolvedAbility};
+use ability_match::AbilityRef;
 
 use crate::{
     agent::action::{ActionSpace, AgentError},
@@ -810,20 +810,9 @@ impl Game {
             .map_err(|_| unmatched())?
             .0;
         let definition_id = self.state.source_base(source).0;
-        let face = &default_content_pack()
-            .definition(definition_id)
-            .ok_or_else(unmatched)?
-            .printed;
-        let Some(ResolvedAbility::Triggered(index)) = item.ability.as_ref().and_then(|ability| {
-            ability.resolve(
-                face,
-                item.kind,
-                &item.announced,
-                self.state.zones.zone_of(source),
-            )
-        }) else {
-            return Err(unmatched());
-        };
+        let (face, index) = item
+            .resolved_slot(definition_id, self.state.zones.zone_of(source))
+            .ok_or_else(unmatched)?;
         let rule = face.abilities[index].trigger_rule();
         if rule.intervening_if.is_some() {
             return Err(unmatched());
@@ -1265,15 +1254,8 @@ impl Game {
             }
             let (source_definition_id, source_base) = self.state.source_base(source);
             let x = announced.x.unwrap_or_default();
-            let resolved = item.ability.as_ref().and_then(|ability| {
-                let face = default_content_pack().definition(source_definition_id)?;
-                ability.resolve(
-                    &face.printed,
-                    item.kind,
-                    announced,
-                    self.state.zones.zone_of(source),
-                )
-            });
+            let resolved =
+                item.resolved_slot(source_definition_id, self.state.zones.zone_of(source));
             if item.kind != StackKind::Spell && resolved.is_none() {
                 loss.opaque_stack_ids.push(item.id);
             }
@@ -1311,40 +1293,33 @@ impl Game {
                     })
                 }
                 StackKind::Ability => {
-                    let matched = match resolved {
-                        Some(ResolvedAbility::Activated(index, ability)) => Some((index, ability)),
-                        _ => None,
-                    };
+                    let ability = resolved.map(|(face, index)| &face.activated_abilities[index]);
                     StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                        effects: matched
-                            .map_or_else(Vec::new, |(_, ability)| ability.effects.clone()),
+                        effects: ability.map_or_else(Vec::new, |ability| ability.effects.clone()),
                         copiable_ability: None,
-                        program: matched.is_none(),
-                        cant_be_copied: matched.is_some_and(|(_, ability)| ability.cant_be_copied),
+                        program: ability.is_none(),
+                        cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),
                         source_transforms: 0,
                         inherited_from: None,
                         id,
                         controller,
                         source_definition_id,
                         source_object: source,
-                        ability_index: matched.map_or(0, |(index, _)| index),
+                        ability_index: resolved.map_or(0, |(_, index)| index),
                         targets,
                         target_req_indices,
                         target_divisions: Vec::new(),
                         attached: None,
                         x: i32::from(x),
-                        loyalty_change: matched
-                            .and_then(|(_, ability)| ability.loyalty_cost())
+                        loyalty_change: ability
+                            .and_then(|ability| ability.loyalty_cost())
                             .map(|cost| cost.counter_change(i32::from(x))),
                         acquired: None,
                         paid: Default::default(),
                     })
                 }
                 StackKind::Trigger => {
-                    let index = match resolved {
-                        Some(ResolvedAbility::Triggered(index)) => Some(index),
-                        _ => None,
-                    };
+                    let index = resolved.map(|(_, index)| index);
                     StackObject::TriggeredAbility(TriggeredAbilityOnStack {
                         source_face: (source_definition_id == CardDefId::ANONYMOUS).then(|| {
                             self.state.object(source).map_or_else(
@@ -1612,6 +1587,19 @@ mod tests {
         serde_json::from_str(include_str!("../../tests/fixtures/forge_positions.json")).unwrap()
     }
 
+    fn pass_both_players(game: &mut Game) {
+        for _ in 0..2 {
+            let pass = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::PassPriority { .. }))
+                .unwrap();
+            game.step(pass).unwrap();
+        }
+    }
+
     #[test]
     fn captured_forge_decisions_are_native_and_viewer_safe() {
         for (name, decision) in fixture() {
@@ -1827,14 +1815,7 @@ mod tests {
 
             let (mut game, _, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
             assert!(loss.opaque_stack_ids.is_empty());
-            for _ in 0..2 {
-                let actions = &game.action_space().unwrap().actions;
-                let pass = actions
-                    .iter()
-                    .position(|action| matches!(action, Action::PassPriority { .. }))
-                    .unwrap();
-                game.step(pass).unwrap();
-            }
+            pass_both_players(&mut game);
             assert!(game.state.stack_objects.is_empty());
             assert!(
                 game.state
@@ -2093,16 +2074,7 @@ mod tests {
                     Some(index)
                 );
             }
-            for _ in 0..2 {
-                let pass = game
-                    .action_space()
-                    .unwrap()
-                    .actions
-                    .iter()
-                    .position(|action| matches!(action, Action::PassPriority { .. }))
-                    .unwrap();
-                game.step(pass).unwrap();
-            }
+            pass_both_players(&mut game);
             if name == "Dreadwing Scavenger" {
                 let space = game.action_space().unwrap();
                 assert_eq!(space.kind, ActionSpaceKind::Discard);
@@ -2166,16 +2138,7 @@ mod tests {
                 matches!(expected_power, 3 | 4),
                 "{name}"
             );
-            for _ in 0..2 {
-                let pass = game
-                    .action_space()
-                    .unwrap()
-                    .actions
-                    .iter()
-                    .position(|action| matches!(action, Action::PassPriority { .. }))
-                    .unwrap();
-                game.step(pass).unwrap();
-            }
+            pass_both_players(&mut game);
             let view = game.layer_view(ids.cards[&6].1.unwrap());
             assert_eq!(view.is_creature(), expected_power > 0, "{name}");
             if view.is_creature() {
@@ -2247,16 +2210,7 @@ mod tests {
 
             let library = rebuilt.state.zones.size(ZoneType::Library, controller);
             let battlefield = rebuilt.state.zones.size(ZoneType::Battlefield, controller);
-            for _ in 0..2 {
-                let pass = rebuilt
-                    .action_space()
-                    .unwrap()
-                    .actions
-                    .iter()
-                    .position(|action| matches!(action, Action::PassPriority { .. }))
-                    .unwrap();
-                rebuilt.step(pass).unwrap();
-            }
+            pass_both_players(&mut rebuilt);
             if teo {
                 let discard = rebuilt.action_space().unwrap();
                 assert_eq!(discard.kind, ActionSpaceKind::Discard);
