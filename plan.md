@@ -203,6 +203,34 @@ Boards from SOS 1 that can grow copies, triggers, or payment/selection choices:
 2. **Secondary per-ETB allocation (`managym/src/flow/proposed_event.rs:1975,2174`):**
    - `entered.push(...)` and the `entries: Vec<BattlefieldEntry>` allocation run on every battlefield entry even when `!self.trigger_index().has(EventKind::EnterBatch)`. Gate `entered` collection behind `self.trigger_index().has(EventKind::EnterBatch)` so ordinary ETBs pay zero allocation overhead.
 
+### `engine-measure` Profile & Optimization Plan (`9bddea40e` vs base `9ed8bab7e`, `card-perf` scoped)
+
+Reuses the `card-perf` baseline above (`9bddea40e` only added `managym/examples/bench_states/sos.rs` on top of `0265ef934`; verified uninstrumented release `bench_steps` reproduces `113,205` steps, digest `16464943322605057948`, `36.82B` instructions retired, RSS `45.8 MB`). All 6 SOS 1 `bench_states` recipes scale linearly across `4, 8, 16` with no superlinear new-card path.
+
+#### Uninstrumented Release CPU Profiles (`sample` 1 ms, `mini-heart` Apple M1, `9bddea40e`)
+
+- **`bench_search` (`10,630` samples, inclusive):** `priority_action_space` **30.6%** (`castable_mana_value` 15.4%), `run_payment_frame` **22.0%**, `advance_event_batch` **18.2%** (`drain_pending_events` **13.8%**), `layer_board` **17.3%** (`evaluate_board` **15.7%**), `resolve_top_of_stack` **12.3%**, `check_triggers_for_event` **2.6%**, `fold_action_space` **2.1%** (`ReferenceCensus` 0.9%), `mi_malloc`/`mi_free` **4.9%**, `Game::clone` **0.4%**, `payment_reads_spent_colors` **0.02%** (`2` samples; `spent_mana_read` is `OnceLock` O(1)), `cast_triggers` **0.0%**.
+- **`bench_steps` (`3,075` samples, inclusive):** `Observation::try_new` **32.9%** (`populate_permanents` **10.5%**, `player_data` 8.3%, `drop_in_place<PermanentData>` 1.1%), `priority_action_space` **16.9%**, `run_payment_frame` **14.7%**, `advance_event_batch` **11.9%**, `layer_board` **11.8%** (`evaluate_board` **10.5%**), `resolve_top_of_stack` **8.3%**, `check_triggers_for_event` **1.5%**, `fold_action_space` **1.4%**, `mi_malloc`/`mi_free` **4.3%**, `payment_reads_spent_colors` **0.03%** (`1` sample).
+
+#### Optimization Slices (Branch-Scoped Only)
+
+1. **Opt Slice 1 — Restore counter-bearing permanent interchangeability (`managym/state/src/ability.rs`, `managym/src/flow/turn.rs`, `managym/src/flow/interchangeable.rs`, `managym/tests/interchangeable.rs`) — DONE (`65d692cf4`)**
+   - Deleted unconditional `counters_put_this_turn` marking in `ReferenceCensus::walk_turn_state`, added zero-alloc `TurnState::counters_put_entries` and recursive `reads_counters_put_this_turn` checks in `post_census_permanents_equivalent`. Finding: `Fractal Tender` has `StaticAbility::Ward` so `foldable_permanent_view` already rejects it; unit tests cover both non-reader creatures and foldable `PutCounterOnSourceThisTurn` readers (`interchangeable` 28/28, `sos fractal_tender` 1/1, `rules_tests cr_609` 2/2).
+   - Uninstrumented release (`/usr/bin/time -l`, `mini-heart` M1): restored exact digests across all 4 Engine Budget benchmarks (`bench_steps` `113,735` steps, digest `4384023519714133525`, `36,538,657,266` instr, RSS `45.5 MB`; `bench_search` `22,016` sims, digests `5846306511490100383` / `6849724801651806960` / `874563612510166907`, `816,356,134,222` instr [`+0.04%` vs `9ed8bab7e`, down from `+2.49%`], RSS `45.5 MB`).
+
+2. **Opt Slice 2 — Zero-cost `EnterBatch` when no watcher exists (`managym/src/flow/proposed_event.rs`, `managym/src/flow/triggers.rs`) — DONE (`3a6033d0e`)**
+   - Removed unconditional `entered`/`entries` allocations and `GameEvent::EnterBatch` emission in `advance_event_batch`; moved `EnterBatch` derivation into `drain_pending_events` via `check_enter_batch_triggers(&events)` gated on `indexed_sources(EventKind::EnterBatch)` + delayed `EnterBatch` watchers. Debug tests pass (`sos spiritcall` 1/1, `rules_tests enter_batch` 1/1).
+   - Stress scaling (`bench_states --release --features benchmark --sizes 4,8,16 spiritcall-token-batch`): `triggers_found = 4/4/4`, `trigger_sources = 24/76/276` (exact `+4` constant over `hare-apparent`, `0.031 / 0.059 / 0.115 ms`, digest `947216e0ad6f4cb786232796c0d4b61aea61e86265780b946b8026771ee13a23`).
+   - Uninstrumented release (`/usr/bin/time -l`, `mini-heart` M1): exact match on all 4 Engine Budget digests; `bench_search` **`814,707,349,451`** retired instructions (**`-0.20%`** vs Opt Slice 1, **`-0.16%`** vs base `9ed8bab7e`, **`-2.59%`** vs pre-opt `0265ef934`, total `84.665s`, worst `2.228s`, RSS `45.2 MB`); `bench_steps` `36,495,248,149` / `36,552,586,578` (mean `36,523,917,364`, **`+0.39%`** vs base `9ed8bab7e`, RSS `46.0 MB`). Both planned slices complete — ready for `engine-performance-review`.
+
+#### Ruled-Out Branch Changes & Watch Items
+
+- **Ruled out (not worth a slice):** `payment_reads_spent_colors` (`mana.rs:4741`, 0.02–0.03% of samples because `spent_mana_read` is an O(1) `OnceLock` table lookup), `cast_triggers` (`triggers.rs:2448`, 0% of samples), `SpellOnStack.extra_entry_counters` (+8B cold boxed option, 0% visible cost).
+- **Watch item for `engine-performance-review` (do not optimize speculatively before Slices 1–2 land):** `PermanentData.counters_put_this_turn: Vec<String>` (`observation.rs:1995`) adds +24B to `PermanentData` and allocates a `Vec<String>` + `String` per counter-receiving permanent per step in `bench_steps` (`populate_permanents` is 10.5% of `bench_steps`). Re-check matched-digest `bench_steps` retired instructions vs `9ed8bab7e` after Slices 1–2; only open a Slice 3 if a measurable `bench_steps` regression persists.
+- **Pre-existing global hotspots (out of `card-perf` scope):**
+  - Filed `64dd9a` under `engine` (`engine-performance`): `layers::evaluate_board` (`15.7%` of `bench_search`, `10.5%` of `bench_steps`) spends hot time in `build_seed` cloning printed `Ability`/`Effect`/`TriggerCondition`/`StaticAbility` vectors and running `CreatureTypes::among` -> `subtype_index` `memcmp` on every layer rebuild (including via `drain_pending_events -> sync_enduring_story -> layer_board`).
+  - Existing trackers cover the other top global hotspots: `MTG-783` / `MTG-723` (mana payment search / `priority_action_space` + `run_payment_frame`), `MTG-776` / `MTG-762` (`Observation` / catalog-growth overhead in `bench_steps`).
+
 ---
 
 ## Authoritative Rulings Plan
