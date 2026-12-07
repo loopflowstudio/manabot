@@ -2588,6 +2588,14 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     for color in cost.monocolored_hybrid() {
         text.push_str(&format!("{{2/{}}}", color.symbol()));
     }
+    for color in Color::COLORS {
+        for _ in 0..cost.phyrexian[color as usize] {
+            text.push_str(&format!("{{{}/P}}", color.symbol()));
+        }
+    }
+    for _ in 0..cost.phyrexian_any {
+        text.push_str("{P}");
+    }
     if text.is_empty() {
         text.push_str("{0}");
     }

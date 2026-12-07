@@ -11,7 +11,7 @@
 // creature may also tap to pay an owed pip of one of its colors.
 
 use super::*;
-use crate::flow::payment::{CostStage, TapPayment, TapPip};
+use crate::flow::payment::{CostPip, CostStage, TapPayment};
 use crate::state::payment::Toward;
 
 impl Help {
@@ -387,9 +387,19 @@ impl Game {
                 if cost.cost[*color as usize] > 0 {
                     payments.push(fixed(Toward::Convoke, *color));
                 }
+                if cost
+                    .phyrexian
+                    .get(*color as usize)
+                    .is_some_and(|&count| count > 0)
+                {
+                    payments.push(TapPayment {
+                        toward: Toward::Convoke,
+                        pip: CostPip::Phyrexian { phyrexian: *color },
+                    });
+                }
             }
             for &pair in &cost.hybrid {
-                let hybrid = TapPip::Hybrid { hybrid: pair };
+                let hybrid = CostPip::Hybrid { hybrid: pair };
                 let payment = TapPayment {
                     toward: Toward::Convoke,
                     pip: hybrid,

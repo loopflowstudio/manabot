@@ -475,29 +475,103 @@ impl CostPermissionContext {
 pub struct TapPayment {
     pub toward: Toward,
     #[serde(flatten)]
-    pub pip: TapPip,
+    pub pip: CostPip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(untagged)]
-pub enum TapPip {
+pub enum CostPip {
     Fixed { color: Color },
     Hybrid { hybrid: [Color; 2] },
+    Phyrexian { phyrexian: Color },
+    PhyrexianAny {},
+}
+
+impl CostPip {
+    pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
+        match self {
+            Self::Fixed { color } => cost.less_pip(color),
+            Self::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
+            Self::Phyrexian { phyrexian } => cost.less_phyrexian_pip(Some(phyrexian)),
+            Self::PhyrexianAny { .. } => cost.less_phyrexian_pip(None),
+        }
+    }
+
+    fn hybrid_mode([a, b]: [Color; 2]) -> usize {
+        let (a, b) = (a.min(b) as usize, a.max(b) as usize);
+        b * (b + 1) / 2 + a
+    }
+
+    pub(crate) fn symbol(self) -> String {
+        match self {
+            Self::Fixed {
+                color: Color::Generic,
+            } => "{1}".into(),
+            Self::Fixed { color } => format!("{{{}}}", color.symbol()),
+            Self::Hybrid { hybrid: [a, b] } => format!("{{{}/{}}}", a.symbol(), b.symbol()),
+            Self::Phyrexian { phyrexian } => format!("{{{}/P}}", phyrexian.symbol()),
+            Self::PhyrexianAny { .. } => "{P}".into(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct LifePayment {
+    pub pip: CostPip,
+}
+
+impl LifePayment {
+    pub const LIFE: u32 = 2;
+
+    pub(crate) fn candidates(cost: &ManaCost) -> Vec<Self> {
+        if !cost.has_phyrexian() {
+            return Vec::new();
+        }
+        Color::COLORS
+            .into_iter()
+            .filter(|color| cost.phyrexian[*color as usize] > 0)
+            .map(|phyrexian| CostPip::Phyrexian { phyrexian })
+            .chain((cost.phyrexian_any > 0).then_some(CostPip::PhyrexianAny {}))
+            .map(|pip| Self { pip })
+            .collect()
+    }
+
+    pub(crate) fn mode(self) -> usize {
+        match self.pip {
+            CostPip::Phyrexian { phyrexian } => phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => 5,
+            CostPip::Fixed { .. } | CostPip::Hybrid { .. } => {
+                unreachable!("only Phyrexian pips can be paid with life")
+            }
+        }
+    }
+
+    pub(crate) fn action(self, player: PlayerId) -> Action {
+        Action::ChooseMode {
+            player,
+            mode: self.mode(),
+        }
+    }
+
+    pub(super) fn apply(self, owed: &mut Vec<CostComponent>) {
+        let CostComponent::Mana { cost, .. } = &mut owed[0] else {
+            unreachable!("life substitution requires an owed mana cost");
+        };
+        *cost = self.pip.remaining(cost);
+        owed.push(CostComponent::Life(Self::LIFE));
+    }
 }
 
 impl TapPayment {
     pub(crate) fn fixed(toward: Toward, color: Color) -> Self {
         Self {
             toward,
-            pip: TapPip::Fixed { color },
+            pip: CostPip::Fixed { color },
         }
     }
 
     pub(crate) fn remaining(self, cost: &ManaCost) -> ManaCost {
-        match self.pip {
-            TapPip::Fixed { color } => cost.less_pip(color),
-            TapPip::Hybrid { hybrid } => cost.less_hybrid_pip(hybrid),
-        }
+        self.pip.remaining(cost)
     }
 
     /// The `ChooseMode` code naming this payment in a tap-pays choice, the
@@ -507,11 +581,10 @@ impl TapPayment {
     /// Only feasible payments are offered, so a choice's modes are sparse.
     pub fn mode(self) -> usize {
         let color = match self.pip {
-            TapPip::Fixed { color } => color,
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                let (a, b) = (a.min(b) as usize, a.max(b) as usize);
-                return 8 + b * (b + 1) / 2 + a;
-            }
+            CostPip::Fixed { color } => color,
+            CostPip::Hybrid { hybrid } => return 8 + CostPip::hybrid_mode(hybrid),
+            CostPip::Phyrexian { phyrexian } => return 29 + phyrexian as usize,
+            CostPip::PhyrexianAny { .. } => return 34,
         };
         match (self.toward, color) {
             (Toward::Convoke, Color::Generic) => 5,
@@ -594,6 +667,8 @@ static NO_MANA: ManaCost = ManaCost {
     hybrid: Vec::new(),
     monocolored_hybrid: None,
     x: 0,
+    phyrexian: [0; 5],
+    phyrexian_any: 0,
 };
 
 impl<A> Payment<A> {
@@ -1877,6 +1952,7 @@ impl Game {
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
             && payment.waterbends()
+            && !payment.mana().0.has_phyrexian()
             && !payment.help().keyworded()
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)

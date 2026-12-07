@@ -26,7 +26,9 @@ use crate::{
             ActivatedTargeting, ActivationSource, DivisionParent, PendingChoice, SpellTargeting,
         },
         opening::{OpeningChoice, Stage as OpeningStage},
-        payment::{CostComponent, Operation, Payment, PaymentProgress, TapPayment, TapPip},
+        payment::{
+            CostComponent, CostPip, LifePayment, Operation, Payment, PaymentProgress, TapPayment,
+        },
         retarget::Retargeted,
         trigger::{PendingTrigger, TriggerPlacement},
     },
@@ -54,12 +56,18 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         hybrid: &'a [[Color; 2]],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        phyrexian: Option<&'a [u8; 5]>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian_any: u8,
     }
     program(&Pips {
         cost: &cost.cost,
         mana_value: cost.mana_value,
         hybrid: &cost.hybrid,
         x: cost.x,
+        phyrexian: (cost.phyrexian != [0; 5]).then_some(&cost.phyrexian),
+        phyrexian_any: cost.phyrexian_any,
     })
 }
 
@@ -81,10 +89,15 @@ fn activation_program(
     Ok(body)
 }
 
-fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
+fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadError> {
     match paid.pip {
-        TapPip::Fixed { color } => program(&(paid.toward, color)),
-        TapPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Fixed { color } => program(&(paid.toward, color)),
+        CostPip::Hybrid { hybrid } => program(&(paid.toward, hybrid)),
+        CostPip::Phyrexian { .. } | CostPip::PhyrexianAny { .. } => {
+            let mut text = program(&paid.toward)?;
+            append_term(&mut text, pips(&cost.less(&paid.remaining(cost)))?);
+            Ok(text)
+        }
     }
 }
 
@@ -464,7 +477,7 @@ impl<'game> Projection<'game> {
                     .iter()
                     .find(|paid| paid.mode() == *mode)
                     .ok_or_else(|| unsupported(action))?;
-                Ok((tap_payment(*paid)?, Some(focus)))
+                Ok((tap_payment(*paid, cost)?, Some(focus)))
             });
         }
 
@@ -485,11 +498,21 @@ impl<'game> Projection<'game> {
             Action::PayCost { .. } => {
                 Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
+            Action::ChooseMode { mode, .. } => {
+                let paid = LifePayment::candidates(cost)
+                    .into_iter()
+                    .find(|payment| payment.mode() == *mode)
+                    .ok_or_else(|| unsupported(action))?;
+                let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
+                let pip = cost.less(&paid.pip.remaining(cost));
+                append_term(&mut text, pips(&pip)?);
+                Ok((text, None))
+            }
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
                 let mut text = Program::new();
                 for &paid in options {
-                    append_term(&mut text, tap_payment(paid)?);
+                    append_term(&mut text, tap_payment(paid, cost)?);
                 }
                 Ok((text, Some(view.target(Target::Permanent(*permanent)))))
             }

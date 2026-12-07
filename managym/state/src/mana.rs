@@ -822,6 +822,27 @@ pub struct ManaCost {
     /// adds nothing to `mana_value` until [`ManaCost::with_x`] fixes it.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
+    /// W/U/B/R/G pips payable with their color or two life.
+    #[serde(skip_serializing_if = "is_zero_phyrexian")]
+    pub phyrexian: [u8; 5],
+    /// Pips payable with any mana or two life after a spending permission.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub phyrexian_any: u8,
+}
+
+// Keep Phyrexian pips in the alignment space beside the original nine bytes.
+const _: () = assert!(
+    size_of::<ManaCost>()
+        == size_of::<(
+            SpendingContext,
+            Vec<[Color; 2]>,
+            Option<Arc<Vec<Color>>>,
+            [u8; 9]
+        )>()
+);
+
+fn is_zero_phyrexian(pips: &[u8; 5]) -> bool {
+    *pips == [0; 5]
 }
 
 impl ManaCost {
@@ -867,7 +888,10 @@ impl ManaCost {
                         "C" => Color::Colorless,
                         _ => panic!("unsupported hybrid mana symbol: {symbol}"),
                     };
-                    if left == "2" {
+                    if right == "P" && left != "C" && left != "2" {
+                        let count = &mut out.phyrexian[color(left) as usize];
+                        *count = count.saturating_add(1);
+                    } else if left == "2" {
                         Arc::make_mut(out.monocolored_hybrid.get_or_insert_with(Default::default))
                             .push(color(right));
                     } else {
@@ -911,7 +935,9 @@ impl ManaCost {
         let single: u32 = colors
             .iter()
             .filter(|&&color| Color::COLORS.contains(&color))
-            .map(|&color| u32::from(self.cost[color as usize]))
+            .map(|&color| {
+                u32::from(self.cost[color as usize]) + u32::from(self.phyrexian[color as usize])
+            })
             .sum();
         let hybrid = self
             .hybrid
@@ -932,6 +958,10 @@ impl ManaCost {
         for i in 0..out.cost.len() {
             out.cost[i] = out.cost[i].saturating_add(other.cost[i]);
         }
+        for (count, extra) in out.phyrexian.iter_mut().zip(other.phyrexian) {
+            *count = count.saturating_add(extra);
+        }
+        out.phyrexian_any = out.phyrexian_any.saturating_add(other.phyrexian_any);
         out.hybrid.extend_from_slice(&other.hybrid);
         if let Some(other) = &other.monocolored_hybrid {
             if let Some(pips) = &mut out.monocolored_hybrid {
@@ -1068,6 +1098,29 @@ impl ManaCost {
         out
     }
 
+    pub fn has_phyrexian(&self) -> bool {
+        self.phyrexian_any != 0 || !is_zero_phyrexian(&self.phyrexian)
+    }
+
+    /// Remove one Phyrexian pip. `None` names a pip relaxed to any mana.
+    pub fn less_phyrexian_pip(&self, color: Option<Color>) -> ManaCost {
+        let mut out = self.clone();
+        let count = match color {
+            Some(color) => &mut out.phyrexian[color as usize],
+            None => &mut out.phyrexian_any,
+        };
+        debug_assert!(*count > 0, "the Phyrexian pip is owed");
+        *count = count.saturating_sub(1);
+        out.update_mana_value();
+        out
+    }
+
+    fn relaxed_phyrexian(&self) -> u8 {
+        self.phyrexian
+            .into_iter()
+            .fold(self.phyrexian_any, u8::saturating_add)
+    }
+
     /// What is left of this cost once one unit of `color` (W/U/B/R/G/C, as
     /// `Mana.mana` indexes it) pays a pip of it, one entry per pip it can
     /// pay, most flexible remainder first: its own colored pip, then a
@@ -1076,11 +1129,16 @@ impl ManaCost {
     /// except between two hybrid pips, which the caller decides.
     pub fn paid_with(&self, color: u8) -> Vec<ManaCost> {
         let mut options = Vec::new();
+        let kind = Color::from_index(color);
         if self.cost[color as usize] > 0 {
-            let mut out = self.clone();
-            out.cost[color as usize] -= 1;
-            out.update_mana_value();
-            options.push(out);
+            options.push(self.less_pip(kind));
+        }
+        if self
+            .phyrexian
+            .get(color as usize)
+            .is_some_and(|&count| count > 0)
+        {
+            options.push(self.less_phyrexian_pip(Some(kind)));
         }
         for (index, pip) in self.hybrid.iter().enumerate() {
             if ManaTypeSet::hybrid(*pip).contains(color as usize)
@@ -1095,6 +1153,9 @@ impl ManaCost {
         if self.generic() > 0 {
             options.push(self.less_pip(Color::Generic));
         }
+        if self.phyrexian_any > 0 {
+            options.push(self.less_phyrexian_pip(None));
+        }
         options
     }
 
@@ -1105,10 +1166,16 @@ impl ManaCost {
         let allowed = if let Some(pip) = remaining.cost[..6].iter().position(|n| *n > 0) {
             remaining.cost[pip] -= 1;
             ManaTypeSet::bit(pip)
+        } else if let Some(pip) = remaining.phyrexian.iter().position(|n| *n > 0) {
+            remaining.phyrexian[pip] -= 1;
+            ManaTypeSet::bit(pip)
         } else if !remaining.hybrid.is_empty() {
             ManaTypeSet::hybrid(remaining.hybrid.remove(0))
         } else if remaining.generic() > 0 {
             remaining.cost[Color::Generic as usize] -= 1;
+            ManaTypeSet::ANY
+        } else if remaining.phyrexian_any > 0 {
+            remaining.phyrexian_any -= 1;
             ManaTypeSet::ANY
         } else {
             return None;
@@ -1127,6 +1194,14 @@ impl ManaCost {
         for (slot, (all, left)) in out.cost.iter_mut().zip(self.cost.iter().zip(rest.cost)) {
             *slot = all.saturating_sub(left);
         }
+        for (slot, (all, left)) in out
+            .phyrexian
+            .iter_mut()
+            .zip(self.phyrexian.into_iter().zip(rest.phyrexian))
+        {
+            *slot = all.saturating_sub(left);
+        }
+        out.phyrexian_any = self.phyrexian_any.saturating_sub(rest.phyrexian_any);
         let mut left = rest.hybrid.clone();
         for pip in &self.hybrid {
             match left.iter().position(|kept| kept == pip) {
@@ -1153,10 +1228,22 @@ impl ManaCost {
 
     /// Preserve the spending restriction and X while allowing any mana type for every pip.
     pub fn pay_with_any_mana(self) -> Self {
+        let phyrexian_any = self.relaxed_phyrexian();
         Self {
             purpose: self.purpose,
             x: self.x,
-            ..Self::default().with_generic(self.mana_value)
+            phyrexian_any,
+            mana_value: self.mana_value,
+            cost: [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                self.mana_value.saturating_sub(phyrexian_any),
+            ],
+            ..Self::default()
         }
     }
 
@@ -1176,6 +1263,7 @@ impl ManaCost {
             ])
             .fold(self.generic(), u8::saturating_add);
         let mut out = Self {
+            phyrexian_any: self.relaxed_phyrexian(),
             purpose: self.purpose,
             x: self.x,
             ..Self::default().with_generic(colored)
@@ -1211,7 +1299,8 @@ impl ManaCost {
             .cost
             .iter()
             .copied()
-            .fold(0, u8::saturating_add)
+            .chain(self.phyrexian)
+            .fold(self.phyrexian_any, u8::saturating_add)
             .saturating_add(u8::try_from(self.hybrid.len()).unwrap_or(u8::MAX))
             .saturating_add(
                 u8::try_from(self.monocolored_hybrid().len())
@@ -1231,7 +1320,7 @@ impl ManaCost {
             .filter(|&&color| color != Color::Colorless)
             .fold(0u8, |mask, &color| mask | color.bit());
         for color in Color::COLORS {
-            if self.cost[color as usize] > 0 {
+            if self.cost[color as usize] > 0 || self.phyrexian[color as usize] > 0 {
                 mask |= color.bit();
             }
         }
@@ -1517,13 +1606,13 @@ impl Mana {
     /// colored pip takes its own color first, which never costs a unit a
     /// hybrid or generic pip could have used instead.
     pub fn spendable_units(&self, cost: &ManaCost) -> u16 {
-        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u8) -> u16 {
+        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> u16 {
             let Some((pip, rest)) = pips.split_first() else {
                 return available
                     .iter()
                     .map(|n| u16::from(*n))
                     .sum::<u16>()
-                    .min(u16::from(generic));
+                    .min(generic);
             };
             let mut best = hybrids(available, rest, generic);
             for slot in ManaTypeSet::hybrid(*pip).iter() {
@@ -1542,18 +1631,26 @@ impl Mana {
             *amount -= used;
             spent += u16::from(used);
         }
+        if cost.has_phyrexian() {
+            for (amount, required) in available.iter_mut().zip(cost.phyrexian) {
+                let used = (*amount).min(required);
+                *amount -= used;
+                spent += u16::from(used);
+            }
+        }
+        let generic = u16::from(cost.generic()) + u16::from(cost.phyrexian_any);
         if cost.hybrid.is_empty() {
             let rem = available.iter().map(|n| u16::from(*n)).sum::<u16>();
-            return spent + rem.min(u16::from(cost.generic()));
+            return spent + rem.min(generic);
         }
-        spent + hybrids(available, &cost.hybrid, cost.generic())
+        spent + hybrids(available, &cost.hybrid, generic)
     }
 
     /// Color feasibility only; this never chooses which class is spent.
     pub fn can_pay(&self, cost: &ManaCost) -> bool {
-        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u8) -> bool {
+        fn hybrids(mut available: [u8; 6], pips: &[[Color; 2]], generic: u16) -> bool {
             let Some((pip, rest)) = pips.split_first() else {
-                return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= u16::from(generic);
+                return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
             };
             for slot in ManaTypeSet::hybrid(*pip).iter() {
                 if available[slot] > 0 {
@@ -1573,11 +1670,19 @@ impl Mana {
             };
             *amount = left;
         }
-        if cost.hybrid.is_empty() {
-            return available.iter().map(|n| u16::from(*n)).sum::<u16>()
-                >= u16::from(cost.generic());
+        if cost.has_phyrexian() {
+            for (amount, required) in available.iter_mut().zip(cost.phyrexian) {
+                let Some(left) = amount.checked_sub(required) else {
+                    return false;
+                };
+                *amount = left;
+            }
         }
-        hybrids(available, &cost.hybrid, cost.generic())
+        let generic = u16::from(cost.generic()) + u16::from(cost.phyrexian_any);
+        if cost.hybrid.is_empty() {
+            return available.iter().map(|n| u16::from(*n)).sum::<u16>() >= generic;
+        }
+        hybrids(available, &cost.hybrid, generic)
     }
 
     /// One unit of one class pays the next colored/hybrid/generic pip. The
@@ -2400,6 +2505,31 @@ mod tests {
         assert_eq!(kicked.mana_value, 6);
         assert!(Mana::parse("2RRWG").can_pay(&kicked));
         assert_eq!(kicked.with_generic(0).mana_value, 4);
+    }
+
+    #[test]
+    fn phyrexian_cost_keeps_printed_symbols_and_can_be_spent_as_any_color() {
+        use super::{Color, Colors, ManaSpending};
+
+        let cost = ManaCost::parse("{1}{U/P}{B/P}{C}");
+        assert_eq!(cost.mana_value, 4);
+        assert_eq!(cost.colors(), Colors::from([Color::Blue, Color::Black]));
+        assert_eq!(cost.symbols_of(&Colors::from([Color::Black])), 1);
+        assert!(Mana::parse("1UBC").can_pay(&cost));
+        assert!(!Mana::parse("1BGC").can_pay(&cost));
+        assert_eq!(Mana::parse("1BGC").spendable_units(&cost), 3);
+        assert_eq!(cost.reduced_generic(2).phyrexian, cost.phyrexian);
+        let remaining = cost.paid_with(Color::Blue as u8).remove(0);
+        assert_eq!(cost.less(&remaining), ManaCost::parse("{U/P}"));
+
+        let relaxed = cost.spent_as(ManaSpending::AnyColor);
+        assert_eq!(relaxed.phyrexian_any, 2);
+        assert!(Mana::parse("3C").can_pay(&relaxed));
+        assert!(!Mana::parse("GGGG").can_pay(&relaxed));
+        assert_eq!(relaxed.less_phyrexian_pip(None).mana_value, 3);
+        let ordinary = serde_json::to_value(ManaCost::parse("{2}{B}")).unwrap();
+        assert!(ordinary.get("phyrexian").is_none());
+        assert!(ordinary.get("phyrexian_any").is_none());
     }
 
     #[test]

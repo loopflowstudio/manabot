@@ -65,11 +65,9 @@ impl PaymentModel<'_> {
             return None;
         }
         Some(Self {
-            scan: self.scan,
             coupled: None,
             cache: None,
-            sources: self.sources.clone(),
-            life: self.life,
+            ..self.clone()
         })
     }
 
@@ -396,7 +394,7 @@ impl<'a> CoupledPayment<'a> {
             payment: self,
             mode,
             policy: if automatic_prefix {
-                SourcePolicy::All
+                SourcePolicy::ManaOnly
             } else {
                 policy
             },
@@ -943,7 +941,7 @@ impl CoupledSearch<'_, '_> {
         // Else the pure finish already accounted for their supply.
         let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
-        let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
+        let all_sources = self.policy.allows_activations() && prefix_taps.is_none();
         let life_mutates = profile.activation_mutates(
             ActivationFacts {
                 life: true,
@@ -1168,7 +1166,7 @@ impl CoupledSearch<'_, '_> {
         // The direct solver reads only fixed outputs and taps. If projection
         // preserves those taps and removes every activation, it can read the
         // reserved sources in place, in the same order.
-        let direct = PaymentModel::direct_shape(&concrete, true).filter(|_| {
+        let direct = model.direct_shape(&concrete, self.policy).filter(|_| {
             self.policy == SourcePolicy::All
                 && roles.iter().all(|(fixed, abilities)| {
                     *fixed != PaymentCoupling::Mutator

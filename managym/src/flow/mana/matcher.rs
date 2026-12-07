@@ -57,6 +57,11 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         *owed -= paid as u8;
         *amount -= paid;
     }
+    for (owed, amount) in remaining.phyrexian.iter_mut().zip(&mut available) {
+        let paid = u32::from(*owed).min(*amount);
+        *owed -= paid as u8;
+        *amount -= paid;
+    }
     let mut surplus = available.iter().sum::<u32>();
     if surplus != 0 && !cost.hybrid.is_empty() {
         let mut flow = Flow::new(&cost.hybrid, |_| 1, 0);
@@ -69,7 +74,12 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         surplus -= total - flow.unpaid(total);
         remaining.hybrid = flow.unfunded_pips().copied().collect();
     }
-    remaining.reduced_generic(surplus.min(u32::from(remaining.generic())) as u8)
+    let generic = surplus.min(u32::from(remaining.generic()));
+    surplus -= generic;
+    remaining.phyrexian_any = remaining
+        .phyrexian_any
+        .saturating_sub(surplus.min(255) as u8);
+    remaining.reduced_generic(generic as u8)
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
@@ -600,7 +610,8 @@ impl SupplyIndex {
                     .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                     .map(|(_, _, count)| u32::from(count))
                     .sum::<u32>();
-                let mut remaining = pip.count.saturating_sub(available_pool);
+                let life = if pip.life { demand.life_capacity } else { 0 };
+                let mut remaining = pip.count.saturating_sub(available_pool + life);
                 for (class, (supply, count)) in self.classes.iter().enumerate() {
                     if remaining == 0 {
                         break;
@@ -618,6 +629,7 @@ impl SupplyIndex {
             }
         }
         let mut flow = Flow::new(&demand.pips, |pip| pip.count, remaining_taps);
+        flow.supply(demand.life_capacity, false, |pip| pip.life);
         for (index, (supply, count)) in self.classes.iter().enumerate() {
             let count = available(index, *count);
             let eligible = if remaining_taps == 0 {
@@ -664,6 +676,7 @@ struct Pip<'a> {
     colors: ManaTypeSet,
     help: Taps,
     fee: bool,
+    life: bool,
     count: u32,
 }
 
@@ -678,6 +691,8 @@ pub(super) struct Demand<'a> {
     pips: Vec<Pip<'a>>,
     total: u32,
     life_payable: bool,
+    life_capacity: u32,
+    life_eligible: u32,
 }
 
 impl<'a> Demand<'a> {
@@ -706,27 +721,39 @@ impl<'a> Demand<'a> {
                 return None;
             }
             let start = pips.len();
-            let mut push = |colors, help, count: u8| {
+            let mut push = |colors, help, count: u8, life| {
                 if count != 0 {
                     pips.push(Pip {
                         purpose: &cost.purpose,
                         colors,
                         help,
                         fee,
+                        life,
                         count: count.into(),
                     });
                 }
             };
+            let phyrexian = cost.has_phyrexian();
             for color in Color::MANA_TYPES {
+                let help = if taps == Taps::Convoke && color != Color::Colorless {
+                    Taps::Convoke
+                } else {
+                    Taps::None
+                };
                 push(
                     ManaTypeSet::of(color),
-                    if taps == Taps::Convoke && color != Color::Colorless {
-                        Taps::Convoke
-                    } else {
-                        Taps::None
-                    },
+                    help,
                     cost.cost[color as usize],
+                    false,
                 );
+                if phyrexian && color != Color::Colorless {
+                    push(
+                        ManaTypeSet::of(color),
+                        help,
+                        cost.phyrexian[color as usize],
+                        policy == SourcePolicy::All,
+                    );
+                }
             }
             push(
                 ManaTypeSet::ANY,
@@ -736,9 +763,16 @@ impl<'a> Demand<'a> {
                     taps
                 },
                 cost.generic(),
+                false,
+            );
+            push(
+                ManaTypeSet::ANY,
+                Taps::None,
+                cost.phyrexian_any,
+                policy == SourcePolicy::All,
             );
             for &pair in &cost.hybrid {
-                push(ManaTypeSet::hybrid(pair), Taps::None, 1);
+                push(ManaTypeSet::hybrid(pair), Taps::None, 1, false);
             }
             let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
             total += amount;
@@ -780,6 +814,17 @@ impl<'a> Demand<'a> {
                 _ => return None,
             }
         }
+        // Fees and callers can sit on opposite sides of life gained or paid
+        // by production. A single life node cannot enforce that order.
+        let life_eligible: u32 = pips
+            .iter()
+            .filter(|pip| pip.life)
+            .map(|pip| pip.count)
+            .sum();
+        if has_output && life_eligible != 0 {
+            return None;
+        }
+        let life_capacity = life_eligible.min(life.most_payable() / LifePayment::LIFE);
         // Combine duplicate hybrid pips (including oppositely spelled pairs)
         // and the same demand across identical adjacent cost tiers.
         let mut unique: Vec<Pip<'a>> = Vec::new();
@@ -789,6 +834,7 @@ impl<'a> Demand<'a> {
                     && prev.help == pip.help
                     && prev.purpose == pip.purpose
                     && prev.fee == pip.fee
+                    && prev.life == pip.life
             }) {
                 prev.count += pip.count;
             } else {
@@ -800,6 +846,8 @@ impl<'a> Demand<'a> {
             pips: unique,
             total,
             life_payable,
+            life_capacity,
+            life_eligible,
         })
     }
 
@@ -816,7 +864,8 @@ impl<'a> Demand<'a> {
                 .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                 .map(|(_, _, count)| u32::from(count))
                 .sum::<u32>();
-            if pooled >= pip.count {
+            let life = if pip.life { self.life_capacity } else { 0 };
+            if pooled + life >= pip.count {
                 return Some(true);
             }
         }
@@ -826,7 +875,8 @@ impl<'a> Demand<'a> {
     /// A saved production can still fund its caller. Leave it and classed
     /// pools to the matcher so the shortfall check takes constant time.
     pub(super) fn exceeds_taps(&self, pool: &Mana, ceiling: u64) -> bool {
-        let owed = u64::from(self.total);
+        // A source omitted by the matcher could increase the life budget.
+        let owed = u64::from(self.total - self.life_eligible);
         self.outputs.is_none()
             && ceiling < owed
             && pool.classes.is_none()

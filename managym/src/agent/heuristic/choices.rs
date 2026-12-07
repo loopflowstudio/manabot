@@ -342,6 +342,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         hybrid,
         monocolored_hybrid: None,
         x: 0,
+        ..ManaCost::default()
     };
     let pool = Mana {
         mana: std::array::from_fn(|i| board.raw.agent.mana[i].clamp(0, i32::from(u8::MAX)) as u8),

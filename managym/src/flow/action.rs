@@ -18,14 +18,14 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::{fixed_output, scale_mana_choices},
-        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
+        payment::{CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
         ability::{Effect, EffectValue},
         card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::{Color, ManaCost},
+        mana::ManaCost,
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -590,6 +590,14 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        if self.state.suspended_decision.is_none() {
+            if let Some((_, _, CostComponent::Mana { cost, .. })) = self.paying() {
+                return LifePayment::candidates(cost)
+                    .into_iter()
+                    .find(|payment| payment.mode() == mode)
+                    .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
+            }
+        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -1774,6 +1782,12 @@ impl Game {
             }
             Action::ChooseMode { player, mode }
                 if self.state.suspended_decision.is_none()
+                    && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))) =>
+            {
+                self.announced_life_payment_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if self.state.suspended_decision.is_none()
                     && matches!(self.paying(), Some((_, _, CostComponent::TapPays { .. }))) =>
             {
                 self.tap_pays_action(*player, *mode)
@@ -1924,18 +1938,7 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        match paid.pip {
-            TapPip::Fixed { color } => {
-                let symbol = match color {
-                    Color::Generic => "1",
-                    color => color.symbol(),
-                };
-                text.push_str(&format!("{{{symbol}}}"));
-            }
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
-            }
-        }
+        text.push_str(&paid.pip.symbol());
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)

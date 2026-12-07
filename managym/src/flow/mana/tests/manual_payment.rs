@@ -118,6 +118,118 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
 }
 
 #[test]
+fn phyrexian_cast_waits_for_the_player_in_auto_mode() {
+    let player = PlayerId(0);
+    let mut game = payment_game(419, [("Forest", 38), ("Swamp", 1), ("Gray Ogre", 1)]);
+    game.keep_opening_hands();
+    game.mana_payment[player.0] = ManaPayment::Auto;
+    let forest = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let swamp = game
+        .scenario_force_battlefield(player, "Swamp", true)
+        .unwrap();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{1}{B/P}"));
+    game.tick().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap()
+        .clone();
+    step_action(&mut game, cast).unwrap();
+    let life = Action::ChooseMode {
+        player,
+        mode: Color::Black as usize,
+    };
+    let pay = Action::PayCost { player };
+    assert!(game.action_space().unwrap().actions.contains(&life));
+    assert!(game.action_space().unwrap().actions.contains(&pay));
+    assert_eq!(
+        game.action_description(&life).as_deref(),
+        Some("Pay 2 life for {B/P}")
+    );
+    crate::scene::project(&game).unwrap().admit().unwrap();
+    assert_eq!(game.state.players[player.0].life, 20);
+    assert!(!game.state.permanents[forest].as_ref().unwrap().tapped);
+    assert!(!game.state.permanents[swamp].as_ref().unwrap().tapped);
+
+    let mut mana = game.clone();
+    step_action(&mut mana, pay).unwrap();
+    assert_eq!(mana.state.players[player.0].life, 20);
+    assert!(mana.state.permanents[swamp].as_ref().unwrap().tapped);
+    assert!(mana.state.permanents[forest].as_ref().unwrap().tapped);
+    let [StackObject::Spell(spell)] = mana.state.stack_objects.as_slice() else {
+        panic!("the mana-paid spell should be on the stack");
+    };
+    assert_eq!(spell.spent.life(), 0);
+    assert_eq!(spell.spent.mana().len(), 2);
+
+    step_action(&mut game, life).unwrap();
+    assert_eq!(game.state.players[player.0].life, 18);
+    assert_ne!(
+        game.state.permanents[swamp].as_ref().unwrap().tapped,
+        game.state.permanents[forest].as_ref().unwrap().tapped
+    );
+    let [StackObject::Spell(spell)] = game.state.stack_objects.as_slice() else {
+        panic!("the life-paid spell should be on the stack");
+    };
+    assert_eq!(spell.spent.life(), 2);
+    assert_eq!(spell.spent.mana().len(), 1);
+}
+
+#[test]
+fn phyrexian_cast_counts_a_mana_ability_life_fee() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        419,
+        [("Forest", 38), ("Sunbaked Canyon", 1), ("Gray Ogre", 1)],
+    );
+    game.keep_opening_hands();
+    let canyon = game
+        .scenario_force_battlefield(player, "Sunbaked Canyon", true)
+        .unwrap();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    game.state[spell].mana_cost = Some(ManaCost::parse("{W}{B/P}"));
+    let cast = |game: &Game| {
+        game.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .find(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+            .cloned()
+    };
+    game.state.players[player.0].life = 2;
+    game.tick().unwrap();
+    assert!(cast(&game).is_none());
+
+    game.state.players[player.0].life = 4;
+    game.tick().unwrap();
+    let cast = cast(&game).unwrap();
+    step_action(&mut game, cast).unwrap();
+    let life = Action::ChooseMode {
+        player,
+        mode: Color::Black as usize,
+    };
+    step_action(&mut game, life).unwrap();
+    assert_eq!(game.state.players[player.0].life, 4);
+    step_action(
+        &mut game,
+        Action::ActivateAbility {
+            player,
+            permanent: canyon,
+            ability_index: 0,
+        },
+    )
+    .unwrap();
+    step_action(&mut game, Action::ChooseMode { player, mode: 1 }).unwrap();
+    assert_eq!(game.state.players[player.0].life, 1);
+}
+
+#[test]
 fn resolving_cast_payornot_mana_ability() {
     let player = PlayerId(0);
     let mut game = payment_game(

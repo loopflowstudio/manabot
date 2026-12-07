@@ -512,6 +512,25 @@ fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
 }
 
+#[test]
+fn phyrexian_matcher_reserves_life_for_other_fees() {
+    let mut model = forests(1);
+    let costs = Obligation::mana_and_life(&ManaCost::parse("{1}{U/P}{B/P}"), 1);
+    let payable = |model: &PaymentModel, policy| {
+        model.payable(PaymentQuery::new(&Mana::default(), &costs).with_policy(policy))
+    };
+    model.life = life_budget(5);
+    assert!(payable(&model, SourcePolicy::All));
+    assert!(!payable(&model, SourcePolicy::ManaOnly));
+    assert!(!payable(&model, SourcePolicy::AutomaticPrefix));
+    assert!(!payable(&model, SourcePolicy::FixedOnly));
+    model.life = life_budget(4);
+    assert!(!payable(&model, SourcePolicy::All));
+    model.life = life_budget(20);
+    model.life.cant_change = true;
+    assert!(!payable(&model, SourcePolicy::All));
+}
+
 fn search_state(model: &PaymentModel, obligations: Vec<Obligation>) -> PaymentSearchState {
     PaymentSearchState {
         resources: model.resources(),

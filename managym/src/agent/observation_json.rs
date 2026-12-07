@@ -598,6 +598,7 @@ pub fn mana_cost<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ManaCost,
         hybrid,
         purpose: Default::default(),
         x: 0,
+        ..ManaCost::default()
     })
 }
 pub fn optional_mana_cost<'de, D: Deserializer<'de>>(
