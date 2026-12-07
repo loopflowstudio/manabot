@@ -1073,17 +1073,12 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_auto_ma
   --input r2://manabot/jobs/search_auto_mana --run <held-run>
 ```
 
-For example, `summarize` formats paired whole-deal win rates (with 95%
-bootstrap intervals), work per searched root (`cmds/root`, `rows/root`), mean
-and p95 decision latency (with in-duel `auto / manual` ratios), realized leaf
-plies by turn phase, and effective turn horizon:
-
-```text
-matchup                          deals  win% (95% CI)          cmds/root  mean_s  p95_s  horizon_t
-eot(auto) vs eot(manual) [H2H]      64  52.3% [47.1%, 57.6%]       284.2   0.412  0.985       1.12
-eot(auto) vs native-v4              64  73.4% [67.8%, 78.9%]       281.0   0.408  0.971       1.11
-eot(manual) vs native-v4            64  71.5% [65.9%, 77.0%]       418.6   0.579  1.384       1.04
-```
+`summarize` prints 95% whole-deal bootstrap intervals for win scores and
+paired differences. It reports Commands and forward rows per searched root,
+mean and p95 decision latency, and in-duel auto/manual latency ratios. For
+each turn phase it gives mean realized leaf plies and mean turn advances at
+nonterminal leaves. Live decisions/game counts the surfaced Commands retained
+in the game record, and games/s uses the vector batch's wall clock.
 
 - **Rollout override boundary:** `flat_mirror` reads
   `params["rollout_mana_payment"]` (`"auto"` or `"manual"`; omitted or `None`

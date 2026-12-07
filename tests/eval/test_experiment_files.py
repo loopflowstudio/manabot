@@ -303,6 +303,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "jace_vs_manabot_search",
         "mana_taps",
         "opponent_memory",
+        "search_auto_mana",
         "search_beta_and_heuristic",
         "search_exit",
         "search_filtering",
@@ -335,6 +336,89 @@ def test_current_experiment_files_match_inventory() -> None:
         "tla_turn_lambda",
     }
     assert NOT_YET_RUNNABLE <= found
+
+
+def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -> None:
+    from experiments.search_auto_mana import HORIZONS, WAVES
+
+    file = EXPERIMENTS / "search_auto_mana.py"
+    declared = read_experiment(file)
+    state = ExperimentState(experiment=file.stem)
+    caps = Decimal("0")
+    monkeypatch.setenv("MANABOT_AUTO_MANA_HORIZON", "full-turn-cycle")
+    for wave, shards, deals in zip(WAVES, (6, 8, 8, 8), (64, 16, 16, 32), strict=True):
+        monkeypatch.setenv("MANABOT_AUTO_MANA_WAVE", wave)
+        jobs = asked(declared.eval, state)
+        assert len(jobs) == shards
+        assert len({job.name for job in jobs}) == shards
+        assert all(job.workers == 1 and job.max_hours == 2 for job in jobs)
+        assert all(len(job.tournament.seatings) == deals for job in jobs)
+        caps += sum(job.max_usd for job in jobs)
+        head_to_head = []
+        for job in jobs:
+            tournament = job.tournament
+            first, second = tournament.seatings[0].players
+            closed = wave == "live-parity"
+            assert tournament.environment.config["decklists"] == (
+                "closed" if closed else "open"
+            )
+            if not isinstance(second, CheckpointPlayer):
+                assert second.config["version"] == HEURISTIC_VERSION
+                continue
+            assert first.checkpoint == second.checkpoint
+            if closed:
+                assert first.config == {"mana_payment": "auto"}
+                assert second.config == {"mana_payment": "manual"}
+                continue
+            if second.config["algorithm"] == "raw":
+                continue
+            a, b = dict(first.config["params"]), dict(second.config["params"])
+            assert a.pop("rollout_mana_payment") == "auto"
+            assert b.pop("rollout_mana_payment") == "manual"
+            assert a == b
+            assert a["gate"] == "no_mana_payment"
+            assert a["worlds"] == 32
+            assert a["beta"] == 0.05
+            head_to_head.append(a)
+        if wave.startswith("search-"):
+            assert len(head_to_head) == len(HORIZONS) - 1
+        elif wave == "confirm":
+            assert len(head_to_head) == 2
+            assert all(
+                params["turns"] == 2 and params["depth"] == 64
+                for params in head_to_head
+            )
+    assert caps == Decimal("13.80")
+
+
+def test_search_auto_mana_readout_pairs_only_complete_shared_deals() -> None:
+    from experiments.search_auto_mana import HeldComparison, LiveWork, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    trial = HeldComparison(
+        "fdn",
+        "live",
+        "auto-vs-native-v4",
+        "trial/",
+        "test-environment",
+        (DealResult(1, score=1.0), DealResult(2, score=1.0), DealResult(3)),
+        LiveWork({1: 100.0, 2: 10.0}, 8, 2.0),
+    )
+    control = HeldComparison(
+        "fdn",
+        "live",
+        "manual-vs-native-v4",
+        "control/",
+        "test-environment",
+        (DealResult(1, score=0.5), DealResult(2), DealResult(3, score=0.0)),
+        LiveWork({1: 120.0, 3: 90.0}, 8, 4.0),
+    )
+    text = summarize((trial, control))
+    assert "paired auto − manual · +50.0% [+50.0%, +50.0%], 1/3 deals" in text
+    assert "paired decisions/game · -20.0 [-20.0, -20.0]" in text
+    assert "4.00 games/s (8 timed games)" in text
+    with pytest.raises(ValueError, match="paired arms disagree"):
+        summarize((trial, replace(control, environment="other revision")))
 
 
 @pytest.mark.parametrize(

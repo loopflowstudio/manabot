@@ -338,6 +338,7 @@ Fetch the TLA and FDN corpora once with the [experiment data workflow](#data),
 then run a local CPU smoke check or read completed Etude launches offline:
 
 ```sh
+uv run --no-sync python -m etude check experiments/search_auto_mana.py
 uv run --extra evaluation python -m experiments.search_auto_mana smoke --population tla --deals 1
 uv run --extra evaluation python -m experiments.search_auto_mana smoke --population fdn --deals 1
 uv run --extra artifacts --extra evaluation python -m experiments.search_auto_mana summarize \
@@ -349,18 +350,18 @@ uv run --extra artifacts --extra evaluation python -m experiments.search_auto_ma
   vs rollout-manual search (four replay-verified legs each, zero truncations)
   with zero cloud spend.
 - `summarize` reads stored Etude runs (repeating `--run` to pool across waves
-  and launches) and reports paired whole-deal bootstrap 95% intervals for live
-  parity (win rates, decisions/game, `games/s`) and search rollouts (paired
-  `auto - manual` differences, Commands and forward rows per searched root,
-  mean/p95 decision latency and in-duel ratios, realized leaf plies by turn
-  phase, and effective turn horizon). Screen slices (16 deals/set) and
-  single-set confirmation slices (32 deals/set) are labelled preliminary beside
-  the pooled 64-deal confirmation headline.
+  and launches). It bootstraps 95% intervals over whole deals for win scores
+  and paired differences, including live decisions/game. Live throughput uses
+  completed vector batches and their elapsed wall time. Search cost includes
+  Commands and forward rows per searched root, mean/p95 decision latency and
+  in-duel ratios, realized leaf plies by turn phase, and turn advances at
+  nonterminal leaves. Search screens (16 deals/set) and single-set confirmation
+  slices (32 deals/set) are preliminary beside the pooled 64-deal confirmation.
 
 Etude declares `MANABOT_AUTO_MANA_WAVE=live-parity` by default (64 closed-deck
 deals/set, `0..63`, on TLA and FDN). Set `MANABOT_AUTO_MANA_WAVE` to
 `search-tla` (TLA `380..395`), `search-fdn` (FDN `200..215`), or `confirm`
-(32 TLA `404..435` + 32 FDN `224..255`). Wave `confirm` reads
+(32 TLA `404..435` + 32 FDN `224..255`). For `confirm`, set
 `MANABOT_AUTO_MANA_HORIZON` (`depth12`, `end-of-turn`, or `full-turn-cycle`)
 to pair the selected horizon's `auto` and `manual` rollout arms head-to-head
 and against `native-v4`. Set `MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
@@ -368,6 +369,16 @@ and against `native-v4`. Set `MANABOT_AUTO_MANA_PLACEMENT` to `rp-pro6000-s8`
 [`docs/evaluation.md`](../docs/evaluation.md#rollout-only-automatic-mana-payment)
 for `flat_mirror`'s `rollout_mana_payment` parameter and `CheckpointPlayer`
 seat override semantics.
+
+We expect live auto payment to save surfaced decisions with little change in
+strength. In rollouts, it should let depth 12 reach later turns and cut the
+work needed to reach a fixed turn boundary. Both rollout arms share the same
+root gate so the comparison isolates simulated payment. Manual payment already
+folds forced payments, and GPU sharing can affect wall time. Use per-root work
+and latency measured within each duel to judge cost. The pinned checkpoint
+trained with manual payment, floats off, own decisions excluded from decision
+memory, and policy history disabled. The four waves reserve at most USD 13.80
+across their declared jobs under the USD 15 experiment cap.
 
 ### Search Expert Iteration (ExIt) experiment
 
