@@ -560,7 +560,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
         "NextCreatureCastFlash": (
-            "the next creature card cast can be cast as though it had flash"
+            "the next creature card played can be played as though it had flash"
         ),
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",

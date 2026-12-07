@@ -2306,7 +2306,7 @@ impl Game {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
     }
 
-    /// Instant timing for `player` casting `card`: printed instant or flash,
+    /// Instant timing for `player` playing `object`: printed instant or flash,
     /// or a conditional "as though it had flash" that currently holds.
     pub(crate) fn has_instant_timing(
         &self,
@@ -2331,7 +2331,9 @@ impl Game {
         cast.flash_surcharge
             || granted_flash
             || spell.is_instant_speed()
-            || (!self.with_layer_board(|board| board.play_rules[player.0].flash_spells.is_empty())
+            || (!spell.types.is_land()
+                && !self
+                    .with_layer_board(|board| board.play_rules[player.0].flash_spells.is_empty())
                 && self.layer_board().play_rules[player.0]
                     .flash_spells
                     .iter()

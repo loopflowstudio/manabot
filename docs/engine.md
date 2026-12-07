@@ -2080,6 +2080,14 @@ Effect::GrantPlay {
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
+- **Flash and land timing.** After Scout's Warning resolves, you can play
+  Dryad Arbor whenever you have priority on your turn and a land play left,
+  including in the end step or with a spell on the stack. At any timing, this
+  special action spends a land play and the flash grant without using the stack
+  (CR 702.8a, 305.1–3, 116.2a). Printed `Keyword::Flash` and
+  `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
+  timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
+  (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
 - **Keywords.** Author flashback, disturb and foretell by name. Flashback and
   disturb expand to a static permission. Foretell is a hand special action
   that grants a later cast from exile. Use

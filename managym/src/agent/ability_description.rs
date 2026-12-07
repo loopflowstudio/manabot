@@ -3520,7 +3520,7 @@ fn continuous_description_in(
                 _ => until,
             };
             format!(
-                "the next creature card {subject} cast{this_turn} can be cast as though it had flash"
+                "the next creature card {subject} play{this_turn} can be played as though it had flash"
             )
         }
         Modification::SkipsCombatPhasesNextTurn => {
