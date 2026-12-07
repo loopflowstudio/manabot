@@ -2774,11 +2774,6 @@ impl CastWindow {
         }
     }
 
-    /// The same window finding its cards elsewhere.
-    pub fn with_from(self, from: CastFrom) -> Self {
-        Self { from, ..self }
-    }
-
     /// The same window without paying mana costs.
     pub fn free(self) -> Self {
         Self { free: true, ..self }
@@ -5750,6 +5745,32 @@ impl Effect {
             linked: Some(linked),
             attach_to: None,
         }
+    }
+
+    /// "Exile [what] face down. You may look at that card for as long as it
+    /// remains exiled", linked to this permanent.
+    pub fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
+        vec![
+            Effect::Move {
+                unrevealed: false,
+                face_down: true,
+                library_end: None,
+                what,
+                to: ZoneType::Exile,
+                tapped: false,
+                transformed: false,
+                attacking: false,
+                under: None,
+                with_counter: None,
+                entry_modifications: Vec::new(),
+                linked: Some(LinkedExile::WithSource),
+                attach_to: None,
+            },
+            Effect::MayLookAtWhileExiled {
+                what: ObjectSelector::Moved,
+                condition: None,
+            },
+        ]
     }
 
     pub fn tap(what: ObjectSelector) -> Self {

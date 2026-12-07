@@ -946,44 +946,18 @@ impl Game {
         }
 
         self.announce(Announcement::Land, |game| {
-            // CR 305.2 — Track one normal land play per turn.
-            let controller = (game.state[object].owner != player).then_some(player);
-            game.start_public_land_play(player, object);
             game.spend_play_route(player, cast);
-            game.state.turn.lands_played += 1;
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            if game.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-                game.emit_trigger_event(GameEvent::ExiledCardPlayed {
-                    player,
-                    exiled: object,
-                });
-            }
-            let mut frame = EffectFrame::new(player, Vec::new());
-            frame.batch = Some(game.event_batch(
-                EventBinding::None,
-                [game.zone_move_proposal(
-                    object,
-                    ZoneType::Battlefield,
-                    ZoneEntry {
-                        controller,
-                        face: EntryFace::played_as(profile, &game.state[object]),
-                        library_top_departure: game.is_library_top(object),
-                        ..Default::default()
-                    },
-                )],
-            ));
-            frame.completion = FrameCompletion::PlayLand(card);
-            game.run_frame(frame);
+            game.commit_land_play(player, object, profile);
             Ok(())
         })
     }
 
-    /// Play a land an instruction offered while it resolves (CR 305.2, 608.2g):
-    /// the land play counts against the turn's allowance, the land enters, and
-    /// land-play triggers follow. No stack object or priority is involved.
-    pub(crate) fn play_land_during_resolution(
+    /// CR 305.2 — Each land play uses the turn's allowance and completes
+    /// after its battlefield entry, including any replacement choices.
+    pub(super) fn commit_land_play(
         &mut self,
         player: PlayerId,
         object: ObjectId,

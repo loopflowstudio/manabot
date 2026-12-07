@@ -807,6 +807,16 @@ pub enum Leftover {
 }
 
 impl CastOffer {
+    fn record_play(&mut self, object: ObjectId) {
+        if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) = &mut self.cards {
+            objects.retain(|offered| *offered != object);
+        }
+        if let Some(remaining) = &mut self.remaining {
+            *remaining -= 1;
+        }
+        self.if_none_cast.clear();
+    }
+
     /// One spell from `cards`, paying its costs, with no further bound.
     pub fn new(cards: OfferedCards) -> Self {
         Self {
@@ -4281,11 +4291,6 @@ impl Game {
                 if let Some(key) = spends {
                     self.spend_once_each_turn(*key);
                 }
-                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) =
-                    &mut offer.cards
-                {
-                    objects.retain(|object| *object != object_id);
-                }
                 if let Some(budget) = &mut offer.budget {
                     *budget -= i32::from(
                         cast.spell(&self.state[object_id])
@@ -4294,10 +4299,7 @@ impl Game {
                             .map_or(0, |mana| mana.mana_value),
                     );
                 }
-                if let Some(remaining) = &mut offer.remaining {
-                    *remaining -= 1;
-                }
-                offer.if_none_cast.clear();
+                offer.record_play(object_id);
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
             }
@@ -4357,35 +4359,9 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a playable offered land".into()));
                 }
-                let (object, profile) = (*object_id, *profile);
-                let SuspendedResolution {
-                    decision:
-                        Decision::CastDuringResolution {
-                            mut offer, spends, ..
-                        },
-                    frame,
-                } = suspended
-                else {
-                    unreachable!()
-                };
-                if let OfferedCards::Exiled(objects) | OfferedCards::Objects(objects) =
-                    &mut offer.cards
-                {
-                    objects.retain(|offered| *offered != object);
-                }
-                if let Some(remaining) = &mut offer.remaining {
-                    *remaining -= 1;
-                }
-                offer.if_none_cast.clear();
-                *self.state.cast_caller_mut() = Some(Box::new(SuspendedResolution {
-                    decision: Decision::CastDuringResolution {
-                        player,
-                        offer,
-                        spends,
-                    },
-                    frame,
-                }));
-                self.play_land_during_resolution(player, object, profile);
+                offer.record_play(*object_id);
+                *self.state.cast_caller_mut() = Some(Box::new(suspended));
+                self.commit_land_play(player, *object_id, *profile);
                 Ok(())
             }
             (Decision::CastDuringResolution { .. }, Action::Decline { .. }) => {

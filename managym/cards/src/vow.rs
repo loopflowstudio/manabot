@@ -7367,32 +7367,6 @@ fn cemetery_prowler() -> CardDefinition {
     )
 }
 
-/// "Exile [what] face down. You may look at that card for as long as it
-/// remains exiled", linked to this permanent.
-fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
-    vec![
-        Effect::Move {
-            unrevealed: false,
-            face_down: true,
-            library_end: None,
-            what,
-            to: ZoneType::Exile,
-            tapped: false,
-            transformed: false,
-            attacking: false,
-            under: None,
-            with_counter: None,
-            entry_modifications: Vec::new(),
-            linked: Some(LinkedExile::WithSource),
-            attach_to: None,
-        },
-        Effect::MayLookAtWhileExiled {
-            what: ObjectSelector::Moved,
-            condition: None,
-        },
-    ]
-}
-
 fn jacob_hauken_inspector() -> CardDefinition {
     let jacob = "{T}: Draw a card, then exile a card from your hand face down. You may look at that card for as long as it remains exiled. You may pay {4}{U}{U}. If you do, transform Jacob Hauken.";
     let insight = "At the beginning of your upkeep, exile the top card of your library face down. You may look at that card for as long as it remains exiled.\nOnce during each of your turns, you may play a land or cast a spell from among the cards exiled with this permanent without paying its mana cost.";
@@ -7403,7 +7377,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             CardPredicate::default(),
             1,
             1.into(),
-            exile_face_down_to_look_at(ObjectSelector::Selected),
+            Effect::exile_face_down_to_look_at(ObjectSelector::Selected),
             Vec::new(),
         ),
     ];
@@ -7439,7 +7413,7 @@ fn jacob_hauken_inspector() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                program: exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
+                program: Effect::exile_face_down_to_look_at(ObjectSelector::LibraryTop(Box::new(
                     EffectValue::Fixed(1),
                 )))
                 .into(),

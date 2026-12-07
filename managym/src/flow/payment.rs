@@ -1256,29 +1256,21 @@ impl Game {
         if payment.waterbend || payment.waterbends() {
             self.record_bending(payment.player, crate::flow::turn::Bending::Water);
         }
-        let sacrifices: Vec<_> = payment
+        let cost_events: Vec<_> = payment
             .receipt
             .paid_as(How::Sacrificed)
             .map(|target| ProposedEvent::Sacrifice { target })
-            .chain(
-                payment
-                    .receipt
-                    .paid_as(How::Returned)
-                    .filter(|object| self.state.permanent_of(*object).is_some())
-                    .map(|object| {
-                        self.zone_move_proposal(object, ZoneType::Hand, Default::default())
-                    }),
-            )
+            .chain(self.returned_permanent_moves(&payment.receipt))
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
-        if sacrifices.is_empty() {
+        if cost_events.is_empty() {
             if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);
         } else {
             self.run_frame(EffectFrame {
-                batch: Some(self.event_batch(EventBinding::None, sacrifices)),
+                batch: Some(self.event_batch(EventBinding::None, cost_events)),
                 spent: payment.receipt,
                 completion: FrameCompletion::ResolutionPayment(Box::new(frame)),
                 ..EffectFrame::new(payment.player, Vec::new())
@@ -2390,7 +2382,17 @@ impl Game {
         self.advance_payment(player, payment)
     }
 
-    /// The chosen discards and graveyard exiles the payment has not yet
+    fn returned_permanent_moves<'a>(
+        &'a self,
+        receipt: &'a PaymentReceipt,
+    ) -> impl Iterator<Item = ProposedEvent> + 'a {
+        receipt
+            .paid_as(How::Returned)
+            .filter(|object| self.state.permanent_of(*object).is_some())
+            .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()))
+    }
+
+    /// The chosen returns, discards and graveyard exiles the payment has not yet
     /// done (CR 601.2h); `announced_cost_batch` adds the chosen sacrifices.
     /// A chosen card that has left its zone since is no longer the object
     /// chosen (CR 400.7): the cost can't be paid.
@@ -2402,7 +2404,7 @@ impl Game {
         if payment.stage == CostStage::ChosenCostsMade {
             return Ok(Vec::new());
         }
-        let mut events = Vec::new();
+        let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)
@@ -2453,7 +2455,7 @@ impl Game {
         mut payment: Payment,
     ) -> Result<(), AgentError> {
         // Read before the source's own costs join the receipt.
-        let exiles = self.chosen_card_events(player, &payment)?;
+        let chosen = self.chosen_card_events(player, &payment)?;
         self.commit_announced_taps(&payment)?;
         let life = payment.life();
         self.pay_life_cost(player, life, &mut payment.receipt);
@@ -2461,7 +2463,7 @@ impl Game {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.completion = match payment.operation {
             Operation::Spell { .. } => {
-                frame.batch = Some(self.announced_cost_batch(&payment.receipt, exiles));
+                frame.batch = Some(self.announced_cost_batch(&payment.receipt, chosen));
                 FrameCompletion::Paid { player, payment }
             }
             Operation::Activation {
@@ -2568,7 +2570,7 @@ impl Game {
                 }
                 frame.batch = Some(self.announced_cost_batch(
                     &payment.receipt,
-                    exiles.into_iter().chain(source_costs),
+                    chosen.into_iter().chain(source_costs),
                 ));
                 ability.paid = payment.receipt;
                 FrameCompletion::Activated {
@@ -2645,14 +2647,7 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter(|object| self.state.permanent_of(*object).is_some())
             .map(|target| ProposedEvent::Sacrifice { target });
-        let returns = receipt
-            .paid_as(How::Returned)
-            .filter(|object| self.state.permanent_of(*object).is_some())
-            .map(|object| self.zone_move_proposal(object, ZoneType::Hand, Default::default()));
-        self.event_batch(
-            EventBinding::None,
-            sacrifices.chain(returns).chain(source_costs),
-        )
+        self.event_batch(EventBinding::None, sacrifices.chain(source_costs))
     }
 
     /// Legal physical taps for crew, saddle or teamwork, in battlefield order.

@@ -8677,22 +8677,17 @@ fn vaan_street_thief() -> CardDefinition {
     )
 }
 
-/// "You may cast target [predicate] card from a graveyard" during resolution.
 fn cast_graveyard_target(
-    predicate: CardPredicate,
-    window: CastWindow,
-    own_graveyard_only: bool,
+    target: TargetSpec,
+    price: impl FnOnce(CastWindow) -> CastWindow,
 ) -> Vec<Effect> {
-    let target = if own_graveyard_only {
-        TargetSpec::graveyard_card_you_own(predicate)
-    } else {
-        TargetSpec::graveyard_card(predicate)
-    };
+    let requirement = TargetRequirement::one(target.clone());
+    let window = CastWindow::new(CastFrom::Objects(ObjectSelector::Target(target)));
     vec![Effect::TargetClause {
-        requirement: TargetRequirement::one(target.clone()),
+        requirement,
         effects: vec![Effect::MayCast(CastWindow {
             leave_stack: managym_state::permission::LeaveStack::ExileInsteadOfGraveyard,
-            ..window.with_from(CastFrom::Objects(ObjectSelector::Target(target)))
+            ..price(window)
         })],
     }]
 }
@@ -8710,17 +8705,35 @@ fn quistis_trepe() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::enters(cast_graveyard_target(
-                CardPredicate::instant_or_sorcery(),
-                CastWindow {
+                TargetSpec::graveyard_card(CardPredicate::instant_or_sorcery()),
+                |window| CastWindow {
                     spending: Some(managym_state::mana::ManaSpending::AnyType),
-                    ..CastWindow::new(CastFrom::Graveyard)
+                    ..window
                 },
-                false,
             ))],
             text_box: "Blue Magic \u{2014} When Quistis Trepe enters, you may cast target instant or sorcery card from a graveyard, and mana of any type can be spent to cast that spell. If that spell would be put into a graveyard, exile it instead.".into(),
             ..Default::default()
         },
     )
+}
+
+fn lone_attacker_gains_double_strike() -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::Attacks {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            per: Per::Object,
+            attackers: managym_state::ability::AttackSize::Alone,
+            attacked: Actor::AnyPlayer,
+            attacked_kind: Default::default(),
+            nth: None,
+        },
+        intervening_if: None,
+        program: vec![Effect::until_end_of_turn(
+            ObjectSelector::Triggering,
+            Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+        )]
+        .into(),
+    }
 }
 
 fn seifer_almasy() -> CardDefinition {
@@ -8736,29 +8749,13 @@ fn seifer_almasy() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::Attacks {
-                        subject: TriggerSubject::you_control(CardPredicate::creature()),
-                        per: Per::Object,
-                        attackers: managym_state::ability::AttackSize::Alone,
-                        attacked: Actor::AnyPlayer,
-                        attacked_kind: Default::default(),
-                        nth: None,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Triggering,
-                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                    )]
-                    .into(),
-                },
+                lone_attacker_gains_double_strike(),
                 combat_damage_to_player(cast_graveyard_target(
-                    CardPredicate {
+                    TargetSpec::graveyard_card_you_own(CardPredicate {
                         max_mana_value: Some(3),
                         ..CardPredicate::instant_or_sorcery()
-                    },
-                    CastWindow::new(CastFrom::Graveyard).free(),
-                    true,
+                    }),
+                    CastWindow::free,
                 )),
             ],
             text_box: "Whenever a creature you control attacks alone, it gains double strike until end of turn.\nFire Cross \u{2014} Whenever Seifer Almasy deals combat damage to a player, you may cast target instant or sorcery card with mana value 3 or less from your graveyard without paying its mana cost. If that spell would be put into your graveyard, exile it instead.".into(),
@@ -8827,7 +8824,11 @@ fn triple_triad() -> CardDefinition {
 }
 
 fn clives_hideaway() -> CardDefinition {
-    let exiled = |effects: Vec<Effect>| effects;
+    let mut hideaway = Effect::exile_face_down_to_look_at(ObjectSelector::Selected);
+    hideaway.push(Effect::put_in_library(
+        ObjectSelector::Unselected,
+        LibraryEnd::BottomRandom,
+    ));
     let legendary_creatures = ObjectSelector::each_you_control(CardPredicate {
         supertype: Some("Legendary".into()),
         ..CardPredicate::creature()
@@ -8842,42 +8843,7 @@ fn clives_hideaway() -> CardDefinition {
                 CardPredicate::default(),
                 1,
                 1.into(),
-                exiled(vec![
-                    Effect::Move {
-                        unrevealed: false,
-                        face_down: true,
-                        library_end: None,
-                        what: ObjectSelector::Selected,
-                        to: ZoneType::Exile,
-                        tapped: false,
-                        transformed: false,
-                        attacking: false,
-                        under: None,
-                        with_counter: None,
-                        entry_modifications: Vec::new(),
-                        linked: Some(managym_state::ability::LinkedExile::WithSource),
-                        attach_to: None,
-                    },
-                    Effect::MayLookAtWhileExiled {
-                        what: ObjectSelector::Moved,
-                        condition: None,
-                    },
-                    Effect::Move {
-                        unrevealed: false,
-                        face_down: false,
-                        library_end: Some(LibraryEnd::BottomRandom),
-                        what: ObjectSelector::Unselected,
-                        to: ZoneType::Library,
-                        tapped: false,
-                        transformed: false,
-                        attacking: false,
-                        under: None,
-                        with_counter: None,
-                        entry_modifications: Vec::new(),
-                        linked: None,
-                        attach_to: None,
-                    },
-                ]),
+                hideaway,
                 vec![],
             )])],
             mana_abilities: vec![ManaAbility {
@@ -8985,6 +8951,24 @@ fn raubahn_bull_of_ala_mhigo() -> CardDefinition {
     )
 }
 
+fn return_with_finality(what: ObjectSelector, tapped: bool) -> Effect {
+    Effect::Move {
+        what,
+        to: ZoneType::Battlefield,
+        tapped,
+        with_counter: Some(CounterKind::Finality.into()),
+        unrevealed: false,
+        face_down: false,
+        library_end: None,
+        transformed: false,
+        attacking: false,
+        under: None,
+        entry_modifications: Vec::new(),
+        linked: None,
+        attach_to: None,
+    }
+}
+
 fn relentless_x_atm092() -> CardDefinition {
     typed_card(
         "fin.relentless_x_atm092",
@@ -9004,24 +8988,7 @@ fn relentless_x_atm092() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{8}"),
                 zone: ActivationZone::Graveyard,
-                effects: vec![Effect::Move {
-                    unrevealed: false,
-                    face_down: false,
-                    library_end: None,
-                    what: ObjectSelector::This,
-                    to: ZoneType::Battlefield,
-                    tapped: true,
-                    transformed: false,
-                    attacking: false,
-                    under: None,
-                    with_counter: Some(EntryCounters {
-                        kind: CounterKind::Finality,
-                        count: 1.into(),
-                    }),
-                    entry_modifications: Vec::new(),
-                    linked: None,
-                    attach_to: None,
-                }],
+                effects: vec![return_with_finality(ObjectSelector::This, true)],
                 ..Default::default()
             }],
             text_box: "This creature can't be blocked except by three or more creatures.\n{8}: Return this card from your graveyard to the battlefield tapped with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)".into(),
@@ -9094,24 +9061,7 @@ fn rydia_summoner_of_mist() -> CardDefinition {
                         ..TargetRequirement::one(saga.clone())
                     },
                     effects: vec![
-                        Effect::Move {
-                            unrevealed: false,
-                            face_down: false,
-                            library_end: None,
-                            what: ObjectSelector::Targets(saga),
-                            to: ZoneType::Battlefield,
-                            tapped: false,
-                            transformed: false,
-                            attacking: false,
-                            under: None,
-                            with_counter: Some(EntryCounters {
-                                kind: CounterKind::Finality,
-                                count: 1.into(),
-                            }),
-                            entry_modifications: Vec::new(),
-                            linked: None,
-                            attach_to: None,
-                        },
+                        return_with_finality(ObjectSelector::Targets(saga), false),
                         Effect::until_end_of_turn(
                             ObjectSelector::Moved,
                             Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
@@ -9777,22 +9727,7 @@ fn squall_seed_mercenary() -> CardDefinition {
             power: Some(3),
             toughness: Some(4),
             abilities: vec![
-                Ability::Triggered {
-                    condition: TriggerCondition::Attacks {
-                        subject: TriggerSubject::you_control(CardPredicate::creature()),
-                        per: Per::Object,
-                        attackers: managym_state::ability::AttackSize::Alone,
-                        attacked: Actor::AnyPlayer,
-                        attacked_kind: Default::default(),
-                        nth: None,
-                    },
-                    intervening_if: None,
-                    program: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Triggering,
-                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                    )]
-                    .into(),
-                },
+                lone_attacker_gains_double_strike(),
                 combat_damage_to_player({
                     let target = TargetSpec::graveyard_card_you_own(CardPredicate {
                         max_mana_value: Some(3),
@@ -9851,24 +9786,7 @@ fn yuna_hope_of_spira() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
-                    effects: vec![Effect::Move {
-                        unrevealed: false,
-                        face_down: false,
-                        library_end: None,
-                        what: ObjectSelector::Targets(card),
-                        to: ZoneType::Battlefield,
-                        tapped: false,
-                        transformed: false,
-                        attacking: false,
-                        under: None,
-                        with_counter: Some(EntryCounters {
-                            kind: CounterKind::Finality,
-                            count: 1.into(),
-                        }),
-                        entry_modifications: Vec::new(),
-                        linked: None,
-                        attach_to: None,
-                    }],
+                    effects: vec![return_with_finality(ObjectSelector::Targets(card), false)],
                 }]
                 .into(),
             }],
