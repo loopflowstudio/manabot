@@ -3670,7 +3670,7 @@ fn the_eagles_are_coming() -> CardDefinition {
             name: "The Eagles Are Coming!".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{W}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{W}{W}"))],
             targeting: vec![TargetRequirement {
                 up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
                 ..TargetRequirement::one(creature_you_own.clone())
@@ -4279,6 +4279,7 @@ fn pinecone_strike() -> CardDefinition {
             up_to: Some(2.into()),
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(creature.clone()),
@@ -5142,6 +5143,7 @@ fn gollum_riddle_master() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![plus_one_counter(ObjectSelector::This)],
                         vec![
@@ -5499,6 +5501,7 @@ fn the_queen_of_dale() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::Opponent,
                     predicate: CardPredicate::noncreature(),
                     nth: Some(1),

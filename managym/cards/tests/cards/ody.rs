@@ -564,6 +564,30 @@ fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
     assert!(after != before, "the library must still shuffle");
 }
 
+#[test]
+fn cr_601_2c_flashback_spell_cannot_target_itself_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, cast_card, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Recoup", "Black Sun's Zenith"]);
+    let zenith = plant_in_graveyard(&mut s, 0, "Black Sun's Zenith");
+    let recoup = plant_in_graveyard(&mut s, 0, "Recoup");
+    cast(&mut s, "Recoup");
+    assert!(s.choose_target(Target::GraveyardCard(recoup)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, recoup);
+    assert!(
+        !s.choose_target(Target::GraveyardCard(recoup)),
+        "the spell being cast has left the graveyard"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(zenith)));
+}
+
 /// Player 0 casts `target`, then Syncopate with X = `x` on it, and Syncopate
 /// resolves with `spare` colorless left: the stop is the spell's
 /// controller's pay-{X}-or-not decision. Each payment uses an exact pool.
