@@ -25,6 +25,7 @@ Training-time monitoring that calls this machinery is in
 - [Tactics suite](#tactics-suite)
 - [Frozen-policy attacks](#frozen-policy-attacks)
 - [LLM players](#llm-players)
+- [Forge external evaluation](#forge-external-evaluation)
 - [Open direction](#open-direction)
 - [Ownership](#ownership)
 
@@ -174,12 +175,11 @@ A win rate can rise while a specific skill is missing. Beside paired win rate:
 
 Train the two-update local recipe, then score its final EMA policy against the
 native heuristic on the selected Allies/Lessons setup using
-`manabot.eval.head_to_head` (requires `--extra evaluation` for Etude
-`evaluating` and DuckDB `statsdb`):
+`manabot.eval.head_to_head`:
 
 ```sh
 uv run etude train manabot/recipes/local.py
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic \
   --deal-seed 101 --out .runs/local-check
@@ -274,7 +274,6 @@ close to initialization while the raw policy is improving.
 
 ## Etude evaluation
 
-Install the evaluation extra with `uv sync --locked --extra evaluation`.
 Etude runs every evaluation as a plain, importable top-level synchronous
 function inside its persistent worker pool: `play(match)` for one match at a
 time (`EvalJob(play=...)`) or `play_batch(matches, emit)` for vectorized waves
@@ -611,7 +610,7 @@ and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
 raise `ValueError` naming the variable), then the first available device in the
 order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
 unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
+`uv sync --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Loading an
 MLX policy casts fixed weights once to the declared dtype and caches the
 encoded catalog. Attention runs eagerly in both precisions. The worker prepares
 the inputs and calls the forward. The checkpoint sampler uses each decision's
@@ -837,7 +836,7 @@ tables:
 
 ```bash
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
-uv run --extra evaluation python -m experiments.search_ladder summarize \
+uv run python -m experiments.search_ladder summarize \
   --input .runs/search-ladder --run <held-run>
 ```
 
@@ -867,10 +866,9 @@ probe. Use `"opponent": null` to seat only native-v4.
 Use `positions` for explicit deal indices, or `deals` to
 take a prefix of the panel. A one-deal probe uses its own `pass_id` and
 `"deals": 1`. Use `"panel": "confirm"` with explicit reserve indices to
-schedule a fresh promotion panel. The ladder puts each matchup in a separate
-Etude slot so a stage of three default comparisons (`raw`, `flat_mirror`,
-`mirror_tree`) packs five shards. Quote the
-whole stage before submitting it.
+schedule a fresh promotion panel. The three default comparisons (`raw`, `flat_mirror`,
+`mirror_tree`) produce five matchup shards. Each shard reserves a whole machine.
+Quote the whole stage before submitting it.
 
 `summarize` reads stored tournaments and their deliveries. Repeat `--run` for
 the shards of a ladder stage to pair both anchors on shared complete deals.
@@ -889,14 +887,13 @@ needed for historical stages that lack in-match raw-seat timings). If you use
 the same file.
 
 ```bash
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder summarize \
+uv run etude launch experiments/top2_flat.py --rent rp-l40s-s6 --quote
+uv run python -m experiments.search_ladder summarize \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run>
-uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --experiment top2_flat --input r2://manabot/jobs/top2_flat --run <held-run> \
   --comparison top2_flat --target 0.5
-uv run --extra evaluation python -m experiments.search_ladder calibrate \
+uv run python -m experiments.search_ladder calibrate \
   --input .runs/search-ladder --run <held-screen> --stage screen.json \
   --comparison flat --target 0.5
 ```
@@ -909,14 +906,12 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
-For launched Etude timings, run `summarize` and `calibrate` with a client
-compatible with the selected Etude launcher. Use
-`uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' ...` with the 0.5.3 launcher.
-The reader joins each delivery's worker attempt to its held allocation. Without
-the allocation, the summary shows the original replay scores but cannot verify
-placement or match timing. Historical screens without placement in their
-schedule show their observed latencies, labeled unverified, and cannot set a new
-budget.
+For launched Etude timings, run `summarize` and `calibrate` with the repository's
+locked Etude client. The reader joins each delivery's worker attempt to its held
+allocation. A missing allocation leaves placement and match timing unverified.
+The summary still shows the original replay scores. Historical screens without
+placement in their schedule show their observed latencies, labeled unverified,
+and cannot set a new budget.
 
 Once a screen or confirmation stops, retry missing deals from the original
 Etude stage and exact scoring source with `etude queue --retry-failed`. Keep the
@@ -1029,7 +1024,7 @@ Every maintained evaluator resumes through Etude `evaluating(..., resume=True)`:
 
 ```sh
 # Local head-to-head: re-run against the same --out directory to finish missing or failed deals
-uv run --extra evaluation python -m manabot.eval.head_to_head \
+uv run python -m manabot.eval.head_to_head \
   --candidate ~/.etude/track/local/out/policies/00000002-ema.safetensors \
   --opponent heuristic --deal-seed 101 --deal-seed 102 --out .runs/local-check
 
@@ -1076,7 +1071,7 @@ the card table, render a self-contained HTML page, or audit the blobs by
 replaying the games:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
+uv run python -m manabot.eval.cards verify --games 8 --out /tmp/cards-demo
 ```
 
 ```json
@@ -1091,9 +1086,9 @@ uv run --extra evaluation python -m manabot.eval.cards verify --games 8 --out /t
 ```
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
-uv run --extra evaluation python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
-uv run --extra evaluation python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --seat play
+uv run python -m manabot.eval.cards data --experiment EXP --source .runs/eval --html page.html
+uv run python -m manabot.eval.cards audit --experiment EXP --source .runs/eval --replay
 ```
 
 `data` prints tab-separated rows by default and writes JSON with `--json`.
@@ -1112,7 +1107,7 @@ through `batch_play.play_deals`; checkpoints are seated by their bytes, so a
 resumed tournament keeps its match keys across revisions:
 
 ```sh
-uv run --extra evaluation python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
+uv run python -m manabot.eval.cards evaluate --spec evaluation.json --out .runs/eval
 ```
 
 **Columns.** GP (games with the card in deck), OH (opening-hand copies), GD
@@ -1142,7 +1137,7 @@ An existing run keeps its declared rollups, and a changed rollup needs a new
 name. Only games stored with card tables appear on the page. An experiment
 with no such games reports “this experiment has no card evaluations”.
 
-**Arena logs.** `uv run --extra evaluation python -m manabot.eval.cards export-log
+**Arena logs.** `uv run python -m manabot.eval.cards export-log
 --experiment EXP --source .runs/eval --run RUN --game GAME --viewer 0
 --mapping printings.json --out game.log` writes seat 0's
 [Arena-style log](engine-python.md#export-an-arena-style-log) through managym's
@@ -1788,6 +1783,88 @@ won one functional game in 308 decisions with every selection valid first time
 (2026-10-25). Full operating detail, including vLLM serving and the campaign
 drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/blob/055dddab1/docs/llm.md).
 
+## Forge external evaluation
+
+Use headless Forge 2.0.16 as an external opponent for `native-v4` or a local
+checkpoint. Forge referees the game. At each supported prompt it sends the
+choosing seat's visible position and legal options over authenticated loopback
+TCP. Managym rebuilds the position, steps through targeting and payment, and
+returns a play or a complete combat declaration. Each new prompt starts from
+Forge's current position. The [Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
+reports scores, fallback rates and reconstruction losses on held-out decks.
+
+### Run a match
+
+With JDK 17 or newer on your path or in `JAVA_HOME`, provision the pinned
+release and play four heuristic games on the built-in `smoke-fdn` deck.
+
+```sh
+uv run python -m manabot.eval.forge.setup
+uv run python -m manabot.eval.forge.run --pairs 2 --seed 42 --out /tmp/forge-smoke.json
+```
+
+Setup verifies the release SHA-256, compiles the controller and indexes Forge's
+card catalog under `~/.cache/manabot/forge/2.0.16/`. Each pair plays both seats
+with identical main decks. The runner prints the JSON receipt, writes it to
+`--out`, and sends JVM diagnostics to a sibling `.forge.log` file. The worker
+uses a 1536 MiB heap cap and a 30-second decision timeout.
+
+- **Checkpoint.** Pass `--seat checkpoint --checkpoint PATH` for a local
+  safetensors policy. The runner admits the decks, uses the saved mana settings
+  and records the checkpoint digest, device, precision and sampling mode.
+  Inference is eager. Sampling uses seeded NumPy PCG64 by default.
+  `--deterministic` selects greedy actions.
+- **Decks and opponent.** `--deck-suite fdn-trophies` samples distinct held-out
+  trophy mains supported by both engines. The receipt identifies the corpus,
+  excluded decks and each leg's deck ID. A cold corpus cache needs
+  `uv run --extra artifacts` and artifact-store credentials. Decklists default
+  to `closed`. Use `--decklists open` for open disclosure. Forge's Monte Carlo
+  setting is `--forge-mc off` by default and also accepts `on` or `max`.
+
+The seed-42 four-game smoke finished 1–3 with 201 bridged decisions, zero
+fallbacks and zero translation errors.
+
+### Reconstruction control
+
+Add `--control` to play the same seat against `native-v4` inside Managym.
+Each seating plays twice from the same opening, once on the live game and
+once choosing from reconstructed positions. Both choices use the same
+sampling seed. Combat is reconstructed once per declaration and matched by
+creature and target. Use the same deck suite, pair count and seed as the Forge
+run to reproduce its schedule. The control runs without a JVM. Only
+`fdn-trophies` needs the cached Forge card catalog.
+
+`rebuilt_minus_live_win_rate` compares deals that finished in both arms.
+`action_agreement` counts projected choices that select the same live action.
+An unmatched choice counts as a disagreement. A failed projection is outside
+that denominator. Both use the live policy to continue and appear in
+`decisions.live_only`.
+
+### Fidelity metrics and limits
+
+- **Score.** A win scores one point and a terminal draw scores half a point.
+  The 120-second game limit produces a separate `timeout_draws` count excluded
+  from the win rate and Wilson interval. Forge uses one random stream for
+  shuffles and AI choices. It checks opening hands, library order and starting
+  player locally across swapped seats. A paired bootstrap interval requires
+  verified mirrored deals and terminal outcomes for every leg.
+- **Fallbacks.** Forge's AI acts for Manabot on unsupported prompts, including
+  ambiguous targets, modes and combat-damage splits. Each fallback records
+  the method, card, phase and reason. `fallback_rate` divides fallbacks by
+  accepted decisions plus fallbacks. Read `fallbacks_per_game` and
+  `zero_fallback_win_rate` alongside the score. Empty priority windows
+  (`auto_pass_no_options`) and Forge paying a manual checkpoint's mana costs
+  (`delegated_payments`) are counted separately.
+- **Legal options.** `legal_set_agreement` reports the fraction of Forge offers
+  matched in Managym and the reverse, summed across comparable menus. Folded
+  copies count as covered when the native engine identifies them as equivalent.
+- **Position loss.** Reconstruction restores visible permanents, residual power,
+  toughness and keyword effects, and cards under inspection. It loses prior
+  knowledge, hidden library order, recent events, decision history and the
+  identities behind cast counts. Existing stack abilities retain their visible
+  source, controller and targets without an executable effect. The harness
+  supports single games with raw policies. Search remains a follow-up.
+
 ## Open direction
 
 Checkpoint-versus-checkpoint evaluation at growing model sizes is the primary
@@ -1836,6 +1913,9 @@ replays, and deliver results through Etude.
 - **Value calibration (`manabot.eval.value_lens`, `scripts/run_value_lens.py`):**
   Torch-free stratified root capture, independent pilot + split-half rollout
   decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
+- **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
+  connection, action translation and native reconstruction control. Managym
+  owns position reconstruction through its private `_build_external_position` binding.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,

@@ -61,7 +61,7 @@ pub struct ManaUpfrontActivation {
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
-    pub(crate) sacrifice_source: bool,
+    pub(crate) source_departure: Option<How>,
     /// "Sacrifice [another] [predicate]": permanents chosen before the fee
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,7 +83,7 @@ impl ManaUpfrontActivation {
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
-            sacrifice_source: raw.sacrifices_source(),
+            source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),

@@ -871,7 +871,12 @@ fn wolf_strike() -> CardDefinition {
                     )],
                     otherwise: vec![],
                 },
-                Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                Effect::DealDamage {
+                    amount: ObjectSelector::Affected
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::ClauseTarget(1),
+                    by: Some(ObjectSelector::ClauseTarget(0)),
+                },
             ],
             text_box: text_box.into(),
             ..Default::default()

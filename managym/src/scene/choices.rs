@@ -630,8 +630,8 @@ impl<'game> Projection<'game> {
         if activation.life_cost > 0 {
             costs.push(PaymentCost::Life(activation.life_cost));
         }
-        if activation.sacrifice_source {
-            costs.push(PaymentCost::source(How::Sacrificed));
+        if let Some(how) = activation.source_departure {
+            costs.push(PaymentCost::source(how));
         }
         if let Some(sacrifice) = &activation.sacrifice {
             costs.push(PaymentCost::Sacrifice(sacrifice.clone()));

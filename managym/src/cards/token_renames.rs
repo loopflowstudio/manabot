@@ -275,6 +275,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     // "Discard a card at random" is a random `SelectCards` from the hand.
     (Variant, "Effect::DiscardAtRandom", None),
+    // Multi-source creature power damage uses `Effect::DealDamage` with `by`
+    // and per-source `ObjectSelector::Affected`.
+    (
+        Variant,
+        "Effect::TargetCreaturesDealPowerDamageToLastTarget",
+        None,
+    ),
     // Counter removal costs use the existing RemoveCounters token.
     (Variant, "CostComponent::Remove", None),
     (Structure, "/CostComponent::Remove", None),

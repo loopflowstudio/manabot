@@ -775,7 +775,11 @@ fn felling_blow() -> CardDefinition {
             ],
             spell_effects: vec![
                 Effect::put_counters(ObjectSelector::Target(TargetSpec::creature_you_control()), CounterKind::PlusOnePlusOne, 1),
-                Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                Effect::DealDamage {
+                    amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::ClauseTarget(1),
+                    by: Some(ObjectSelector::ClauseTarget(0)),
+                },
             ],
             text_box: "Put a +1/+1 counter on target creature you control. Then that creature deals damage equal to its power to target creature an opponent controls.".into(),
             ..Default::default()

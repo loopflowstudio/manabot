@@ -242,10 +242,9 @@ Run the small CPU smoke locally or quote a CUDA stage on Etude.
 ```sh
 uv run --extra artifacts python -m experiments.search_ladder smoke --deals 1
 MANABOT_SEARCH_STAGE=screen.json \
-  uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra artifacts --extra evaluation \
-    etude launch experiments/search_ladder.py --rent rp-l40s-s6 \
-    --source r2://manabot/jobs/search_ladder --quote
-uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experiments.search_ladder summarize \
+  uv run --extra artifacts etude launch experiments/search_ladder.py \
+    --rent rp-l40s-s6 --source r2://manabot/jobs/search_ladder --quote
+uv run python -m experiments.search_ladder summarize \
   --run <first-shard> --run <second-shard> --stage screen.json --input r2://manabot/jobs/search_ladder
 ```
 
@@ -258,8 +257,7 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   Each search candidate defaults to playing both raw and native-v4 on the same
   deals, while the raw baseline faces native-v4 without a redundant `raw vs raw`
   shard. Only raw-opponent timings calibrate budgets.
-- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
-  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup reserves a whole machine. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
   placement (the defaults are two hours and USD 2.50 per shard), and keep the
   stage's `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe

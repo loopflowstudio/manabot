@@ -2,7 +2,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from etude.eval.records import checkpoint_player
-from etude.experiment import stored_state
+from etude.experiment_state import stored_state
 from etude.jobs import ExperimentState
 from etude.run import RunListing
 from etude.storage import DirectoryStorage

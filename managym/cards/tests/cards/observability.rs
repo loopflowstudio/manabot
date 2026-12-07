@@ -596,7 +596,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::PreventDamageDealtBy),
         permanent(Modification::EntersWithCounters {
             kind: CounterKind::PlusOnePlusOne,
-            count: 1.into(),
+            count: Box::new(1.into()),
         }),
     ]
 }
@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -797,12 +797,14 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
     } = turn;
     let managym::flow::turn::TurnCasts {
         this_turn: _,
+        unidentified: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
         let managym::flow::turn::CompletedTurn {
             active_player: _,
             casts: _,
+            unidentified: _,
             history: _,
         } = previous;
     }
@@ -857,6 +859,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
             "casts.this_turn",
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
+        ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
@@ -864,6 +867,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
+        ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",
@@ -1092,9 +1096,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Learn => "Effect::Learn",
         Effect::Modal(_) => "Effect::Modal",
         Effect::CounterUnlessPays { .. } => "Effect::CounterUnlessPays",
-        Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-            "Effect::TargetCreaturesDealPowerDamageToLastTarget"
-        }
         Effect::Earthbend { .. } => "Effect::Earthbend",
         Effect::AddMana { .. } => "Effect::AddMana",
         Effect::ForEachTarget { .. } => "Effect::ForEachTarget",
@@ -1138,7 +1139,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 114;
+const EFFECT_VARIANTS: usize = 113;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1381,7 +1382,6 @@ fn effect_witnesses() -> Vec<Effect> {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },
-        Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
             what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -7696,10 +7696,7 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
 #[test]
 fn felling_blow_catalog_tokens_describe_both_instructions() {
     let tokens = tokens_of(&card_definition("Felling Blow"));
-    for variant in [
-        "Effect::PutCounters",
-        "Effect::TargetCreaturesDealPowerDamageToLastTarget",
-    ] {
+    for variant in ["Effect::PutCounters", "Effect::DealDamage"] {
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(variant))),
             "{variant}"
