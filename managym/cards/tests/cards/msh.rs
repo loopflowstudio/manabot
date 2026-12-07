@@ -7689,6 +7689,65 @@ fn iron_man_does_not_draw_when_no_artifact_entered_this_turn() {
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
 }
 
+/// "An artifact entered this turn" is history: the artifact may have left.
+#[test]
+fn iron_man_draws_for_an_artifact_that_entered_and_already_left() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card},
+        inspect::{card_of, permanent_named},
+        play::attack_with,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Iron Man, Master of Machines", "Sol Ring"]);
+    let iron_man = s.force_permanent_on_battlefield(0, "Iron Man, Master of Machines");
+    clear_summoning_sickness(&mut s, iron_man);
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.set_player_mana_pool(0, "R");
+    s.allow_priority_floats();
+    cast_card(&mut s, ring);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let ring = permanent_named(&s, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    move_card(&mut s, ring_card, ZoneType::Graveyard);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    let before = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, iron_man);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
+
+/// "Attacked with a Hero this turn" is history: the Hero may have died.
+#[test]
+fn avengers_assemble_counts_a_hero_that_attacked_and_then_died() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Avengers Assemble!",
+        "Misty Knight, Hero for Hire",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Avengers Assemble!");
+    let misty = s.force_permanent_on_battlefield(0, "Misty Knight, Hero for Hire");
+    clear_summoning_sickness(&mut s, misty);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, misty);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(misty)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Misty Knight, Hero for Hire")
+        .is_empty());
+    let before = crate::support::inspect::hand(&s, 0).len();
+    assert_eq!(hand_size_at_end_step(&mut s), before + 1);
+}
+
 /// An opposing creature that dealt damage this turn, for Red Guardian's
 /// enters trigger to target (an ability that targets a permanent).
 fn damage_dealer(s: &mut crate::support::game::Scenario) -> PermanentId {
