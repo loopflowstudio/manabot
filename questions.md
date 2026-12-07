@@ -1,0 +1,3 @@
+The checkout starts at #869's merge. Use its release binaries as the control. The measurement candidate is a disposable upper bound for the known Storied-free curated decks and Sin checkpoint. Skipping synchronization altogether on those fixtures measures the most that a perfect absence test could save. Run the genuine Storied fixture with the rule active. Keep the probe and evidence in scratch.
+
+Use a dedicated $0.24/hour RunPod rental and release it after collecting the results. Linux perf_event_open denies hardware instruction access here. Record that limitation, external CPU profiles, process CPU and throttling, plus deterministic board counts.

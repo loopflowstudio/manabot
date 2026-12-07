@@ -1,0 +1,35 @@
+   Compiling managym-engine v0.3.2 (/workspace/engine/managym/src)
+warning: unreachable statement
+  --> src/flow/enduring_story.rs:46:9
+   |
+30 |           { return; }
+   |             ------ any code following this expression is unreachable
+...
+46 | /         let earned = self.with_layer_board(|board| {
+47 | |             #[cfg(feature = "benchmark")]
+48 | |             crate::benchmark_layers::record(|m| {
+49 | |                 m.story_builds[site] += m.boards - before;
+...  |
+63 | |             })
+64 | |         });
+   | |___________^ unreachable statement
+   |
+   = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling managym-test-support v0.3.2 (/workspace/engine/managym/tests/support)
+warning: `managym-engine` (lib) generated 1 warning
+   Compiling managym v0.3.2 (/workspace/engine/managym)
+    Finished `release` profile [optimized] target(s) in 1m 59s
+PROFILE: interrupts/evictions/bytes = 3391/985/506504
+Using local file ../probe/bench_steps.
+Using local file ../results/probe/steps.prof.
+   Compiling managym-engine v0.3.2 (/workspace/engine/managym/src)
+   Compiling managym-test-support v0.3.2 (/workspace/engine/managym/tests/support)
+   Compiling managym v0.3.2 (/workspace/engine/managym)
+    Finished `release` profile [optimized] target(s) in 2m 12s
+    Finished `release` profile [optimized] target(s) in 0.05s
+     Running `managym/target/release/examples/bench_states sin-land-copies storied-bifur-dwarves --sizes 4,8,16 --layers step --allocations`
+PROFILE: interrupts/evictions/bytes = 15684/9604/2619616
+Using local file ../base/bench_search.
+Using local file ../results/base/search.prof.
+debconf: delaying package configuration, since apt-utils is not installed

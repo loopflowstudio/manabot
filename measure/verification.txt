@@ -1,0 +1,39 @@
+steps: {'games': 512, 'capped': 0, 'steps': 113735, 'digest': 4384023519714133525}
+search: [(1, 40, 8512, 0, 5846306511490100383, '9fac6b11cc402251953e5067817f4e401a6e1967e0dd3f985e6b8f9cdbc72b3a'), (2, 40, 6912, 0, 6849724801651806960, 'f092a36b6a1c0f5fd87aeec75b1ca453d8aad640d1c69e6ab14abd2b79879494'), (3, 40, 6592, 0, 874563612510166907, '7b9f26d1f812230cd1f08f3a230023e9f23ead523d663625e9784dfe0441be4d')]
+bench_steps
+active boards 216437
+story_calls [321789, 317739, 228816, 0]
+story_builds [13051, 63398, 0, 0]
+story_present [0, 0, 0, 0]
+bypass boards 216437
+story_calls [321789, 317739, 228816, 0]
+story_builds [0, 0, 0, 0]
+story_present [0, 0, 0, 0]
+bench_search
+active boards 7375929
+story_calls [12096418, 11184003, 8588916, 0]
+story_builds [593909, 1813316, 0, 0]
+story_present [0, 0, 0, 0]
+bypass boards 7375929
+story_calls [12096418, 11184003, 8588916, 0]
+story_builds [0, 0, 0, 0]
+story_present [0, 0, 0, 0]
+('sin-land-copies', 4, 'resolution', 'step:resolve') active/bypass boards 12 12 allocs 482 482 story {'builds': [0, 8, 0, 0], 'calls': [42, 8, 2, 0], 'present': [0, 0, 0, 0]}
+('sin-land-copies', 8, 'resolution', 'step:resolve') active/bypass boards 24 24 allocs 901 901 story {'builds': [0, 16, 0, 0], 'calls': [78, 16, 2, 0], 'present': [0, 0, 0, 0]}
+('sin-land-copies', 16, 'resolution', 'step:resolve') active/bypass boards 48 48 allocs 1751 1751 story {'builds': [0, 32, 0, 0], 'calls': [150, 32, 2, 0], 'present': [0, 0, 0, 0]}
+('storied-bifur-dwarves', 4, 'resolution', 'step:resolve') positive control boards 1 story {'builds': [0, 1, 0, 0], 'calls': [3, 2, 2, 0], 'present': [3, 2, 2, 0]}
+('storied-bifur-dwarves', 8, 'resolution', 'step:resolve') positive control boards 1 story {'builds': [0, 1, 0, 0], 'calls': [3, 2, 2, 0], 'present': [3, 2, 2, 0]}
+('storied-bifur-dwarves', 16, 'resolution', 'step:resolve') positive control boards 1 story {'builds': [0, 1, 0, 0], 'calls': [3, 2, 2, 0], 'present': [3, 2, 2, 0]}
+base step user s [6.89, 6.69, 6.81] search user s 147.74
+base search total {'worst_overall_s': 3.223, 'total_overall_s': 147.858}
+base ['I refs:        36,768,058,592']
+probe step user s [6.67, 6.27, 6.51] search user s 145.64
+probe search total {'worst_overall_s': 3.057, 'total_overall_s': 145.757}
+probe ['I refs:        36,707,535,248']
+base/search.stacks {'total': 15684, 'story': 1172, 'layer': 2749, 'day': 1073, 'index': 237, 'obs': 0}
+base/steps.stacks {'total': 3622, 'story': 160, 'layer': 368, 'day': 149, 'index': 27, 'obs': 1190}
+probe/steps.stacks {'total': 3391, 'story': 0, 'layer': 312, 'day': 159, 'index': 23, 'obs': 1119}
+sin-time-active-2.jsonl [(4, 0.097233), (8, 0.141645), (16, 0.252378)]
+sin-time-bypass-4.jsonl [(4, 0.096363), (8, 0.13541399999999998), (16, 0.239379)]
+sin-time-bypass-1.jsonl [(4, 0.098343), (8, 0.13630399999999998), (16, 0.252918)]
+sin-time-active-3.jsonl [(4, 0.10176299999999999), (8, 0.145615), (16, 0.269709)]

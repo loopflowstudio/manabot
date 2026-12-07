@@ -1,0 +1,10 @@
+Rust Tests	Rust tests	2026-12-07T01:32:29.9077012Z         PASS [   0.032s] (2193/5447) managym-cards::hob hob::bifur_doubles_his_own_entry_when_he_establishes_the_story
+Rust Tests	Rust tests	2026-12-07T01:32:30.3547157Z         PASS [   0.032s] (2229/5447) managym-cards::hob hob::dain_taxes_attacks_on_its_controller_once_storied
+Rust Tests	Rust tests	2026-12-07T01:32:30.6531954Z         PASS [   0.038s] (2252/5447) managym-cards::hob hob::enduring_story_and_wizards_staff_each_add_one_dwarf_trigger
+Rust Tests	Rust tests	2026-12-07T01:32:32.2397430Z         PASS [   0.040s] (2353/5447) managym-cards::hob hob::storied::enduring_story_turns_on_ori_oin_and_filis_anthem
+Rust Tests	Rust tests	2026-12-07T01:32:32.2497197Z         PASS [   0.055s] (2354/5447) managym-cards::hob hob::storied::bombur_untaps_only_with_an_enduring_story
+Rust Tests	Rust tests	2026-12-07T01:32:32.2677520Z         PASS [   0.045s] (2355/5447) managym-cards::hob hob::storied::fili_makes_a_dwarf_for_each_nontoken_dwarf_but_not_for_its_tokens
+Rust Tests	Rust tests	2026-12-07T01:32:32.2821195Z         PASS [   0.053s] (2356/5447) managym-cards::hob hob::storied::storied_counts_each_controllers_permanents_at_the_same_boundary
+Rust Tests	Rust tests	2026-12-07T01:32:32.2857183Z         PASS [   0.036s] (2357/5447) managym-cards::hob hob::storied::thorin_grants_one_ward_to_artifacts_and_creatures_you_control
+Rust Tests	Rust tests	2026-12-07T01:32:32.2953599Z         PASS [   0.056s] (2358/5447) managym-cards::hob hob::storied::storied_establishes_before_legend_rule
+Rust Tests	Rust tests	2026-12-07T01:32:32.5641967Z         PASS [   0.052s] (2374/5447) managym-cards::hob hob::thorin_counts_distinct_permanents_and_finishes_the_story_before_the_legend_rule

@@ -1,0 +1,57 @@
+--- a/managym/src/flow/enduring_story.rs
++++ b/managym/src/flow/enduring_story.rs
+@@ -23,8 +23,32 @@
+ 
+ impl Game {
+     /// Grant the designation to each storied controller that now qualifies.
++    #[cfg_attr(feature = "benchmark", track_caller)]
+     pub(crate) fn sync_enduring_story(&mut self) {
++        // Disposable measurement candidate for externally verified Storied-free fixtures.
++        #[cfg(not(feature = "benchmark"))]
++        { return; }
++        #[cfg(feature = "benchmark")]
++        let (site, before) = {
++            let site = match std::panic::Location::caller().file().rsplit('/').next().unwrap() {
++                "triggers.rs" if std::panic::Location::caller().line() == 905 => 0,
++                "triggers.rs" => 1,
++                "stabilization.rs" => 2,
++                "scenario.rs" => 3,
++                _ => panic!("unclassified story caller"),
++            };
++            thread_local! { static BYPASS: bool = std::env::var_os("DIAGNOSTIC_BYPASS_STORY").is_some(); }
++            let before = crate::benchmark_layers::snapshot().boards;
++            crate::benchmark_layers::record(|m| m.story_calls[site] += 1);
++            if BYPASS.with(|v| *v) { return; }
++            (site, before)
++        };
+         let earned = self.with_layer_board(|board| {
++            #[cfg(feature = "benchmark")]
++            crate::benchmark_layers::record(|m| {
++                m.story_builds[site] += m.boards - before;
++                m.story_present[site] += u64::from(board.storied != [false; 2]);
++            });
+             if board.storied == [false; 2] {
+                 return [false; 2];
+             }
+--- a/managym/src/benchmark_layers.rs
++++ b/managym/src/benchmark_layers.rs
+@@ -7,6 +7,9 @@
+ #[derive(Clone, Default, serde::Serialize)]
+ pub struct Metrics {
+     pub boards: u64,
++    pub story_calls: [u64; 4],
++    pub story_builds: [u64; 4],
++    pub story_present: [u64; 4],
+     /// Indexed battlefield sources examined per committed event (inclusive).
+     pub trigger_sources: u64,
+     /// Matched ordinary/granted battlefield occurrences before placement.
+--- a/managym/examples/bench_states.rs
++++ b/managym/examples/bench_states.rs
+@@ -3305,6 +3305,7 @@
+                 "coupled_forks":payment.coupled_forks,"coupled_source_models":payment.coupled_source_models,
+                 "supply_indexes":payment.supply_indexes,"reserved_source_copies":payment.reserved_source_copies,
+                 "boards":counters.boards,"source_plans":counters.source_plans,"comparisons":counters.comparisons,"trigger_sources":counters.trigger_sources,"triggers_found":counters.triggers_found});
++            work["story"] = json!({"calls":counters.story_calls,"builds":counters.story_builds,"present":counters.story_present});
+             if sample == 0 {
+                 digest.update(
+                     &serde_json::to_vec(&(
