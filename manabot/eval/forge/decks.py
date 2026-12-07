@@ -1,6 +1,6 @@
 """Screen and schedule identical decks for the Forge and reconstruction arms."""
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 import random
 from typing import TypedDict
@@ -8,7 +8,7 @@ from typing import TypedDict
 from pydantic import TypeAdapter
 
 from manabot.data import ROOT, fetch_data, load_manifest
-from manabot.eval.forge.protocol import DeckCard, GameRequest
+from manabot.eval.forge.protocol import DeckCard, ForgeMC, GameRequest
 from manabot.eval.forge.setup import VERSION, card_catalog_path
 from manabot.eval.probe_decks import FDN_POOLS
 from manabot.pools import Pool
@@ -19,7 +19,17 @@ from managym import unsupported_cards
 @dataclass(frozen=True)
 class ScheduledPair:
     deck_id: str
-    request: GameRequest
+    seed: int
+    deck: list[DeckCard]
+
+    def games(self, forge_mc: ForgeMC = "off") -> Iterator[GameRequest]:
+        for seat in (0, 1):
+            yield GameRequest(
+                seed=self.seed,
+                seat=seat,
+                decks=(self.deck, self.deck),
+                forge_mc=forge_mc,
+            )
 
 
 class DeckExclusion(TypedDict):

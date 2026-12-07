@@ -60,7 +60,7 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypa
     monkeypatch.setattr(decks, "read_pools", lambda *_: pools)
     captures = []
 
-    def capture(pairs, *args):
+    def capture(pairs, *args, **kwargs):
         captures.append(pairs)
         return {}
 
@@ -89,7 +89,10 @@ def test_trophy_cli_uses_the_same_distinct_pairs_in_both_arms(tmp_path, monkeypa
     forge, control = captures
     assert forge == control
     assert Counter(p.deck_id for p in forge) == {"Forest": 1, "Island": 1, "Swamp": 1}
-    assert [p.request.seed for p in forge] == [42, 43, 44]
-    assert all(p.request.decks[0] == p.request.decks[1] for p in forge)
+    assert [p.seed for p in forge] == [42, 43, 44]
+    for pair in forge:
+        first, second = pair.games()
+        assert (first.seat, second.seat) == (0, 1)
+        assert first.decks == second.decks == (pair.deck, pair.deck)
     with pytest.raises(ValueError, match="only 3 FDN trophy decks"):
         decks.trophy_main_decks(4, 42)

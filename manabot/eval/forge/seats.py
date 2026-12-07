@@ -7,7 +7,7 @@ from pathlib import Path
 from manabot.env.match import Match
 from manabot.eval.agent_loader import EvalTarget, select_device
 from manabot.eval.agents import Sampler, local_checkpoint_ref, policy_cache
-from manabot.eval.forge.protocol import GameRequest, SeatId
+from manabot.eval.forge.protocol import GameRequest
 from manabot.eval.forge.translate import Choose
 from manabot.infra.config import MatchConfig
 from manabot.policy.game_input import decision_settings, game_input
@@ -55,7 +55,7 @@ class EvaluationSeat:
             decision_memory_include_own=inputs.decision_memory_include_own,
         )
 
-    def setup(self, request: GameRequest, seat: SeatId, *, control: bool) -> GameSetup:
+    def setup(self, request: GameRequest, *, control: bool) -> GameSetup:
         sampler = self.sampler
         world = (
             WORLD_SETUP
@@ -74,8 +74,10 @@ class EvaluationSeat:
             first,
             second,
             decklists=self.decklists,
-            mana_payment=(candidate, opponent) if seat == 0 else (opponent, candidate),
-            mana_floats=(floats, "off") if seat == 0 else ("off", floats),
+            mana_payment=(candidate, opponent)
+            if request.seat == 0
+            else (opponent, candidate),
+            mana_floats=(floats, "off") if request.seat == 0 else ("off", floats),
         )
         if sampler:
             sampler.admit(config)

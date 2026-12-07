@@ -1791,186 +1791,85 @@ drivers, is in [llm.md at 055dddab1](https://github.com/loopflowstudio/manabot/b
 
 ## Forge external evaluation
 
-`manabot.eval.forge` plays `managym`'s `native-v4` heuristic or a local Manabot
-checkpoint against
-[Forge](https://github.com/Card-Forge/forge)'s built-in AI (`2.0.16`) inside
-headless Forge. Forge runs as the match referee. On every nontrivial decision,
-Forge sends the viewer-safe board state and legal Forge options over
-authenticated loopback TCP (`127.0.0.1`), and Python builds a fresh `managym`
-`Game` from that `ExternalPosition` so minor cross-engine rules differences
-self-heal on the next decision instead of desyncing the match. This bridge is an
-internal evaluation harness outside `PUBLIC_MODULES` and Etude's tournament
-schema.
+Use headless Forge 2.0.16 as an external opponent for `native-v4` or a local
+checkpoint. Forge referees the game. At each supported prompt it sends the
+choosing seat's visible position and legal options over authenticated loopback
+TCP. Managym rebuilds the position, steps through targeting and payment, and
+returns a play or a complete combat declaration. Each new prompt starts from
+Forge's current position. The [Foundations pilot](../experiments/reports/forge_external_eval_pilot.md)
+reports scores, fallback rates and reconstruction losses on held-out decks.
 
-Both `smoke-fdn` and `fdn-trophies` support both seats and the native
-reconstruction control. PIMC is pending.
+### Run a match
 
-First-time setup requires JDK 17 (`java`/`javac`, e.g. `brew install openjdk@17`
-or `JAVA_HOME`) and network access to download and SHA-256-verify the pinned
-Forge `2.0.16` release into `~/.cache/manabot/forge/2.0.16/` (no Forge clone or
-Maven build). Provision the cache and compile the thin Java bridge, then play a
-4-game swapped-seat smoke match on the built-in `smoke-fdn` deck:
+With JDK 17 or newer on your path or in `JAVA_HOME`, provision the pinned
+release and play four heuristic games on the built-in `smoke-fdn` deck.
 
 ```sh
-# 1. Cache and verify Forge 2.0.16 and compile manabot/eval/forge/java/*.java
 uv run python -m manabot.eval.forge.setup
-
-# 2. Play 2 swapped-seat pairs (4 games) of native-v4 vs Forge AI
-uv run python -m manabot.eval.forge.run \
-  --seat heuristic \
-  --deck-suite smoke-fdn \
-  --pairs 2 \
-  --seed 42 \
-  --out /tmp/forge-smoke.json
+uv run python -m manabot.eval.forge.run --pairs 2 --seed 42 --out /tmp/forge-smoke.json
 ```
 
-Here is an abridged summary from the seed-42 smoke. Four games verify the
-bridge, but they are too few to compare playing strength.
+Setup verifies the release SHA-256, compiles the controller and indexes Forge's
+card catalog under `~/.cache/manabot/forge/2.0.16/`. Each pair plays both seats
+with identical main decks. The runner prints the JSON receipt, writes it to
+`--out`, and sends JVM diagnostics to a sibling `.forge.log` file. The worker
+uses a 1536 MiB heap cap and a 30-second decision timeout.
 
-```json
-{
-  "seat": "heuristic",
-  "forge_mc": "off",
-  "deck_suite": "smoke-fdn",
-  "pairs": 2,
-  "pairs_verified_mirrored": false,
-  "games": {"wins": 1, "losses": 3, "draws": 0, "timeout_draws": 0},
-  "win_rate": 0.25,
-  "wilson_95_ci": [0.0456, 0.6994],
-  "zero_fallback_win_rate": 0.25,
-  "bridged_decisions": 201,
-  "auto_pass_no_options": 426,
-  "legal_set_agreement": {"forge_in_managym": 1.0, "managym_in_forge": 1.0},
-  "fallback_count": 0,
-  "fallback_rate": 0.0,
-  "fallbacks_per_game": 0.0,
-  "delegated_payments": 0,
-  "translation_errors": 0,
-  "games_per_minute": 41.6
-}
-```
+- **Checkpoint.** Pass `--seat checkpoint --checkpoint PATH` for a local
+  safetensors policy. The runner admits the decks, uses the saved mana settings
+  and records the checkpoint digest, device, precision and sampling mode.
+  Inference is eager. Sampling uses seeded NumPy PCG64 by default.
+  `--deterministic` selects greedy actions.
+- **Decks and opponent.** `--deck-suite fdn-trophies` samples distinct held-out
+  trophy mains supported by both engines. The receipt identifies the corpus,
+  excluded decks and each leg's deck ID. A cold corpus cache needs
+  `uv run --extra artifacts` and artifact-store credentials. Decklists default
+  to `closed`. Use `--decklists open` for open disclosure. Forge's Monte Carlo
+  setting is `--forge-mc off` by default and also accepts `on` or `max`.
 
-To smoke-test a local checkpoint, pass `--seat checkpoint` and `--checkpoint`.
-The runner admits the decks against the checkpoint's world binding and records
-the file's SHA-256, backend device, precision, and sampling mode. Checkpoint
-inference is eager so a cold CUDA compile cannot consume Forge's 30-second
-decision window.
-
-```sh
-uv run python -m manabot.eval.forge.run \
-  --seat checkpoint \
-  --checkpoint .runs/tla_fdn_champion/00000800-raw.safetensors \
-  --deck-suite smoke-fdn \
-  --pairs 2 \
-  --seed 42 \
-  --out .runs/forge-fdn-checkpoint.json
-```
-
-| Option | Meaning |
-| --- | --- |
-| `--seat` | `heuristic` (`managym` `native-v4`) or `checkpoint`. |
-| `--checkpoint` | Local `.safetensors` policy (required with `--seat checkpoint`). Uses its saved `mana_payment` and `mana_floats`. Samples with seeded NumPy PCG64 by default (matching standing FDN evals). Pass `--deterministic` for greedy argmax. |
-| `--decklists` | Deck disclosure for both seats. Defaults to `closed`, matching the champion run. Portable policy files do not necessarily record disclosure. Use `open` only to measure an open-decklist matchup. |
-| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` samples distinct held-out trophy mains from the pinned mtg540 corpus. Each pair uses the same main in both seats. |
-| `--pairs` | Swapped-seat pairs to play (two games per pair: `(Manabot, ForgeAI)` and `(ForgeAI, Manabot)`). |
-| `--seed` | Base RNG seed for Forge and the Manabot seat. |
-| `--forge-mc` | Forge AI Monte Carlo setting: `off` (default heuristic AI, matching Forge `SimulateMatch`), `on`, or `max`. |
-| PIMC search (planned) | Optional search via `manabot.eval.search_seat`, requiring open decklists and executable continuations. |
-| `--control` | Run the `managym`-only reconstruction control instead of launching Forge (see below). |
-| `--out` | Output path for the JSON summary report. |
-
-`fdn-trophies` fetches the manifest-pinned corpus through `manabot.data`, then
-screens the human mains against both `managym` and the Forge card database
-indexed by setup. It does not use the rest of the draft pool or sideboard.
-On a cold data cache, run with `uv run --extra artifacts` and the repository's
-artifact-store credentials.
-The JSON records the source digest, exclusions and their missing cards or main
-sizes, and the deck ID for each leg. Use the same `--seed` and `--pairs` in the
-Forge and control runs to select the same decks.
+The seed-42 four-game smoke finished 1–3 with 201 bridged decisions, zero
+fallbacks and zero translation errors.
 
 ### Reconstruction control
 
-Forge win rates alone cannot separate policy strength from bridge loss. Run the
-same seat with `--control` to play inside `managym` against `native-v4` twice on
-identical deals within each seat, once on the live `Game` and once using
-`Game::from_external_position(ExternalPosition::from_game(game, viewer))` at
-each supported prompt. The control rebuilds once for each full combat
-declaration, then maps choices by creature and target rather than queue order.
+Add `--control` to play the same seat against `native-v4` inside Managym.
+Each seating plays twice from the same opening, once on the live game and
+once choosing from reconstructed positions. Both choices use the same
+sampling seed. Combat is reconstructed once per declaration and matched by
+creature and target. Use the same deck suite, pair count and seed as the Forge
+run to reproduce its schedule. The control runs without a JVM. Only
+`fdn-trophies` needs the cached Forge card catalog.
 
-```sh
-uv run python -m manabot.eval.forge.run \
-  --control \
-  --seat checkpoint \
-  --checkpoint .runs/tla_fdn_champion/00000800-raw.safetensors \
-  --deck-suite smoke-fdn \
-  --pairs 1 \
-  --seed 42 \
-  --out .runs/forge-fdn-control.json
-```
-
-The control launches no JVM. `smoke-fdn` needs no Forge cache, and
-`fdn-trophies` only reads the card catalog written by setup. The control reports
-the win-rate gap over deals that finish in both arms, plus action and legal-menu
-agreement on the rebuilt arm's positions. Both policies use the same sampling
-seed at a comparison.
-Unavailable or unmatched choices use the live policy on that decision and
-are counted in `decisions.live_only`, including standalone payment or targeting
-continuations without a Forge prompt. `action_agreement` counts unmatched
-choices as disagreements when a projection exists. It excludes positions that
-could not be projected, so read it alongside `decisions.live_only`.
+`rebuilt_minus_live_win_rate` compares deals that finished in both arms.
+`action_agreement` counts projected choices that select the same live action.
+An unmatched choice counts as a disagreement. A failed projection is outside
+that denominator. Both use the live policy to continue and appear in
+`decisions.live_only`.
 
 ### Fidelity metrics and limits
 
-- **Viewer-safe serialization and self-healing reconstruction.** Forge sends
-  only seat A's visible state (never opponent hand or library card identities).
-  Rust computes `managym`'s own layer state first and injects residual P/T and
-  keyword differences as until-end-of-turn continuous effects. The bridge steps
-  targeting and mana-payment sub-decisions in the reconstructed `Game` before
-  replying with a complete play. It batches one-creature-at-a-time attack and
-  block steps into a single Forge declaration. Casts needing modes, X, or
-  multiple targeting clauses still delegate to Forge.
-- **Fallbacks vs. auto-passes.** Priority windows with zero legal Forge options
-  short-circuit in Java (`auto_pass_no_options`) and stay out of
-  `fallback_rate`. Unsupported or rejected prompts delegate to Forge's
-  `PlayerControllerAi` with a structured `{method, card, phase, reason}` record;
-  `fallback_rate` is `fallback_count / (bridged_decisions + fallback_count)`.
-  A forced combat-damage assignment is not a fallback. A split among blockers or
-  a choice to trample through a blocker still uses Forge's AI and is counted.
-  Because fallbacks mean Forge's AI acted for Manabot's seat, report
-  `fallbacks_per_game` and `zero_fallback_win_rate` beside `win_rate`.
-- **Legal-set agreement.** `legal_set_agreement` measures per bridged decision
-  the share of Forge options mapped to a `managym` action (`forge_in_managym`)
-  and `managym` actions mapped to a Forge option (`managym_in_forge`).
-  The comparison counts Forge's interchangeable physical copies as covered
-  only when managym explicitly folds them into a matched priority offer.
-  Disagreements are logged for CR/Oracle triage rather than counted as `managym`
-  bugs — Forge is the match referee, not a rules oracle.
-- **Delegated mana payments.** A `mana_payment="manual"` checkpoint sees
-  manual-payment input while stepping casting sub-decisions, but its individual
-  land-tap choices are discarded and Forge's `AiCostDecision` pays the cost.
-  These are counted separately as `delegated_payments` (never folded into
-  `fallback_rate`).
-- **Pairing, timeouts, and intervals.** Forge draws shuffles and AI choices from
-  one `MyRandom` stream, so reusing a seed across swapped seats does not
-  automatically guarantee mirrored deals. Forge checks the post-mulligan hands,
-  library orders, and starting player across both legs without sending hidden
-  identities. The runner reports `pairs_verified_mirrored` and computes Wilson
-  95% confidence intervals (adding paired-deal bootstrap intervals only when
-  mirrored deals are verified). Terminal draws score `0.5`; games hitting the
-  `120s` per-game timeout are recorded as `timeout_draws` and excluded from
-  `win_rate` rather than scored as draws.
-- **Known losses and host bounds.** Reconstruction keeps the current inspected
-  cards in a scry or surveil prompt, but drops earlier known-card knowledge,
-  library order, event and decision history, and the identities behind aggregate
-  spell-cast counts. An activated or triggered ability already on Forge's stack
-  retains its source, controller, and targets, but not its executable effect.
-  A position with an unknown card reference or ambiguous spell modes or target
-  clauses is rejected rather than reconstructed by guesswork. Single-game
-  swapped seats only (no Bo3 sideboarding or Etude replay storage). The
-  persistent JVM runs with `-Xmx1536m`, `30s` per-decision socket timeout,
-  `workers=1` locally, no `Sentry.init` (zero outbound network traffic during
-  matches), and a per-launch random loopback auth token passed through
-  `MANABOT_BRIDGE_TOKEN`.
+- **Score.** A win scores one point and a terminal draw scores half a point.
+  The 120-second game limit produces a separate `timeout_draws` count excluded
+  from the win rate and Wilson interval. Forge uses one random stream for
+  shuffles and AI choices. It checks opening hands, library order and starting
+  player locally across swapped seats. A paired bootstrap interval requires
+  verified mirrored deals and terminal outcomes for every leg.
+- **Fallbacks.** Forge's AI acts for Manabot on unsupported prompts, including
+  ambiguous targets, modes and combat-damage splits. Each fallback records
+  the method, card, phase and reason. `fallback_rate` divides fallbacks by
+  accepted decisions plus fallbacks. Read `fallbacks_per_game` and
+  `zero_fallback_win_rate` alongside the score. Empty priority windows
+  (`auto_pass_no_options`) and Forge paying a manual checkpoint's mana costs
+  (`delegated_payments`) are counted separately.
+- **Legal options.** `legal_set_agreement` reports the fraction of Forge offers
+  matched in Managym and the reverse, summed across comparable menus. Folded
+  copies count as covered when the native engine identifies them as equivalent.
+- **Position loss.** Reconstruction restores visible permanents, residual power,
+  toughness and keyword effects, and cards under inspection. It loses prior
+  knowledge, hidden library order, recent events, decision history and the
+  identities behind cast counts. Existing stack abilities retain their visible
+  source, controller and targets without an executable effect. The harness
+  supports single games with raw policies. Search remains a follow-up.
 
 ## Open direction
 
@@ -2020,11 +1919,9 @@ replays, and deliver results through Etude.
 - **Value calibration (`manabot.eval.value_lens`, `scripts/run_value_lens.py`):**
   Torch-free stratified root capture, independent pilot + split-half rollout
   decomposition, root-pack caching, and multi-checkpoint critic re-scoring.
-- **External Forge bridge (`manabot.eval.forge`, internal):** headless Forge
-  `2.0.16` loopback-TCP referee, per-decision `ExternalPosition` reconstruction
-  (`managym._managym._build_external_position`), casting/combat translation,
-  `managym`-only reconstruction control, and swapped-seat FDN benchmarking
-  (off `PUBLIC_MODULES`, outside Etude's tournament schema).
+- **External Forge bridge (`manabot.eval.forge`, internal)** owns the referee
+  connection, action translation and native reconstruction control. Managym
+  owns position reconstruction through its private `_build_external_position` binding.
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,

@@ -96,7 +96,7 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
     except RuntimeError as error:
         pytest.skip(str(error))
 
-    fixtures: dict[str, Decision] = {}
+    fixtures: set[str] = set()
     exercised_players = set()
     selected_targets = 0
 
@@ -106,14 +106,14 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
         viewer = prompt.position.viewer
         method = prompt.method
         if method == "mulliganKeepHand":
-            fixtures.setdefault("opening", prompt)
+            fixtures.add("opening")
             return Reply(action="keep")
         if method == "chooseSpellAbilityToPlay":
             if viewer not in exercised_players:
                 exercised_players.add(viewer)
                 return Reply(action="fallback")
             if prompt.position.stack:
-                fixtures.setdefault("stack", prompt)
+                fixtures.add("stack")
             for index, option in enumerate(prompt.options):
                 if option.kind in ("land", "spell"):
                     # Leave a response in hand until we've seen a real priority window on the stack.
@@ -124,7 +124,7 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
                     return Reply(action="play", choices=[index], targets=targets)
             return Reply(action="pass")
         if method in ("declareAttackers", "declareBlockers"):
-            fixtures.setdefault(method, prompt)
+            fixtures.add(method)
             sources, targets, choices = set(), set(), []
             for index, option in enumerate(prompt.options):
                 assert option.source is not None and option.target is not None
@@ -157,13 +157,7 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
         "stack",
         "declareAttackers",
         "declareBlockers",
-    } <= fixtures.keys()
-    (tmp_path / "captured_positions.json").write_text(
-        json.dumps(
-            {key: prompt.model_dump() for key, prompt in fixtures.items()}, indent=2
-        )
-        + "\n"
-    )
+    } <= fixtures
 
 
 def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) -> None:
