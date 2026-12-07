@@ -8259,6 +8259,55 @@ fn cosmic_cube_offers_only_cards_within_the_greatest_attacking_power() {
         .all(|(i, o)| i == 2 || bottom.contains(o)));
 }
 
+/// Cosmic Cube with a modal double-faced card: the front face (mana value 2)
+/// is castable at attacking power 3, and the back face (mana value 6) only
+/// joins the offer at attacking power 6.
+#[test]
+fn cosmic_cube_checks_each_face_of_a_modal_card_against_the_attacking_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    for (attacker, faces) in [("Hill Giant", 1usize), ("Craw Wurm", 2)] {
+        let mut s =
+            five_color_setup(&["Cosmic Cube", "Hill Giant", "Craw Wurm", "Jennifer Walters"]);
+        s.force_permanent_on_battlefield(0, "Cosmic Cube");
+        let creature = s.force_permanent_on_battlefield(0, attacker);
+        clear_summoning_sickness(&mut s, creature);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Jennifer Walters",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+            ],
+        );
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, creature);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let jennifer = top[0];
+        let back_offered = s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::CastSpell { profile, object, .. }
+                if *object == jennifer && format!("{profile:?}") == "BackFace")
+        });
+        assert_eq!(
+            back_offered,
+            faces == 2,
+            "{attacker}: back face (mana value 6)"
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == jennifer),
+        );
+        let spell = crate::support::inspect::top_spell(&s);
+        assert_eq!(format!("{:?}", spell.profile), "Front");
+    }
+}
+
 /// Every `id` number anywhere in `value`.
 fn json_ids(value: &serde_json::Value, out: &mut Vec<i64>) {
     match value {
