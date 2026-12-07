@@ -77,8 +77,8 @@ rollout estimates.
 
 ## Selective search
 
-Skip search during mana payments. On the matched Blackwell panel this saved
-17% of mean decision time and 11% at p95, with a paired score difference of
+Skipping mana-payment searches saved 17% of mean decision time and 11% at
+p95 on the matched Blackwell panel, with a paired score difference of
 +1.0 pp [−1.6, +3.6] against sampled u1868. TLA improved by two wins and FDN
 tied its all-search reference. The turn-four gate saved 6% of the mean clock
 and about 1% at p95. Keeping only main sequencing gave up 10.9 pp even though
@@ -100,6 +100,14 @@ joined as slots freed, so concurrency varied within the rental.
 
 The gates overlap. A difference measures turning search off outside that
 gate as a whole.
+
+The mana gate scored **72.3% [67.6, 77.3]** against native-v4 on the original
+64 L40S deals. Its paired gain over sampled u1868 was +10.9 pp [5.5, 16.8].
+It trailed all-search by 1.6 pp [−3.9, +0.8] and averaged 0.233 s per decision
+with a p95 of 1.024 s. All-search averaged 0.186 s with a p95 of 0.752 s on
+its L40S rental. The two rentals had different concurrent workloads. Keep
+all-search as the u1868 benchmark default and use the mana gate as an opt-in
+when optimizing decision time against sampled u1868.
 
 ## Beta screen
 
@@ -330,6 +338,9 @@ choices more consequential. This comparison shares the USD 20 study cap.
 - The 96-rollout TLA head-to-head attempt retained 23 valid deals. A follow-up
   L40S delivery filled the nine missing deals. All 1,024 legs in the final
   panel against sampled u1868 replay-verified.
+- The mana-gate native-v4 confirmation replay-verified all 256 legs on the
+  follow-up L40S. Etude confirmed all rentals were deleted and estimated
+  USD 11.76 for the study, with zero reserved against the USD 20 cap.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -369,6 +380,7 @@ choices more consequential. This comparison shares the USD 20 study cap.
 | Greedy u1868 | `evals-b8b0e32a0a3d-2` | `evals-22587f1c6edd-2` |
 | 96 total rollouts, β = 0.02 | `evals-ba6609a8047a`, `evals-28ea6c4c3076` | `evals-c181da56abac` |
 | 32 worlds, β = 0.02 | `evals-f851aff1de43`, `evals-9d9444935207` | `evals-c97bbe7a1a0d` |
+| End-of-turn except mana payments | `evals-79252a72ad2b` | `evals-d15526d3a72b` |
 
 | Fresh control vs sampled u1868 | TLA held runs | FDN held runs |
 | --- | --- | --- |
