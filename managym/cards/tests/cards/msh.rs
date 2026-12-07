@@ -6937,3 +6937,66 @@ fn doc_samson_taps_for_mana_equal_to_his_power() {
         );
     }
 }
+
+/// Player 0 attacks `attacker`; player 1 blocks it with `blockers`; combat
+/// damage is dealt and the table settles at the next priority decision.
+fn attack_and_block(s: &mut Table, attacker: PermanentId, blockers: &[PermanentId]) {
+    use crate::support::play::attack_with;
+    crate::support::game::clear_summoning_sickness(s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, attacker);
+    crate::support::play::pass_until(s, ActionSpaceKind::DeclareBlocker);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        let pick = s.action_space().actions.iter().position(|a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(who), .. }
+                if blockers.contains(blocker) && *who == attacker)
+        });
+        match pick {
+            Some(index) => s.step_action(index),
+            None => {
+                let decline = s
+                    .action_space()
+                    .actions
+                    .iter()
+                    .position(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. }))
+                    .unwrap();
+                s.step_action(decline);
+            }
+        }
+    }
+    s.advance_to_step(StepKind::EndOfCombat);
+}
+
+/// XMage anti-regression: two 3/3 blockers dealing damage at once kill a 3/5
+/// Wolverine (6 lethal); Wolverine's heal reads damage already marked, not the
+/// same combat-damage event.
+#[test]
+fn wolverine_dies_to_two_simultaneous_blockers() {
+    let mut s = five_color_unfunded_setup(&["Wolverine, Fierce Fighter", "Hill Giant"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    let giants: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(1, "Hill Giant"))
+        .collect();
+    attack_and_block(&mut s, wolverine, &giants);
+    assert!(gone(&s, wolverine));
+}
+
+/// A first-strike 3 followed by regular 3 combat damage leaves Wolverine
+/// alive with only the second hit marked (CR 701.69 heal, CR 510.2).
+#[test]
+fn wolverine_survives_first_strike_then_regular_combat_damage() {
+    use crate::support::{game::until_end_of_turn, inspect::permanent};
+    use managym::state::{card::Keyword, card::Keywords, effect::Modification};
+    let mut s = five_color_unfunded_setup(&["Wolverine, Fierce Fighter", "Hill Giant"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Fierce Fighter");
+    let first = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(1, "Hill Giant");
+    until_end_of_turn(
+        &mut s,
+        first,
+        Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+    );
+    attack_and_block(&mut s, wolverine, &[first, second]);
+    assert!(!gone(&s, wolverine));
+    assert_eq!(permanent(&s, wolverine).damage, 3);
+}
