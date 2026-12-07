@@ -1161,6 +1161,27 @@ fn costume_closet_counts_modified_creatures_that_leave_together() {
     assert_eq!(counters, 3, "only your modified creature is counted");
 }
 
+/// Costume Closet's {T} moves one +1/+1 counter onto your creature.
+#[test]
+fn costume_closet_moves_a_counter_and_then_has_none_to_move() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::{activate_named, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Costume Closet", "Gray Ogre"]);
+    let closet = s.force_permanent_on_battlefield(0, "Costume Closet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, closet, CounterKind::PlusOnePlusOne, 1);
+    activate_named(&mut s, "Costume Closet", 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let count = |s: &_, p| permanent(s, p).counter_count(CounterKind::PlusOnePlusOne);
+    assert_eq!(count(&s, closet), 0);
+    assert_eq!(count(&s, ogre), 1);
+}
+
 /// SP//dr draws once per modified creature that connects; an unmodified
 /// attacker (or a blocked modified one) draws nothing.
 #[test]
