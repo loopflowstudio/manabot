@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/fin.rs"]
 mod fin;
+#[path = "bench_states/fin_casting.rs"]
+mod fin_casting;
 #[path = "bench_states/fin_equipment.rs"]
 mod fin_equipment;
 #[path = "bench_states/fin_faces.rs"]
@@ -195,6 +197,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(msh::STATES)
         .chain(msh_connive::STATES)
         .chain(fin::STATES)
+        .chain(fin_casting::STATES)
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
         .chain(hob_history::STATES)
@@ -394,6 +397,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
         name if spg::contains(name) => spg::seats(name, size, &mut seats),
         name if fin_equipment::contains(name) => fin_equipment::seats(name, size, &mut seats),
+        name if fin_casting::contains(name) => fin_casting::seats(name, size, &mut seats),
         name if fin_faces::contains(name) => fin_faces::seats(name, size, &mut seats),
         name if fin::contains(name) => fin::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
@@ -1824,6 +1828,9 @@ fn build(recipe: &Recipe) -> Env {
     if fin::contains(&recipe.state) {
         fin::prepare(recipe, &mut env);
     }
+    if fin_casting::contains(&recipe.state) {
+        fin_casting::prepare(recipe, &mut env);
+    }
     if fin_faces::contains(&recipe.state) {
         fin_faces::prepare(recipe, &mut env);
     }
@@ -2355,6 +2362,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         }
         name if fin_equipment::contains(name) => {
             result.extend(fin_equipment::checkpoints(recipe, root));
+            return result;
+        }
+        name if fin_casting::contains(name) => {
+            result.extend(fin_casting::checkpoints(recipe, root));
             return result;
         }
         name if fin_faces::contains(name) => {
@@ -3125,7 +3136,8 @@ fn run(
         {
             continue;
         }
-        let cast_targets = recipe.state == "quality-targets" && checkpoint.starts_with("cast-");
+        let cast_targets = (recipe.state == "quality-targets" && checkpoint.starts_with("cast-"))
+            || (recipe.state == "fin_tiered_hand" && checkpoint == "ice-target");
         if layer == "actions"
             && !cast_targets
             && !matches!(
@@ -3136,8 +3148,14 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
-            || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
+            || (layer == "step:resolve"
+                && !matches!(
+                    checkpoint,
+                    "resolution" | "before-expiry" | "horror-resolution"
+                ))
+            || (layer == "step:land"
+                && !recipe.state.starts_with("kuruk-waterbend")
+                && recipe.state != "fin_exile_play_grants")
         {
             continue;
         }
@@ -3616,6 +3634,13 @@ mod tests {
             .chain(fin_faces::STATES)
             .chain(fin_equipment::STATES)
         {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn fin_casting_boards_reach_their_choices() {
+        for &(name, _) in fin_casting::STATES {
             assert_choices_at_every_size(name);
         }
     }
