@@ -1,13 +1,44 @@
 # How useful is Forge as an external opponent?
 
-This preliminary pilot asks whether Manabot can play a useful external strength
-test against Forge's stock AI without giving the referee too many decisions on
-Manabot's behalf. The first off-host attempt completed its heuristic arm but
-lost the checkpoint connection during a cold CUDA compile. The working
-expectation is that the FDN champion scores above
-`native-v4`, and that the native reconstruction control shows a smaller gap
-than the gap between seats in Forge. Results from a single checkpoint and one
-deck format would not establish a general strength ranking.
+The joint FDN+TLA champion scored **56.5% against Forge's stock AI** on 100
+held-out Foundations games. The `native-v4` heuristic scored **38.0%** on the
+same deck schedule. The champion's fallback rate was nearly twice the
+heuristic's, and the native reconstruction control did not finish.
+Keep Forge as an opt-in external check and a way to find bridge gaps. Don't use
+this pilot by itself to rank policies or estimate how much strength the bridge
+loses.
+
+## What played out
+
+| Seat against Forge | W–L–D | Score (Wilson 95% CI) | Fallbacks | Games without a fallback or translation error | Games/min |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `native-v4` | 38–62–0 | 38.0% (29.1–47.8%) | 1,221 / 10,754 (11.35%) | 1 win in 5 | 18.39 |
+| Champion u1868, raw | 56–43–1 | 56.5% (46.7–65.8%) | 2,206 / 9,796 (22.52%) | 3 wins in 5 | 7.68 |
+
+All 200 games reached a terminal result. The seats swapped on each deck, but
+the opening deals were not verified as mirrored. The champion scored 18.5
+points higher on this schedule. The five clean games per seat are too few and
+too selective to tell us how much of that gap comes from the policy alone.
+
+Among measured legal menus, the bridge covered 81.2% of Forge offers for the
+heuristic and 80.1% for u1868. Forge matched 95.4% and 94.8% of native offers,
+respectively. The largest gaps were rejected priority positions (216 heuristic,
+832 u1868), spells needing multiple target groups (211, 426), and unsupported
+trigger targets (162, 150). These stop the candidate from making actual cast
+and targeting decisions, even when most of the surrounding menu translates.
+The bridge logged 246 and 925 translation errors, respectively. Forge also
+chose mana payments for u1868 1,356 times. Payments are outside the fallback
+denominator, including in the five otherwise clean champion games.
+
+The native heuristic reconstruction control stopped when the Rust projection
+indexed a stale object appearance. It delivered no score, and the champion's
+native control did not start. The expected small live-versus-rebuilt gap
+remains untested on this schedule. The next useful comparison is to make the
+projector handle departed references without panicking, then finish both
+native controls on these same deck and seat assignments. On the Forge side,
+split the broad position rejection count by cause before prioritizing wire
+changes. A fixture already reproduces one cause in Forge's synthetic command
+zone effects, but the pilot did not attribute every rejection to it.
 
 ## Frozen method
 
@@ -17,7 +48,7 @@ deck format would not establish a general strength ranking.
 - Forge `2.0.16`, Monte Carlo off. The candidates are `native-v4` and the
   joint FDN+TLA champion at total update 1,868, with seeded sampling and closed
   decklists. Its earlier native-v4 scores were 70.34% on FDN and 71.09% on TLA.
-  Expect it to outscore the heuristic against Forge as well. Each seat plays
+  We expected it to outscore the heuristic against Forge as well. Each seat plays
   100 Forge games. The native control plays the same 100 seatings against
   `native-v4` live and rebuilt from the same starting deals. No PIMC.
 - The strongest confound is that Forge can play both sides of a decision.
@@ -63,14 +94,19 @@ was replaced with `g4_champion_credit/champion-u4000@65501` raw update 200
 With the provider and storage credentials forwarded to the controller over SSH,
 Etude quoted the two-slot RunPod L4 at $1.55 under the $3 cap.
 
-On December 7 UTC, launch `5bca91cd3fa4` at `416d225b52` completed all 100
-heuristic games (38 wins, 62 losses, Wilson 95% CI 29.1–47.8%). Forge took
-over 1,221 of 10,754 nontrivial prompts (11.35%). On the first u1868
-mulligan, Forge hit its 30-second reply deadline while the Torch process
-compiled the CUDA forward. There were no checkpoint or native-control
-receipts from this attempt. Etude automatically deleted that rental. Eager
-checkpoint inference is now the Forge default, with the original decision
-deadline, seed, and inputs unchanged.
+On December 7 UTC, launch `5bca91cd3fa4` at `416d225b52` completed the 100
+heuristic games. On the first u1868 mulligan, Forge hit its 30-second reply
+deadline while Torch compiled the CUDA forward. Eager checkpoint inference
+is now the Forge default. The explicit resume `95f5f0347301` at `639bcbe768`
+kept the decision deadline, seed, inputs, and cumulative cap unchanged. The
+table uses only the resumed attempt's verified `heuristic-forge.json` and
+`checkpoint-forge.json` from `forge_external_eval_pilot/pilot@60401`; the
+first attempt's heuristic scores were not pooled in.
+
+Etude reported about $0.36 in cumulative run spend at terminal status. It
+automatically deleted the first L4. The second (`rp-l4-s2-318f6742e90a`) was
+still available at the last check and was left alone for possible reuse, so
+its rental was not yet settled.
 
 The search arm is separate. Physical rollouts from a rebuilt Forge position
 cannot resolve opaque triggers and activated abilities already on the stack.
