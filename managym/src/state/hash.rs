@@ -482,16 +482,32 @@ impl GameState {
     /// Resolve this state's runtime definition IDs through `content`.
     pub fn deterministic_hash_over(&self, content: &ContentPack) -> MatchStateHash {
         let canonical = CanonicalMatchState::new(self, content, MATCH_STATE_HASH_VERSION, None);
-        let keys = CardKeys::new(content);
-        let mut digest = blake3::Hasher::new();
-        let bytes = serde_json::to_vec(&keys.encode(&canonical))
+        let digest = CardKeys::new(content)
+            .digest(&canonical)
             .expect("canonical match state contains only serializable values");
-        digest.update(&bytes);
-        digest.update(keys.definitions_digest().as_bytes());
         MatchStateHash {
             version: MATCH_STATE_HASH_VERSION,
-            digest: *digest.finalize().as_bytes(),
+            digest: *digest.as_bytes(),
         }
+    }
+}
+
+#[cfg(feature = "python")]
+impl crate::flow::game::Game {
+    /// Fixture identity for a match and its current decision surface.
+    pub(crate) fn decision_digest(&self) -> Result<String, serde_json::Error> {
+        let content = default_content_pack();
+        let surface = (
+            CanonicalMatchState::new(&self.state, content, MATCH_STATE_HASH_VERSION, None),
+            self.action_space(),
+            &self.pending_choice,
+            self.skip_trivial,
+            self.skip_trivial_count,
+        );
+        Ok(CardKeys::new(content)
+            .digest(&surface)?
+            .to_hex()
+            .to_string())
     }
 }
 

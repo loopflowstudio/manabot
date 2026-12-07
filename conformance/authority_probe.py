@@ -3,10 +3,12 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 import managym
+from managym._managym import _decision_digest
 from managym.academy.server import DecisionContext, GameSession
 from managym.academy.trace import TraceEvent
 from managym.bots import BotDecision, BotPolicy
@@ -39,7 +41,22 @@ class AuthorityTransition:
     semantic_events: list[dict[str, Any]]
     presentation_events: list[dict[str, Any]]
     viewer_presentation_events: tuple[list[dict[str, Any]], list[dict[str, Any]]]
-    encountered_definition_ids: list[int]
+    encountered_definitions: list[str]
+
+
+@cache
+def definition_keys() -> dict[int, str]:
+    pool = managym.content_pool(managym.WORLD_SETUP)
+    return {
+        int(row["card_def_id"]): row["key"] or row["registry_name"]
+        for row in pool["definitions"]
+    }
+
+
+def definition_key(identity: int) -> str:
+    if identity in (-1, 2**32 - 1):
+        return "<anonymous>"
+    return definition_keys()[identity]
 
 
 def _definition_ids_by_object(obs: managym.Observation) -> dict[int, int]:
@@ -63,13 +80,26 @@ def _semantic_event_payload(
     event: managym.EventData,
     definition_ids: dict[int, int],
 ) -> dict[str, Any]:
-    related_definitions: set[int] = set()
-    for kind, identity in (
-        (event.source_kind, int(event.source_id)),
-        (event.target_kind, int(event.target_id)),
+    payload = {
+        "event_type": enum_name(EventTypeEnum, event.event_type),
+        "source_incarnation": int(event.source_incarnation),
+        "target_incarnation": int(event.target_incarnation),
+        "amount": int(event.amount),
+        "controller_id": int(event.controller_id),
+        "from_zone": int(event.from_zone),
+        "to_zone": int(event.to_zone),
+    }
+    related_definitions: set[str] = set()
+    for side, kind, identity in (
+        ("source", event.source_kind, int(event.source_id)),
+        ("target", event.target_kind, int(event.target_id)),
     ):
+        payload[f"{side}_kind"] = int(kind)
+        payload[f"{side}_id"] = identity
         if kind == managym.EventEntityKindEnum.DEFINITION:
-            related_definitions.add(identity)
+            key = definition_key(identity)
+            payload[f"{side}_id"] = key
+            related_definitions.add(key)
         elif (
             kind
             in (
@@ -79,21 +109,9 @@ def _semantic_event_payload(
             )
             and identity in definition_ids
         ):
-            related_definitions.add(definition_ids[identity])
-    return {
-        "event_type": enum_name(EventTypeEnum, event.event_type),
-        "source_kind": int(event.source_kind),
-        "source_id": int(event.source_id),
-        "source_incarnation": int(event.source_incarnation),
-        "target_kind": int(event.target_kind),
-        "target_id": int(event.target_id),
-        "target_incarnation": int(event.target_incarnation),
-        "amount": int(event.amount),
-        "controller_id": int(event.controller_id),
-        "from_zone": int(event.from_zone),
-        "to_zone": int(event.to_zone),
-        "definition_ids": sorted(related_definitions),
-    }
+            related_definitions.add(definition_key(definition_ids[identity]))
+    payload["definitions"] = sorted(related_definitions)
+    return payload
 
 
 def semantic_event_payloads(
@@ -108,12 +126,12 @@ def semantic_event_payloads(
     ]
 
 
-def _encountered_definition_ids(
+def _encountered_definitions(
     before: managym.Observation,
     after: managym.Observation,
     action: dict[str, Any],
     semantic_events: list[dict[str, Any]],
-) -> list[int]:
+) -> list[str]:
     before_ids = _definition_ids_by_object(before)
     after_ids = _definition_ids_by_object(after)
     identities = {
@@ -127,11 +145,6 @@ def _encountered_definition_ids(
         for identity in identities
         if identity in mapping
     }
-    definitions.update(
-        definition_id
-        for event in semantic_events
-        for definition_id in event["definition_ids"]
-    )
     definitions.update(
         int(stack_object.source_card_registry_key)
         for stack_object in [*before.stack_objects, *after.stack_objects]
@@ -153,7 +166,10 @@ def _encountered_definition_ids(
         current = after_taps.get(identity)
         if current is not None and not was_tapped and current[1]:
             definitions.add(definition_id)
-    return sorted(definitions)
+    return sorted(
+        {definition_key(identity) for identity in definitions}
+        | {key for event in semantic_events for key in event["definitions"]}
+    )
 
 
 class ConformanceGameSession(GameSession):
@@ -191,7 +207,7 @@ class ConformanceGameSession(GameSession):
     ) -> Callable[[TraceEvent], None]:
         assert self.obs is not None and self.trace is not None
         before = self.obs
-        state_before = env_before.state_digest()
+        state_before = _decision_digest(env_before)
         root = env_before.clone_env()
         tracks = self.trace.presentation_tracks
         first = (len(tracks["0"]), len(tracks["1"]))
@@ -231,11 +247,11 @@ class ConformanceGameSession(GameSession):
                     offer=deepcopy(offer),
                     command=deepcopy(command),
                     state_before=state_before,
-                    state_after=self.env.state_digest(),
+                    state_after=_decision_digest(self.env),
                     semantic_events=semantic_events,
                     presentation_events=presentation[self.human_seat],
                     viewer_presentation_events=presentation,
-                    encountered_definition_ids=_encountered_definition_ids(
+                    encountered_definitions=_encountered_definitions(
                         before, after, event.actions[event.action], semantic_events
                     ),
                 )

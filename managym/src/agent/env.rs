@@ -2324,6 +2324,16 @@ impl Env {
     }
 }
 
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn decision_digest(env: &Env) -> Result<String, AgentError> {
+    env.game
+        .as_ref()
+        .ok_or_else(|| AgentError("decision digest requires a reset environment".into()))?
+        .decision_digest()
+        .map_err(|error| AgentError(error.to_string()))
+}
+
 #[cfg(test)]
 #[test]
 fn choice_capture_tracks_live_commitments_and_resets() {

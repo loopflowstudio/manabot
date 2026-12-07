@@ -57,6 +57,12 @@ def test_release_stack_authored_match_receipt_is_terminal_and_authoritative() ->
     assert encountered
     assert encountered <= admitted
 
+    match_definitions = checked["identity"]["match_definitions"]
+    assert {
+        program["definition_key"] for program in checked["encountered_typed_programs"]
+    } <= set(match_definitions)
+    assert "fin.a_realm_reborn" not in match_definitions
+
     terminal = checked["terminal_witness"]
     assert terminal["terminal"] is True
     assert terminal["winner"] in (0, 1)

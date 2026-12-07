@@ -28,8 +28,19 @@ impl<'a> CardKeys<'a> {
         WithCardKeys { keys: self, value }
     }
 
-    pub(crate) fn definitions_digest(&self) -> String {
-        self.content.definitions_digest(&self.definitions.borrow())
+    pub(super) fn digest<T: Serialize>(
+        &self,
+        value: &T,
+    ) -> Result<blake3::Hash, serde_json::Error> {
+        let bytes = serde_json::to_vec(&self.encode(value))?;
+        let mut digest = blake3::Hasher::new();
+        digest.update(&bytes);
+        digest.update(
+            self.content
+                .definitions_digest(&self.definitions.borrow())
+                .as_bytes(),
+        );
+        Ok(digest.finalize())
     }
 }
 

@@ -54,7 +54,9 @@ the combined tree. CI checks the corpus directories and their JSON files.
   (`conformance.authored_match_receipt`,
   `scripts/generate_authored_match_receipt.py`,
   `tests/academy/test_authored_match_authority.py`), recording stable-key
-  `encountered_definitions` and `match_definitions` (the match's cards only).
+  `encountered_definitions` and per-definition digests for the opening decks,
+  sideboards and encountered cards in `match_definitions`. Its state witnesses
+  bind the match state, legal actions and pending choice.
   Its declared policy uniformly chooses strategic offers and explicitly uses
   automatic payment at source-only decisions; directed payment tests cover
   manual taps.
