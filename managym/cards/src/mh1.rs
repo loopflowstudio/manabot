@@ -2,11 +2,12 @@
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, StaticAbility, StaticScope,
+        Keywords, PrintedCharacteristics, SacrificeCost, SourceQuality, StaticAbility,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -25,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prismatic_vista(),
         springbloom_druid(),
         sunbaked_canyon(),
+        yawgmoth_thran_physician(),
     ]
 }
 
@@ -265,6 +267,58 @@ fn goblin_oriflamme() -> CardDefinition {
                 None,
                 vec![Modification::pump(1, 0)],
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yawgmoth_thran_physician() -> CardDefinition {
+    let text_box = "Protection from Humans\nPay 1 life, Sacrifice another creature: Put a -1/-1 counter on up to one target creature and draw a card.\n{B}{B}, Discard a card: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
+    CardDefinition {
+        key: "mh1.yawgmoth_thran_physician",
+        scryfall_id: "8690cbcc-f8fd-41f7-9e28-e61c12b04014",
+        printed: PrintedCharacteristics {
+            name: "Yawgmoth, Thran Physician".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(4),
+            statics: vec![StaticAbility::Protection(SourceQuality::subtype("Human"))],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::Life(1),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: CardPredicate::creature(),
+                            another: true,
+                            attached_to_source: false,
+                        }),
+                    ],
+                    effects: vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                            effects: vec![Effect::put_counters(
+                                ObjectSelector::Target(TargetSpec::creature()),
+                                CounterKind::MinusOneMinusOne,
+                                1,
+                            )],
+                        },
+                        Effect::draw_cards(1.into()),
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::Discard],
+                    mana_cost: ManaCost::parse("{B}{B}"),
+                    effects: vec![Effect::Proliferate],
+                    ..Default::default()
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

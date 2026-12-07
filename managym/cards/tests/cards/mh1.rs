@@ -309,3 +309,46 @@ fn prismatic_vista_fetches_an_untapped_basic_for_a_life() {
     let land = permanent_of(&s, island).expect("fetched land entered");
     assert!(!tapped(&s, land));
 }
+
+/// Yawgmoth pays life and another creature to shrink a creature and draw, still
+/// draws with no target, never sacrifices itself, and its discard proliferates
+/// only the objects and players chosen (CR 701.34a).
+#[test]
+fn yawgmoth_sacrifices_for_counters_and_proliferates_chosen_objects() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let fodder_opp = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert!(s.game().state.permanents[yawgmoth].is_some());
+
+    // {B}{B}, discard: proliferate. Only the chosen permanent grows, not the
+    // other stunned one.
+    set_counters(&mut s, fodder_opp, CounterKind::Stun, 1);
+    s.set_player_mana_pool(0, "BB");
+    activate(&mut s, yawgmoth, 1);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(counters_of(&s, fodder_opp, CounterKind::Stun), 1);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
