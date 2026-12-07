@@ -323,6 +323,15 @@ impl Characteristics {
         self.types.is_creature()
     }
 
+    /// Waterbend accepts either of these layered types (CR 701.67a).
+    pub(super) fn has_waterbend_type(&self) -> bool {
+        use crate::state::card::CardType;
+        self.types
+            .types
+            .iter()
+            .any(|ty| matches!(ty, CardType::Creature | CardType::Artifact))
+    }
+
     /// Whether it has every creature type. Mid-pass, `CreatureTypes::All`
     /// marks the grant, which requires a corresponding card type (CR 205.3d).
     #[inline]
@@ -1434,7 +1443,7 @@ impl Game {
         id: PermanentId,
         raw: &'a Characteristics,
     ) -> CharacteristicsRef<'a> {
-        if board.needs_finalization_for(player) && !raw.activated_abilities.is_empty() {
+        if !raw.activated_abilities.is_empty() && board.needs_finalization_for(player) {
             CharacteristicsRef::Owned(self.characteristics_from(id, || board.view_arc(id)))
         } else {
             #[cfg(debug_assertions)]

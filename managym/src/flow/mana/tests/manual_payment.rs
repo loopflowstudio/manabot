@@ -1734,6 +1734,41 @@ fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
 }
 
 #[test]
+fn summoning_sick_sources_can_waterbend_or_pay_a_nontap_mana_cost() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        490,
+        [("Forest", 38), ("Gray Ogre", 1), ("Instant Ramen", 1)],
+    );
+    let [ogre, ramen, _land] = ["Gray Ogre", "Instant Ramen", "Forest"].map(|name| {
+        game.scenario_force_battlefield(player, name, false)
+            .unwrap()
+    });
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("U"))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Sacrificed)],
+            effects: vec![Effect::add_mana(Mana::parse("R"))],
+            ..Default::default()
+        },
+    ];
+    assert_eq!(game.waterbend_candidates(player), [ogre, ramen]);
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None));
+    game.state.clear_summoning_sickness(ogre);
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    game.state.tap(ogre);
+    assert_eq!(game.waterbend_candidates(player), [ramen]);
+    assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("U"), None));
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("R"), None));
+}
+
+#[test]
 fn colored_cost_with_improvise_and_reserved_tap_reuses_scan_supply() {
     use crate::flow::payment::{CostPermissionContext, Help};
 
