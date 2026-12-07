@@ -774,6 +774,7 @@ pub(super) struct SourceSeed {
     nodes: Vec<SeedNode>,
     nodes_layers: u16,
     nodes_reads: StateReads,
+    pub(super) is_aura: bool,
     pub(super) has_dynamic_activations: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
 }
@@ -2279,6 +2280,7 @@ fn build_seed(
         timestamp,
         chosen: permanent.chosen.clone(),
         controller,
+        is_aura: view.has_subtype("Aura"),
         view: Arc::new(view),
         statics,
         nodes,
