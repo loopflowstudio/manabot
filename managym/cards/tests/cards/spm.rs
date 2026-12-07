@@ -1488,3 +1488,43 @@ fn mysterios_phantasm_mills_one_when_it_attacks() {
     s.assert_zone_size(0, ZoneType::Library, library - 1);
     s.assert_zone_size(1, ZoneType::Library, opponent);
 }
+
+/// Spider-Byte's entry trigger returns the chosen nonland permanent to its
+/// owner's hand.
+#[test]
+fn spider_byte_bounces_a_nonland_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Spider-Byte, Web Warden", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let hand = s.zone_size(1, ZoneType::Hand);
+    enter_until_target(&mut s, "Spider-Byte, Web Warden");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_zone_size(1, ZoneType::Hand, hand + 1);
+}
+
+/// Doc Ock's Henchmen connives when it attacks: it loots the pinned nonland
+/// card away and grows.
+#[test]
+fn doc_ocks_henchmen_connives_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_top},
+        inspect::{counters_of, hand},
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Doc Ock's Henchmen", "Gray Ogre"]);
+    let henchmen = s.force_permanent_on_battlefield(0, "Doc Ock's Henchmen");
+    clear_summoning_sickness(&mut s, henchmen);
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, henchmen);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty());
+    assert_eq!(counters_of(&s, henchmen, CounterKind::PlusOnePlusOne), 1);
+}
