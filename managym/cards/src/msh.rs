@@ -5091,6 +5091,7 @@ fn events_cards() -> Vec<CardDefinition> {
         the_ruinous_wrecking_crew(),
         heroic_feast(),
         red_guardian_super_soldier(),
+        elektra_daughter_of_the_hand(),
         captain_america_living_legend(),
         avengers_assemble(),
         iron_man_master_of_machines(),
@@ -5962,6 +5963,30 @@ fn red_guardian_super_soldier() -> CardDefinition {
                 vec![Effect::destroy(ObjectSelector::Target(target))],
             )])],
             text_box: "Flash\nWhen Red Guardian enters, destroy target creature an opponent controls that dealt damage this turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn elektra_daughter_of_the_hand() -> CardDefinition {
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        max_power: Some(3),
+        ..CardPredicate::creature()
+    });
+    legendary_creature(
+        "msh.elektra_daughter_of_the_hand",
+        "0c58b938-f856-4828-9d75-2e4db4547df7",
+        "Elektra, Daughter of the Hand",
+        "{2}{B}{B}",
+        &["Human", "Ninja", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
+            abilities: vec![Ability::enters(vec![on_target(
+                target.clone(),
+                vec![Effect::destroy(ObjectSelector::Target(target))],
+            )])],
+            text_box: "Sneak {1}{B}{B} (You may cast this spell for {1}{B}{B} if you also return an unblocked attacker you control to hand during the declare blockers step. She enters tapped and attacking.)\nWhen Elektra enters, destroy target creature an opponent controls with power 3 or less.".into(),
             ..Default::default()
         },
     )

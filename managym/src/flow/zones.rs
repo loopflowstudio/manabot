@@ -1042,6 +1042,7 @@ impl Game {
             chosen_modes: Vec::new(),
             spent: Default::default(),
             extra_entry_counters: None,
+            sneak_defender: None,
         }));
         Some(arrival)
     }

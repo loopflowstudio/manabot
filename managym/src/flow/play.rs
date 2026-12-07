@@ -339,7 +339,37 @@ impl Game {
         {
             cast.flash_surcharge = true;
         }
+        // CR 702.190a: sneak makes a spell castable as an instant during its
+        // caster's declare blockers step; the alternative cost is then forced.
+        if spell.sneak_cost().is_some()
+            && !self.has_instant_timing_with_flash(
+                player,
+                object,
+                cast,
+                permission.is_some_and(|p| p.terms.flash),
+            )
+            && self.can_sneak(player)
+        {
+            cast.kicked = true;
+        }
         cast
+    }
+
+    /// CR 702.190a: during the caster's own declare blockers step they control
+    /// an unblocked attacking creature to return.
+    fn can_sneak(&self, player: PlayerId) -> bool {
+        self.is_active_player(player)
+            && self.state.turn.current_step_kind() == StepKind::DeclareBlockers
+            && self
+                .iter_battlefield_permanents(player)
+                .any(|id| self.is_unblocked_attacker(id))
+    }
+
+    pub(crate) fn is_unblocked_attacker(&self, permanent: PermanentId) -> bool {
+        self.state.combat.as_ref().is_some_and(|combat| {
+            combat.attackers().any(|attacker| attacker == permanent)
+                && !combat.is_blocked(permanent)
+        })
     }
 
     pub fn can_cast_sorceries(&self, player: PlayerId) -> bool {
@@ -790,6 +820,9 @@ impl Game {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             spell.cleave_cost().cloned()
+        } else if let (true, Some(cost)) = (cast.kicked, spell.sneak_cost()) {
+            // CR 702.190a: the sneak cost replaces the mana cost.
+            Some(cost.clone())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
         } else if let Some(permission) = permission {
@@ -1622,6 +1655,10 @@ impl Game {
                 || cast.resolving
                 || !self.can_pay_cast(player, object, paid))
             .then_some(cast);
+        }
+        // Sneak is forced by timing, never offered as a choice.
+        if cast.spell(&self.state[object]).sneak_cost().is_some() {
+            return Some(cast);
         }
         let kicked = CastChoices {
             kicked: true,

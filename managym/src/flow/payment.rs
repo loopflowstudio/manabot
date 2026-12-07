@@ -899,7 +899,8 @@ impl Game {
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
                 .filter(|&object| {
-                    !(cost.another && Some(object) == source)
+                    self.sneak_return_allows(component, source, object)
+                        && !(cost.another && Some(object) == source)
                         && (!cost.attached_to_source || self.attached_to_source(object, source))
                         && !receipt
                             .paid_as(How::Sacrificed)
@@ -1312,6 +1313,7 @@ impl Game {
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
         let source = self.payment_source_object(&payment.operation);
+        let is_return = matches!(payment.owed.first(), Some(CostComponent::ReturnToHand(_)));
         let excluded = match payment.operation {
             Operation::Activation {
                 source: ActivationSource::Permanent(id),
@@ -1321,6 +1323,39 @@ impl Game {
         };
         self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
+            .filter(move |&id| {
+                !is_return
+                    || self
+                        .permanent_object(id)
+                        .is_none_or(|object| self.sneak_return_allows_source(source, object))
+            })
+    }
+
+    /// CR 702.190a: a sneak spell returns an unblocked attacker.
+    pub(crate) fn sneak_return_allows_source(
+        &self,
+        source: Option<ObjectId>,
+        returned: ObjectId,
+    ) -> bool {
+        let sneak = source.is_some_and(|spell| {
+            crate::cards::content_pack::spell_face(&self.state[spell], crate::state::card::SpellProfile::Front)
+                .is_some_and(|face| face.sneak_cost().is_some())
+        });
+        !sneak
+            || self
+                .state
+                .permanent_of(returned)
+                .is_some_and(|id| self.is_unblocked_attacker(id))
+    }
+
+    fn sneak_return_allows(
+        &self,
+        component: &CostComponent,
+        source: Option<ObjectId>,
+        returned: ObjectId,
+    ) -> bool {
+        !matches!(component, CostComponent::ReturnToHand(_))
+            || self.sneak_return_allows_source(source, returned)
     }
 
     pub(super) fn exile_payment_objects(
@@ -1650,6 +1685,14 @@ impl Game {
         let card = cast.spell(&self.state[object]);
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
+        }
+        if cast.kicked && card.sneak_cost().is_some() {
+            owed.push(CostComponent::ReturnToHand(SacrificeCost {
+                count: 1,
+                predicate: CardPredicate::creature(),
+                another: false,
+                attached_to_source: false,
+            }));
         }
         if let Some(power) = card.teamwork().filter(|_| cast.kicked) {
             owed.push(CostComponent::TapPower {
@@ -2116,6 +2159,17 @@ impl Game {
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
                 self.pending_choice = None;
+                // CR 702.190b: the returned attacker's defender is the one
+                // the sneak spell enters attacking; it leaves combat on return.
+                if let (CostComponent::ReturnToHand(_), Operation::Spell { object: spell, .. }) =
+                    (&component, &payment.operation)
+                {
+                    let defender = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.combat.as_ref()?.defender(id));
+                    self.announced_spell_mut(*spell)?.sneak_defender = defender;
+                }
                 if self.pay_cost_object(player, &mut payment.owed[0], &mut payment.receipt, object)
                 {
                     payment.owed.remove(0);

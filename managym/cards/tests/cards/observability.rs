@@ -2519,6 +2519,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::Sneak(_) => witnessed(
+            "AdditionalCost::Sneak",
+            Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
+            "Elektra, Daughter of the Hand",
+            "msh",
+            "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
+        ),
         AdditionalCost::Kicker(_) => witnessed(
             "AdditionalCost::Kicker",
             Seen::Card(card::KICKER_COST),

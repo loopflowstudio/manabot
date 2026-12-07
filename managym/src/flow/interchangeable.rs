@@ -722,8 +722,12 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
+            sneak_defender,
         } = spell;
         self.mark_object(*object);
+        if let Some(crate::flow::combat::AttackTarget::Permanent(defender)) = sneak_defender {
+            self.mark_object(*defender);
+        }
         for &target in targets {
             self.mark_target(target);
         }

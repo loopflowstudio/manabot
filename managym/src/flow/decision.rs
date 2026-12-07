@@ -2343,7 +2343,7 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let (profile, cast_from, extra_entry_counters) = {
+                            let (profile, cast_from, extra_entry_counters, sneak_defender) = {
                                 let spell = self
                                     .spell_on_stack(object)
                                     .expect("resolving spell on stack");
@@ -2351,6 +2351,7 @@ impl Game {
                                     spell.profile,
                                     self.state[object].is_card().then_some(spell.cast_from),
                                     spell.extra_entry_counters.clone(),
+                                    spell.sneak_defender,
                                 )
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
@@ -2366,6 +2367,12 @@ impl Game {
                                     ZoneEntry {
                                         attached_to: attach_to,
                                         cast_from,
+                                        // CR 702.190b, 508.4a: tapped and attacking
+                                        // the returned creature's defender if it is
+                                        // still there to be attacked.
+                                        tapped: sneak_defender.is_some(),
+                                        attack_target: sneak_defender
+                                            .filter(|&defender| self.can_still_be_attacked(defender)),
                                         face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(
                                             frame.controller,

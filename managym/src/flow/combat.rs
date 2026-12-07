@@ -31,11 +31,18 @@ impl ActionSpace {
     }
 }
 
-/// CR 508.1b. A permanent defender is bound to its battlefield appearance.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
-pub enum AttackTarget {
-    Player(PlayerId),
-    Permanent(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+pub use crate::state::game_object::AttackTarget;
+
+impl crate::Game {
+    /// CR 508.4a: a creature put onto the battlefield attacking needs its
+    /// defender (a player, or a planeswalker or battle
+    /// still on the battlefield).
+    pub(crate) fn can_still_be_attacked(&self, defender: AttackTarget) -> bool {
+        match defender {
+            AttackTarget::Player(_) => true,
+            AttackTarget::Permanent(object) => self.state.permanent_of(object).is_some(),
+        }
+    }
 }
 
 /// Player attacks and declines retain their historical action bytes.

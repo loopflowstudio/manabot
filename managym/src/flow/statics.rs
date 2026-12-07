@@ -2320,6 +2320,7 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         cast.flash_surcharge
             || granted_flash
+            || (cast.kicked && spell.sneak_cost().is_some())
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && !self

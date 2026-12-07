@@ -48,6 +48,10 @@ pub struct SpellOnStack {
     /// Non-copiable (CR 707.10) and dropped if the spell leaves the stack (CR 400.7).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
+    /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
+    /// permanent spell enters tapped and attacking it if still legal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sneak_defender: Option<super::game_object::AttackTarget>,
 }
 
 /// Preserve the v16 scalar field for positions expressible by a single mode.

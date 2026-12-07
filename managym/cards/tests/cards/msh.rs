@@ -9900,3 +9900,64 @@ fn moonstone_exiles_a_discarded_card_and_lets_you_play_it_through_your_next_turn
         "the exiled Gray Ogre can be cast"
     );
 }
+
+/// CR 702.190a-b, 508.4: Sneak returns an unblocked attacker in the caster's
+/// declare blockers step; Elektra costs {1}{B}{B}, enters tapped and attacking
+/// the same player without an attack trigger, and her trigger destroys.
+#[test]
+fn elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s =
+        combat_priority_setup(&["Elektra, Daughter of the Hand", "Serra Angel", "Gray Ogre"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(angel);
+    // Not castable with only the Sneak cost's worth of mana before blockers
+    // are declared is covered below; here pay exactly {1}{B}{B}.
+    let elektra = hand_card(&mut s, "Elektra, Daughter of the Hand", "1BB");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let _ = elektra;
+    let on_field = s.battlefield_permanents_named(0, "Elektra, Daughter of the Hand");
+    assert_eq!(on_field.len(), 1, "Elektra entered");
+    let e = on_field[0];
+    assert!(tapped(&s, e));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(e), defender, "attacks the same defender");
+    assert!(
+        s.game().state.permanents[angel].is_none(),
+        "Angel returned to hand"
+    );
+    assert!(s.game().state.permanents[ogre].is_none(), "Ogre destroyed");
+}
+
+/// CR 702.190a, 509.1h: Sneak needs the caster's own declare blockers step and
+/// an unblocked attacker; once its attacker is blocked Elektra is uncastable at
+/// that sorcery-speed step.
+#[test]
+fn elektra_sneak_needs_an_unblocked_attacker_in_declare_blockers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{attack_with, castable},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&["Elektra, Daughter of the Hand", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    let elektra = force_new_card_in_hand(&mut s, 0, "Elektra, Daughter of the Hand");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.set_player_mana_pool(0, "1BB");
+    assert!(!castable(&mut s, elektra), "its attacker is blocked");
+}
