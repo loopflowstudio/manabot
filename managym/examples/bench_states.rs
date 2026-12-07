@@ -18,6 +18,8 @@ mod hob_history;
 mod msh;
 #[path = "bench_states/msh_connive.rs"]
 mod msh_connive;
+#[path = "bench_states/sos.rs"]
+mod sos;
 #[path = "bench_states/spg.rs"]
 mod spg;
 #[path = "bench_states/vow.rs"]
@@ -198,6 +200,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
         .chain(hob_history::STATES)
+        .chain(sos::STATES)
         .copied()
 }
 
@@ -326,6 +329,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
         name if hob_history::contains(name) => hob_history::seats(name, size, &mut seats),
+        name if sos::contains(name) => sos::seats(name, size, &mut seats),
         "disturb-offers" => {
             seats[0].graveyard = [
                 "Lantern Bearer",
@@ -1813,6 +1817,9 @@ fn build(recipe: &Recipe) -> Env {
         hob::prepare(recipe, &mut env);
     }
     hob_history::prepare(recipe, &mut env);
+    if sos::contains(&recipe.state) {
+        sos::prepare(recipe, &mut env);
+    }
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
     if msh_connive::contains(&recipe.state) {
@@ -2178,6 +2185,9 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     }
     if hob_history::contains(&recipe.state) {
         return hob_history::checkpoints(root, recipe);
+    }
+    if sos::contains(&recipe.state) {
+        return sos::checkpoints(root, recipe);
     }
     if hob::is_state(&recipe.state) {
         return hob::checkpoints(recipe, root);
@@ -3136,7 +3146,8 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
+            || (layer == "step:resolve"
+                && !matches!(checkpoint, "resolution" | "before-expiry" | "later-gain"))
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
@@ -3623,6 +3634,13 @@ mod tests {
     #[test]
     fn hob_history_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in hob_history::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn sos_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in sos::STATES {
             assert_choices_at_every_size(name);
         }
     }
