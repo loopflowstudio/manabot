@@ -130,6 +130,12 @@ fn earlier_archive_layout(
         .row_kinds
         .remove(&(FactKind::CounterPutThisTurn as u8));
     facts.row_kind_names.remove("counter_put_this_turn");
+    facts.columns[fact::KIND].value.kind = ValueKind::Category {
+        size: FactKind::CombatDamageSource as u16,
+    };
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
     let layout = &layout;
     // The coin and mana balance columns were appended independently.
     let mut before_coin = layout.clone();
