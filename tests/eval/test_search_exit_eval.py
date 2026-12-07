@@ -133,6 +133,7 @@ def test_hosted_experiment_jobs_request_packed_resources_within_study_cap() -> N
     assert probe.seeds == search_exit.SEEDS[:1]
     assert probe.max_usd == Decimal("3.50")
     assert probe.max_hours == 2
+    assert probe.max_attempts == 2
     training = search_exit.training_jobs()
     assert len(training) == 3
     assert all(job.max_hours == 4.5 for job in training)

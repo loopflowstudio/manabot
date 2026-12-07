@@ -741,7 +741,7 @@ def training_jobs(
                 ),
                 max_hours=2.0 if probe else 4.5,
                 max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
-                max_attempts=1 if fixture or probe else 2,
+                max_attempts=1 if fixture else 2,
                 resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
             )
         )
