@@ -30,6 +30,10 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ironheart_clever_champion(),
+        the_masters_of_evil(),
+        the_wondrous_wasp(),
+        thunderbolts_conspiracy(),
+        iron_man_armor(),
         wiccan_rising_magician(),
         iron_fist_living_weapon(),
         ms_marvel_kamala_khan(),
@@ -8175,4 +8179,168 @@ fn ms_marvel_kamala_khan() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn the_masters_of_evil() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.the_masters_of_evil",
+        "65ba4439-3282-4179-85b9-67a25e2e5d24",
+        "The Masters of Evil",
+        "{5}{B}",
+        &["Human", "Villain"],
+        (5, 6),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: Box::new(CardPredicate::subtype("Villain")),
+                    another: true,
+                },
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
+            text_box: "Other Villains you control get +2/+1.\n{1}{B}, Discard this card: Search your library for a Plan card, reveal it, put it into your hand, then shuffle.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        costs: vec![PaymentCost::source(How::Discarded)],
+        mana_cost: ManaCost::parse("{1}{B}"),
+        effects: vec![Effect::search_library(
+            CardPredicate::subtype("Plan"),
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
+        ..Default::default()
+    }];
+    card
+}
+
+fn the_wondrous_wasp() -> CardDefinition {
+    let victim = TargetSpec::creature();
+    legendary_creature(
+        "msh.the_wondrous_wasp",
+        "484e80a4-1d5f-4c27-98a8-ee2ef9d6cbdc",
+        "The Wondrous Wasp",
+        "{1}{U}",
+        &["Human", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, victim.clone()),
+                effects: vec![
+                    Effect::tap(ObjectSelector::Target(victim.clone())),
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::Target(victim),
+                        modification: Modification::LoseAllAbilities,
+                        duration: EffectDuration::WhileSourceOnBattlefield,
+                    },
+                ],
+            }])],
+            text_box: "Flash\nFlying\nWasp's Sting \u{2014} When The Wondrous Wasp enters, tap up to one target creature. It loses all abilities for as long as The Wondrous Wasp remains on the battlefield.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thunderbolts_conspiracy() -> CardDefinition {
+    CardDefinition {
+        key: "msh.thunderbolts_conspiracy",
+        scryfall_id: "f498c1a4-54d2-4e87-952f-8cf7e408930c",
+        printed: PrintedCharacteristics {
+            name: "Thunderbolts Conspiracy".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![trigger(
+                TriggerCondition::dies(TriggerSubject::you_control(CardPredicate::subtype(
+                    "Villain",
+                ))),
+                vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    what: ObjectSelector::Triggering,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: false,
+                    attacking: false,
+                    under: None,
+                    with_counter: Some(CounterKind::Finality.into()),
+                    entry_modifications: vec![Modification::AddSubtypes(vec!["Hero".into()])],
+                    linked: None,
+                    attach_to: None,
+                    library_end: None,
+                }],
+            )],
+            text_box: "Flash\nWhenever a Villain you control dies, return it to the battlefield under its owner's control with a finality counter on it. That creature is a Hero in addition to its other types. (If a creature with a finality counter on it would die, exile it instead.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn iron_man_armor() -> CardDefinition {
+    let artifacts = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
+    let grow = StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::ModifyPt {
+            power: artifacts.clone().count(),
+            toughness: artifacts.count(),
+        }],
+    );
+    let animate = |modification| Effect::until_end_of_turn(ObjectSelector::This, modification);
+    let mut card = equipment_card(
+        "msh.iron_man_armor",
+        "361c2f3b-f04e-446b-a683-9195e238daf0",
+        "Iron Man Armor",
+        "{3}",
+        "{2}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                ],
+            )],
+            abilities: vec![Ability::enters(vec![on_target(
+                TargetSpec::creature_you_control(),
+                vec![Effect::Attach {
+                    attachment: ObjectSelector::This,
+                    what: ObjectSelector::ClauseTarget(0),
+                    optional: false,
+                }],
+            )])],
+            text_box: "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1 and has flying.\n{2}: If this Equipment isn't a creature, it becomes a 0/0 Construct Hero artifact creature with flying and \"This creature gets +1/+1 for each artifact you control\" until end of turn.\nEquip {2}".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities.push(ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        effects: vec![Effect::If {
+            condition: Condition::Not(Box::new(Condition::SourceMatches(
+                CardPredicate::creature(),
+            ))),
+            then: vec![
+                animate(Modification::AddTypes(vec![CardType::Creature])),
+                animate(Modification::AddSubtypes(vec![
+                    "Construct".into(),
+                    "Hero".into(),
+                ])),
+                animate(Modification::SetBasePt {
+                    power: Some(0.into()),
+                    toughness: Some(0.into()),
+                }),
+                animate(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
+                animate(Modification::GrantStatic(Box::new(grow))),
+            ],
+            otherwise: Vec::new(),
+        }],
+        ..Default::default()
+    });
+    card
 }

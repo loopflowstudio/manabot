@@ -10379,10 +10379,122 @@ fn wiccan_flickers_a_permanent_until_the_next_end_step() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast_owned(&mut s, "Lightning Bolt");
     target_opponent(&mut s);
-    if s.choose_target(Target::Permanent(ogre)) {}
+    assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     s.advance_to_step(StepKind::End);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// The Masters of Evil pumps other Villains you control, and discarding it
+/// from hand fetches a Plan card.
+#[test]
+fn masters_of_evil_pumps_villains_and_discards_to_find_a_plan() {
+    use crate::support::{
+        inspect::library_card,
+        play::{activate_card, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "The Masters of Evil",
+        "Swordsman, Sharp Scoundrel",
+        "Construct a Cosmic Cube",
+    ]);
+    let swordsman = s.force_permanent_on_battlefield(0, "Swordsman, Sharp Scoundrel");
+    assert_eq!(s.game().characteristics(swordsman).power, 2);
+    let masters = s.force_permanent_on_battlefield(0, "The Masters of Evil");
+    assert_eq!(s.game().characteristics(swordsman).power, 4);
+    assert_eq!(s.game().characteristics(swordsman).toughness, 3);
+    assert_eq!(s.game().characteristics(masters).power, 5);
+    let card = force_new_card_in_hand(&mut s, 0, "The Masters of Evil");
+    s.set_player_mana_pool(0, "BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, card, 0);
+    crate::support::play::resolve_top(&mut s);
+    let plan = library_card(&s, 0, "Construct a Cosmic Cube");
+    select_card(&mut s, plan);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, plan),
+        Some(managym::state::zone::ZoneType::Hand)
+    );
+}
+
+/// The Wondrous Wasp taps its target, which loses its abilities while Wasp stays.
+#[test]
+fn wondrous_wasp_taps_and_silences_a_creature() {
+    use crate::support::{
+        inspect::{keywords, tapped},
+        play::enter_until_target,
+    };
+    use crate::support::game::five_color_setup;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["The Wondrous Wasp", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    assert!(keywords(&s, angel).has(Keyword::Flying));
+    enter_until_target(&mut s, "The Wondrous Wasp");
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    assert!(tapped(&s, angel));
+    assert!(!keywords(&s, angel).has(Keyword::Flying));
+}
+
+/// A Villain you control that dies returns with a finality counter, and a
+/// second death exiles it.
+#[test]
+fn thunderbolts_conspiracy_returns_a_dead_villain_once() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast_owned, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Thunderbolts Conspiracy",
+        "Swordsman, Sharp Scoundrel",
+        "Lightning Bolt",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Thunderbolts Conspiracy");
+    let first = s.force_permanent_on_battlefield(0, "Swordsman, Sharp Scoundrel");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(first)));
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Swordsman, Sharp Scoundrel");
+    assert_eq!(back.len(), 1);
+    assert_eq!(counters_of(&s, back[0], CounterKind::Finality), 1);
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(back[0])));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Swordsman, Sharp Scoundrel")
+        .is_empty());
+}
+
+/// Iron Man Armor attaches itself on entry for +2/+1 and flying, and its
+/// {2} ability animates it into a creature that grows with your artifacts.
+#[test]
+fn iron_man_armor_attaches_on_entry_and_animates() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, enter_until_target, spend_colorless},
+    };
+    use crate::support::game::five_color_setup;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Iron Man Armor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Iron Man Armor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    assert_eq!(s.game().characteristics(ogre).toughness, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    let armor = s.battlefield_permanents_named(0, "Iron Man Armor")[0];
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, armor, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(armor);
+    assert!(c.types.types.contains(&managym::state::card::CardType::Creature));
+    assert_eq!(c.power, 1);
 }
