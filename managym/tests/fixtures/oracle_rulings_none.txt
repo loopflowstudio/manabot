@@ -15,6 +15,7 @@ blb.diresight
 bok.orb_of_dreams
 bro.bushwhack
 bro.goblin_firebomb
+bro.loran_of_the_third_path
 c13.angel_of_finality
 c14.jazal_goldmane
 csp.deathmark
@@ -26,6 +27,7 @@ dmu.pilfer
 dmu.resolute_reinforcements
 dmu.take_up_the_shield
 dom.adamant_will
+dom.danitha_capashen_paragon
 dom.run_amok
 dom.yargle_glutton_of_urborg
 dtk.rending_volley

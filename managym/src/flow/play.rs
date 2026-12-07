@@ -2426,7 +2426,11 @@ impl Game {
             });
         self.announce(Announcement::Ability, |game| {
             if ability.announces_x() {
-                if !game.has_legal_activation_x(player, permanent_id, ability_index, ability) {
+                if game
+                    .legal_activation_x_values(player, permanent_id, ability_index, ability)
+                    .next()
+                    .is_none()
+                {
                     return Err(AgentError("no payable value of X".into()));
                 }
                 game.record_activation_start(player, ability);
@@ -2503,13 +2507,18 @@ impl Game {
         permanent: PermanentId,
         ability_index: usize,
         ability: &ActivatedAbilityDefinition,
-    ) -> std::ops::RangeInclusive<i32> {
+    ) -> RangeInclusive<i32> {
+        let Some(source) = self
+            .state
+            .permanents
+            .get(permanent.0)
+            .and_then(Option::as_ref)
+        else {
+            return 1..=0;
+        };
         let least = i32::from(ability.x_min);
         let mut most = if ability.loyalty_cost() == Some(crate::state::card::LoyaltyCost::MinusX) {
-            self.state.permanents[permanent]
-                .as_ref()
-                .expect("activation source")
-                .counter_count(CounterKind::Loyalty)
+            source.counter_count(CounterKind::Loyalty)
                 + self.loyalty_cost_adjustment(
                     player,
                     ActivationSource::Permanent(permanent),
@@ -2538,53 +2547,57 @@ impl Game {
         least..=most
     }
 
-    fn legal_activation_x_iter<'a>(
+    /// Payability is monotone in mana X, but target requirements can leave gaps.
+    fn legal_activation_announcements<'a>(
+        &'a self,
+        player: PlayerId,
+        permanent: PermanentId,
+        ability_index: usize,
+        ability: &'a ActivatedAbilityDefinition,
+        candidates: RangeInclusive<i32>,
+    ) -> impl Iterator<Item = (i32, Cow<'a, ActivatedAbilityDefinition>)> + 'a {
+        let bounds = self.activation_x_bounds(player, permanent, ability_index, ability);
+        let first = (*bounds.start()).max(*candidates.start());
+        let last = (*bounds.end()).min(*candidates.end());
+        let source = ActivationSource::Permanent(permanent);
+        let has_targets = ability.has_target_requirements();
+        let board = (ability.mana_cost.x > 0).then(|| self.layer_board());
+        (first..=last)
+            .map_while(move |x| {
+                let Some(board) = &board else {
+                    return Some((x, Cow::Borrowed(ability)));
+                };
+                let mut announced = ability.clone();
+                announced.mana_cost = self.price_activation_cost(
+                    board,
+                    permanent,
+                    ability,
+                    ability.mana_cost.with_x(x as u8),
+                );
+                self.activation_payable(player, source, ability_index, &announced, x as u8)
+                    .then_some((x, Cow::Owned(announced)))
+            })
+            .filter(move |(x, announced)| {
+                !has_targets
+                    || self.activation_targets_available(
+                        player,
+                        source,
+                        ability_index,
+                        announced,
+                        *x,
+                    )
+            })
+    }
+
+    pub(super) fn legal_activation_x_values<'a>(
         &'a self,
         player: PlayerId,
         permanent: PermanentId,
         ability_index: usize,
         ability: &'a ActivatedAbilityDefinition,
     ) -> impl Iterator<Item = i32> + 'a {
-        let bounds = self.activation_x_bounds(player, permanent, ability_index, ability);
-        let has_mana_x = ability.mana_cost.x > 0;
-        let has_targets = ability.has_target_requirements();
-        let source = ActivationSource::Permanent(permanent);
-        bounds
-            .take_while(move |&x| {
-                !has_mana_x
-                    || self.activation_payable(player, source, ability_index, ability, x as u8)
-            })
-            .filter(move |&x| {
-                !has_targets
-                    || self.activation_targets_available(player, source, ability_index, ability, x)
-            })
-    }
-
-    /// Whether at least one value of X is payable and has legal targets for `ability`.
-    pub(crate) fn has_legal_activation_x(
-        &self,
-        player: PlayerId,
-        permanent: PermanentId,
-        ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
-    ) -> bool {
-        self.legal_activation_x_iter(player, permanent, ability_index, ability)
-            .next()
-            .is_some()
-    }
-
-    /// Legal X values for the announced ability: payable with the
-    /// remaining loyalty and mana resources, and with legal targets available
-    /// for every required clause at that X (CR 602.2b, 601.2b-c).
-    pub(crate) fn legal_activation_x_values(
-        &self,
-        player: PlayerId,
-        permanent: PermanentId,
-        ability_index: usize,
-        ability: &ActivatedAbilityDefinition,
-    ) -> Vec<i32> {
-        self.legal_activation_x_iter(player, permanent, ability_index, ability)
-            .collect()
+        self.legal_activation_announcements(player, permanent, ability_index, ability, 0..=i32::MAX)
+            .map(|(x, _)| x)
     }
 
     pub(crate) fn choose_activation_x_action(
@@ -2597,34 +2610,30 @@ impl Game {
             permanent,
             ability_index,
             ability,
-            ..
+            copiable_ability,
         }) = &self.pending_choice
         else {
             return Err(AgentError("no value of X is pending".into()));
         };
         let x = i32::try_from(x).map_err(|_| AgentError("illegal value of X".into()))?;
-        let source = ActivationSource::Permanent(*permanent);
-        let legal = *chooser == player
-            && self
-                .activation_x_bounds(player, *permanent, *ability_index, ability)
-                .contains(&x)
-            && (ability.mana_cost.x == 0
-                || self.activation_payable(player, source, *ability_index, ability, x as u8))
-            && (!ability.has_target_requirements()
-                || self.activation_targets_available(player, source, *ability_index, ability, x));
-        if !legal {
+        if *chooser != player {
             return Err(AgentError("illegal value of X".into()));
         }
-        let Some(PendingChoice::ActivationX {
-            ability_index,
-            ability,
-            copiable_ability,
-            ..
-        }) = self.pending_choice.take()
-        else {
-            unreachable!("validated activation X")
+        let (_, announced) = self
+            .legal_activation_announcements(player, *permanent, *ability_index, ability, x..=x)
+            .next()
+            .ok_or_else(|| AgentError("illegal value of X".into()))?;
+        let targeting = ActivatedTargeting {
+            player,
+            source: ActivationSource::Permanent(*permanent),
+            ability_index: *ability_index,
+            ability: Box::new(announced.into_owned()),
+            copiable_ability: copiable_ability.clone(),
+            x,
+            targets: Default::default(),
         };
-        self.begin_activation_targets(player, source, ability_index, ability, copiable_ability, x)
+        self.pending_choice = None;
+        self.advance_activation_targets(targeting)
     }
 
     /// Activate an ability of a card in `player`'s hand or graveyard. Only

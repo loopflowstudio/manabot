@@ -2969,6 +2969,24 @@
     "oracle_text": "When Caradora enters, you may search your library for a Mount or Vehicle card, reveal it, put it into your hand, then shuffle.\nIf one or more +1/+1 counters would be put on a creature or Vehicle you control, that many plus one +1/+1 counters are put on it instead.",
     "keywords": []
   },
+  "125b552b-45ea-4e0b-94a9-8131c97a04c0": {
+    "id": "125b552b-45ea-4e0b-94a9-8131c97a04c0",
+    "set": "c16",
+    "layout": "normal",
+    "name": "Bruse Tarl, Boorish Herder",
+    "type_line": "Legendary Creature — Human Ally",
+    "mana_cost": "{2}{R}{W}",
+    "colors": [
+      "R",
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Whenever Bruse Tarl enters or attacks, target creature you control gains double strike and lifelink until end of turn.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": [
+      "Partner"
+    ]
+  },
   "127367b6-9cfe-4516-9bfd-5b951468a25c": {
     "id": "127367b6-9cfe-4516-9bfd-5b951468a25c",
     "set": "hob",
@@ -4446,6 +4464,21 @@
     "oracle_text": "{3}{U}{U}: Draw two cards.",
     "keywords": []
   },
+  "1b323e2c-59dd-4d70-9a48-b10f807bb818": {
+    "id": "1b323e2c-59dd-4d70-9a48-b10f807bb818",
+    "set": "aer",
+    "layout": "normal",
+    "name": "Sram, Senior Edificer",
+    "type_line": "Legendary Creature — Dwarf Advisor",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.",
+    "keywords": []
+  },
   "1b406cc5-75c9-430a-83a2-de0f2a8aeae6": {
     "id": "1b406cc5-75c9-430a-83a2-de0f2a8aeae6",
     "set": "msh",
@@ -5415,6 +5448,25 @@
     "oracle_text": "When this creature enters, empower Jace 1.\nPlaneswalkers you control aren't put into their owners' graveyards for having 0 loyalty.\nPlaneswalkers you control have \"[+2]: This planeswalker deals 1 damage to each opponent and you gain 1 life.\"",
     "keywords": [
       "Empower Jace"
+    ]
+  },
+  "21e27b91-c7f1-4709-aa0d-8b5d81b22a0a": {
+    "id": "21e27b91-c7f1-4709-aa0d-8b5d81b22a0a",
+    "set": "c16",
+    "layout": "normal",
+    "name": "Thrasios, Triton Hero",
+    "type_line": "Legendary Creature — Merfolk Wizard",
+    "mana_cost": "{G}{U}",
+    "colors": [
+      "G",
+      "U"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "{4}: Scry 1, then reveal the top card of your library. If it's a land card, put it onto the battlefield tapped. Otherwise, draw a card.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": [
+      "Partner",
+      "Scry"
     ]
   },
   "21f52564-9820-42dc-a08d-459d51afc397": {
@@ -8293,6 +8345,19 @@
     "keywords": [
       "First strike"
     ]
+  },
+  "3394cefd-a3c6-4917-8f46-234e441ecfb6": {
+    "id": "3394cefd-a3c6-4917-8f46-234e441ecfb6",
+    "set": "pcy",
+    "layout": "normal",
+    "name": "Rhystic Study",
+    "type_line": "Enchantment",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.",
+    "keywords": []
   },
   "339acb17-4b8e-4836-9cc5-8a0a946ebc73": {
     "id": "339acb17-4b8e-4836-9cc5-8a0a946ebc73",
@@ -14496,6 +14561,26 @@
       "Converge"
     ]
   },
+  "557fcd17-6cb3-414a-b2b1-ea9ae32e5aec": {
+    "id": "557fcd17-6cb3-414a-b2b1-ea9ae32e5aec",
+    "set": "c16",
+    "layout": "normal",
+    "name": "Kraum, Ludevic's Opus",
+    "type_line": "Legendary Creature — Zombie Horror",
+    "mana_cost": "{3}{U}{R}",
+    "colors": [
+      "R",
+      "U"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Flying, haste\nWhenever an opponent casts their second spell each turn, draw a card.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": [
+      "Flying",
+      "Haste",
+      "Partner"
+    ]
+  },
   "55b486ad-53bd-4255-9f8e-286b300e7e43": {
     "id": "55b486ad-53bd-4255-9f8e-286b300e7e43",
     "set": "msh",
@@ -14696,6 +14781,21 @@
     "keywords": [
       "Flying"
     ]
+  },
+  "56c1227e-bea7-47cb-bbec-389a3d585af5": {
+    "id": "56c1227e-bea7-47cb-bbec-389a3d585af5",
+    "set": "eld",
+    "layout": "normal",
+    "name": "Kenrith, the Returned King",
+    "type_line": "Legendary Creature — Human Noble",
+    "mana_cost": "{4}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "5",
+    "toughness": "5",
+    "oracle_text": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control.",
+    "keywords": []
   },
   "56d4e0b7-232f-4953-84a3-e6f17781aa45": {
     "id": "56d4e0b7-232f-4953-84a3-e6f17781aa45",
@@ -14980,6 +15080,17 @@
       "Enchant"
     ]
   },
+  "57f4e0f0-13d1-43ed-8d95-13cff94a26e7": {
+    "id": "57f4e0f0-13d1-43ed-8d95-13cff94a26e7",
+    "set": "rtr",
+    "layout": "normal",
+    "name": "Chromatic Lantern",
+    "type_line": "Artifact",
+    "mana_cost": "{3}",
+    "colors": [],
+    "oracle_text": "Lands you control have \"{T}: Add one mana of any color.\"\n{T}: Add one mana of any color.",
+    "keywords": []
+  },
   "582637a9-6aa0-4824-bed7-d5fc91bda35e": {
     "id": "582637a9-6aa0-4824-bed7-d5fc91bda35e",
     "set": "blb",
@@ -15259,6 +15370,23 @@
       "Enchant"
     ]
   },
+  "59faa45d-868b-4bc7-934c-0e077642e129": {
+    "id": "59faa45d-868b-4bc7-934c-0e077642e129",
+    "set": "bro",
+    "layout": "normal",
+    "name": "Loran of the Third Path",
+    "type_line": "Legendary Creature — Human Artificer",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "5a501252-e722-4ebf-bcf7-f53a42745fa7": {
     "id": "5a501252-e722-4ebf-bcf7-f53a42745fa7",
     "set": "mor",
@@ -15299,6 +15427,24 @@
     ],
     "oracle_text": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle.",
     "keywords": []
+  },
+  "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c": {
+    "id": "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
+    "set": "xln",
+    "layout": "normal",
+    "name": "Captain Lannery Storm",
+    "type_line": "Legendary Creature — Human Pirate",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn.",
+    "keywords": [
+      "Treasure",
+      "Haste"
+    ]
   },
   "5adcb500-8c77-4925-8e2c-1243502827d1": {
     "id": "5adcb500-8c77-4925-8e2c-1243502827d1",
@@ -15644,6 +15790,20 @@
     "power": "0",
     "toughness": "4",
     "oracle_text": "{6}, Sacrifice this creature: Choose target creature or planeswalker an opponent controls. Its owner shuffles it into their library.",
+    "keywords": []
+  },
+  "5d6b5054-2224-4f68-9d82-3ed17c5dacc4": {
+    "id": "5d6b5054-2224-4f68-9d82-3ed17c5dacc4",
+    "set": "war",
+    "layout": "normal",
+    "name": "Dovin's Veto",
+    "type_line": "Instant",
+    "mana_cost": "{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "oracle_text": "This spell can't be countered.\nCounter target noncreature spell.",
     "keywords": []
   },
   "5da1ef9d-878a-49d8-afe5-86ad18e30c3d": {
@@ -16891,6 +17051,22 @@
     "oracle_text": "Pay 2 life: This creature gets +2/+2 until end of turn. Activate only once each turn.",
     "keywords": []
   },
+  "63cda4a0-0dff-4edb-ae67-a2b7e2971350": {
+    "id": "63cda4a0-0dff-4edb-ae67-a2b7e2971350",
+    "set": "iko",
+    "layout": "normal",
+    "name": "Kinnan, Bonder Prodigy",
+    "type_line": "Legendary Creature — Human Druid",
+    "mana_cost": "{G}{U}",
+    "colors": [
+      "G",
+      "U"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced.\n{5}{G}{U}: Look at the top five cards of your library. You may put a non-Human creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.",
+    "keywords": []
+  },
   "63d96c52-66ce-4b46-9a0b-7cd9a43f9253": {
     "id": "63d96c52-66ce-4b46-9a0b-7cd9a43f9253",
     "set": "vow",
@@ -17070,6 +17246,19 @@
     "keywords": [
       "Foretell"
     ]
+  },
+  "64ae5a91-ac54-4222-832e-d7a740a3f7cb": {
+    "id": "64ae5a91-ac54-4222-832e-d7a740a3f7cb",
+    "set": "wwk",
+    "layout": "normal",
+    "name": "Nature's Claim",
+    "type_line": "Instant",
+    "mana_cost": "{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Destroy target artifact or enchantment. Its controller gains 4 life.",
+    "keywords": []
   },
   "64db46d4-f91f-49cc-971c-b8e19f0c4ea9": {
     "id": "64db46d4-f91f-49cc-971c-b8e19f0c4ea9",
@@ -20161,6 +20350,19 @@
     "oracle_text": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {W} or {B}.",
     "keywords": []
   },
+  "76d1b5c5-cc47-465f-8549-4fd1ca4280df": {
+    "id": "76d1b5c5-cc47-465f-8549-4fd1ca4280df",
+    "set": "pls",
+    "layout": "normal",
+    "name": "Diabolic Intent",
+    "type_line": "Sorcery",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a card, put that card into your hand, then shuffle.",
+    "keywords": []
+  },
   "77285d12-e658-4eb3-ba13-ff202afab9c8": {
     "id": "77285d12-e658-4eb3-ba13-ff202afab9c8",
     "set": "sos",
@@ -20326,6 +20528,22 @@
     "colors": [],
     "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.\n{2}{R}{W}, {T}, Sacrifice this land: Put two +1/+1 counters on target Dwarf you control. Activate only as a sorcery.",
     "keywords": []
+  },
+  "7832abb5-5107-4603-904e-491b221bd3e3": {
+    "id": "7832abb5-5107-4603-904e-491b221bd3e3",
+    "set": "kld",
+    "layout": "normal",
+    "name": "Smuggler's Copter",
+    "type_line": "Artifact — Vehicle",
+    "mana_cost": "{2}",
+    "colors": [],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ]
   },
   "783a50a0-9394-4d97-856f-21eb126a0018": {
     "id": "783a50a0-9394-4d97-856f-21eb126a0018",
@@ -21882,6 +22100,19 @@
     "oracle_text": "Choose one —\n• Stingerquill Charm deals 3 damage to any target.\n• Target creature gains first strike and deathtouch until end of turn.\n• Create a 2/2 colorless Wizard Soldier creature token named Cadet. It gains haste until end of turn.",
     "keywords": []
   },
+  "8180abec-9459-4b81-987e-b1794e45d543": {
+    "id": "8180abec-9459-4b81-987e-b1794e45d543",
+    "set": "rav",
+    "layout": "normal",
+    "name": "Farseek",
+    "type_line": "Sorcery",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.",
+    "keywords": []
+  },
   "81a79f5f-a65a-4b43-b58c-cdfa09cc7855": {
     "id": "81a79f5f-a65a-4b43-b58c-cdfa09cc7855",
     "set": "vow",
@@ -22686,6 +22917,24 @@
     "oracle_text": "When this creature enters, earthbend 2. (Target land you control becomes a 0/0 creature with haste that's still a land. Put two +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)\nWhenever you put one or more +1/+1 counters on a creature, you may gain that much life. Do this only once each turn.",
     "keywords": [
       "Earthbend"
+    ]
+  },
+  "8690cbcc-f8fd-41f7-9e28-e61c12b04014": {
+    "id": "8690cbcc-f8fd-41f7-9e28-e61c12b04014",
+    "set": "mh1",
+    "layout": "normal",
+    "name": "Yawgmoth, Thran Physician",
+    "type_line": "Legendary Creature — Human Cleric",
+    "mana_cost": "{2}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "4",
+    "oracle_text": "Protection from Humans\nPay 1 life, Sacrifice another creature: Put a -1/-1 counter on up to one target creature and draw a card.\n{B}{B}, Discard a card: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+    "keywords": [
+      "Protection",
+      "Proliferate"
     ]
   },
   "8697a861-0f67-4ed3-bed8-f264fc78565e": {
@@ -27646,6 +27895,23 @@
       "Vigilance"
     ]
   },
+  "a391da36-0b40-46ea-b771-50d2b920207e": {
+    "id": "a391da36-0b40-46ea-b771-50d2b920207e",
+    "set": "thb",
+    "layout": "normal",
+    "name": "Nyxbloom Ancient",
+    "type_line": "Enchantment Creature — Elemental",
+    "mana_cost": "{4}{G}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "5",
+    "toughness": "5",
+    "oracle_text": "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead.",
+    "keywords": [
+      "Trample"
+    ]
+  },
   "a3a2edbb-d144-4670-acad-17316cea98d2": {
     "id": "a3a2edbb-d144-4670-acad-17316cea98d2",
     "set": "fra",
@@ -28390,6 +28656,23 @@
     "toughness": "5",
     "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Heavenly Strike — Tap target creature an opponent controls. Put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nIII — Diamond Dust — Draw a card for each tapped creature your opponents control.",
     "keywords": []
+  },
+  "a808868f-aea8-4651-9357-85a4d7b4f290": {
+    "id": "a808868f-aea8-4651-9357-85a4d7b4f290",
+    "set": "eld",
+    "layout": "normal",
+    "name": "Syr Konrad, the Grim",
+    "type_line": "Legendary Creature — Human Knight",
+    "mana_cost": "{3}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "5",
+    "toughness": "4",
+    "oracle_text": "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard, Syr Konrad deals 1 damage to each opponent.\n{1}{B}: Each player mills a card. (They each put the top card of their library into their graveyard.)",
+    "keywords": [
+      "Mill"
+    ]
   },
   "a82fdb2f-b199-44ff-9615-90fc074cb8b0": {
     "id": "a82fdb2f-b199-44ff-9615-90fc074cb8b0",
@@ -30461,6 +30744,25 @@
       "Ward"
     ]
   },
+  "b2a2b53c-0bf2-4d3d-91c2-57a484ae4f6b": {
+    "id": "b2a2b53c-0bf2-4d3d-91c2-57a484ae4f6b",
+    "set": "dom",
+    "layout": "normal",
+    "name": "Danitha Capashen, Paragon",
+    "type_line": "Legendary Creature — Human Knight",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "First strike, vigilance, lifelink\nAura and Equipment spells you cast cost {1} less to cast.",
+    "keywords": [
+      "Lifelink",
+      "Vigilance",
+      "First strike"
+    ]
+  },
   "b2a412b0-2ae4-4552-bc5e-70654b6b9b4e": {
     "id": "b2a412b0-2ae4-4552-bc5e-70654b6b9b4e",
     "set": "fra",
@@ -30963,6 +31265,21 @@
     ],
     "oracle_text": "This spell costs {1} less to cast if you control a legendary creature.\nWrath of the Bloodmane deals 4 damage to target creature or planeswalker.",
     "keywords": []
+  },
+  "b5e81649-9954-424c-89d1-f87d73b66047": {
+    "id": "b5e81649-9954-424c-89d1-f87d73b66047",
+    "set": "aer",
+    "layout": "normal",
+    "name": "Fatal Push",
+    "type_line": "Instant",
+    "mana_cost": "{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn.",
+    "keywords": [
+      "Revolt"
+    ]
   },
   "b5eb0064-c7c4-4e3e-add2-b86269de3fb9": {
     "id": "b5eb0064-c7c4-4e3e-add2-b86269de3fb9",
@@ -37017,6 +37334,21 @@
     "oracle_text": "Slash of Light deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.",
     "keywords": []
   },
+  "dab80216-3df7-4e4f-8732-16dd6cac6bcf": {
+    "id": "dab80216-3df7-4e4f-8732-16dd6cac6bcf",
+    "set": "dom",
+    "layout": "normal",
+    "name": "Traxos, Scourge of Kroog",
+    "type_line": "Legendary Artifact Creature — Dragon Construct",
+    "mana_cost": "{4}",
+    "colors": [],
+    "power": "7",
+    "toughness": "7",
+    "oracle_text": "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)",
+    "keywords": [
+      "Trample"
+    ]
+  },
   "dad6afc9-8505-4cdd-bf79-e9ba4670f2bb": {
     "id": "dad6afc9-8505-4cdd-bf79-e9ba4670f2bb",
     "set": "fra",
@@ -38169,6 +38501,25 @@
     ],
     "oracle_text": "Activated abilities of creatures you control cost {2} less to activate. This effect can't reduce the mana in that cost to less than one mana.",
     "keywords": []
+  },
+  "e2f04b83-da9d-4bb1-99ce-2ff78503c635": {
+    "id": "e2f04b83-da9d-4bb1-99ce-2ff78503c635",
+    "set": "c16",
+    "layout": "normal",
+    "name": "Ishai, Ojutai Dragonspeaker",
+    "type_line": "Legendary Creature — Bird Monk",
+    "mana_cost": "{2}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "Flying\nWhenever an opponent casts a spell, put a +1/+1 counter on Ishai.\nPartner (You can have two commanders if both have partner.)",
+    "keywords": [
+      "Flying",
+      "Partner"
+    ]
   },
   "e2f39777-b80a-4618-9310-a9e5b91bb2a2": {
     "id": "e2f39777-b80a-4618-9310-a9e5b91bb2a2",
@@ -40081,6 +40432,24 @@
     "oracle_text": "Flash\nWhen this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: You gain 3 life.",
     "keywords": [
       "Flash"
+    ]
+  },
+  "efa8dbf0-4e5a-452b-826f-5813e8cd9d85": {
+    "id": "efa8dbf0-4e5a-452b-826f-5813e8cd9d85",
+    "set": "khm",
+    "layout": "normal",
+    "name": "Varragoth, Bloodsky Sire",
+    "type_line": "Legendary Creature — Demon Rogue",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Deathtouch\nBoast — {1}{B}: Target player searches their library for a card, then shuffles and puts that card on top. (Activate only if this creature attacked this turn and only once each turn.)",
+    "keywords": [
+      "Boast",
+      "Deathtouch"
     ]
   },
   "efc6eea1-9872-47e5-a3bc-3c8c1b9705be": {
@@ -42725,6 +43094,23 @@
     "oracle_text": "Haste (This creature can attack and {T} as soon as it comes under your control.)",
     "keywords": [
       "Haste"
+    ]
+  },
+  "feee9327-b937-46ba-a2aa-6c015ab6cdd5": {
+    "id": "feee9327-b937-46ba-a2aa-6c015ab6cdd5",
+    "set": "m11",
+    "layout": "normal",
+    "name": "Primeval Titan",
+    "type_line": "Creature — Giant",
+    "mana_cost": "{4}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "6",
+    "toughness": "6",
+    "oracle_text": "Trample\nWhenever this creature enters or attacks, you may search your library for up to two land cards, put them onto the battlefield tapped, then shuffle.",
+    "keywords": [
+      "Trample"
     ]
   },
   "fefbf149-f988-4f8b-9f53-56f5878116a6": {

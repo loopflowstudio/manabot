@@ -17,6 +17,7 @@ use crate::{
         cast_permission::PlayRoute,
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
+        mana::{fixed_output, scale_mana_choices},
         payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
@@ -263,9 +264,12 @@ impl Game {
                 }
                 if ability.is_simple_mana_tap() {
                     let name = self.observed_object_name(self.permanent_object(*permanent)?);
+                    let factor = self.tap_multiplier(*player, *permanent);
+                    let mut choices = ability.mana_choices()?;
+                    scale_mana_choices(&mut choices, factor);
                     return Some(format!(
                         "Tap {name} for {}",
-                        mana_choices_description(&ability.mana_choices()?)
+                        mana_choices_description(&choices)
                     ));
                 }
                 if !ability.has_grantor_cost() {
@@ -324,7 +328,7 @@ impl Game {
                 Some(format!("Tap {name} to pay {}", tap_payments_text(&options)))
             }
             // A fixed source tapped while an announced or resolution mana cost is paid.
-            Action::TapForMana { permanent, .. }
+            Action::TapForMana { player, permanent }
                 if (self.state.suspended_decision.is_none()
                     && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))))
                     || matches!(
@@ -334,7 +338,8 @@ impl Game {
                     ) =>
             {
                 let name = self.observed_object_name(self.permanent_object(*permanent)?);
-                let output = crate::flow::mana::fixed_output(&self.characteristics(*permanent));
+                let mut output = fixed_output(&self.characteristics(*permanent));
+                output.scale(self.tap_multiplier(*player, *permanent));
                 Some(format!("Tap {name} for {}", mana_description(&output)))
             }
             Action::TurnFaceUp { object, .. } => Some(format!(
@@ -1143,7 +1148,9 @@ impl Game {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
-                    self.has_legal_activation_x(player, permanent_id, ability_index, ability)
+                    self.legal_activation_x_values(player, permanent_id, ability_index, ability)
+                        .next()
+                        .is_some()
                 } else {
                     // The target check above priced each candidate after its reduction.
                     self.activation_priced_by_targets(player, ability)

@@ -1087,6 +1087,15 @@ pub enum ReplacementEffect {
         #[serde(default, skip_serializing_if = "Actor::is_any")]
         who: Actor,
     },
+    /// "If [who] tap a [predicate] for mana, it produces `multiplier` times as
+    /// much of that mana instead" (CR 614.1, Nyxbloom Ancient). Every matching
+    /// replacement multiplies the tapped permanent's own production before
+    /// triggered mana abilities add their bonuses (CR 106.12a).
+    MultiplyTappedMana {
+        who: Actor,
+        predicate: CardPredicate,
+        multiplier: u8,
+    },
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.
     MultiplyTokens {

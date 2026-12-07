@@ -3,7 +3,7 @@
 use super::{
     game::{ActivationSource, CastChoices, Game},
     layers::matches_view,
-    statics::{Asker, Characteristics},
+    statics::{Asker, LayerBoard},
 };
 use crate::state::{
     ability::EffectValue,
@@ -340,65 +340,61 @@ impl Game {
 
     pub(super) fn price_activation_cost(
         &self,
+        board: &LayerBoard,
         id: PermanentId,
-        view: &Characteristics,
         ability: &ActivatedAbilityDefinition,
-        has_modifiers: bool,
+        cost: ManaCost,
     ) -> ManaCost {
         let permanent = self.live_permanent(id);
         let player = permanent.controller;
         let object = permanent.object;
-        let board = has_modifiers.then(|| self.layer_board());
-        let battlefield = board.iter().flat_map(|board| {
-            board.play_rules[player.0]
-                .activation_cost_modifiers
-                .iter()
-                .filter_map(|source| {
-                    let modifier = &source.modifier;
-                    if modifier.target.is_some()
-                        || !matches!(modifier.change, CostChange::Reduce { .. })
-                    {
-                        return None;
+        let battlefield = board.play_rules[player.0]
+            .activation_cost_modifiers
+            .iter()
+            .filter_map(|source| {
+                let modifier = &source.modifier;
+                if modifier.target.is_some()
+                    || !matches!(modifier.change, CostChange::Reduce { .. })
+                {
+                    return None;
+                }
+                let subject = match &modifier.subject {
+                    CostSubject::Activated {
+                        source: predicate,
+                        ability: kind,
+                        other,
+                    } => {
+                        kind.is_none_or(|kind| ability.is_kind(kind))
+                            && !(*other && source.object == object)
+                            && {
+                                let asker = self.object_predicate_source(
+                                    Asker::Source(source.object),
+                                    predicate,
+                                    |id| Some(board.view(id)),
+                                );
+                                matches_view(self, id, predicate, board.view(id), asker)
+                            }
                     }
-                    let subject = match &modifier.subject {
-                        CostSubject::Activated {
-                            source: predicate,
-                            ability: kind,
-                            other,
-                        } => {
-                            kind.is_none_or(|kind| ability.is_kind(kind))
-                                && !(*other && source.object == object)
-                                && {
-                                    let asker = self.object_predicate_source(
-                                        Asker::Source(source.object),
-                                        predicate,
-                                        |id| Some(board.view(id)),
-                                    );
-                                    matches_view(self, id, predicate, view, asker)
-                                }
-                        }
-                        CostSubject::ThisActivated { ability: kind } => {
-                            source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
-                        }
-                        CostSubject::This | CostSubject::Spells { .. } => false,
-                    };
-                    if !subject
-                        || !self.modifier_condition(modifier, source.controller, source.object)
-                    {
-                        return None;
+                    CostSubject::ThisActivated { ability: kind } => {
+                        source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
                     }
-                    mana_reduction(&modifier.change, |value| {
-                        self.bound_value(value, source.controller, Some(source.object), None)
-                    })
+                    CostSubject::This | CostSubject::Spells { .. } => false,
+                };
+                if !subject || !self.modifier_condition(modifier, source.controller, source.object)
+                {
+                    return None;
+                }
+                mana_reduction(&modifier.change, |value| {
+                    self.bound_value(value, source.controller, Some(source.object), None)
                 })
-        });
+            });
         let power_up = (ability.restrictions.power_up
             && permanent.entered_this_turn(self.state.turn.turn_number))
         .then(|| self.copiable_printed(object).mana_cost.as_ref())
         .flatten()
         .map(|cost| (cost.clone(), 0));
         fold_mana_cost(
-            ability.mana_cost.clone(),
+            cost,
             iter::empty(),
             power_up
                 .into_iter()

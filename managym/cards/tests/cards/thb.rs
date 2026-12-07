@@ -114,3 +114,242 @@ fn terror_of_mount_velus_grants_no_extra_damage_steps_to_a_double_striker() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 10);
 }
+
+/// Nyxbloom Ancient triples a land's mana and a mana creature's mana alike.
+#[test]
+fn nyxbloom_ancient_triples_land_and_creature_mana() {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Llanowar Elves", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGG"));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGGGGG"));
+}
+
+/// An opponent's Nyxbloom Ancient does not triple your mana.
+#[test]
+fn nyxbloom_ancient_only_triples_its_controllers_mana() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(1, "Nyxbloom Ancient");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}
+
+/// A Forest can pay {2}{R} with Chromatic Lantern's grant while its
+/// controller has Nyxbloom. Removing that Nyxbloom in a fork leaves only
+/// the opponent's replacement, so the same Forest produces one mana.
+#[test]
+fn nyxbloom_payment_offer_follows_the_replacement_in_each_game() {
+    use crate::support::game::{five_color_unfunded_setup, move_card, move_to_hand};
+    use crate::support::inspect::{can_cast, card_of};
+    use managym::state::{game_object::PlayerId, mana::Mana, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Nyxbloom Ancient");
+    let nyxbloom = s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let source = card_of(&s, nyxbloom);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    assert!(can_cast(&s, ogre));
+
+    let mut fork = s.clone();
+    move_card(&mut fork, source, ZoneType::Graveyard);
+    fork.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&fork, ogre));
+    assert_eq!(fork.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGG"));
+}
+
+/// CR 614.1: two Nyxbloom Ancients multiply, so one Forest taps for nine.
+#[test]
+fn two_nyxbloom_ancients_multiply_a_tap_ninefold() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        Mana::parse("GGGGGGGGG")
+    );
+}
+
+/// Kinnan's bonus is added after the tap's mana is tripled and is not
+/// itself tripled (CR 106.12a): three from the elf plus one.
+#[test]
+fn nyxbloom_ancient_triples_before_kinnan_adds_its_bonus() {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&[
+        "Nyxbloom Ancient",
+        "Kinnan, Bonder Prodigy",
+        "Llanowar Elves",
+    ]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+}
+
+/// CR 614.1: an automatic payment that taps a choice-mana source scales its
+/// output once. One Nyxbloom Ancient turns Chromatic Lantern's mana into three,
+/// so paying {G} leaves two, never eight.
+#[test]
+fn nyxbloom_ancient_scales_an_automatic_payment_once() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::{cast, pay_rest};
+    let mut s =
+        five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern", "Llanowar Elves"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let birds = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    s.game_mut().state.permanents[birds]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Llanowar Elves");
+    pay_rest(&mut s);
+    assert!(s.game().state.permanents[birds].as_ref().unwrap().tapped);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
+/// CR 106.6 + 614.1: tripled mana keeps the tapped source's origin and its
+/// spending restriction on every unit. A Powerstone under Nyxbloom Ancient
+/// makes three restricted {C}, all credited to the Powerstone.
+#[test]
+fn nyxbloom_ancient_triples_restricted_mana_keeping_origin() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    let nyx = s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, stone, 0);
+    // A mana ability surfaces its single printed mode as a Modal choice.
+    s.step_action(0);
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 3);
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 0);
+    let class = pool.classes()[0].0.clone();
+    let origins: Vec<_> = pool.origins(Some(&class), Color::Colorless).collect();
+    assert_eq!(origins.len(), 3);
+    let stone_object = s.game().state.permanents[stone].as_ref().unwrap().object;
+    let nyx_object = s.game().state.permanents[nyx].as_ref().unwrap().object;
+    for origin in origins {
+        let origin = origin.expect("every unit has an origin");
+        assert_eq!(origin.object, stone_object);
+        assert_ne!(origin.object, nyx_object);
+    }
+}
+
+/// CR 106.12a: Nyxbloom Ancient affects only a permanent tapped for mana via
+/// {T}. Ramos's counter-removal mana ability makes its printed ten mana.
+#[test]
+fn nyxbloom_ancient_does_not_multiply_a_non_tap_mana_ability() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Ramos, Dragon Engine"]);
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let ramos = s.force_permanent_on_battlefield(0, "Ramos, Dragon Engine");
+    crate::support::game::set_counters(&mut s, ramos, CounterKind::PlusOnePlusOne, 5);
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, ramos, 0);
+    s.step_action(0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
+}
+
+/// CR 106.12a + 614.1: tapping an any-color source by hand under one
+/// Nyxbloom Ancient asks for the color once and floats three of it.
+#[test]
+fn nyxbloom_ancient_manual_any_color_tap_floats_three_of_the_chosen_color() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    s.game_mut().state.permanents[lantern]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, lantern, 0);
+    // WUBRG order: mode 4 is green.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GGG")
+    );
+}
