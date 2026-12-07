@@ -7,6 +7,7 @@ Scopes retain the established inference preparation and forward modes.
 from collections.abc import Iterator
 from contextlib import ExitStack, closing, contextmanager
 from dataclasses import dataclass
+import os
 from typing import cast
 
 import numpy as np
@@ -95,7 +96,16 @@ class CollectionSession:
             raise ValueError("collector and inference policy devices differ")
         with ExitStack() as stack:
             if isinstance(policy, ScenePolicy):
-                inference = stack.enter_context(closing(policy.scene_inference()))
+                # Scene is still a trial. An explicit opt-in leaves the v11
+                # default (including its eager override) unchanged.
+                inference = stack.enter_context(
+                    closing(
+                        SceneInference(
+                            policy,
+                            compile_board=os.getenv("MANABOT_TORCH_COMPILE") == "1",
+                        )
+                    )
+                )
             else:
                 # Cache the catalog in the same precision as collection forwards.
                 with forward_precision(self.precision, self.device):
