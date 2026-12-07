@@ -43,6 +43,30 @@ eligible Q-lift counts, terminal fraction, and realized plies by turn phase.
 Use the four native-v4 run IDs in `Core confirmation` below to
 reproduce the table with [the documented command](../README.md#strong-policy-search-meta-sweep-and-attribution).
 
+## Selective search
+
+Skip search during mana payments. On the matched Blackwell panel this saved
+17% of mean decision time and 11% at p95, with a paired score difference of
++1.0 pp [−1.6, +3.6] against sampled u1868. TLA improved by two wins and FDN
+tied its all-search reference. The other restricted arms tested so far
+removed useful search opportunities. In particular, main sequencing
+contained the most first divergences in the native-v4 comparison, but
+keeping only main sequencing gave up 10.9 pp on this panel.
+
+Each arm used the same 24 fresh deals per set and the same Blackwell rental.
+The ungated reference used end-of-turn at β = 0.05 with 32 worlds per offer.
+Intervals bootstrap the 48 deals.
+
+| Searched decisions | TLA | FDN | Pooled score [95% CI] | Paired difference [95% CI], pp | Mean / p95 decision s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All eligible | 63.5% | 54.2% | 58.9% [54.2, 63.5] | — | 0.208 / 0.839 |
+| All except mana payments | 65.6% | 54.2% | 59.9% [54.7, 65.1] | +1.0 [−1.6, +3.6] | 0.173 / 0.747 |
+| Main sequencing only | 51.0% | 44.8% | 47.9% [43.8, 52.1] | −10.9 [−15.1, −6.8] | 0.080 / 0.442 |
+| Combat and stack only | 54.2% | 51.0% | 52.6% [49.5, 56.2] | −6.2 [−11.5, −1.5] | 0.063 / 0.344 |
+
+The gates overlap. A difference measures turning search off outside that
+gate as a whole.
+
 ## Beta screen
 
 Carry **β = 0.05** into the allocation and depth comparisons. With 32 worlds
@@ -201,6 +225,12 @@ over sampled u1868. The most uncertain comparison is against the two
 β = 0.02 controls because the screen chose the winner on only 32 deals.
 Pool the fresh sets for the headline and show both set scores. The study
 cap remains USD 20. The first six-shard L40S pack has a USD 3.00 cap.
+
+If skipping mana payments preserves strength in the gate panel, compare
+that gate with all-search against native-v4 on the original 32 confirmation
+deals per set on L40S. We expect the timing gain to carry over and the
+paired score to stay close. Different opponent play could make mana
+choices more consequential. This comparison shares the USD 20 study cap.
 
 ## Run notes
 
