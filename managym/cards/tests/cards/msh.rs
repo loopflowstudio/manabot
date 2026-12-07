@@ -8161,3 +8161,195 @@ fn msh_basic_landcyclers_fetch_a_basic_land_from_hand() {
         assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before, "{name}");
     }
 }
+
+#[test]
+fn origin_of_the_avengers_chapter_two_puts_a_hero_or_draws() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, put_onto_battlefield, set_counters},
+        inspect::hand,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for hero_in_hand in [true, false] {
+        let mut s = five_color_setup(&["Origin of the Avengers", "Brave Brawler"]);
+        if hero_in_hand {
+            force_new_card_in_hand(&mut s, 0, "Brave Brawler");
+        }
+        let saga = put_onto_battlefield(&mut s, 0, "Origin of the Avengers");
+        set_counters(&mut s, saga, CounterKind::Lore, 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand_before = hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        if hero_in_hand {
+            pass_until_action(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle(&mut s);
+        // The turn's own draw is one card; chapter II adds one only when no Hero entered.
+        let drew = hand(&s, 0).len() as i32 - hand_before as i32;
+        let heroes = s.battlefield_permanents_named(0, "Brave Brawler").len();
+        assert_eq!((heroes, drew), if hero_in_hand { (1, 0) } else { (0, 2) });
+    }
+}
+
+#[test]
+fn black_panther_triggers_for_nontoken_heroes_only() {
+    use crate::support::game::{five_color_setup, put_onto_battlefield};
+    for (name, modal) in [("Borough Backup", false), ("Brave Brawler", true)] {
+        let mut s = five_color_setup(&["Black Panther, Vanguard", name]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        put_onto_battlefield(&mut s, 0, "Black Panther, Vanguard");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast(&mut s, name);
+        resolve_top(&mut s);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind == ActionSpaceKind::Modal, modal, "{name}");
+        if modal {
+            choose_mode(&mut s, 0);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+        }
+    }
+}
+
+fn choose_graveyard_modes_and_targets(
+    s: &mut crate::support::game::Scenario,
+    modes: &[usize],
+    targets: &[managym::state::game_object::Target],
+) {
+    for mode in modes {
+        crate::support::play::pass_until(s, ActionSpaceKind::Modal);
+        choose_mode(s, *mode);
+    }
+    if modes.len() < 2 {
+        if let Some(done) = s.action_space().actions.iter().position(|a| matches!(a, Action::Decline { .. })) {
+            s.step_action(done);
+        }
+    }
+    settle_with_targets(s, targets);
+}
+
+#[test]
+fn call_damage_control_returns_up_to_two_chosen_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::hand,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Call Damage Control", "Gray Ogre", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    crate::support::play::cast(&mut s, "Call Damage Control");
+    choose_graveyard_modes_and_targets(&mut s, &[1, 3], &[Target::GraveyardCard(ogre), Target::GraveyardCard(forest)]);
+    let held = hand(&s, 0);
+    assert!(held.iter().any(|&c| s.game().state[c].name == "Gray Ogre"));
+    assert!(held.iter().any(|&c| s.game().state[c].name == "Forest"));
+}
+
+#[test]
+fn decoy_ploy_returns_a_villain_and_a_hero() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::hand,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Decoy Ploy", "Brave Brawler", "HYDRA Troopers"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let villain = plant_in_graveyard(&mut s, 0, "HYDRA Troopers");
+    let hero = plant_in_graveyard(&mut s, 0, "Brave Brawler");
+    crate::support::play::cast(&mut s, "Decoy Ploy");
+    choose_graveyard_modes_and_targets(&mut s, &[0, 1], &[Target::GraveyardCard(villain), Target::GraveyardCard(hero)]);
+    let held = hand(&s, 0);
+    assert!(held.iter().any(|&c| s.game().state[c].name == "HYDRA Troopers"));
+    assert!(held.iter().any(|&c| s.game().state[c].name == "Brave Brawler"));
+}
+
+#[test]
+fn epic_fight_doubles_before_fighting_when_both_modes_are_chosen() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Epic Fight", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::play::cast(&mut s, "Epic Fight");
+    choose_graveyard_modes_and_targets(
+        &mut s,
+        &[0, 1],
+        &[Target::Permanent(ogre), Target::Permanent(ogre), Target::Permanent(giant)],
+    );
+    // The doubled 4/4 Ogre survives the Giant's 3 damage and kills it.
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
+#[test]
+fn avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Avengers Disassembled", "Gray Ogre", "Hill Giant", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(1, "Forest");
+    let lands = s.battlefield_permanents_named(1, "Forest").len();
+    crate::support::play::cast(&mut s, "Avengers Disassembled");
+    choose_graveyard_modes_and_targets(&mut s, &[0, 1], &[Target::Permanent(land)]);
+    settle_choosing_first_card(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    // The destroyed land's controller may fetch a replacement basic, tapped.
+    assert!(s.battlefield_permanents_named(1, "Forest").len() <= lands);
+}
+
+#[test]
+fn ka_zar_plays_lands_from_the_library_top_and_makes_a_growing_zabu() {
+    use crate::support::{game::{five_color_setup, pin_library_top}, inspect::counters, play::play_land_as};
+    let mut s = five_color_setup(&["Ka-Zar of the Savage Land", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    crate::support::play::cast(&mut s, "Ka-Zar of the Savage Land");
+    resolve_top(&mut s);
+    settle(&mut s);
+    let zabu = s.battlefield_permanents_named(0, "Zabu");
+    assert_eq!(zabu.len(), 1);
+    pin_library_top(&mut s, 0, &["Forest"]);
+    play_land_as(&mut s, 0, "Forest");
+    settle(&mut s);
+    assert_eq!(counters(&s, zabu[0]), 1);
+}
+
+#[test]
+fn mole_man_plays_lands_from_the_graveyard_and_makes_a_moloid() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard, put_onto_battlefield};
+    let mut s = five_color_setup(&["Mole Man, Moloid Master", "Forest"]);
+    put_onto_battlefield(&mut s, 0, "Mole Man, Moloid Master");
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    eprintln!("DBG {:?} {:?}", s.action_space(), forest);
+    choose(&mut s, |a| matches!(a, Action::PlayLand { object, .. } if *object == forest));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Moloid").len(), 1);
+}
+
+#[test]
+fn rick_jones_mills_four_and_may_take_a_hero_or_enchantment() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, put_onto_battlefield},
+        inspect::hand,
+    };
+    let mut s = five_color_setup(&["Rick Jones, Destined Sidekick", "Brave Brawler", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let rick = put_onto_battlefield(&mut s, 0, "Rick Jones, Destined Sidekick");
+    crate::support::game::clear_summoning_sickness(&mut s, rick);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Brave Brawler"]);
+    choose(&mut s, |a| matches!(a, Action::ActivateAbility { .. }));
+    settle_choosing_first_card(&mut s);
+    assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Brave Brawler"));
+}

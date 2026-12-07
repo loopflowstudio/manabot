@@ -1,4 +1,6 @@
 //! Marvel Super Heroes.
+use std::sync::Arc;
+
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, CastFrom, CastWindow, AttackedKind, CompareOp, Condition,
@@ -19,7 +21,7 @@ use managym_state::{
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
-    permission::{PlayDuration, PlayTerms},
+    permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
@@ -6240,6 +6242,15 @@ fn composing_cards() -> Vec<CardDefinition> {
         hydra_troopers(),
         rapid_rescue(),
         restorative_technique(),
+        avengers_disassembled(),
+        black_panther_vanguard(),
+        call_damage_control(),
+        decoy_ploy(),
+        epic_fight(),
+        ka_zar(),
+        mole_man(),
+        origin_of_the_avengers(),
+        rick_jones(),
     ]
 }
 
@@ -6502,4 +6513,316 @@ fn restorative_technique() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn avengers_disassembled() -> CardDefinition {
+    let land = || TargetSpec::permanent(CardPredicate::card_type(CardType::Land));
+    CardDefinition {
+        key: "msh.avengers_disassembled",
+        scryfall_id: "72d3e750-870b-497d-80d7-e3df097db554",
+        printed: PrintedCharacteristics {
+            name: "Avengers Disassembled".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
+            types: sorcery(),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                modes: vec![
+                    vec![Effect::deal_damage(
+                        3,
+                        ObjectSelector::each(ObjectClause::creature()),
+                    )],
+                    vec![on_target(
+                        land(),
+                        vec![
+                            Effect::destroy(ObjectSelector::Target(land())),
+                            Effect::choose_one(vec![
+                                vec![Effect::ForPlayer {
+                                    player: PlayerSelector::TargetController,
+                                    effects: vec![Effect::search_library(
+                                        CardPredicate::basic_land(),
+                                        1.into(),
+                                        vec![move_tapped(
+                                            ObjectSelector::Selected,
+                                            ZoneType::Battlefield,
+                                        )],
+                                    )],
+                                }],
+                                vec![],
+                            ]),
+                        ],
+                    )],
+                ],
+                ..Default::default()
+            })],
+            text_box: "Choose one or both \u{2014}\n\u{2022} Avengers Disassembled deals 3 damage to each creature.\n\u{2022} Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn black_panther_vanguard() -> CardDefinition {
+    legendary_creature(
+        "msh.black_panther_vanguard",
+        "9e308f77-206b-4c9d-bfba-f4c476ea574a",
+        "Black Panther, Vanguard",
+        "{2}{G}{W}",
+        &["Human", "Warrior", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(hero().and_not(CardPredicate::token())),
+                TriggerProgram::Modes(Modes {
+                    modes: vec![
+                        vec![Effect::create_tokens("token.soldier_1_1_w", 1)],
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::each_you_control(CardPredicate::creature()),
+                            Modification::pump(1, 1),
+                        )],
+                    ],
+                    ..Default::default()
+                }),
+            )],
+            text_box: "Whenever another nontoken Hero you control enters, choose one \u{2014}\n\u{2022} Create a 1/1 white Soldier creature token.\n\u{2022} Creatures you control get +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn return_graveyard_card(predicate: CardPredicate) -> Vec<Effect> {
+    let spec = TargetSpec::graveyard_card_you_own(predicate);
+    vec![on_target(
+        spec.clone(),
+        vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+    )]
+}
+
+fn call_damage_control() -> CardDefinition {
+    CardDefinition {
+        key: "msh.call_damage_control",
+        scryfall_id: "de1ed886-c33b-4cfd-8442-944cec654a8b",
+        printed: PrintedCharacteristics {
+            name: "Call Damage Control".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: sorcery(),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 0,
+                up_to: Some(2.into()),
+                modes: [CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Land]
+                    .into_iter()
+                    .map(|kind| return_graveyard_card(CardPredicate::card_type(kind)))
+                    .collect(),
+                ..Default::default()
+            })],
+            text_box: "Choose up to two. Return those cards from your graveyard to your hand.\n\u{2022} Target artifact card.\n\u{2022} Target creature card.\n\u{2022} Target enchantment card.\n\u{2022} Target land card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn decoy_ploy() -> CardDefinition {
+    CardDefinition {
+        key: "msh.decoy_ploy",
+        scryfall_id: "d8719b74-48ef-4f68-b59a-949edd644ddc",
+        printed: PrintedCharacteristics {
+            name: "Decoy Ploy".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: instant(),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                modes: vec![
+                    return_graveyard_card(CardPredicate::subtype("Villain")),
+                    return_graveyard_card(hero()),
+                ],
+                ..Default::default()
+            })],
+            text_box: "Choose one or both \u{2014}\n\u{2022} Return target Villain card from your graveyard to your hand.\n\u{2022} Return target Hero card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn epic_fight() -> CardDefinition {
+    let double = |spec: TargetSpec| {
+        let power = ObjectSelector::Target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
+        let toughness = ObjectSelector::Target(spec.clone()).property(ObjectProperty::Toughness, Aggregate::Sum);
+        Effect::until_end_of_turn(
+            ObjectSelector::Target(spec),
+            Modification::ModifyPt { power, toughness },
+        )
+    };
+    CardDefinition {
+        key: "msh.epic_fight",
+        scryfall_id: "d521b80b-4b0b-4d69-bd95-4c83feaf2145",
+        printed: PrintedCharacteristics {
+            name: "Epic Fight".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: sorcery(),
+            spell_effects: vec![Effect::Modal(Modes {
+                min: 1,
+                up_to: Some(2.into()),
+                modes: vec![
+                    vec![on_target(
+                        TargetSpec::creature(),
+                        vec![double(TargetSpec::creature())],
+                    )],
+                    vec![
+                        on_target(TargetSpec::creature_you_control(), vec![]),
+                        on_target(
+                            TargetSpec::creature_opponent_controls(),
+                            // Named by spec: clause numbers span both modes when both are chosen.
+                            vec![Effect::Fight {
+                                first: ObjectSelector::Target(TargetSpec::creature_you_control()),
+                                second: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                            }],
+                        ),
+                    ],
+                ],
+                ..Default::default()
+            })],
+            text_box: "Choose one or both \u{2014}\n\u{2022} Double target creature's power and toughness until end of turn.\n\u{2022} Target creature you control fights target creature an opponent controls. (Each deals damage equal to its power to the other.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "You may play lands from [scope]": a land predicate matches no spell, so
+/// the permission offers land plays only.
+fn land_play(scope: PlayScope) -> StaticAbility {
+    StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+        scope,
+        PlayTerms {
+            play_lands: true,
+            predicate: CardPredicate::card_type(CardType::Land),
+            ..PlayTerms::default()
+        },
+    )))
+}
+
+fn ka_zar() -> CardDefinition {
+    legendary_creature(
+        "msh.ka_zar_of_the_savage_land",
+        "caf70fc5-87a0-4b4d-bedd-74dd09569bed",
+        "Ka-Zar of the Savage Land",
+        "{4}{G}",
+        &["Human", "Barbarian", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::LookAtLibraryTop,
+                land_play(PlayScope::LibraryTop { owner: Actor::You }),
+            ],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.zabu", 1)])],
+            text_box: "You may look at the top card of your library any time.\nYou may play lands from the top of your library.\nWhen Ka-Zar enters, create Zabu, a legendary 2/2 green Cat creature token with \"Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on Zabu.\"".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mole_man() -> CardDefinition {
+    legendary_creature(
+        "msh.mole_man_moloid_master",
+        "1b406cc5-75c9-430a-83a2-de0f2a8aeae6",
+        "Mole Man, Moloid Master",
+        "{2}{G}",
+        &["Human", "Villain"],
+        (1, 1),
+        PrintedCharacteristics {
+            statics: vec![land_play(PlayScope::Zone {
+                zone: ZoneType::Graveyard,
+                owner: Actor::You,
+            })],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::create_tokens("token.moloid", 1)],
+            )],
+            text_box: "You may play lands from your graveyard.\nLandfall \u{2014} Whenever a land you control enters, create a 1/1 green Minion creature token named Moloid with \"Whenever this token attacks, you may mill a card.\"".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn origin_of_the_avengers() -> CardDefinition {
+    CardDefinition {
+        key: "msh.origin_of_the_avengers",
+        scryfall_id: "9b0701e8-e365-425a-b897-92f4df9edcb8",
+        printed: PrintedCharacteristics {
+            name: "Origin of the Avengers".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(1, vec![Effect::Scry { count: 2 }]),
+                Ability::chapter(
+                    2,
+                    vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate {
+                            card_type: Some(CardType::Creature),
+                            max_mana_value: Some(3),
+                            ..hero()
+                        },
+                        0,
+                        1.into(),
+                        vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield)],
+                        vec![Effect::draw_cards(1.into())],
+                    )],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} Scry 2.\nII \u{2014} You may put a Hero creature card with mana value 3 or less from your hand onto the battlefield. If you don't, draw a card.\nIII \u{2014} Put a +1/+1 counter on each creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rick_jones() -> CardDefinition {
+    legendary_creature(
+        "msh.rick_jones_destined_sidekick",
+        "29bffd7c-73be-4185-976b-36a42a4512fe",
+        "Rick Jones, Destined Sidekick",
+        "{G}",
+        &["Human", "Advisor"],
+        (0, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::MillCards {
+                        count: 4.into(),
+                        target: None,
+                        player: None,
+                    },
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate {
+                            any_of: vec![hero(), CardPredicate::card_type(CardType::Enchantment)],
+                            ..Default::default()
+                        },
+                        0,
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "{3}, {T}: Mill four cards. You may put a Hero or enchantment card from among those cards into your hand. (To mill four cards, put the top four cards of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
 }
