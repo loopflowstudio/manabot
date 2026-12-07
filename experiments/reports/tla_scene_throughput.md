@@ -1054,22 +1054,37 @@ then concatenating them. It reads only selected native value slices and still
 interns program and printing references in decision order. Collection and
 learning use the same implementation.
 
-An interleaved host-only replay on an Apple M4 Max compared against the
+An interleaved ABBA host-only replay (`old, new, new, old` × 5 rounds of four
+calls after one warmup call) on an Apple M4 Max compared against the
 bulk-integer preparer at `e9c328c7a3`. All 37 prepared arrays, dtypes and
 checked schedule metadata matched on each of the eight Blackwell captures
 from the receipt above. Median preparation time fell from 39.00 to 25.55 ms
 at 234 rows (−34.5%) and from 32.29 to 22.37 ms at 128 rows (−30.7%). It
 fell by 14.9–39.2% at 4–64 rows, and was unchanged at two rows (2.09 vs
-2.07 ms). The replay measures host preparation, excluding transfer and model
-execution. Keep the vectorized default. Combined Blackwell throughput and the
-gap to a settled v11 control are still unmeasured.
+2.07 ms). The log retained medians only without per-sample spread or host
+load, and measures host preparation excluding transfer, Linux/EPYC CPU
+behavior, and model execution. Keep the vectorized default. Combined
+Blackwell throughput and the gap to a settled v11 control are still
+unmeasured.
 
 A separate paired CPU smoke ran a complete two-stream update of the tiny
-Gray Ogre fixture (seed 609, width 16, one board layer). Both arms collected
-185 decisions across two games and took 41 optimizer steps. Game outcome and
-settings digests, raw and EMA weights, learner tensors, and sampling tensors
-matched exactly. The first arm also paid cold engine and framework costs, so
-its per-phase timings are a smoke receipt, not a throughput estimate.
+Gray Ogre fixture (seed 609, width 16, one board layer; `host_load_1m` 23.2
+and 24.8). Both arms collected 185 decisions across two games and took 41
+optimizer steps. All 507 saved tensor digests (84 raw, 84 EMA, 337 learner,
+2 sampling) plus game outcome and settings digests matched identically. The
+first arm also paid cold engine and framework costs, so its per-phase
+timings are a smoke receipt, not a throughput estimate.
+
+Post-vectorization `cProfile` on the 234-row Blackwell capture
+(`prep-rows-8.npz`, 20 calls = 28.9 ms/chunk, ~159k Python calls/chunk on
+M4 Max) shows substantial residual Python overhead in `manabot/scene/input.py`:
+`prepare_graph` accounts for 82.6% of total time — including list
+`extend`/`append` and generator expressions (32.5%), `ProgramRanges.native_reference`
+(19.5%, 7.7k calls/chunk), `ProgramRanges.printing` (13.6%, 10.7k calls/chunk),
+and NumPy `_promote_fields` (9.8%, 466 calls/chunk from concatenating 234
+structured-array slices of one `PackedScenes` batch) — while
+`ProgramRanges.table` accounts for 16.9% (including 10.7% in uncached
+`ProgramCatalog.bind`).
 
 #### December 7 runtime program cache
 
@@ -1080,27 +1095,41 @@ Printing caching was unchanged. The 128- and 234-decision captures share 141 of
 the larger batch's 323 contextual spans. Those hits avoided 3,483 of 10,998
 contextual tokens, since a new span can still require encoding its full program.
 
-Paired CUDA BF16 replay on one L40S (`0e81c1d77f2f`, Torch `2.15.0+cu132`),
-using the retained Blackwell TLA captures and w384l8 m4 at each program depth.
-Each number is the median of four interleaved replays after discarding the
-first pair. The timer includes host preparation, device transfer, and runtime
-and printing program encoding for the 234-decision batch. It excludes the
-board scorer, action selection, and learning.
+Paired CUDA BF16 replay on one L40S (`0e81c1d77f2f`, SM 8.9, Torch
+`2.15.0+cu132`, single attempt `9b5ba9dfb863`; GPU UUID not logged), using
+the retained Blackwell TLA captures and w384l8 m4 at each program depth.
+Each number is the median (and min–max spread) of four alternating
+interleaved replays after discarding the first pair, with CUDA
+synchronization bracketing each call. The timer includes host preparation
+(with the vectorized preparer active), device transfer, and runtime and
+printing program encoding for the 234-decision batch. It excludes the board
+scorer, action selection, and learning.
 
-| Previous chunk | p2 uncached → trial | p6 uncached → trial |
+| Previous chunk | p2 uncached → trial (post-warmup range) | p6 uncached → trial (post-warmup range) |
 | --- | ---: | ---: |
-| None | 47.22 → 47.40 ms | 79.56 → 79.65 ms |
-| 128-decision capture | 31.76 → 35.65 ms (+12.3%) | 49.15 → 53.25 ms (+8.4%) |
-| Identical 234-decision capture | 26.28 → 22.28 ms (−15.2%) | 35.61 → 23.06 ms (−35.3%) |
+| None | 47.22 → 47.40 ms (`46.52–58.84` vs `46.75–51.05`) | 79.56 → 79.65 ms (`79.18–79.79` vs `79.43–80.10`) |
+| 128-decision capture | 31.76 → 35.65 ms (+12.3%, `31.65–31.90` vs `35.43–35.89`) | 49.15 → 53.25 ms (+8.4%, `49.10–49.28` vs `52.97–55.86`) |
+| Identical 234-decision capture | 26.28 → 22.28 ms (−15.2%, `26.25–26.50` vs `22.17–22.46`) | 35.61 → 23.06 ms (−35.3%, `35.47–35.69` vs `22.95–23.34`) |
+
+Because priming also warms the printing cache, the identical-capture row
+isolates steady-state (printing-warm) cost on L40S at 234 rows: the
+zero-encode trial spends ~22.3–23.1 ms in vectorized host preparation,
+transfer, and cache lookup, while uncached adds ~4.0 ms at p2 and ~12.5 ms
+at p6 for eager runtime `encode_programs` (+8.5 ms p6-vs-p2 gap on L40S,
+consistent with the +9.8 ms/step gap on Blackwell). In the mixed partial
+case, per-chunk cache keying and repacking added ~4 ms of CPU overhead,
+producing non-overlapping slowdowns in all four post-warmup pairs at both
+depths.
 
 On the same GPU, both depths passed cold, partial and warm collection-to-learner
 parity before and after a fused Adam step, then reopened the updated checkpoint.
 Across the full and regrouped cases, legal log-probability errors were at most
-0.000093 and critic errors at most 0.00319. The mixed-cache path lost time even
-with meaningful token reuse. The identical replay skips encoding but does not
-establish that full hits are common in live collection. Neither the capture
-replay nor the parity fixture measures packed training or the 1.15× target
-against a settled v11 control.
+0.0000927 (`9.27e-5`) and critic errors at most 0.00318 (`3.18e-3`); max
+program-embedding delta in the timed replay was `<= 9.54e-7`. The mixed-cache
+path lost time even with meaningful token reuse. The identical replay skips
+encoding but does not establish that full hits are common in live collection.
+Neither the capture replay nor the parity fixture measures packed training or
+the 1.15× target against a settled v11 control.
 
 Etude `scene_runtime_cache_probe/matched@40902` froze the trial and both captures
 in `770d5ef11bc8`. The probe was quoted at USD 0.53 with a USD 0.72 cap. Its
@@ -1109,63 +1138,80 @@ timing receipts.
 
 ### One compiled graph per attention path across node-kind counts
 
-Exploratory paired replay on an L40S (`f1a736e2a2a1`, Torch `2.15.0+cu132`),
-with the same w384l8-p6-m4 weights and CUDA BF16 board inputs. One and two
-native games exercise the dense and jagged attention paths. Within each
-case, vary the number of numeric rows for one node kind (0, 1, 4) by reassigning
-existing rows without changing edges, attention sequences, or action slots.
-The trial marks each kind's numeric matrix and its scatter destinations as
-sharing a runtime row count. It changes neither the prepared layout nor
-eager execution.
+Exploratory same-host sequential replay on an L40S (`f1a736e2a2a1`, Torch
+`2.15.0+cu132`, attempt `5ea22ab8cc8f`; GPU UUID not logged), with the same
+w384l8-p6-m4 weights and CUDA BF16 board inputs. One and two native games
+exercise the dense and jagged attention paths. Within each case, vary the
+number of numeric rows for one node kind (0, 1, 4) by reassigning existing
+rows without changing edges, attention sequences, or action slots. The trial
+marks each kind's numeric matrix and its scatter destinations as sharing a
+runtime row count. It changes neither the prepared layout nor eager execution.
 
-| Scorer | Dynamo graphs | First call across all six shapes | Median warm board call |
+| Scorer | Dynamo graphs | First call across all six shapes | Median warm board call (6-shape range) |
 | --- | ---: | ---: | ---: |
-| Unmarked, cold | 6 | 144.77 s | 3.477 ms |
-| Marked, cold | 2 | 58.43 s | 3.492 ms |
-| Marked, fresh process with MegaCache | 2 | 38.81 s | 3.511 ms |
+| Unmarked, cold | 6 | 144.77 s | 3.477 ms (`3.443–3.761`) |
+| Marked, cold | 2 | 58.43 s | 3.492 ms (`3.431–3.831`) |
+| Marked, fresh process with MegaCache | 2 | 38.81 s | 3.511 ms (`3.433–3.529`) |
 
 Cold wall time sums the first calls for all shapes, including Inductor and
 the first cache write. Warm time takes the median of the six per-shape
-medians (five synchronized calls each). No cell had graph breaks. Against
-eager BF16, the marked scorer's maximum legal log-probability and critic
-errors were 0.0000254 and 0.00242, the same maxima as the unmarked scorer.
-Its critic was within 0.00237 of the float32 board reference. This fixture
-does not measure the earlier Blackwell full-update cold surcharge, large
-batches, or packed training throughput.
+medians (five synchronized calls each). The three modes ran sequentially in
+separate subprocesses rather than interleaved, and `cold` saw `3.831/3.767 ms`
+on `games=2 rows=0/1` before settling to `3.484 ms` at `rows=4` (`3.507–3.524 ms`
+in `replay`), so warm latency is near parity within tiny-batch sequential
+noise. No cell had graph breaks. Against eager BF16, the marked scorer's
+maximum legal log-probability and critic errors were `0.0000254` and `0.00242`,
+the same maxima as the unmarked scorer. Its critic was within `0.00236`
+(`0.0023605`) of the float32 board reference, closer than eager BF16's
+`0.00290` (`0.0028993`). This 1–2 game board-only fixture does not test
+post-Adam collection-to-learner parity, the earlier Blackwell full-update
+cold surcharge, 256-stream warm latency, or packed training throughput.
 
 MegaCache loaded 54 artifacts into empty Inductor and Triton cache
-directories. The two-game graph hit both the AOT and FX caches. The
-single-game graph still rebuilt, taking 29.44 s versus 30.45 s cold. Cache
-replay is partial even though the cold process saved both graphs before exit.
-Keep the shape annotation in the compiled collection path. Time the
-combined defaults at p2 and p6 against a settled v11 control before claiming
-the 1.15× target.
+directories. The two-game graph hit both the AOT and FX caches (`9.36 s` vs
+`27.96 s` cold). The single-game graph still rebuilt, taking `29.44 s` versus
+`30.45 s` cold. Cache replay is partial even though the cold process saved
+both graphs before exit. Keep the shape annotation in the compiled collection
+path. Time the combined defaults at p2 and p6 against a settled v11 control
+before claiming the 1.15× target.
 
 Etude `scene_column_shape_probe/matched@40902` froze the probe in
-`47156e9942d6` and retained `before.log`, `cold.log`, and `replay.log`.
-It quoted USD 0.53 against a USD 0.64 cap.
+`47156e9942d6` and delivered `before.log`, `cold.log`, and `replay.log`
+(all three SHA-256 verified against `out.json`: `f0a0c60f...`, `cc5a24ef...`,
+`b710c983...`). It quoted USD 0.53 against a USD 0.64 cap.
 
 ### Packed Blackwell comparison stopped at host memory pressure
 
 The follow-up `scene_collection_packed_probe/matched@40902` (snapshot
 `eda0bd449f15`, attempt `16552f92e9ce`) joined the existing
-`rp-pro6000-s8-da31f16992f9` Blackwell. Etude quoted USD 0.18 against a
-USD 0.45 cap. Slot admission did not account for available host memory.
-The new process overlapped seven existing training jobs and the host's
-cgroup recorded two OOM kills. The probe was cancelled and its remaining
-processes were stopped. No new machine was rented. An open GPU slot does
-not establish enough host memory for another training process and its
-cold compiler workers.
+`rp-pro6000-s8-da31f16992f9` Blackwell (`06493130e705`). Etude quoted USD
+0.18 against a USD 0.45 cap. Slot admission did not account for available
+host memory. The new process overlapped seven existing training jobs on the
+64 GB minimum template; two co-located jobs exited 137 and the host's cgroup
+recorded two OOM kills. The probe was cancelled (`exit_code=-15`, `out.json`
+sealed zero files) and its remaining processes were stopped. No new machine
+was rented. An open GPU slot does not establish enough host memory for
+another training process and its cold compiler workers.
 
-The v11 control completed six updates. Updates 4–6 took 0.611 active
-ms/decision (0.554–0.683 across updates), or 66.74 ms/vector step at
-109.28 decisions/step. Dynamo hit the limit in the shared-effects frame
-during update 5. The one full update after that event took 0.592
-ms/decision and 66.14 ms/step. These timings were recovered from the
-completed control cell before cancellation, not from a sealed comparison.
-The probe stopped during the first compiled Scene cell. Neither depth
-has matched throughput evidence for the combined defaults, and the
-earlier solo Blackwell probe's second v11 control never sealed. The 1.15×
-target remains unverified. Keep the separately verified defaults and use
-an isolated host, or one with measured spare host memory including
-compiler startup, for the next matched run.
+The v11 control completed six updates on live disk before cancellation
+(`rows == environment_decisions == 173,754` across u4–u6, exact
+`coordinates/training_seconds == collection + learning` on every update,
+zero eval share, zero nonfinite/skipped/rejected steps). Updates 4–6 took
+0.611 active ms/decision (0.554–0.683 across updates), or 66.74 ms/vector
+step at 109.28 decisions/step. Dynamo hit the limit in the shared-effects
+frame during update 5; the one full update after that event (u6) took 0.592
+ms/decision and 66.14 ms/step. However, `host_load_1m` dropped monotonically
+from `29.13` (u1) → `20.58` (u2) → `14.66` (u3) → `13.96` (u4) → `12.98`
+(u5) → `12.18` (u6) as the two co-located jobs died on OOM, so these
+unsealed readings reflect shrinking, unstable occupancy rather than steady
+7–8 slot packing. In addition, the probe script scheduled a single
+non-interleaved sequence (`v11 → p2:1 → p6:1 → p6:0 → p2:0`) without a
+reversed second block. The probe stopped during the first compiled Scene
+cell. Neither depth has matched throughput evidence for the combined
+defaults, and the earlier solo Blackwell probe's second v11 control never
+sealed. Cumulative launcher estimates across Passes 1–3 total ~USD 2.48–2.60
+of the USD 3.00 Task cap. The 1.15× target and generalization beyond w384l8
+remain unverified. Keep the separately verified defaults, avoid
+`rp-pro6000-s8-da31f16992f9` while MTG-785 jobs run, and use an isolated or
+RAM-headroom-verified host with a two-block interleaved schedule for the
+next matched CUDA run.
