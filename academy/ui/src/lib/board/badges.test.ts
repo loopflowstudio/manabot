@@ -58,6 +58,22 @@ describe('effective battlefield state', () => {
     ]);
   });
 
+  it('shows each replacement with its rule text and provenance', () => {
+    const p = creature({ effects: [
+      { modification: 'ModifyDamage', description: 'Prevent all combat damage that would be dealt to this',
+        duration: 'EndOfTurn', source: 'Fleeting Flight', timestamp: 1 },
+      { modification: 'ModifyDamage', description: 'Prevent all damage that would be dealt by this',
+        duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 2 },
+      { modification: 'GraveyardInstead', description: 'If this would die, exile it instead',
+        duration: 'EndOfTurn', source: 'Torch the Tower', timestamp: 3 },
+    ] });
+    expect(board(p).map(badgeReading)).toEqual([
+      'Prevent all combat damage that would be dealt to this · Fleeting Flight, until end of turn',
+      "Prevent all damage that would be dealt by this · Old Fat Spider Can't See Me, while its source remains on the battlefield",
+      'If this would die, exile it instead · Torch the Tower, until end of turn',
+    ]);
+  });
+
   it('keeps restrictions once, in priority order, and combat roles in Inspect and speech', () => {
     const p = creature({ damage: 2, summoning_sick: true, first_strike_participant: true, plus1_counters: 2,
       blocking: 0, attacking: true, entered_this_turn: true, attacked_this_turn: true, counters: { charge: 1 },

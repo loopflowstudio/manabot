@@ -451,8 +451,8 @@ pub(crate) struct FlashPermission {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PlayerRule {
     pub modification: Modification,
-    pub condition: Option<Condition>,
     pub source: ObjectId,
+    pub when: Option<(Condition, PlayerId)>,
 }
 
 /// Sources with a static ability that functions in their current zone. Runtime
@@ -555,6 +555,7 @@ pub(super) struct LayerBoard {
     /// Static play rules indexed by the player they affect.
     pub play_rules: [PlayerPlayRules; 2],
     restrictions: Vec<(PermanentId, PlayerId, StaticRestriction)>,
+    restriction_bits: u32,
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
@@ -597,6 +598,11 @@ pub(crate) struct CastProhibition {
 }
 
 impl LayerBoard {
+    #[inline]
+    fn has_restriction(&self, kind: Restriction) -> bool {
+        self.restriction_bits & kind.bit() != 0
+    }
+
     /// Auras can test their host directly, Sagas inspect chapter triggers,
     /// and conditional player rules can inspect the turn outside the layers.
     pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
@@ -609,12 +615,6 @@ impl LayerBoard {
                 .player_modifications
                 .iter()
                 .any(|rules| !rules.is_empty())
-    }
-
-    pub(super) fn has_blocking_requirements(&self) -> bool {
-        self.restrictions
-            .iter()
-            .any(|(_, _, rule)| rule.kind == Restriction::BlocksEachCombat)
     }
 
     #[inline]
@@ -807,6 +807,7 @@ impl Game {
         evaluate_board(self, sources, |mut evaluated| {
             let mut objects = Vec::with_capacity(evaluated.len());
             let mut restrictions = Vec::new();
+            let mut restriction_bits = 0;
             let mut control_changes = Vec::new();
             let mut player_modifications: [Vec<PlayerRule>; 2] = Default::default();
             let mut play_rules: [PlayerPlayRules; 2] = Default::default();
@@ -836,21 +837,30 @@ impl Game {
                                          slot: usize| {
                 let permissions = &mut play_rules[controller.0];
                 match ability {
-                    StaticAbility::ControllerHas {
+                    StaticAbility::PlayerHas {
+                        who,
                         modification,
                         condition,
-                    } => player_modifications[controller.0].push(PlayerRule {
-                        modification: (**modification).clone(),
-                        condition: condition.clone(),
-                        source: object_id,
-                    }),
-                    StaticAbility::AdditionalLandPlayEachPlayer => {
-                        for rules in &mut player_modifications {
-                            rules.push(PlayerRule {
-                                modification: Modification::AdditionalLandPlay,
-                                condition: None,
-                                source: object_id,
-                            });
+                    } => {
+                        for (seat, rules) in play_rules.iter_mut().enumerate() {
+                            if !who.includes(controller, PlayerId(seat)) {
+                                continue;
+                            }
+                            let when = condition.clone().map(|condition| (condition, controller));
+                            match modification.as_ref() {
+                                Modification::CantCast(spells) => {
+                                    rules.cast_prohibitions.push(CastProhibition {
+                                        source: Some(object_id),
+                                        spells: (**spells).clone(),
+                                        when,
+                                    });
+                                }
+                                modification => player_modifications[seat].push(PlayerRule {
+                                    modification: modification.clone(),
+                                    source: object_id,
+                                    when,
+                                }),
+                            }
                         }
                     }
                     StaticAbility::PlayPermission(play) => {
@@ -875,21 +885,6 @@ impl Game {
                     }
                     StaticAbility::OpponentsRevealHands => {
                         permissions.reveals_opponents_hands = true;
-                    }
-                    StaticAbility::CantCast {
-                        who,
-                        spells,
-                        condition,
-                    } => {
-                        for (seat, rules) in play_rules.iter_mut().enumerate() {
-                            if who.includes(controller, PlayerId(seat)) {
-                                rules.cast_prohibitions.push(CastProhibition {
-                                    source: Some(object_id),
-                                    spells: spells.clone(),
-                                    when: condition.clone().map(|c| (c, controller)),
-                                });
-                            }
-                        }
                     }
                     StaticAbility::PayLifeForMana { color } => {
                         permissions.pay_life_for_mana |= color.bit();
@@ -993,6 +988,7 @@ impl Game {
                         has_static = true;
                         static_kinds.note(ability);
                         if let StaticAbility::Restriction(rule) = ability {
+                            restriction_bits |= rule.kind.bit();
                             restrictions.push((id, controller, rule.clone()));
                         } else {
                             apply_play_static(
@@ -1082,6 +1078,7 @@ impl Game {
                 arithmetic,
                 mana_trigger_sources,
                 restrictions,
+                restriction_bits,
                 static_sources,
                 removes_abilities: evaluated.removes_abilities,
                 has_layer_effects: evaluated.has_layer_effects,
@@ -2211,22 +2208,51 @@ impl Game {
     }
 
     pub(super) fn blocker_requirements(&self, board: &LayerBoard, target: PermanentId) -> usize {
-        self.restriction_sources(board, target, Restriction::BlocksEachCombat)
-            .count()
+        self.restriction_count_on(board, target, Restriction::BlocksEachCombat)
     }
 
-    /// Whether any functioning static ability on the board imposes `kind`.
-    fn board_has_restriction(&self, kind: Restriction) -> bool {
-        self.with_layer_board(|board| board.restrictions.iter().any(|(_, _, r)| r.kind == kind))
+    pub(super) fn has_blocking_requirements(&self, board: &LayerBoard) -> bool {
+        let kind = Restriction::BlocksEachCombat;
+        self.state.effects.has_restriction(kind) || board.has_restriction(kind)
     }
 
     pub(crate) fn has_restriction(&self, target: PermanentId, kind: Restriction) -> bool {
-        if !self.board_has_restriction(kind) {
-            return false;
-        }
-        self.restriction_sources(&self.layer_board(), target, kind)
+        (self.state.effects.has_restriction(kind)
+            || self.with_layer_board(|board| board.has_restriction(kind)))
+            && self.has_restriction_on(&self.layer_board(), target, kind)
+    }
+
+    pub(super) fn has_restriction_on(
+        &self,
+        board: &LayerBoard,
+        target: PermanentId,
+        kind: Restriction,
+    ) -> bool {
+        self.restriction_sources(board, target, kind)
             .next()
             .is_some()
+    }
+
+    pub(super) fn restriction_count_on(
+        &self,
+        board: &LayerBoard,
+        target: PermanentId,
+        kind: Restriction,
+    ) -> usize {
+        self.restriction_sources(board, target, kind).count()
+    }
+
+    pub(super) fn min_blockers_on(&self, board: &LayerBoard, target: PermanentId) -> usize {
+        let kind = Restriction::MinBlockers(0);
+        self.restriction_sources_where(board, target, kind, |rule| {
+            matches!(rule, Restriction::MinBlockers(_))
+        })
+        .filter_map(|(_, rule)| match rule {
+            Restriction::MinBlockers(count) => Some(usize::from(count)),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
     }
 
     pub(crate) fn external_restriction_sources(
@@ -2234,7 +2260,7 @@ impl Game {
         target: PermanentId,
         kind: Restriction,
     ) -> Vec<PermanentId> {
-        if !self.board_has_restriction(kind) {
+        if !self.with_layer_board(|board| board.has_restriction(kind)) {
             return Vec::new();
         }
         self.restriction_sources(&self.layer_board(), target, kind)
@@ -2248,27 +2274,45 @@ impl Game {
         target: PermanentId,
         kind: Restriction,
     ) -> impl Iterator<Item = PermanentId> + 'a {
-        self.restriction_sources_where(board, target, move |rule| rule == kind)
+        self.restriction_sources_where(board, target, kind, move |rule| rule == kind)
             .map(|(source, _)| source)
     }
 
     /// Sources of restrictions on `target` whose kind satisfies `matches`
     /// (parameterized kinds such as `MinBlockers(n)`).
-    pub(super) fn restriction_sources_where<'a>(
+    fn restriction_sources_where<'a>(
         &'a self,
         board: &'a LayerBoard,
         target: PermanentId,
-        matches: impl Fn(Restriction) -> bool + 'a,
+        kind: Restriction,
+        matches: impl Fn(Restriction) -> bool + Copy + 'a,
     ) -> impl Iterator<Item = (PermanentId, Restriction)> + 'a {
-        board
-            .restrictions
-            .iter()
-            .filter_map(move |(source, controller, rule)| {
-                (matches(rule.kind)
-                    && !self.restriction_excepted(rule, *source, *controller)
-                    && self.static_scope_applies(&rule.scope, *source, *controller, target))
-                .then_some((*source, rule.kind))
-            })
+        let records = self
+            .state
+            .effects
+            .has_restriction(kind)
+            .then(|| self.effects_on(target))
+            .into_iter()
+            .flatten()
+            .filter_map(move |record| match record.modification {
+                Modification::Restriction(rule) if matches(rule) => Some((target, rule)),
+                _ => None,
+            });
+        let printed = if board.has_restriction(kind) {
+            board.restrictions.as_slice()
+        } else {
+            &[]
+        };
+        records.chain(
+            printed
+                .iter()
+                .filter_map(move |(source, controller, rule)| {
+                    (matches(rule.kind)
+                        && !self.restriction_excepted(rule, *source, *controller)
+                        && self.static_scope_applies(&rule.scope, *source, *controller, target))
+                    .then_some((*source, rule.kind))
+                }),
+        )
     }
 
     /// Whether a restriction's "unless" holds for its source ("unless you
@@ -2936,6 +2980,51 @@ mod cache_tests {
         );
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn permanent_restrictions_read_the_same_kind_from_statics_and_records() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let holder = game.create_token("token.soldier", player).unwrap();
+        let other = game.create_token("token.soldier", player).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        let affected = game.affected_permanent(holder).unwrap();
+
+        for kind in Restriction::ALL {
+            game.state[object].statics = vec![StaticAbility::restriction(StaticScope::This, kind)];
+            assert!(game.has_restriction(holder, kind), "{kind:?} static");
+            assert!(!game.has_restriction(other, kind), "{kind:?} other static");
+            game.state[object].statics.clear();
+            assert!(!game.has_restriction(holder, kind), "{kind:?} absent");
+
+            game.apply_continuous(
+                None,
+                player,
+                [affected],
+                Modification::Restriction(kind),
+                crate::state::effect::EffectDuration::EndOfTurn,
+            );
+            assert!(game.has_restriction(holder, kind), "{kind:?} record");
+            assert!(!game.has_restriction(other, kind), "{kind:?} other record");
+
+            let board = game.layer_board();
+            assert_eq!(game.restriction_count_on(&board, holder, kind), 1);
+            match kind {
+                Restriction::MinBlockers(count) => {
+                    assert_eq!(game.min_blockers_on(&board, holder), usize::from(count));
+                }
+                Restriction::BlocksEachCombat => {
+                    assert!(game.has_blocking_requirements(&board));
+                    assert_eq!(game.blocker_requirements(&board, holder), 1);
+                }
+                _ => {}
+            }
+
+            game.end_turn_effects();
+            assert!(!game.state.effects.has_restriction(kind), "{kind:?} index");
+            assert!(!game.has_restriction(holder, kind), "{kind:?} expired");
+        }
     }
 
     #[test]

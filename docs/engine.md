@@ -1817,7 +1817,7 @@ let target = TargetSpec::permanent_you_control(CardPredicate {
 let clause = Effect::another_target(target, |spec| {
     vec![Effect::until_end_of_turn(
         ObjectSelector::Target(spec),
-        Modification::CantBeBlocked,
+        Modification::Restriction(Restriction::CantBeBlocked),
     )]
 });
 ```
@@ -1879,8 +1879,9 @@ Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
 Entry replacements check the entering object's prospective controller and
-characteristics (CR 614.12). Every “enters tapped” rule uses
-`ReplacementEffect::EntersTapped { on: EntryScope }` rather than a static
+characteristics (CR 614.12). Every “enters tapped” or “enters untapped” rule
+uses `ReplacementEffect::EntersTapped { on: EntryScope }` or
+`ReplacementEffect::EntersUntapped { on: EntryScope }` rather than a static
 ability:
 
 ```rust
@@ -1895,6 +1896,11 @@ ReplacementEffect::EntersTapped {
 // Radiant Restraints: creatures entering under the enchanted player enter tapped (CR 303.4).
 ReplacementEffect::EntersTapped {
     on: EntryScope::enchanted_player(CardPredicate::creature()),
+}
+
+// The Wandering Minstrel: lands you control enter untapped.
+ReplacementEffect::EntersUntapped {
+    on: EntryScope::other_you_control(CardPredicate::card_type(CardType::Land)),
 }
 ```
 
@@ -1920,6 +1926,7 @@ creature entering under your control a copy of Essence.
 [Orb of Dreams](../managym/cards/src/bok.rs) ·
 [Authority of the Consuls](../managym/cards/src/kld.rs) ·
 [Radiant Restraints](../managym/cards/src/vow.rs) ·
+[The Wandering Minstrel](../managym/cards/src/fin.rs) ·
 [Giada](../managym/cards/src/psnc.rs) ·
 [Essence of the Wild](../managym/cards/src/isd.rs)
 
@@ -1966,14 +1973,19 @@ normally and spell copies still cease to exist rather than being exiled
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
 
-Use `ReplacementEffect::ExileIfWouldDie` for “would die, exile it instead”
-(CR 700.4). While the source is on the battlefield, `whose` checks the dying
-permanent's owner and controller. Head of the Hunt uses
-`CardPredicate::creature()` to include opposing creature tokens. Its `then`
-creates a reflexive trigger only when the creature reaches exile (CR 603.12).
-The Darkness Crystal excludes tokens with `CardPredicate::nontoken()`, links
-the exiled card to itself (CR 607.2a), and grants life during the move
-(CR 614.6).
+Use `ReplacementEffect::ExileIfWouldDie` for a permanent's printed “would die,
+exile it instead” watcher over other permanents (CR 700.4). While the source is
+on the battlefield, `whose` checks the dying permanent's owner and controller.
+Head of the Hunt uses `CardPredicate::creature()` to include opposing creature
+tokens. Its `then` creates a reflexive trigger only when the creature reaches
+exile (CR 603.12). The Darkness Crystal excludes tokens with
+`CardPredicate::nontoken()`, links the exiled card to itself (CR 607.2a), and
+grants life during the move (CR 614.6). For a duration-limited “if that
+creature would die this turn, exile it instead” effect on the affected
+permanent, wrap `ReplacementEffect::GraveyardInstead { what:
+GraveyardMover::ThisPermanent, to: Redirect::Exile }` in
+`Modification::Replacement` (`Modification::ExileIfWouldLeave` remains on
+`Modification` for unearth's leave-to-any-zone replacement, CR 702.84a).
 
 [Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
 
@@ -2005,6 +2017,34 @@ source from the permanents. Crystal Barricade uses
 for other creatures you control. Ancient Adamantoise uses
 `player_or_permanents` to include its controller alongside other permanents
 they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
+
+### Continuous restrictions, replacements, and player statics
+
+A temporary restriction or replacement applies from its holder. For Fleeting
+Flight, `DamageRecipient::This` is the protected creature, even if it loses
+all abilities. For Lightning, Army of One, `Actor::You` is the player affected
+by its damage-doubling record.
+
+| Rule kind | Printed / static form | Duration-limited continuous form |
+| --- | --- | --- |
+| Permanent restriction (all 16 `Restriction` kinds, including `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` | `Modification::Restriction(Restriction::*)` |
+| Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
+| Player-affecting static rule (`CantCast`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
+| Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
+
+`PlayerHas.condition` reads the source's controller. For “during your turn,
+your opponents can't cast spells,” the prohibition applies on that controller's
+turn, and `who: Actor::Opponent` selects the affected seat. Use
+`StaticAbility::Continuous` for modifications applied in a layer.
+
+Observations and Experience v1 use the inner rule's name as the record's
+`modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
+uses the optional `description` for display. The enum contract guards name
+collisions, and the checkpoint vocabulary records historical names.
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
+
+[Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Theorist's Proxy](../managym/cards/src/fra.rs)
 
 ### Play permissions
 
@@ -2294,12 +2334,13 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
 
 ### Maximum hand size
 
-Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
-permanent, or in a continuous effect on a player. The engine applies both
-in timestamp order starting at seven. Necrodominance sets the limit to five,
-Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
-it unlimited. A later setting establishes a new finite limit. The engine
-clamps the final finite result at zero.
+Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (via
+`StaticAbility::controller_has` for `Actor::You`) on a permanent, or in a
+continuous effect on a player. The engine applies both in timestamp order
+starting at seven. Necrodominance sets the limit to five, Inspired Idea adjusts
+a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
+setting establishes a new finite limit. The engine clamps the final finite
+result at zero.
 
 ### Layer 6 keyword timestamps
 
@@ -2476,7 +2517,7 @@ StaticAbility::restriction(StaticScope::This, Restriction::CantBlock)
 // Blood Hypnotist's trigger: "Target creature can't block this turn."
 Effect::until_end_of_turn(
     ObjectSelector::Target(TargetSpec::creature()),
-    Modification::CantBlock,
+    Modification::Restriction(Restriction::CantBlock),
 )
 
 // Wanderlight Spirit: "This creature can block only creatures with flying."
@@ -2495,15 +2536,16 @@ Wanderlight Spirit remains an eligible blocker, omits the unconditional
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
-| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated in the layer board; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
-| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::CantBlock` | Shares the unconditional prohibition path until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus `Modification::CantBlock` emits one own `CantBlock` entry without hiding external sources. |
+| Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
+| Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::Restriction(Restriction::CantBlock)` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects empty `CardPredicate::default()` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
 `StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
 "can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
-for unconditional "can't be blocked".
+for unconditional "can't be blocked" (or wrap either `Restriction` in
+`Modification::Restriction` for a duration-limited effect).
 
 ### Block triggers and effect-added blockers
 

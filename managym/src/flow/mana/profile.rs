@@ -67,7 +67,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas { modification, .. } => profile.add_static_modification(modification),
+            PlayerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -79,10 +79,6 @@ impl BoardArithmeticProfile {
             SetsLandType(set) => {
                 reads.predicate(&set.predicate);
                 reads.condition(&set.condition);
-                profile.writes_non_pt = true;
-            }
-            StateBasedActionDoesntApply { scope, .. } => {
-                reads.scope(scope, None);
                 profile.writes_non_pt = true;
             }
             GrantsAnyColorManaAbility(predicate) => {
@@ -147,20 +143,17 @@ impl BoardArithmeticProfile {
             | Foretell(_)
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
-            | AdditionalLandPlayEachPlayer
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
             | RevealLibraryTop
             | OpponentsRevealHands
-            | CantCast { .. }
             | SpendAnyManaToCast(_)
             | Restriction(_)
             | CombatRule { .. }
             | AttackTax { .. }
             | SuppressEntersTriggers(_)
-            | EntersUntapped { .. }
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
@@ -185,18 +178,18 @@ impl BoardArithmeticProfile {
             }
             LifeTotalCantChange => self.life_replacements = true,
             CantActivatePowerUp => {}
-            DamageCantBePrevented
-            | ProtectionFromEverything
-            | ProtectionFromOpponents
-            | PreventCombatDamage
-            | PreventDamageDealtBy
-            | PreventDamageTo(_)
-            | DoubleDamageReceived => {
+            DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
             }
-            ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            Replacement(effect) => self.add_replacement(effect),
+            Restriction(kind) => {
+                use crate::state::card::Restriction::*;
+
+                self.writes_non_pt |=
+                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+            }
             Copy(_)
-            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
@@ -212,7 +205,6 @@ impl BoardArithmeticProfile {
             | Nonlegendary
             | LoseAllAbilities
             | LoseNonManaAbilities
-            | CantActivateAbilities
             | PhasedOut
             | Control
             | HasAbilitiesOfSource
@@ -222,26 +214,18 @@ impl BoardArithmeticProfile {
             | Firebending(_)
             | SetBasePt { .. }
             | ModifyPt { .. }
-            | CantBeBlocked
-            | CantBlock
-            | DoesntUntap
-            | CantBecomeUntapped
             | Saddled
             | Prepared
             | Harnessed
-            | MustBeBlockedByAllAble
-            | MustBeBlocked
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
-            | CantBeCountered
+            | CantCast(_)
             | SkipsCombatPhasesNextTurn
             | Hexproof
-            | EntersWithCounters { .. }
-            | ModeChosen { .. }
-            | MultiplyTokens(_) => {}
+            | ModeChosen { .. } => {}
         }
     }
 
@@ -296,9 +280,8 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ModifyMill { .. }
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
-            | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped { .. }
-            | ReplacementEffect::EntersUntapped
+            | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
@@ -311,10 +294,11 @@ impl BoardArithmeticProfile {
     }
 
     pub(in crate::flow) fn add_effect(&mut self, modification: &Modification) {
-        self.counter_or_zone_replacements |= matches!(
-            modification,
-            Modification::ExileIfWouldDie | Modification::ExileIfWouldLeave
-        );
+        match modification {
+            Modification::Replacement(effect) => self.add_replacement(effect),
+            Modification::ExileIfWouldLeave => self.counter_or_zone_replacements = true,
+            _ => {}
+        }
     }
 
     pub(in crate::flow) fn merge(&mut self, other: Self) {

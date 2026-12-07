@@ -1992,14 +1992,15 @@ fn cr_613_copiable_definition_changes_detach_warmed_forks() {
 #[cfg(debug_assertions)]
 #[should_panic(expected = "has no layer")]
 fn cr_613_continuous_static_without_a_layer_is_refused() {
-    use managym::state::card::StaticScope;
+    use managym::state::card::{Restriction, StaticScope};
 
     let (s, ogre) = ogre_scenario();
     let object = card_of(&s, ogre);
     let mut game = s.game().clone();
-    game.state[object]
-        .statics
-        .push(continuous(StaticScope::This, vec![Modification::CantBlock]));
+    game.state[object].statics.push(continuous(
+        StaticScope::This,
+        vec![Modification::Restriction(Restriction::CantBlock)],
+    ));
     game.characteristics(ogre);
 }
 

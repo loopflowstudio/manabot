@@ -141,27 +141,13 @@ impl Game {
         }
     }
 
-    /// Prohibitions that apply regardless of the attacker, with their
-    /// imposing permanent. The target itself represents an own restriction
-    /// or a resolved effect ("can't block this turn").
-    fn block_prohibition_sources<'a>(
-        &'a self,
-        board: &'a LayerBoard,
-        id: PermanentId,
-    ) -> impl Iterator<Item = PermanentId> + 'a {
-        self.cant_block(id)
-            .then_some(id)
-            .into_iter()
-            .chain(self.restriction_sources(board, id, Restriction::CantBlock))
-    }
-
     /// Distinct sources that keep `id` from blocking, in first-seen order: a
     /// creature with its own "can't block" and a "can't block this turn" effect
     /// reports itself once.
     pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
         self.with_layer_board(|board| {
             let mut sources = Vec::new();
-            for source in self.block_prohibition_sources(board, id) {
+            for source in self.restriction_sources(board, id, Restriction::CantBlock) {
                 if !sources.contains(&source) {
                     sources.push(source);
                 }
@@ -955,7 +941,7 @@ impl Game {
         !permanent.tapped
             && view.is_creature()
             && !self.cant_attack_or_block(id, view, permanent.controller)
-            && self.block_prohibition_sources(board, id).next().is_none()
+            && !self.has_restriction_on(board, id, Restriction::CantBlock)
     }
 
     pub(super) fn blocker_can_block_attacker(

@@ -2,6 +2,7 @@ use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, reach, settle, Recipe,
     Seat,
 };
+use managym::state::card::ReplacementEffect;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -327,7 +328,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 kaya,
                 PlayerId(0),
                 [Affected::Player(PlayerId(0))],
-                Modification::MultiplyTokens(2),
+                Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
                 EffectDuration::EndOfTurn,
             );
             let state = &mut *game.state;

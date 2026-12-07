@@ -3,7 +3,6 @@
 use super::{game::Game, statics::LayerBoard};
 use crate::state::{
     card::{Keyword, Restriction},
-    effect::Modification,
     game_object::PermanentId,
 };
 
@@ -32,46 +31,26 @@ impl BlockRequirements {
 
 impl Game {
     fn block_requirements(&self, board: &LayerBoard, attacker: PermanentId) -> BlockRequirements {
-        let mut rules = BlockRequirements {
-            min_blockers: if board.view(attacker).keywords.has(Keyword::Menace) {
-                2
-            } else {
-                0
-            },
-            limited: self
-                .restriction_sources(board, attacker, Restriction::CantBeBlockedByMoreThanOne)
-                .next()
-                .is_some(),
-            ..Default::default()
-        };
-        let printed = self
-            .restriction_sources_where(board, attacker, |kind| {
-                matches!(kind, Restriction::MinBlockers(_))
-            })
-            .filter_map(|(_, kind)| match kind {
-                Restriction::MinBlockers(n) => Some(usize::from(n)),
-                _ => None,
-            })
-            .max()
-            .unwrap_or(0);
-        rules.min_blockers = rules.min_blockers.max(printed);
-        rules.first += self
-            .restriction_sources(board, attacker, Restriction::MustBeBlocked)
-            .count();
-        for effect in self.effects_on(attacker) {
-            match effect.modification {
-                Modification::MustBeBlocked => rules.first += 1,
-                Modification::MustBeBlockedByAllAble => rules.each += 1,
-                _ => {}
-            }
+        let menace = usize::from(board.view(attacker).keywords.has(Keyword::Menace)) * 2;
+        BlockRequirements {
+            min_blockers: self.min_blockers_on(board, attacker).max(menace),
+            limited: self.has_restriction_on(
+                board,
+                attacker,
+                Restriction::CantBeBlockedByMoreThanOne,
+            ),
+            first: self.restriction_count_on(board, attacker, Restriction::MustBeBlocked),
+            each: self.restriction_count_on(board, attacker, Restriction::MustBeBlockedByAllAble),
         }
-        rules
     }
 
     pub(crate) fn blocks_are_coupled(&self, attacker: PermanentId) -> bool {
         let board = self.layer_board();
         let r = self.block_requirements(&board, attacker);
-        r.first + r.each > 0 || r.min_blockers > 0 || r.limited || board.has_blocking_requirements()
+        r.first + r.each > 0
+            || r.min_blockers > 0
+            || r.limited
+            || self.has_blocking_requirements(&board)
     }
 
     pub(crate) fn block_actions(
@@ -124,7 +103,7 @@ impl Game {
             .iter()
             .map(|&id| self.block_requirements(&board, id))
             .collect();
-        let required = board.has_blocking_requirements();
+        let required = self.has_blocking_requirements(&board);
         if !required
             && rules
                 .iter()

@@ -2,6 +2,7 @@
 use crate::support::inspect::card_of;
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
+use managym::state::card::Restriction;
 
 use crate::support::{
     game::{five_color_setup, Scenario},
@@ -580,7 +581,11 @@ fn joraga_invocation_counts_overlapping_lure_and_flying_requirements() {
     for lure in [false, true] {
         let mut line = s.clone();
         if lure {
-            until_end_of_turn(&mut line, ground, Modification::MustBeBlockedByAllAble);
+            until_end_of_turn(
+                &mut line,
+                ground,
+                Modification::Restriction(Restriction::MustBeBlockedByAllAble),
+            );
         }
         line.advance_to_active_step(0, StepKind::DeclareAttackers);
         while line.action_space().kind == ActionSpaceKind::DeclareAttacker {

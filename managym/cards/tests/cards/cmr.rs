@@ -266,14 +266,21 @@ fn sakashima_copies_a_legend_you_control_and_both_stay() {
         .characteristics(copy)
         .exempt_sbas
         .contains(managym::state::card::StateBasedAction::LegendRule));
-    assert!(s.game().characteristics(copy).static_abilities.contains(
-        &StaticAbility::StateBasedActionDoesntApply {
-            action: managym::state::card::StateBasedAction::LegendRule,
-            scope: managym::state::card::StaticScope::you_control(
-                managym::state::predicate::CardPredicate::default()
+    assert!(s
+        .game()
+        .characteristics(copy)
+        .static_abilities
+        .contains(&StaticAbility::continuous(
+            managym::state::card::StaticScope::you_control(
+                managym::state::predicate::CardPredicate::default(),
             ),
-        }
-    ));
+            None,
+            vec![
+                managym::state::effect::Modification::StateBasedActionDoesntApply(
+                    managym::state::card::StateBasedAction::LegendRule,
+                )
+            ],
+        )));
 }
 
 #[test]
