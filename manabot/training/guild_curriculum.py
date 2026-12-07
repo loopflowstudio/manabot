@@ -35,7 +35,7 @@ def guild_labels(profiles: np.ndarray) -> tuple[str, ...]:
         for j, row in enumerate(top)
     ]
     counts = Counter(_GUILDS[pair] for pair in pairs if len(pair) == 2)
-    folded = {
+    labels = _GUILDS | {
         pair: min(
             (guild for colors, guild in _GUILDS.items() if pair <= colors),
             key=lambda guild: (-counts[guild], guild),
@@ -43,7 +43,7 @@ def guild_labels(profiles: np.ndarray) -> tuple[str, ...]:
         for pair in set(pairs)
         if len(pair) < 2
     }
-    return tuple(_GUILDS[pair] if len(pair) == 2 else folded[pair] for pair in pairs)
+    return tuple(labels[pair] for pair in pairs)
 
 
 def order_guilds(
@@ -118,7 +118,6 @@ def build_2x2_curriculum(
     set_ramp = arm in ("expand-set", "expand-piecewise")
     guild_ramp = arm in ("expand-archetype", "expand-piecewise")
 
-    stages: list[DeckStage] = []
     # A group key is exactly one set and one allowed prefix of the guild order.
     type GroupKey = tuple[str, int]
 
@@ -130,28 +129,29 @@ def build_2x2_curriculum(
         return {(population, depth): fraction / len(active) for population in active}
 
     entries: list[tuple[str, int | None, int, dict[GroupKey, float]]] = []
-    if set_ramp or guild_ramp:
-        edges = [i * max(updates, 400) // 6 for i in range(4)]
-        for stage, (start, end) in enumerate(zip(edges, edges[1:])):
-            entries.append((f"s{stage + 1}", end - start, _BLEND, target(stage, stage)))
-    entries.append(("joint", None, _BLEND, target(3, 3)))
-
-    if set_ramp and guild_ramp:
-        # Interpolating joint targets would correlate the two axes. Expand the
-        # product of their marginal ramps into native one-update blend stages.
-        product = [entries[0]]
-        for stage, (name, length, _, settled) in enumerate(entries[1:], start=1):
+    edges = [i * max(updates, 400) // 6 for i in range(4)]
+    first_stage = 0 if set_ramp or guild_ramp else 3
+    for stage in range(first_stage, 4):
+        name = "joint" if stage == 3 else f"s{stage + 1}"
+        length = None if stage == 3 else edges[stage + 1] - edges[stage]
+        blend = _BLEND
+        if stage and set_ramp and guild_ramp:
+            # A linear blend of joint targets would correlate the axes. Encode
+            # their marginal product explicitly until both reach the new target.
             for step in range(1, _BLEND):
                 alpha = step / _BLEND
+                ramp = ((stage - 1, 1 - alpha), (stage, alpha))
                 blended: Counter[GroupKey] = Counter()
-                for s, set_weight in ((stage - 1, 1 - alpha), (stage, alpha)):
-                    for g, guild_weight in ((stage - 1, 1 - alpha), (stage, alpha)):
-                        blended.update(target(s, g, set_weight * guild_weight))
-                product.append((f"{name}-blend-{step}", 1, 0, dict(blended)))
-            product.append(
-                (name, None if length is None else length - _BLEND + 1, 0, settled)
-            )
-        entries = product
+                for set_stage, set_weight in ramp:
+                    for guild_stage, guild_weight in ramp:
+                        blended.update(
+                            target(set_stage, guild_stage, set_weight * guild_weight)
+                        )
+                entries.append((f"{name}-blend-{step}", 1, 0, dict(blended)))
+            if length is not None:
+                length -= _BLEND - 1
+            blend = 0
+        entries.append((name, length, blend, target(stage, stage)))
 
     keys = tuple(dict.fromkeys(key for *_, weights in entries for key in weights))
     ranks = {guild: i for i, guild in enumerate(order)}
@@ -168,15 +168,15 @@ def build_2x2_curriculum(
     for group in groups:
         if not group.members:
             raise ValueError(f"empty curriculum group {group.name}")
-    for name, length, blend, weights in entries:
-        stages.append(
-            DeckStage(
-                name=name,
-                weights=tuple(weights.get(key, 0.0) for key in keys),
-                updates=length,
-                blend_updates=blend,
-            )
+    stages = tuple(
+        DeckStage(
+            name=name,
+            weights=tuple(weights.get(key, 0.0) for key in keys),
+            updates=length,
+            blend_updates=blend,
         )
+        for name, length, blend, weights in entries
+    )
     return GuildCurriculum(
         guild_order=order,
         cell_counts={
@@ -184,6 +184,6 @@ def build_2x2_curriculum(
         },
         groups=groups,
         schedule=DeckSchedule(
-            groups=tuple(group.name for group in groups), stages=tuple(stages)
+            groups=tuple(group.name for group in groups), stages=stages
         ),
     )

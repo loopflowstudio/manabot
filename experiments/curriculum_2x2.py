@@ -6,7 +6,7 @@ arms and seeds, with each deal played in both deck and player orientations.
 
 import argparse
 from collections import Counter, defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import combinations
@@ -25,7 +25,7 @@ from etude.eval.records import (
     TournamentRun,
     assemble,
 )
-from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report
 from etude.run import RunListing
 from etude.storage import storage_from_uri
@@ -61,7 +61,6 @@ from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import MEDIUM
 from manabot.recipes.tla_trophy_pools import deck, read_pools
 from manabot.sim.heuristic import HEURISTIC_VERSION
-from manabot.sim.registration import EvalPrecision
 from manabot.training.decks import UniformDecks
 from manabot.training.guild_curriculum import (
     ARMS,
@@ -74,6 +73,7 @@ import managym
 
 UPDATES = 600
 CHECKPOINT_EVERY = 200
+SCORED_UPDATES = (1, *range(CHECKPOINT_EVERY, UPDATES + 1, CHECKPOINT_EVERY))
 EXPERIMENT = "curriculum_2x2"
 
 
@@ -206,6 +206,16 @@ def training_jobs(
     ]
 
 
+def _held_out_deal(population: Population, index: int, update: int) -> Deal:
+    return Deal(
+        population=population,
+        first=2 * index,
+        second=2 * index + 1,
+        seed=DEAL_SEEDS[population] + index,
+        precision="float32" if update == 1 else "bf16",
+    )
+
+
 def _job(
     name: str,
     population: Population,
@@ -214,8 +224,8 @@ def _job(
     deals: range,
     opponent: Code | Aligned,
     games: int,
-    precision: EvalPrecision,
 ) -> EvalJob:
+    update = int(checkpoint.at["updates"])
     return EvalJob(
         play_batch=play_batch,
         checkpoints=(checkpoint,),
@@ -226,13 +236,7 @@ def _job(
                 Seating(
                     name=f"{name} deal {i + 1}",
                     players=(CheckpointSlot(), opponent),
-                    config=Deal(
-                        population=population,
-                        first=i * 2,
-                        second=i * 2 + 1,
-                        seed=DEAL_SEEDS[population] + i,
-                        precision=precision,
-                    ),
+                    config=_held_out_deal(population, i, update),
                     games=games,
                     tags=(f"{population.lower()}-native-v4",)
                     if isinstance(opponent, Code)
@@ -253,16 +257,14 @@ def _job(
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    checkpoints: dict[
-        tuple[str, int, int], tuple[TrainingRunSummary, CheckpointRecord]
-    ] = {}
+    checkpoints: dict[tuple[str, int, int], tuple[str, CheckpointRecord]] = {}
     for run in state.runs:
         if run.launch not in ARMS or run.seed not in SEEDS:
             continue
         for checkpoint in run.checkpoints:
             update = int(checkpoint.at.get("updates", 0))
-            if update in (1, *range(CHECKPOINT_EVERY, UPDATES + 1, CHECKPOINT_EVERY)):
-                checkpoints[run.launch, run.seed, update] = run, checkpoint
+            if update in SCORED_UPDATES:
+                checkpoints[run.launch, run.seed, update] = run.job, checkpoint
     if not checkpoints:
         return []
 
@@ -291,7 +293,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 "card_digest": card_digest,
             },
         )
-        for (arm, seed, update), (run, checkpoint) in checkpoints.items():
+        for (arm, seed, update), (job, checkpoint) in checkpoints.items():
             smoke = update == 1
             jobs.append(
                 _job(
@@ -301,8 +303,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     checkpoint,
                     range(1) if smoke else BASE_DEALS,
                     heuristic,
-                    line_count[run.job],
-                    "float32" if smoke else "bf16",
+                    line_count[job],
                 )
             )
             if update == UPDATES:
@@ -314,8 +315,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                         checkpoint,
                         EXTRA_DEALS,
                         heuristic,
-                        line_count[run.job],
-                        "bf16",
+                        line_count[job],
                     )
                 )
 
@@ -324,7 +324,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             rival = checkpoints.get((right, other_seed, UPDATES))
             if anchor is None or rival is None:
                 continue
-            run, checkpoint = anchor
+            job, checkpoint = anchor
+            rival_job, _ = rival
             jobs.append(
                 _job(
                     f"{prefix}-h2h-{left}-{seed}-vs-{right}-{other_seed}-u{UPDATES}",
@@ -334,12 +335,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     BASE_DEALS,
                     Aligned(
                         clock="updates",
-                        job=rival[0].job,
+                        job=rival_job,
                         seed=other_seed,
                         role="policy",
                     ),
-                    line_count[run.job],
-                    "bf16",
+                    line_count[job],
                 )
             )
     return jobs
@@ -366,7 +366,7 @@ class Policy:
             or policy.job not in ARMS
             or policy.seed not in SEEDS
             or (policy.role or "policy") != "policy"
-            or update not in (1, 200, 400, UPDATES)
+            or update not in SCORED_UPDATES
         ):
             raise ValueError(f"not an E3 policy at a scored update: {checkpoint.key}")
         return cls(policy.job, policy.seed, int(update))
@@ -389,11 +389,14 @@ class DealScore:
     score: float | None
 
 
-type StudyScores = dict[Comparison, dict[int, DealScore]]
+type DealCell = dict[int, DealScore]
+type StudyScores = dict[Comparison, DealCell]
 
 
-def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
-    """Read only the named physical tournament folders or their enclosing launches."""
+def _selected_tournaments(
+    source: Path | str, runs: Sequence[str]
+) -> Iterator[tuple[RunListing, list[str]]]:
+    """Scope each listing to the selected members of one physical launch."""
     storage = storage_from_uri(source)
     prefixes = tuple(dict.fromkeys(run.rstrip("/") + "/" for run in runs))
     listing = RunListing(
@@ -404,7 +407,7 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
             for key, version in storage.versions(prefix).items()
         },
     )
-    by_scope: dict[str, list[str]] = defaultdict(list)
+    by_scope: dict[str, set[str]] = defaultdict(set)
     for prefix in prefixes:
         folders = [prefix]
         if prefix + "tournament.json" not in listing.objects:
@@ -417,20 +420,46 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
                 raise ValueError(f"no stored E3 tournament or launch at {prefix}")
             folders = [f"{prefix}{member}/" for member in declaration.members]
         for folder in folders:
-            scope, _, _ = folder.rstrip("/").rpartition("/")
-            by_scope[scope + "/" if scope else ""].append(folder)
+            if folder + "tournament.json" not in listing.objects:
+                raise FileNotFoundError(storage.uri(folder + "tournament.json"))
+            parent, separator, _ = folder.rstrip("/").rpartition("/")
+            by_scope[parent + separator].add(folder)
 
+    # Retries may reuse member names. Keep their stats databases separate.
+    for scope, selected in by_scope.items():
+        folders = sorted(selected)
+        scoped = RunListing(
+            storage_from_uri(storage.uri(scope)),
+            {
+                key.removeprefix(scope): listing.objects[key]
+                for key in listing.keys_in(folders)
+            },
+        )
+        yield scoped, [folder.removeprefix(scope).rstrip("/") for folder in folders]
+
+
+def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
+    """Read only the named physical tournament folders or their enclosing launches."""
     pins: dict[Policy, tuple[str, str | None]] = {}
+
+    def pinned_policy(player: CheckpointPlayer) -> Policy:
+        policy = Policy.at_checkpoint(player)
+        pin = (player.key, player.checkpoint.artifact.sha256)
+        if pins.setdefault(policy, pin) != pin:
+            raise ValueError(
+                f"{player.key} changes the checkpoint for {policy} u{policy.update}"
+            )
+        return policy
+
     environments: dict[Population, str] = {}
     native_key: str | None = None
     results: StudyScores = {}
-    for scope, selected in by_scope.items():
+    for listing, members in _selected_tournaments(source, runs):
         schedule: dict[tuple[str, str], tuple[Comparison, int]] = {}
-        folders = list(dict.fromkeys(selected))
-        for folder in folders:
-            member = folder.rstrip("/").rsplit("/", 1)[-1]
+        for member in members:
+            folder = listing.storage.uri(member)
             held = TournamentRun.model_validate_json(
-                storage.get(folder + "tournament.json")
+                listing.storage.get(f"{member}/tournament.json")
             )
             environment = held.tournament.environment
             for call in assemble([held]).schedule():
@@ -440,10 +469,10 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
                 candidate, opponent = match.players
                 if not isinstance(candidate, CheckpointPlayer):
                     raise ValueError(f"{folder} has no seat-0 checkpoint")
-                left = Policy.at_checkpoint(candidate)
+                left = pinned_policy(candidate)
                 right = None
                 if isinstance(opponent, CheckpointPlayer):
-                    right = Policy.at_checkpoint(opponent)
+                    right = pinned_policy(opponent)
                     if left.update != UPDATES or right.update != left.update:
                         raise ValueError(
                             f"{folder} does not pair u{UPDATES} checkpoints"
@@ -460,9 +489,8 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
                     if opponent.key != native_key:
                         raise ValueError(f"{folder} changes the native-v4 opponent")
                 if (
-                    not 0 <= index < _target(left.update, right)
-                    or (deal.first, deal.second) != (2 * index, 2 * index + 1)
-                    or deal.precision != ("float32" if left.update == 1 else "bf16")
+                    not 0 <= index < _target(left.update, native=right is None)
+                    or deal != _held_out_deal(deal.population, index, left.update)
                     or environment.name != f"curriculum-2x2-{deal.population.lower()}"
                 ):
                     raise ValueError(
@@ -475,29 +503,13 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
                     raise ValueError(
                         f"{folder} changes the scoring environment for {deal.population}"
                     )
-                for policy, player in ((left, candidate), (right, opponent)):
-                    if policy is not None and isinstance(player, CheckpointPlayer):
-                        pin = (player.key, player.checkpoint.artifact.sha256)
-                        if pins.setdefault(policy, pin) != pin:
-                            raise ValueError(
-                                f"{folder} changes the checkpoint for {policy} u{policy.update}"
-                            )
                 schedule[member, match.key] = (
                     Comparison(deal.population, left, right),
                     index,
                 )
 
-        # The same member name can recur under another physical launch. Never
-        # let its blocks or match statuses enter this launch's stats snapshot.
-        scoped = RunListing(
-            storage_from_uri(storage.uri(scope)),
-            {
-                key.removeprefix(scope): listing.objects[key]
-                for key in listing.keys_in(folders)
-            },
-        )
-        with statsdb(EXPERIMENT, scoped) as db:
-            delivered = done_deal_scores(db, tuple(schedule))
+        with statsdb(EXPERIMENT, listing) as db:
+            delivered = done_deal_scores(db)
         for key, (comparison, index) in schedule.items():
             cell = results.setdefault(comparison, {})
             found = DealScore(key[1], key in delivered, delivered.get(key))
@@ -550,12 +562,10 @@ def _score_text(interval: RateInterval | None, *, delta: bool = False) -> str:
     return f"{interval.mean:.2%} [{interval.lower:.2%}, {interval.upper:.2%}]"
 
 
-def _target(update: int, opponent: Policy | None) -> int:
+def _target(update: int, *, native: bool) -> int:
     if update == 1:
         return 1
-    return (
-        EXTRA_DEALS.stop if update == UPDATES and opponent is None else len(BASE_DEALS)
-    )
+    return EXTRA_DEALS.stop if update == UPDATES and native else len(BASE_DEALS)
 
 
 def render_readout(scores: StudyScores) -> str:
@@ -566,20 +576,24 @@ def render_readout(scores: StudyScores) -> str:
         "Scores use four replay-verified legs per deal. Intervals measure deal noise only.",
         "u1 is a software fixture. u200, u400 and head-to-heads are preliminary.",
         "",
-        "| Update | Format | Candidate | Opponent | Score (95% CI) | Complete / delivered / scheduled / target |",
-        "| --- | --- | --- | --- | --- | --- |",
     ]
     if not scores:
         return "\n".join(
-            lines[:5] + ["", "No scheduled E3 deals in the selected tournaments."]
+            [*lines, "", "No scheduled E3 deals in the selected tournaments."]
         )
+    lines.extend(
+        [
+            "| Update | Format | Candidate | Opponent | Score (95% CI) | Complete / delivered / scheduled / target |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ]
+    )
 
     def emit(
         update: int,
         group: str,
         label: str,
         opponent: str,
-        cells: Sequence[dict[int, DealScore]],
+        cells: Sequence[DealCell],
         target: int,
     ) -> None:
         strata = [
@@ -597,7 +611,9 @@ def render_readout(scores: StudyScores) -> str:
             f"| u{update} | {group} | {label} | {opponent} | {rate} | {' / '.join(map(str, counts))} |"
         )
 
-    pooled: set[tuple[int, str, str, bool]] = set()
+    pooled: dict[tuple[int, str, str, bool], dict[tuple[Population, int], DealCell]] = (
+        defaultdict(dict)
+    )
     updates = sorted({comparison.candidate.update for comparison in scores})
     for comparison in sorted(
         scores,
@@ -610,47 +626,35 @@ def render_readout(scores: StudyScores) -> str:
             str(left),
             str(right or "native-v4"),
             [scores[comparison]],
-            _target(left.update, right),
+            _target(left.update, native=right is None),
         )
         if left.update != 1:
-            pooled.add(
-                (
-                    left.update,
-                    left.arm,
-                    right.arm if right else "native-v4",
-                    bool(right and right.seed != left.seed),
-                )
+            cross_seed = right is not None and right.seed != left.seed
+            key = (
+                left.update,
+                left.arm,
+                right.arm if right else "native-v4",
+                cross_seed,
             )
+            pooled[key][comparison.population, left.seed] = scores[comparison]
 
-    for update, left_arm, right_arm, cross_seed in sorted(pooled):
-        candidate_seeds = SEEDS[:1] if cross_seed else SEEDS
-        opponents = [
-            None
-            if right_arm == "native-v4"
-            else Policy(right_arm, SEEDS[1] if cross_seed else seed, update)
-            for seed in candidate_seeds
-        ]
+    for (update, left_arm, right_arm, cross_seed), cells in sorted(pooled.items()):
+        seeds = SEEDS[:1] if cross_seed else SEEDS
         by_set = {
-            pop: [
-                scores.get(
-                    Comparison(pop, Policy(left_arm, seed, update), opponent), {}
-                )
-                for seed, opponent in zip(candidate_seeds, opponents, strict=True)
-            ]
-            for pop in POPULATIONS
+            pop: [cells.get((pop, seed), {}) for seed in seeds] for pop in POPULATIONS
         }
         left_label = f"{left_arm} @{SEEDS[0]}" if cross_seed else left_arm
         right_label = f"{right_arm} @{SEEDS[1]}" if cross_seed else right_arm
-        target = _target(update, opponents[0])
+        target = _target(update, native=right_arm == "native-v4")
         if not cross_seed:
-            for pop, cells in by_set.items():
-                emit(update, pop, left_label, right_label, cells, target)
+            for pop, seed_cells in by_set.items():
+                emit(update, pop, left_label, right_label, seed_cells, target)
         emit(
             update,
             "Four-set",
             left_label,
             right_label,
-            [cell for cells in by_set.values() for cell in cells],
+            [cell for seed_cells in by_set.values() for cell in seed_cells],
             target,
         )
 
@@ -672,9 +676,7 @@ def render_readout(scores: StudyScores) -> str:
         ]
     )
 
-    def cell(
-        population: Population, arm: str, seed: int, update: int
-    ) -> dict[int, DealScore]:
+    def cell(population: Population, arm: str, seed: int, update: int) -> DealCell:
         return scores.get(Comparison(population, Policy(arm, seed, update), None), {})
 
     def emit_paired(
@@ -683,7 +685,7 @@ def render_readout(scores: StudyScores) -> str:
         strata, scheduled = zip(*pairs, strict=True)
         rate = _score_text(stratified_mean_interval(strata), delta=True)
         lines.append(
-            f"| u{update} | {label} | {rate} | {sum(map(len, strata))} / {sum(scheduled)} / {_target(update, None) * len(strata)} |"
+            f"| u{update} | {label} | {rate} | {sum(map(len, strata))} / {sum(scheduled)} / {_target(update, native=True) * len(strata)} |"
         )
 
     for update in updates:
@@ -717,15 +719,14 @@ def verify_smoke_evaluation(track_dir: Path) -> None:
     from etude.eval.tournament import evaluating
     from etude.experiment import observe
 
-    experiment = EXPERIMENT
-    state = observe(track_dir, experiment)
+    state = observe(track_dir, EXPERIMENT)
     jobs = [job for job in eval_jobs(state) if job.checkpoints[0].at["updates"] == 1]
     if len(jobs) != len(POPULATIONS):
         raise ValueError("use a temporary track with exactly one E3 smoke checkpoint")
     for job in jobs:
         with evaluating(
             job.tournament,
-            experiment=experiment,
+            experiment=EXPERIMENT,
             checkpoints=job.recorded().checkpoints,
             directory=track_dir,
             lines=state.lines,

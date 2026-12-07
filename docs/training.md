@@ -775,66 +775,41 @@ removed or changed schedule.
 
 #### Automated guild curricula
 
-`manabot.training.guild_curriculum` (internal, off `PUBLIC_MODULES`, with no
-Torch or recipe imports) builds matched-set 2×2 schedules over sets and
-color-pair guilds directly from complete-deck `manabot.belief.deck_stats.summarize`
-profiles:
-
-```python
-from manabot.training.guild_curriculum import (
-    build_2x2_curriculum,
-    guild_labels,
-    order_guilds,
-)
-
-# profiles_by_set maps each set name (in expansion order) to float32 [N, 13]
-# rows from summarize(deck_stats(cards), counts).
-plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
-print(plan.guild_order)
-# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
-print([group.name for group in plan.groups])
-# ['FDN-k1', 'FDN-k3', 'VOW-k1', 'VOW-k3', 'FDN-k6', 'VOW-k6',
-#  'FRA-k3', 'FRA-k6', 'FDN-all', 'VOW-all', 'FRA-all', 'TLA-k6', 'TLA-all']
-```
-
-At the settled stage targets, the combined arm progresses from FDN at depth 1
-to two sets at depth 3, three at depth 6, then all four sets and all ten guilds:
+The internal `build_2x2_curriculum` builds a `DeckSchedule` and roster groups
+from complete-deck profiles. Supply four sets in expansion order, each with
+one row per deck from `summarize(deck_stats(cards), counts)`.
 
 ```python
 from manabot.training.deck_schedule import active_group_weights
+from manabot.training.guild_curriculum import build_2x2_curriculum
 
-for update in (100, 110, 210, 310):
-    weights = active_group_weights(plan.schedule, update)
-    print([group for group, weight in zip(plan.schedule.groups, weights) if weight])
+plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
+print(plan.guild_order)
+# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
+weights = active_group_weights(plan.schedule, 110)
+print([name for name, weight in zip(plan.schedule.groups, weights) if weight])
+# ['FDN-k3', 'VOW-k3']
 ```
 
-`guild_labels(profiles)` assigns each deck to one of the ten color-pair guilds
-(`UW`, `BU`, `BR`, `GR`, `GW`, `WB`, `UR`, `BG`, `RW`, `GU`) from its top two
-positive WUBRG pip shares with stable WUBRG tie-breaking. Mono-color decks (one
-positive pip share) fold into that set's largest natural guild containing that
-color (ties broken by guild name). Because `deck_stats.summarize` maps zero-pip
-decks to uniform `0.2` across WUBRG, zero-pip rows from `summarize` land in `UW`
-under WUBRG tie-breaking; raw all-zero pip rows fold into the set's largest
-natural guild.
+`guild_labels` takes each deck's two largest positive pip shares, breaking
+ties in WUBRG order. A mono-color deck joins its set's largest natural guild
+containing that color, breaking ties by guild name. A raw all-zero row joins
+the largest local guild. A zero-pip deck processed by `summarize` has uniform
+pip shares and therefore joins UW.
 
-`order_guilds(profiles_by_set, labels_by_set)` computes each guild's
-equal-set-weighted 12-dimensional Color+Macro centroid (`pips / 0.2`
-concatenated with `macro / MACRO_SCALES`), starts from the guild with the
-highest equal-set mean share, and greedily appends the remaining guild with
-minimum single-link Euclidean distance to the active guild set (ties broken by
-higher equal-set mean share, then guild name).
+`order_guilds` starts with the highest equal-set mean share. It adds the guild
+whose centroid is closest to any active guild's centroid, breaking distance
+ties by higher share, then guild name. Centroids average each set's mean in
+the 12 dimensions formed by `pips / 0.2` and `macro / MACRO_SCALES`.
 
-`build_2x2_curriculum` supports four arms — `flat-all`, `expand-set`,
-`expand-archetype`, and `expand-piecewise` — returning stage-scoped
-`<SET>-k1`/`<SET>-k3`/`<SET>-k6`/`<SET>-all` member-index groups paired with a
-`DeckSchedule` (`same_group_prob=1.0`, 10-update blends, edges at
-`i * max(updates, 400) // 6` for `i = 0..3`). Stage-scoped groups keep every
-game matched-set with natural within-set cross-guild matchups among active
-guilds without changing `UniformDecks` or native `RootRoster`. The combined
-arm multiplies the two marginal ramps at each update. Its three extra groups
-let the newly added set draw from the previous guild prefix during the blend.
-Every arm settles on the same four `<SET>-all` multisets at weight `0.25`.
-Any empty `(set, stage)` cell raises `ValueError`.
+`expand-set` adds sets, `expand-archetype` widens the guild prefix (1, 3, 6,
+then all 10), and `expand-piecewise` does both. Each group holds the member
+indices for one set and guild prefix. Both seats draw from the same group,
+so different guilds can meet within a set. The ten-update blends start after
+updates `i * max(updates, 400) // 6` for `i = 1, 2, 3`. The combined arm
+multiplies the marginal weights at each update. All three converge to the
+`flat-all` control's equal mix of the four full sets. Empty groups raise
+`ValueError`.
 
 ### Learning from both seats
 

@@ -16,14 +16,13 @@ from manabot.eval.deal_scores import done_deal_scores, stratified_mean_interval
 def test_only_done_deliveries_with_four_distinct_valid_candidate_legs_score() -> None:
     duckdb = pytest.importorskip("duckdb")
     keys = ("complete", "invalid", "duplicate", "missing", "extra", "failed")
-    scheduled = [("held", key) for key in (*keys, "pending")]
     with duckdb.connect() as db:
         db.execute("create table matches(run varchar, match varchar, state varchar)")
         db.executemany(
             "insert into matches values ('held', ?, ?)",
             [(key, "failed" if key == "failed" else "done") for key in keys],
         )
-        assert done_deal_scores(db, scheduled) == {
+        assert done_deal_scores(db) == {
             ("held", key): None for key in keys if key != "failed"
         }
         db.execute("""
@@ -46,7 +45,7 @@ def test_only_done_deliveries_with_four_distinct_valid_candidate_legs_score() ->
                 ]
         rows.append(("another-run", "missing", 0, 3, True, 1))
         db.executemany("insert into plays values (?, ?, ?, ?, ?, ?)", rows)
-        assert done_deal_scores(db, scheduled) == {
+        assert done_deal_scores(db) == {
             ("held", "complete"): 0.375,
             **{
                 ("held", key): None

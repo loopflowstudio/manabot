@@ -110,12 +110,11 @@ six runs.
 
 ### Automated 2×2 curriculum experiment
 
-`experiments/curriculum_2x2.py` separates **set expansion** (`FDN → VOW → FRA → TLA`)
-from **color-pair guild expansion** in automated color-bridge order (via
-`manabot.training.guild_curriculum`, documented in
-[automated guild curricula](../docs/training.md#automated-guild-curricula)).
-Verify real-corpus deck admission, Etude declarations, and a local 1-update CPU
-smoke before any paid launch:
+The [E3 report](reports/curriculum_2x2.md) describes the four arms, training
+and evaluation budgets, and paired contrasts. The [guild curriculum
+guide](../docs/training.md#automated-guild-curricula) explains the deck groups
+and blend weights. To check deck admission, inspect the Etude declarations,
+and run the one-update CPU fixture locally:
 
 ```sh
 uv run --extra artifacts python -c "from experiments.curriculum_2x2 import verify_all_arms_admission; verify_all_arms_admission()"
@@ -134,26 +133,12 @@ uv run --extra evaluation etude smoke experiments/curriculum_2x2.py \
     --step report --source "$ETUDE_TRACK_DIR"
 ```
 
-`verify_all_arms_admission()` admits all four arms' real-corpus `UniformDecks`
-rosters (`37,549` entries for `flat-all`/`expand-set`, `79,939` for
-`expand-archetype`, `74,275` for `expand-piecewise`) through `UniformDecks.check()`
-with zero missing cards and writes per-arm `curriculum-audit.json` summaries
-(guild order, per-set cell counts, and stage weights) under `out/curriculum_2x2`.
-The local commands train the combined arm for one update in `float32`, play
-and replay-check one held-out deal per set in-process. The report step reads
-the local results. Neither step starts an evaluation worker or publishes a
-source ref.
-
-The full 2×2 runs four arms (`flat-all`, `expand-set`, `expand-archetype`,
-`expand-piecewise`) × two seeds (`40901`, `40902`) for `u600` (`tla-v3` `w384l8`
-`bf16`, `workers=1`, `threads=1`, packed 8/8 on `colab-g4-s8`). Stages advance
-after `u100`, `u200`, and `u300` with 10-update blends. From `u310` on all
-arms draw from the same four sets and ten guilds (`same_group_prob=1.0`,
-100% matched-set games). Held-out evaluation scores all four formats on rented
-RunPod L40S in `bf16` (`160` deals vs `native-v4` at `u600`, `32`-deal
-preliminary ladders at `u200`/`u400`, plus `u600` cross-arm and cross-seed
-head-to-heads; never `mini-r2`). See the [E3 report](reports/curriculum_2x2.md)
-for the study specification, paired 2×2 contrasts, and findings.
+Admission writes each arm's guild order, cell counts, group sizes, and
+schedule to `out/curriculum_2x2/<arm>/curriculum-audit.json`. Expect 37,549
+roster entries for each full-guild arm, 79,939 for `expand-archetype`, and
+74,275 for `expand-piecewise`. The CPU fixture trains the combined arm, plays
+and replay-checks one held-out deal per set in-process, and renders the local
+report.
 
 Read the stored scores without starting any games. Pass physical evaluation
 launch or tournament paths relative to the same source used for evaluation:

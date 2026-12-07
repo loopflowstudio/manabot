@@ -13,13 +13,8 @@ if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
 
 
-def done_deal_scores(
-    db: DuckDBPyConnection, scheduled: Sequence[tuple[str, str]]
-) -> dict[tuple[str, str], float | None]:
-    """Return done (run, match) deliveries, with None for unscorable deals."""
-    if not scheduled:
-        return {}
-    runs, keys = zip(*scheduled, strict=True)
+def done_deal_scores(db: DuckDBPyConnection) -> dict[tuple[str, str], float | None]:
+    """Read done (run, match) deliveries in a scoped stats DB, with None for unscorable deals."""
     has_plays = db.execute("""
         select count(*) from information_schema.columns
         where table_schema = 'main' and table_name = 'plays'
@@ -37,14 +32,12 @@ def done_deal_scores(
         (run, match): value
         for run, match, value in db.execute(
             f"""
-            with held as (select unnest($runs::varchar[]) as run, unnest($keys::varchar[]) as match)
             select m.run, m.match, {score if has_plays else "null"}
-            from held join matches m using (run, match)
+            from matches m
             {join if has_plays else ""}
             where m.state = 'done'
             group by m.run, m.match
-            """,
-            {"runs": list(runs), "keys": list(keys)},
+            """
         ).fetchall()
     }
 
