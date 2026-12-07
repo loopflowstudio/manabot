@@ -609,3 +609,22 @@ fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
     assert_eq!(zone_of(&s, top[5]), Some(ZoneType::Library));
     assert_eq!(library_top(&s, 0), top[5]);
 }
+
+/// Kinnan also doubles a Treasure's mana, which is sacrificed as it is tapped
+/// (CR 106.12): the second mana matches the color the Treasure produced.
+#[test]
+fn kinnan_doubles_a_treasure_tap_sacrifice() {
+    use crate::support::{inspect::permanent_named, play::settle};
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 2, "one produced, one from Kinnan: {pool:?}");
+}
