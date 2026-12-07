@@ -634,3 +634,130 @@ fn varragoth_boast_stays_off_when_only_another_creature_attacked() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_activate(&s, varragoth));
 }
+
+/// Boast is once per turn per permanent, even across an additional combat
+/// phase: Varragoth attacks in both combats but boasts only once.
+#[test]
+fn varragoth_boasts_once_across_an_additional_combat() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::can_activate,
+        play::{attack_with_group, select_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Aurelia, the Warleader"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let aurelia = s.force_permanent_on_battlefield(0, "Aurelia, the Warleader");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, aurelia);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[varragoth, aurelia]);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth), "first combat boast");
+    activate(&mut s, varragoth, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    let card = crate::support::inspect::library_card(&s, 1, "Varragoth, Bloodsky Sire");
+    select_card(&mut s, card);
+    settle(&mut s);
+
+    s.advance_until(
+        |sc| sc.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "the additional declare-attackers decision".into(),
+    );
+    attack_with_group(&mut s, &[varragoth, aurelia]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate(&s, varragoth),
+        "attacking again in the extra combat does not refresh boast"
+    );
+}
+
+/// A token copy that enters attacking never was declared as an attacker, so
+/// it cannot boast, while the declared original can.
+#[test]
+fn varragoth_copy_put_onto_the_battlefield_attacking_cannot_boast() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::can_activate,
+        play::{attack_with_group, select_card},
+    };
+    use managym::flow::zones::TransformCause;
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Runo Stromkirk"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let runo = s.force_permanent_on_battlefield(0, "Runo Stromkirk");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, runo);
+    s.game_mut()
+        .transform_permanent(runo, TransformCause::Instruction);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[varragoth, runo]);
+    assert!(s.choose_target(Target::Permanent(varragoth)));
+    crate::support::play::resolve_top(&mut s);
+    // The legend rule sees the original and the copy; keep the copy.
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LegendRule
+    );
+    let original = crate::support::inspect::card_of(&s, varragoth);
+    let kept = crate::support::inspect::offered_cards(&s)
+        .into_iter()
+        .find(|card| *card != original)
+        .expect("the token copy is offered");
+    select_card(&mut s, kept);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let copies = s.battlefield_permanents_named(0, "Varragoth, Bloodsky Sire");
+    assert_eq!(copies.len(), 1, "only the copy survived the legend rule");
+    let token = copies[0];
+    assert!(
+        !can_activate(&s, token),
+        "a copy that entered attacking was never declared as an attacker"
+    );
+}
+
+/// Boast tracks the permanent, not its controller: an opponent who gains
+/// control of a Varragoth that already attacked this turn may boast with it.
+#[test]
+fn varragoth_that_already_attacked_boasts_for_its_new_controller() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::can_activate, play::attack_with,
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Harmless Offering"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    clear_summoning_sickness(&mut s, varragoth);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, varragoth);
+    settle(&mut s);
+    s.advance_until(
+        |sc| sc.current_phase() == managym::flow::turn::PhaseKind::PostcombatMain,
+        "postcombat main".into(),
+    );
+    s.force_card_in_hand(0, "Harmless Offering");
+    s.set_player_mana_pool(0, "2R");
+    crate::support::play::cast(&mut s, "Harmless Offering");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(varragoth)));
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.permanents[varragoth]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    s.set_player_mana_pool(1, "20BB");
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, varragoth), "the new controller may boast");
+}

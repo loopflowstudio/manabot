@@ -126,6 +126,33 @@ fn thrasios_puts_a_revealed_land_onto_the_battlefield_tapped_else_draws() {
     }
 }
 
+/// Nobody receives priority between the scry and the reveal: the first
+/// priority window after Thrasios's ability starts resolving already shows the
+/// land on the battlefield, with only the scry choice offered before it.
+#[test]
+fn thrasios_resolves_without_a_priority_window_between_scry_and_reveal() {
+    let mut s = five_color_unfunded_setup(&["Thrasios, Triton Hero", "Forest"]);
+    let thrasios = s.force_permanent_on_battlefield(0, "Thrasios, Triton Hero");
+    clear_summoning_sickness(&mut s, thrasios);
+    let top = pin_top(&mut s, &["Forest", "Forest"]);
+    s.set_player_mana_pool(0, "4");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, thrasios, 0);
+    resolve_top(&mut s);
+    let mut windows = Vec::new();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        windows.push(s.action_space().kind);
+        choose(&mut s, |_| true);
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!windows.contains(&ActionSpaceKind::Priority));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
 /// Entering and attacking each give a creature double strike and lifelink
 /// until end of turn; the target may be Bruse himself.
 #[test]
