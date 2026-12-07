@@ -4,14 +4,8 @@
     uv run etude launch experiments/tla_trial_template.py --revision COMMIT --quote
     uv run etude report experiments/tla_trial_template.py --source r2://manabot/jobs --open
 
-Resource-based GPU packing: `tla_trophy.training_job` declares
-`tla_trophy.DEFAULT_TRAINING_RESOURCES` (`Resources(vram_gb=10, ram_gb=9, vcpus=2)`)
-and `control_evaluations` declares `DEFAULT_EVAL_RESOURCES`
-(`Resources(vram_gb=6, ram_gb=6, vcpus=6)`) so Etude packs runs onto shared
-RunPod RTX PRO 6000 Blackwell (about 6–8 runs on a 16-vCPU host) or RunPod L40S
-(4 runs) without fixed slot templates. Pass `resources=None` only for isolated
-timing probes; reserve L4 for reproducing earlier Colab L4 controls
-(`experiments/reports/gpu_packing_bench.md`).
+The standing training and evaluation builders set `etude.Resources` for shared
+GPUs. See docs/experiments.md#running-a-trial for reservations and overrides.
 
 Copy this file to `experiments/<name>.py`, subclass `tla_trophy.Config` for your
 override, adjust `settings(config)`, and declare matched baseline/candidate jobs

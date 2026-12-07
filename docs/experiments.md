@@ -388,36 +388,20 @@ unplayed per-deal seating (about 320 for a fresh trial); the curves follow
 below them.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
-variables, corpus input, machine setup, extras, and default `etude.Resources`
-reservation (`DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)`),
-and raises `ValueError` if `config.updates` or `config.checkpoint_every`
-disagree with the preset. Etude packs jobs onto shared GPUs from those
-reservations — about 6–8 training runs on a 16-vCPU RTX PRO 6000 Blackwell
-(6 on 64 GB host RAM, 8 on 128 GB) or 4 on an L40S — and keeps `Resources`
-outside run config and resume identity. A job with `resources=None` reserves
-the whole machine exclusively and cannot join an occupied host; pass
-`resources=None` only for isolated timing probes, or pass a custom `Resources`
-override:
+variables, corpus input, machine setup and extras. It checks that
+`config.updates` and `config.checkpoint_every` match the preset. Override
+`seeds` only for multi-seed release-candidate verification.
 
-```python
-from etude import Resources
-from manabot.recipes import tla_trophy
+| Standing builder | VRAM (GiB) | Host RAM (GiB) | vCPUs |
+|---|---:|---:|---:|
+| `tla_trophy.training_job` | 10 | 9 | 2 |
+| `control_evaluations` | 6 | 6 | 6 |
 
-job = tla_trophy.training_job(
-    NAME,
-    preset=PRESET,
-    train=train,
-    config=tla_trophy.preset_config(PRESET, Config),
-    smoke=tla_trophy.smoke_config(Config),
-    resources=Resources(vram_gb=16, ram_gb=12, vcpus=4),  # optional override
-)
-```
-
-`control_evaluations` sets `DEFAULT_EVAL_RESOURCES = Resources(vram_gb=6, ram_gb=6, vcpus=6)`
-on each lowered `EvalJob` (overridable via `resources=`), which runs 2 CUDA
-evaluation workers while leaving room on a shared host for concurrent training
-runs. Pass `seeds=(...)` on `training_job` only when running multi-seed
-release-candidate verification.
+On a 16-vCPU RTX PRO 6000, the training share fits six runs with 64 GiB of
+host RAM or eight with 128 GiB. A 48 GiB L40S fits four. The evaluation share
+allows up to two CUDA workers. Both builders accept `resources=Resources(...)`
+to change placement independently of the run config and resume identity.
+Use `resources=None` to reserve a whole machine for an isolated timing probe.
 
 ### Presets
 

@@ -205,8 +205,7 @@ uv run python -m experiments.search_ladder summarize \
   Each search candidate defaults to playing both raw and native-v4 on the same
   deals, while the raw baseline faces native-v4 without a redundant `raw vs raw`
   shard. Only raw-opponent timings calibrate budgets.
-- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup uses
-  its own slot. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
+- `MANABOT_SEARCH_STAGE` selects the stage JSON for Etude. Each matchup reserves a whole machine. Set `max_hours_per_job` and `max_usd_per_job` for the quoted
   placement (the defaults are two hours and USD 2.50 per shard), and keep the
   stage's `search_execution.placement` equal to that Etude target. Use
   `calibrate` to propose the next budget from an exact 16-deal screen. A probe

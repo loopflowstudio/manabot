@@ -9,16 +9,14 @@ from etude.eval.records import (
     CheckpointPlayer,
 )
 from etude.eval.tournament import evaluating, stored_runs
-from etude.experiment_state import stored_state
 from etude.jobs import (
     EvalJob,
     ExperimentState,
 )
-from etude.page import Page, build_page
-from etude.reconciler.declarations import declare_experiment
+from etude.page import Page
 from etude.reconciler.experiment import ExperimentFile
+from etude.reconciler.report import build_report_page
 from etude.report import Include, Matches
-from etude.run import RunListing
 from etude.storage import DirectoryStorage
 import pytest
 
@@ -352,15 +350,13 @@ def trial_page(
     directory: Path,
     coverage: Counter[tuple[str, int, str]],
 ) -> Page:
-    listing = RunListing.read(DirectoryStorage(directory))
     definition = ExperimentFile(
         name=EXPERIMENT,
         eval=tla_trial_template.eval_jobs,
         file=Path(tla_trial_template.__file__),
         report=tla_trial_template.report,
     )
-    declaration = declare_experiment(definition, stored_state(listing, EXPERIMENT))
-    page = build_page(EXPERIMENT, declaration, listing)
+    page = build_report_page(DirectoryStorage(directory), definition)
     selected = cohort(tla_trial_template.COMPARISON)
     external_overlays = {
         f"A Curve panel names tournament {evaluation.tournament!r}, which no tournament declares."

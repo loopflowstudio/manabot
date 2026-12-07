@@ -4,9 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from etude.page import build_page
-from etude.reconciler.declarations import declare_experiment
 from etude.reconciler.experiment import read_experiment
+from etude.reconciler.report import build_report_page
 from etude.report import Curve, Matches, Report, Score, Series
 from etude.storage import DirectoryStorage
 from etude.train.read import read
@@ -198,7 +197,6 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     recipe = read_experiment(
         Path(__file__).resolve().parents[2] / "manabot/recipes/local.py"
     )
-    declaration = declare_experiment(recipe, None)
     track = tmp_path / "track"
     storage = DirectoryStorage(track)
     with recording(
@@ -206,7 +204,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     ) as run:
         run.log({"coordinates/rss_bytes": 2**30}, updates=1)
 
-    page = build_page(recipe.name, declaration, storage)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     assert "coordinates/rss_bytes" in page.training.metrics
     assert "coordinates/vram_peak_bytes" not in page.training.metrics
@@ -216,7 +214,7 @@ def test_perf_draws_peak_vram_when_a_run_logged_it(
     ) as run:
         run.log({"coordinates/vram_peak_bytes": 512_000_000}, updates=1)
 
-    page = build_page(recipe.name, declaration, storage)
+    page = build_report_page(storage, recipe)
     assert page.notes == ()
     perf = page.report.perf
     rss = [panel.title for panel in perf].index("Process memory")

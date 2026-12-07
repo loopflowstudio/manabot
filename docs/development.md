@@ -49,15 +49,6 @@ uv sync --locked --python 3.13 --extra dev --extra artifacts
 uv run etude check experiments/tla_trial_template.py
 ```
 
-```text
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude run experiments/tla_trial_template.py
-GPU quote: etude run experiments/tla_trial_template.py --gpu NAME --quote
-```
-
 When changing the dependency, update `pyproject.toml`, run `uv lock`, and commit
 both metadata and lock before preparing an experiment. Keep consumer install
 commands in `.github/workflows/release.yml` on the same release. Hosted launches
@@ -1211,8 +1202,7 @@ Choose extras for the features you use:
 | Extra | Use |
 |---|---|
 | `academy` | The same as `managym[academy]`: the server dependencies for `managym academy`, the [browser UI](academy.md#running-academy) that the engine wheel carries |
-| `evaluation` | Compatibility alias resolving to base `etude-sdk>=0.7.0,<0.8` (which includes DuckDB evaluation queries) |
-| `reports` | Compatibility alias resolving to base `etude-sdk>=0.7.0,<0.8` (which includes S3 report sources) |
+| `evaluation`, `reports` | Compatibility extras. The base install includes evaluation and report sources. |
 | `artifacts` | Artifact-store access |
 | `llm` | Local transformer inference |
 | `openrouter` | OpenRouter inference |

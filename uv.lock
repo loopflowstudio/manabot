@@ -535,9 +535,6 @@ dev = [
     { name = "ruff" },
     { name = "uvicorn", extra = ["standard"] },
 ]
-evaluation = [
-    { name = "etude-sdk" },
-]
 llm = [
     { name = "huggingface-hub" },
     { name = "transformers", extra = ["chat-template"] },
@@ -550,9 +547,6 @@ openrouter = [
 ]
 play = [
     { name = "maturin" },
-]
-reports = [
-    { name = "etude-sdk" },
 ]
 
 [package.dev-dependencies]
@@ -579,8 +573,6 @@ requires-dist = [
     { name = "boto3", marker = "extra == 'artifacts'", specifier = ">=1.35.0" },
     { name = "cloudpickle", specifier = ">=3.1.2" },
     { name = "etude-sdk", specifier = ">=0.7.0,<0.8" },
-    { name = "etude-sdk", marker = "extra == 'evaluation'", specifier = ">=0.7.0,<0.8" },
-    { name = "etude-sdk", marker = "extra == 'reports'", specifier = ">=0.7.0,<0.8" },
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.116.0" },
     { name = "gymnasium", specifier = ">=1.0.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
