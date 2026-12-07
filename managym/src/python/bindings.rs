@@ -2993,7 +2993,7 @@ fn _build_external_position(
 }
 
 #[pyfunction]
-fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(Vec<usize>, Vec<usize>)> {
+fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(usize, Vec<usize>, Vec<usize>)> {
     let env = env
         .inner
         .lock()

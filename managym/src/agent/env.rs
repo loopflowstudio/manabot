@@ -167,17 +167,20 @@ pub use snapshot::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
 
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub fn external_announced(env: &Env, id: u32) -> Result<(Vec<usize>, Vec<usize>), AgentError> {
+pub fn external_announced(
+    env: &Env,
+    id: u32,
+) -> Result<(usize, Vec<usize>, Vec<usize>), AgentError> {
     use crate::state::stack_object::StackObject;
-    let item = env
+    let game = env
         .game
         .as_ref()
-        .and_then(|game| {
-            game.state
-                .stack_objects
-                .iter()
-                .find(|item| item.id().0 == id)
-        })
+        .ok_or_else(|| AgentError("committed external play is missing".into()))?;
+    let item = game
+        .state
+        .stack_objects
+        .iter()
+        .find(|item| item.id().0 == id)
         .ok_or_else(|| AgentError("committed external play is missing".into()))?;
     let target_clauses = (0..item.targets().len())
         .map(|i| item.target_clause(i))
@@ -187,7 +190,11 @@ pub fn external_announced(env: &Env, id: u32) -> Result<(Vec<usize>, Vec<usize>)
         StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
         StackObject::ActivatedAbility(_) => Vec::new(),
     };
-    Ok((target_clauses, modes))
+    Ok((
+        game.stack_target_requirements(item, None).len(),
+        target_clauses,
+        modes,
+    ))
 }
 
 #[derive(Debug)]

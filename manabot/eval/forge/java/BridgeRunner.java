@@ -51,7 +51,8 @@ public final class BridgeRunner {
                  String reason) {}
     record Fallback(String method, String card, String phase, String reason) {}
     record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
-                  List<Fallback> fallbacks, int translation_errors, Boolean opening_deal_mirrored) {}
+                  List<Fallback> fallbacks, int translation_errors, int delegated_payments,
+                  Boolean opening_deal_mirrored) {}
     record OpeningDeal(long seed, int seat, int first, List<List<String>> hands, List<List<String>> libraries) {
         boolean mirrors(OpeningDeal other) {
             return other != null && seed == other.seed && seat != other.seat && first != other.first
@@ -106,6 +107,7 @@ public final class BridgeRunner {
         private int bridged;
         private int autoPasses;
         private int errors;
+        private int delegatedPayments;
 
         Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max) {
             try {
@@ -139,8 +141,13 @@ public final class BridgeRunner {
             errors++;
         }
 
+        synchronized void delegatedPayment() {
+            delegatedPayments++;
+        }
+
         synchronized Result result(String outcome, int turns, Boolean mirrored) {
-            return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks), errors, mirrored);
+            return new Result("result", outcome, turns, bridged, autoPasses, List.copyOf(fallbacks),
+                errors, delegatedPayments, mirrored);
         }
     }
 

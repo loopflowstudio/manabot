@@ -155,6 +155,150 @@ def test_ambiguous_cast_is_not_resolved_by_option_order(positions, setup):
     assert metrics.agreement.forge_offers == 2
 
 
+@pytest.mark.parametrize(
+    ("name", "color", "choice_kind", "choice_index", "kicked", "x", "modes"),
+    [
+        ("Burst Lightning", 8, ActionEnum.PAY_COST, None, True, None, []),
+        ("Burst Lightning", 8, ActionEnum.DECLINE_CHOICE, None, False, None, []),
+        ("Abrade", 8, ActionEnum.CHOOSE_MODE, 0, False, None, [0]),
+        ("Genesis Wave", 16, ActionEnum.CHOOSE_MODE, 2, False, 2, []),
+        ("Arbiter of Woe", 4, ActionEnum.SELECT_CARD, None, False, None, []),
+    ],
+)
+def test_priority_replies_with_committed_cast_announcements(
+    positions, name, color, choice_kind, choice_index, kicked, x, modes
+):
+    raw = positions["stack"].model_dump()
+    position = raw["position"]
+    position.update(active_player=1, stack=[])
+    position["seats"][1]["mana_pool"] = [color] * 6
+    for card in position["cards"]:
+        if card["zone"] == "Stack":
+            card["zone"] = "Graveyard"
+        if card["id"] == 59:
+            card.update(name=name, color_mask=color)
+        if name == "Arbiter of Woe" and card["id"] in (47, 61):
+            card.update(zone="Battlefield")
+
+    creature = Ref(kind="card", id=2)
+    groups = [{"min": 1, "max": 1, "candidates": [creature.model_dump()]}]
+    raw["options"][0].update(
+        name=name, target_groups=groups if name == "Burst Lightning" else []
+    )
+    decks = [{card.name: card.count for card in smoke_fdn_deck()} for _ in range(2)]
+    decks[1]["Giant Growth"] -= 1
+    decks[1][name] = 1
+    prompt = Decision.model_validate(raw)
+    setup = GameSetup(
+        [PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    _, ids, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+
+    def choose(_env, observation):
+        for i, action in enumerate(observation.action_space.actions):
+            if (
+                (
+                    action.action_type == ActionEnum.PRIORITY_CAST_SPELL
+                    and action.focus == [ids["card"][59]]
+                )
+                or (
+                    action.action_type == choice_kind
+                    and action.mode_index == choice_index
+                )
+                or (
+                    action.action_type == ActionEnum.CHOOSE_TARGET
+                    and action.focus == [ids["permanent"][creature.id]]
+                )
+            ):
+                return i
+        pytest.fail("Casting did not publish the expected choice")
+
+    metrics = DecisionMetrics()
+    reply = translate(prompt, setup, choose, metrics, seed=42)
+    assert reply.action == "play" and reply.announced is not None
+    assert reply.announced.kicked is kicked
+    assert reply.announced.x == x
+    assert reply.announced.modes == modes
+    assert reply.announced.target_groups == (
+        [[creature]] if name in ("Abrade", "Burst Lightning") else []
+    )
+    assert metrics.delegated_payments == int(name == "Arbiter of Woe")
+
+
+def test_priority_joins_two_activations_on_one_permanent(positions):
+    raw = positions["stack"].model_dump()
+    name = "Kellan, Planar Trailblazer"
+    for card in raw["position"]["cards"]:
+        if card["id"] == 68:
+            card.update(name=name, color_mask=8, types="Creature", power=2, toughness=1)
+    raw["position"]["seats"][1]["mana_pool"] = [8, 8, 8]
+    raw["options"] = [
+        {
+            "kind": "ability",
+            "source": {"kind": "card", "id": 68},
+            "target": None,
+            "name": name,
+            "target_groups": [],
+            "ability": {
+                "kind": "ability",
+                "printed": True,
+                "trigger_mode": None,
+                "cost": {"mana": mana, "tap": False},
+                "target_group_count": 0,
+            },
+        }
+        for mana in ("{2}{R}", "{1}{R}")
+    ]
+    decks = [{card.name: card.count for card in smoke_fdn_deck()} for _ in range(2)]
+    decks[1]["Forest"] -= 1
+    decks[1][name] = 1
+    setup = GameSetup([PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])])
+
+    def choose(_env, observation):
+        return next(
+            i
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type == ActionEnum.PRIORITY_ACTIVATE_ABILITY
+            and action.ability_index == 1
+        )
+
+    metrics = DecisionMetrics()
+    reply = translate(Decision.model_validate(raw), setup, choose, metrics, seed=42)
+    assert reply.action == "play" and reply.choices == [0], (reply, metrics)
+    assert metrics.agreement.forge_matched == 2
+
+
+def test_priority_joins_flashback_from_graveyard(positions):
+    raw = positions["stack"].model_dump()
+    raw["position"]["seats"][1]["hand_size"] -= 1
+    raw["position"]["seats"][1]["mana_pool"] = [2, 2, 2]
+    for card in raw["position"]["cards"]:
+        if card["id"] == 59:
+            card.update(name="Think Twice", zone="Graveyard", color_mask=2)
+    raw["options"][0].update(
+        name="Think Twice", target_groups=[], cast_route="flashback"
+    )
+    decks = [{card.name: card.count for card in smoke_fdn_deck()} for _ in range(2)]
+    decks[1]["Giant Growth"] -= 1
+    decks[1]["Think Twice"] = 1
+    setup = GameSetup([PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])])
+
+    def choose(_env, observation):
+        return next(
+            i
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type == ActionEnum.PRIORITY_CAST_SPELL
+            and action.play_route == 4
+        )
+
+    reply = translate(
+        Decision.model_validate(raw), setup, choose, DecisionMetrics(), seed=42
+    )
+    assert reply.action == "play" and reply.choices == [0]
+
+
 def test_folded_land_copies_covered_by_same_native_offer(positions, setup):
     raw = positions["stack"].model_dump()
     position = raw["position"]
@@ -256,12 +400,19 @@ def test_summary_excludes_timeout_scores_and_does_not_claim_unverified_pairing()
             auto_pass_no_options=3,
             fallbacks=[],
             translation_errors=0,
+            delegated_payments=2,
             opening_deal_mirrored=mirrored,
         )
 
     report = summarize(
         [
-            Leg("first", 42, 0, result("win", None), DecisionMetrics()),
+            Leg(
+                "first",
+                42,
+                0,
+                result("win", None),
+                DecisionMetrics(delegated_payments=1),
+            ),
             Leg("first", 42, 1, result("timeout_draw", None), DecisionMetrics()),
             Leg("second", 43, 0, result("draw", None), DecisionMetrics()),
             Leg("second", 43, 1, result("loss", False), DecisionMetrics()),
@@ -271,4 +422,6 @@ def test_summary_excludes_timeout_scores_and_does_not_claim_unverified_pairing()
     assert report["win_rate"] == report["zero_fallback_win_rate"] == 0.5
     assert report["games"]["timeout_draws"] == 1
     assert report["games_per_minute"] == 3
+    assert report["delegated_payments"] == 9
+    assert report["legs"][0]["delegated_payments"] == 3
     assert not report["pairs_verified_mirrored"] and report["paired_deal_95_ci"] is None

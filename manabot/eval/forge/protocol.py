@@ -139,6 +139,7 @@ class Option(Wire):
     name: str | None
     target_groups: list[TargetGroup]
     ability: AbilityRef | None = None
+    cast_route: Literal["hand", "flashback", "unsupported"] | None = None
 
 
 class Decision(Wire):
@@ -173,6 +174,7 @@ class Result(Wire):
     auto_pass_no_options: int
     fallbacks: list[Fallback]
     translation_errors: int
+    delegated_payments: int
     opening_deal_mirrored: bool | None
 
 

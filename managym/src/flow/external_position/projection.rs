@@ -41,7 +41,8 @@ impl MenuOption {
             source: Some(Ref::card(object)),
             target: None,
             _target_groups: Vec::new(),
-            _ability: None,
+            ability: None,
+            _cast_route: None,
             name: Some(object.name.clone()),
         }
     }

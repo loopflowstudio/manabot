@@ -22,9 +22,10 @@ final class PositionSerializer {
     record Announced(List<List<Ref>> target_groups, boolean kicked, Integer x, List<Integer> modes) {}
     record ActivationCost(String mana, boolean tap) {}
     record AbilityRef(String kind, boolean printed, String trigger_mode, ActivationCost cost, int target_group_count) {}
-    record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups, AbilityRef ability) {
+    record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups,
+                  AbilityRef ability, String cast_route) {
         Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups) {
-            this(kind, source, target, name, target_groups, null);
+            this(kind, source, target, name, target_groups, null, null);
         }
     }
     record VisibleCard(

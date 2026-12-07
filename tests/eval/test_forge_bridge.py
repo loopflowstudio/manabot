@@ -17,7 +17,9 @@ from manabot.eval.forge.protocol import (
     MAX_LINE,
     Announced,
     Decision,
+    DeckCard,
     GameRequest,
+    Ref,
     Reply,
 )
 from manabot.eval.forge.run import main
@@ -207,3 +209,124 @@ def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) ->
     assert receipt["games"] == {"wins": 1, "losses": 1, "draws": 0, "timeout_draws": 0}
     assert receipt["fallback_breakdown"] == []
     assert receipt["translation_errors"] == 0
+
+
+def test_forge_plays_cast_announcements_using_dual_land_mana(tmp_path: Path) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = [
+        DeckCard(name="Rugged Highlands", count=22),
+        DeckCard(name="Burst Lightning", count=8),
+        DeckCard(name="Abrade", count=5),
+        DeckCard(name="Wildwood Scourge", count=5),
+    ]
+    opponent = [
+        DeckCard(name="Forest", count=20),
+        DeckCard(name="Ornithopter", count=20),
+    ]
+    requested = set()
+    stacked = set()
+    abrade_target = None
+    abrade_resolved = False
+    scourge_resolved = False
+
+    def respond(prompt: Decision) -> Reply:
+        nonlocal abrade_target, abrade_resolved, scourge_resolved
+        position = prompt.position
+        cards = {card.id: card for card in position.cards}
+        abrade_resolved |= (
+            abrade_target in cards and cards[abrade_target].zone == "Graveyard"
+        )
+        scourge_resolved |= any(
+            card.name == "Wildwood Scourge"
+            and card.zone == "Battlefield"
+            and card.controller == position.viewer
+            and card.power == 2
+            for card in position.cards
+        )
+        for item in position.stack:
+            if item.source is not None and item.controller == position.viewer:
+                name = cards[item.source.id].name
+                stacked.add(
+                    (
+                        name,
+                        item.announced.kicked,
+                        item.announced.x,
+                        tuple(item.announced.modes),
+                    )
+                )
+        if prompt.method == "mulliganKeepHand":
+            return Reply(action="keep")
+        if prompt.method != "chooseSpellAbilityToPlay":
+            return Reply(action="select", choices=list(range(prompt.min)))
+        if any(item.controller == position.viewer for item in position.stack):
+            return Reply(action="pass")
+        lands = sum(
+            card.name == "Rugged Highlands"
+            and card.zone == "Battlefield"
+            and card.controller == position.viewer
+            and not card.tapped
+            for card in position.cards
+        )
+        for index, option in enumerate(prompt.options):
+            if option.kind == "land":
+                return Reply(action="play", choices=[index], announced=Announced())
+            if option.name == "Burst Lightning":
+                if lands < 5:
+                    continue
+                announced = Announced(
+                    kicked=("Burst Lightning", False, None, ()) in stacked,
+                    target_groups=[[Ref(kind="player", id=1 - position.viewer)]],
+                )
+            elif option.name == "Wildwood Scourge":
+                if lands < 3:
+                    continue
+                announced = Announced(x=2)
+            elif option.name == "Abrade":
+                creatures = [
+                    card.id
+                    for card in position.cards
+                    if card.name == "Ornithopter" and card.zone == "Battlefield"
+                ]
+                if not creatures:
+                    continue
+                announced = Announced(
+                    modes=[0], target_groups=[[Ref(kind="card", id=creatures[0])]]
+                )
+            else:
+                continue
+            signature = (
+                option.name,
+                announced.kicked,
+                announced.x,
+                tuple(announced.modes),
+            )
+            if signature not in requested:
+                requested.add(signature)
+                if option.name == "Abrade":
+                    abrade_target = announced.target_groups[0][0].id
+                return Reply(action="play", choices=[index], announced=announced)
+        return Reply(action="pass")
+
+    with forge_worker(tmp_path / "forge.log") as play:
+        result = play(GameRequest(seed=42, seat=0, decks=(deck, opponent)), respond)
+    assert result.translation_errors == 0
+    assert requested == {
+        ("Burst Lightning", False, None, ()),
+        ("Burst Lightning", True, None, ()),
+        ("Abrade", False, None, (0,)),
+        ("Wildwood Scourge", False, 2, ()),
+    }
+    assert {
+        ("Burst Lightning", False, None, ()),
+        ("Burst Lightning", True, None, ()),
+    } <= stacked
+    assert abrade_resolved and scourge_resolved
+    assert result.delegated_payments > 0
+    assert all(
+        f.method not in ("chooseColor", "chooseModeForAbility")
+        for f in result.fallbacks
+    )

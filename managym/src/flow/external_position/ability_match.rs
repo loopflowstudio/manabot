@@ -36,7 +36,7 @@ impl ActivationCost {
         }
     }
 
-    fn matches(&self, ability: &ActivatedAbilityDefinition) -> bool {
+    pub(super) fn matches(&self, ability: &ActivatedAbilityDefinition) -> bool {
         self.tap == ability.taps_source()
             && mana_symbols(&self.mana) == mana_symbols(&cost_description(&ability.mana_cost))
     }
@@ -112,8 +112,32 @@ pub(super) enum ResolvedAbility<'a> {
 }
 
 impl AbilityRef {
+    fn activations<'a>(
+        &'a self,
+        face: &'a PrintedCharacteristics,
+    ) -> impl Iterator<Item = (usize, &'a ActivatedAbilityDefinition)> + 'a {
+        face.activated_abilities
+            .iter()
+            .enumerate()
+            .filter(|(_, ability)| {
+                self.printed
+                    && self.kind == StackKind::Ability
+                    && !ability.is_mana_ability()
+                    && self.cost.as_ref().is_some_and(|cost| cost.matches(ability))
+            })
+    }
+
+    pub fn activation_offer(&self, face: &PrintedCharacteristics, zone: ZoneType) -> Option<usize> {
+        let mut candidates = self.activations(face).filter(|(_, ability)| {
+            ability.zone.zone() == zone
+                && ability.target_requirements().len() == self.target_group_count
+        });
+        let (index, _) = candidates.next()?;
+        candidates.next().is_none().then_some(index)
+    }
+
     pub fn resolve<'a>(
-        &self,
+        &'a self,
         face: &'a PrintedCharacteristics,
         kind: StackKind,
         announced: &Announced,
@@ -126,20 +150,14 @@ impl AbilityRef {
             return None;
         }
         let mut candidates = match kind {
-            StackKind::Ability => {
-                let cost = self.cost.as_ref()?;
-                face.activated_abilities
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, ability)| {
-                        !ability.is_mana_ability()
-                            && cost.matches(ability)
-                            && announced.modes.is_empty()
-                            && clauses_match(&ability.target_requirements(), announced)
-                    })
-                    .map(|(index, ability)| ResolvedAbility::Activated(index, ability))
-                    .collect::<Vec<_>>()
-            }
+            StackKind::Ability => self
+                .activations(face)
+                .filter(|(_, ability)| {
+                    announced.modes.is_empty()
+                        && clauses_match(&ability.target_requirements(), announced)
+                })
+                .map(|(index, ability)| ResolvedAbility::Activated(index, ability))
+                .collect::<Vec<_>>(),
             StackKind::Trigger => {
                 let mode = self.trigger_mode.as_deref()?;
                 face.abilities

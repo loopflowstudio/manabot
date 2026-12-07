@@ -25,6 +25,7 @@ PublicIds = dict[str, dict[int, int]]
 # Bound local continuation work even when the engines disagree about progress.
 MAX_SUBDECISIONS = 256
 _PRIORITY = "chooseSpellAbilityToPlay"
+_CAST_ROUTES = {"hand": 1, "flashback": 4}
 _COMBAT = {
     "declareAttackers": (S.DECLARE_ATTACKER, A.DECLARE_ATTACKER),
     "declareBlockers": (S.DECLARE_BLOCKER, A.DECLARE_BLOCKER),
@@ -119,6 +120,7 @@ def _public(ref: Ref, ids: PublicIds) -> Iterable[int]:
 
 def _forge_menu(prompt: Decision, ids: PublicIds) -> dict[int, Offer | None]:
     menu: dict[int, Offer | None] = {}
+    zones = {card.id: card.zone for card in prompt.position.cards}
     for index, option in enumerate(prompt.options):
         menu[index] = None
         if option.source is None or option.source.kind != "card":
@@ -142,28 +144,33 @@ def _forge_menu(prompt: Decision, ids: PublicIds) -> dict[int, Offer | None]:
                 menu[index] = (option.kind, (source,))
             elif target.kind == "card" and target.id in ids["permanent"]:
                 menu[index] = (option.kind, (source, ids["permanent"][target.id]))
+        elif prompt.method == _PRIORITY:
+            if option.kind == "ability":
+                identity = ids["activation_offer"].get(index)
+                if identity is not None:
+                    menu[index] = (option.kind, (source, identity))
+            elif option.cast_route in _CAST_ROUTES:
+                menu[index] = (option.kind, (source, _CAST_ROUTES[option.cast_route]))
+            elif option.cast_route is None and zones.get(card) == "Hand":
+                menu[index] = (option.kind, (source, _CAST_ROUTES["hand"]))
         else:
             menu[index] = (option.kind, (source,))
     return menu
 
 
 def _priority_key(action: Action) -> Offer | None:
-    # Native play route 1 is an ordinary play from hand, not an alternate grant.
-    if (
-        len(action.focus) != 1
-        or action.spell_profile
-        or action.play_route not in (None, 1)
-    ):
+    if len(action.focus) != 1 or action.spell_profile:
         return None
-    if action.action_type == A.PRIORITY_PLAY_LAND:
-        return "land", tuple(action.focus)
-    if action.action_type == A.PRIORITY_CAST_SPELL:
-        return "spell", tuple(action.focus)
+    if action.action_type in (A.PRIORITY_PLAY_LAND, A.PRIORITY_CAST_SPELL):
+        route = action.play_route or _CAST_ROUTES["hand"]
+        if route in _CAST_ROUTES.values():
+            kind = "land" if action.action_type == A.PRIORITY_PLAY_LAND else "spell"
+            return kind, (*action.focus, route)
     if (
         action.action_type == A.PRIORITY_ACTIVATE_ABILITY
         and action.ability_index is not None
     ):
-        return "ability", tuple(action.focus)
+        return "ability", (*action.focus, action.ability_index)
     return None
 
 
@@ -185,7 +192,7 @@ def _priority_join(
             owners[key].add(index)
             for alias in offer.aliases:
                 if alias.kind == "object":
-                    owners[key[0], (alias.id.entity,)].add(index)
+                    owners[key[0], (alias.id.entity, *key[1][1:])].add(index)
 
     multiplicity = Counter(forge.values())
     joined: dict[int, int] = {}
@@ -240,20 +247,25 @@ def _announced(
     menu: list[TargetGroup],
     ids: PublicIds,
 ) -> Announced:
-    clauses, modes = _external_announced(env, committed.stack_object_id)
-    if committed.kicked or committed.announced_x is not None or modes:
-        raise CannotTranslate("unsupported_spell_variant")
+    count, clauses, modes = _external_announced(env, committed.stack_object_id)
     if len(clauses) != len(committed.targets):
         raise CannotTranslate("unmatched_target")
-    groups: list[list[Ref]] = [[] for _ in menu]
+    groups: list[list[Ref]] = [[] for _ in range(count)]
     visible: list[Ref] | None = None
     for clause, target in zip(clauses, committed.targets):
         if clause >= len(groups):
             raise CannotTranslate("unmatched_target_group")
-        candidates = menu[clause].candidates
-        if clause:
-            # A later group's menu may only exist after Forge binds its
-            # earlier targets. Forge rechecks the complete sequence.
+        if (
+            clause == 0
+            and menu
+            and not modes
+            and not committed.kicked
+            and committed.announced_x is None
+        ):
+            candidates = menu[0].candidates
+        else:
+            # Later clauses and cast choices can introduce new menus. Forge
+            # verifies the chosen references after applying the announcements.
             if visible is None:
                 visible = [
                     Ref(kind=kind, id=key)
@@ -262,7 +274,12 @@ def _announced(
                 ]
             candidates = visible
         groups[clause].append(_target(target, candidates, ids))
-    return Announced(target_groups=groups)
+    return Announced(
+        target_groups=groups,
+        kicked=committed.kicked,
+        x=committed.announced_x,
+        modes=modes,
+    )
 
 
 def _step(env: Env, index: int) -> Observation:
@@ -324,6 +341,7 @@ def _priority(
             else StackObjectKindEnum.ACTIVATED_ABILITY
         )
         target_groups = prompt.options[option_index].target_groups
+        delegated_costs = 0
         for _ in range(MAX_SUBDECISIONS):
             observation = _step(env, index)
             committed = next(
@@ -343,21 +361,40 @@ def _priority(
                 S.ORDER_TRIGGERS,
             ):
                 announced = _announced(env, committed, target_groups, ids)
+                metrics.delegated_payments += delegated_costs
                 if manual and (paid_mana or committed.mana_spent):
                     metrics.delegated_payments += 1
                 return Reply(action="play", choices=[option_index], announced=announced)
             index, action = _choose(choose, env, observation, viewer)
-            if (
-                observation.action_space.action_space_type == S.CHOOSE_TARGET
-                and action.action_type in (A.CHOOSE_TARGET, A.DECLINE_CHOICE)
+            kind = observation.action_space.action_space_type
+            if action.division_amount is not None:
+                raise CannotTranslate("unsupported_cast_continuation")
+            if kind in (S.LOOK_AND_SELECT, S.DISCARD) and action.action_type in (
+                A.SELECT_CARD,
+                A.DECLINE_CHOICE,
+            ):
+                delegated_costs += action.action_type == A.SELECT_CARD
+            elif action.pays_directly:
+                delegated_costs += 1
+            elif action.action_type == A.TAP_FOR_COST:
+                paid_mana = True
+            elif (
+                action.announces_x
+                or (
+                    kind == S.CHOOSE_TARGET
+                    and action.action_type in (A.CHOOSE_TARGET, A.DECLINE_CHOICE)
+                )
+                or (
+                    kind == S.MODAL
+                    and action.action_type in (A.CHOOSE_MODE, A.DECLINE_CHOICE)
+                )
+                or (
+                    kind == S.PAY_OR_NOT
+                    and action.action_type in (A.PAY_COST, A.DECLINE_CHOICE)
+                )
+                or action.action_type == A.PAY_COST
             ):
                 pass
-            elif (
-                action.action_type in (A.TAP_FOR_COST, A.PAY_COST)
-                and not action.announces_x
-                and not action.pays_directly
-            ):
-                paid_mana |= action.action_type == A.TAP_FOR_COST
             else:
                 raise CannotTranslate("unsupported_cast_continuation")
         break

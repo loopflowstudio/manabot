@@ -191,8 +191,9 @@ struct MenuOption {
     name: Option<String>,
     #[serde(rename = "target_groups")]
     _target_groups: Vec<TargetGroup>,
-    #[serde(rename = "ability")]
-    _ability: Option<AbilityRef>,
+    ability: Option<AbilityRef>,
+    #[serde(rename = "cast_route")]
+    _cast_route: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -224,6 +225,7 @@ pub struct ExternalDecision {
 pub struct PositionIdMap {
     cards: BTreeMap<u32, (ObjectId, Option<PermanentId>)>,
     stack: BTreeMap<u32, (PublicId, Option<ObjectId>)>,
+    activation_offers: BTreeMap<u32, u32>,
 }
 
 #[derive(Debug, Default)]
@@ -238,6 +240,7 @@ pub type PositionPublicIds = BTreeMap<&'static str, BTreeMap<u32, u32>>;
 impl PositionIdMap {
     pub fn public_ids(&self, game: &Game) -> PositionPublicIds {
         BTreeMap::from([
+            ("activation_offer", self.activation_offers.clone()),
             (
                 "card",
                 self.cards
@@ -575,18 +578,18 @@ impl Game {
         // rest of the library is not. Bind just those disclosed copies.
         let mut looked = Vec::new();
         if matches!(method.as_str(), "arrangeForScry" | "arrangeForSurveil") {
-            for option in options {
+            for option in &options {
                 let (
                     Some(Ref {
                         kind: RefKind::Card,
                         id,
                     }),
                     Some(name),
-                ) = (option.source, option.name)
+                ) = (option.source, option.name.as_deref())
                 else {
                     return Err(invalid("library choice without a named card"));
                 };
-                let object = take_named(&mut roster[viewer.0], &name)?;
+                let object = take_named(&mut roster[viewer.0], name)?;
                 if map.cards.insert(id, (object, None)).is_some() {
                     return Err(invalid("duplicate inspected card"));
                 }
@@ -596,7 +599,7 @@ impl Game {
             method.as_str(),
             "chooseCardsToDiscardFrom" | "choosePermanentsToSacrifice"
         ) {
-            for option in options {
+            for option in &options {
                 looked.push(
                     map.card(
                         option
@@ -686,6 +689,14 @@ impl Game {
         game.refresh_control();
         game.sync_enduring_story();
 
+        if method == "chooseSpellAbilityToPlay" {
+            for (index, option) in options.iter().enumerate() {
+                if let Some(ability_index) = game.external_activation_offer(option, &map) {
+                    map.activation_offers
+                        .insert(index as u32, ability_index as u32);
+                }
+            }
+        }
         let space = game.external_action_space(&method, viewer, min, max, looked)?;
         game.refresh_visible_cards();
         if space.actions.is_empty() || space.player != Some(viewer) {
@@ -697,6 +708,29 @@ impl Game {
         game.publish_action_space(space);
         game.assert_stack_consistent();
         Ok((game, map, loss))
+    }
+
+    fn external_activation_offer(&self, option: &MenuOption, map: &PositionIdMap) -> Option<usize> {
+        let (object, permanent) = map.card(option.source?).ok()?;
+        let face = self.state.object(object).ok()?;
+        let zone = self.state.zones.zone_of(object)?;
+        let identity = option.ability.as_ref()?;
+        let index = identity.activation_offer(face, zone)?;
+        // Layer effects may grant or remove abilities and shift the action's index.
+        if let Some(id) = permanent {
+            let view = self.layer_view(id);
+            let effective = view.activated_abilities.get(index)?;
+            let printed = &face.activated_abilities[index];
+            if effective.acquired.is_some()
+                || effective.effects != printed.effects
+                || effective.costs != printed.costs
+                || effective.zone != printed.zone
+                || !identity.cost.as_ref()?.matches(effective)
+            {
+                return None;
+            }
+        }
+        Some(index)
     }
 
     fn install_external_seat(
@@ -1602,7 +1636,8 @@ mod tests {
                 target: None,
                 name: None,
                 _target_groups: Vec::new(),
-                _ability: None,
+                ability: None,
+                _cast_route: None,
             })
             .collect();
         let chooser = PlayerId(decision.position.viewer);
@@ -1835,7 +1870,8 @@ mod tests {
                 target: None,
                 name: Some(name.into()),
                 _target_groups: Vec::new(),
-                _ability: None,
+                ability: None,
+                _cast_route: None,
             })
             .collect();
         decision.min = 0;

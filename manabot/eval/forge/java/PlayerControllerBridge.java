@@ -4,7 +4,11 @@ import forge.ai.ComputerUtilCost;
 import forge.ai.PlayerControllerAi;
 import forge.card.ColorSet;
 import forge.game.Game;
+import forge.game.GameActionUtil;
 import forge.game.GameEntity;
+import forge.game.ability.AbilityUtils;
+import forge.game.ability.ApiType;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardCollectionView;
@@ -17,6 +21,7 @@ import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.AbilitySub;
+import forge.game.spellability.OptionalCost;
 import forge.game.spellability.Spell;
 import forge.game.spellability.SpellAbility;
 import forge.game.spellability.TargetChoices;
@@ -33,9 +38,11 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 final class PlayerControllerBridge extends PlayerControllerAi {
+    private record Play(SpellAbility ability, List<TargetChoices> targets, List<Integer> modes) {}
+
     private final BridgeRunner.Decisions decisions;
-    private SpellAbility selectedPlay;
-    private List<TargetChoices> selectedTargets = List.of();
+    private Play selectedPlay;
+    private Play castingPlay;
     private boolean passAfterRejection;
 
     PlayerControllerBridge(Game game, Player player, LobbyPlayer lobby, BridgeRunner.Decisions decisions) {
@@ -74,12 +81,92 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             .filter(entity -> PositionSerializer.visibleRef(entity, player) != null).toList();
     }
 
-    private List<TargetChoices> announcedTargets(SpellAbility ability, PositionSerializer.Announced announced) {
-        if (announced == null || announced.target_groups() == null || announced.modes() == null
-                || announced.kicked() || announced.x() != null || !announced.modes().isEmpty()) {
+    private static String castRoute(Card card, SpellAbility ability) {
+        if (!ability.isSpell() && !ability.isLandAbility()) {
             return null;
         }
-        var parts = PositionSerializer.targetingParts(ability.copy(player));
+        if (card.isInZone(ZoneType.Graveyard) && ability.isFlashback()) {
+            return "flashback";
+        }
+        if (card.isInZone(ZoneType.Hand) && !ability.isAdventure()
+                && ability.getAlternativeCost() == null && ability.getMayPlayOption() == null) {
+            return "hand";
+        }
+        return "unsupported";
+    }
+
+    private SpellAbility announcedPlay(SpellAbility offered, PositionSerializer.Announced announced) {
+        if (announced == null || announced.target_groups() == null || announced.modes() == null) {
+            return null;
+        }
+        var ability = offered.copy(player);
+        if (announced.kicked() && !ability.isKicked()) {
+            var kicker = GameActionUtil.getOptionalCostValues(ability).stream()
+                .filter(cost -> cost.getType() == OptionalCost.Kicker1).toList();
+            if (kicker.size() != 1) {
+                return null;
+            }
+            ability = GameActionUtil.addOptionalCosts(ability, kicker);
+        }
+        if (ability.isLandAbility()) {
+            return announced.kicked() || announced.x() != null || !announced.modes().isEmpty()
+                ? null : ability;
+        }
+        if (ability.isKicked() != announced.kicked()) {
+            return null;
+        }
+        var mana = ability.getPayCosts().getCostMana();
+        Integer x = announced.x();
+        if (mana != null && mana.getMana().countX() > 0) {
+            if (x == null || x < mana.getXMin() || x > 255) {
+                return null;
+            }
+        } else if (x != null) {
+            return null;
+        }
+        ability.setXManaCostPaid(x);
+        return ability;
+    }
+
+    private static List<AbilitySub> announcedModes(SpellAbility ability, List<AbilitySub> possible,
+            List<Integer> indices, int min, int max, boolean allowRepeat) {
+        var choices = ability.<AbilitySub>getAdditionalAbilityList("Choices");
+        if (allowRepeat || choices == null || indices.size() < min || indices.size() > max
+                || new HashSet<>(indices).size() != indices.size()) {
+            return null;
+        }
+        var selected = new ArrayList<AbilitySub>();
+        for (int index : indices) {
+            if (index < 0 || index >= choices.size() || !possible.contains(choices.get(index))) {
+                return null;
+            }
+            selected.add(choices.get(index));
+        }
+        return selected;
+    }
+
+    private List<TargetChoices> announcedTargets(SpellAbility ability, PositionSerializer.Announced announced) {
+        var preview = ability.copy(player);
+        if (preview.getApi() == ApiType.Charm) {
+            if (preview.hasParam("Chooser") || preview.hasParam("Optional") || preview.hasParam("Random")
+                    || preview.isEntwine()) {
+                return null;
+            }
+            var card = preview.getHostCard();
+            var max = preview.getParamOrDefault("CharmNum", "1");
+            var min = preview.getParamOrDefault("MinCharmNum", max);
+            preview.setSubAbility(null);
+            var modes = announcedModes(preview, CharmEffect.makePossibleOptions(preview), announced.modes(),
+                AbilityUtils.calculateAmount(card, min, preview), AbilityUtils.calculateAmount(card, max, preview),
+                preview.hasParam("CanRepeatModes"));
+            if (modes == null) {
+                return null;
+            }
+            CharmEffect.chainAbilities(preview, modes);
+        } else if (!announced.modes().isEmpty()) {
+            return null;
+        }
+        var parts = PositionSerializer.targetingParts(preview);
         if (parts.size() != announced.target_groups().size()) {
             return null;
         }
@@ -137,7 +224,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 options.add(new PositionSerializer.Option(
                     ability.isLandAbility() ? "land" : ability.isSpell() ? "spell" : "ability",
                     PositionSerializer.ref(card), null, name(card), groups,
-                    PositionSerializer.abilityRef(ability, card, groups.size())
+                    PositionSerializer.abilityRef(ability, card, groups.size()), castRoute(card, ability)
                 ));
             }
         }
@@ -154,15 +241,15 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         }
         int index = reply.choices().size() == 1 ? reply.choices().get(0) : -1;
         if ("play".equals(reply.action()) && index >= 0 && index < abilities.size()) {
-            var ability = abilities.get(index);
-            var targets = announcedTargets(ability, reply.announced());
+            var offered = abilities.get(index);
+            var ability = announcedPlay(offered, reply.announced());
+            var targets = ability == null ? null : announcedTargets(ability, reply.announced());
             if (targets == null) {
-                fallback(method, ability.getHostCard(), "rejected_reply");
+                fallback(method, offered.getHostCard(), "rejected_reply");
                 return super.chooseSpellAbilityToPlay();
             }
-            selectedPlay = ability;
-            selectedTargets = targets;
-            return List.of(selectedPlay);
+            selectedPlay = new Play(ability, targets, reply.announced().modes());
+            return List.of(ability);
         }
         fallback(method, null, declineReason(reply));
         return super.chooseSpellAbilityToPlay();
@@ -170,12 +257,11 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public boolean playChosenSpellAbility(SpellAbility ability) {
-        if (ability != selectedPlay) {
+        if (selectedPlay == null || ability != selectedPlay.ability()) {
             return super.playChosenSpellAbility(ability);
         }
-        List<TargetChoices> targets = selectedTargets;
+        Play play = selectedPlay;
         selectedPlay = null;
-        selectedTargets = List.of();
 
         boolean played;
         if (ability.isLandAbility()) {
@@ -184,12 +270,17 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 ability.resolve();
             }
         } else {
-            played = playWithRollback(ability, targets.isEmpty() ? null : cast -> {
-                var parts = PositionSerializer.targetingParts(cast);
-                for (int i = 0; i < parts.size(); i++) {
-                    parts.get(i).setTargets(targets.get(i));
-                }
-            });
+            castingPlay = play;
+            try {
+                played = playWithRollback(ability, play.targets().isEmpty() ? null : cast -> {
+                    var parts = PositionSerializer.targetingParts(cast);
+                    for (int i = 0; i < play.targets().size(); i++) {
+                        parts.get(i).setTargets(play.targets().get(i));
+                    }
+                });
+            } finally {
+                castingPlay = null;
+            }
         }
         if (played) {
             decisions.accepted();
@@ -433,7 +524,11 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public byte chooseColor(String title, SpellAbility sa, ColorSet colors) {
-        unsupported("chooseColor", sa);
+        if (castingPlay != null && sa != null && sa.getRootAbility().isManaAbility()) {
+            decisions.delegatedPayment();
+        } else if (colors.countColors() > 1) {
+            unsupported("chooseColor", sa);
+        }
         return super.chooseColor(title, sa, colors);
     }
 
@@ -510,6 +605,14 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int max,
             boolean allowRepeat) {
+        if (castingPlay != null && sa.getApi() == ApiType.Charm
+                && castingPlay.ability().getHostCard().getId() == sa.getHostCard().getId()) {
+            var modes = announcedModes(sa, possible, castingPlay.modes(), min, max, allowRepeat);
+            if (modes != null) {
+                sa.setChosenList(List.copyOf(modes));
+                return modes;
+            }
+        }
         unsupported("chooseModeForAbility", sa);
         return super.chooseModeForAbility(sa, possible, min, max, allowRepeat);
     }

@@ -104,7 +104,10 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
             {"method": method, "reason": reason, "count": count}
             for (method, reason), count in sorted(fallback_counts.items())
         ],
-        "delegated_payments": sum(leg.metrics.delegated_payments for leg in legs),
+        "delegated_payments": sum(
+            leg.result.delegated_payments + leg.metrics.delegated_payments
+            for leg in legs
+        ),
         "rebuilt_stack_non_spell_total": stack_total,
         "rebuilt_stack_executable": stack_executable,
         "rebuilt_stack_executable_rate": stack_executable / stack_total
@@ -125,7 +128,8 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
                 "seat": leg.seat,
                 **leg.result.model_dump(exclude={"type"}),
                 "agreement": asdict(leg.metrics.agreement),
-                "delegated_payments": leg.metrics.delegated_payments,
+                "delegated_payments": leg.result.delegated_payments
+                + leg.metrics.delegated_payments,
                 "native_translation_errors": leg.metrics.native_translation_errors,
                 "rebuilt_prompts": leg.metrics.rebuilt_prompts,
                 "opaque_stack_prompts": leg.metrics.opaque_stack_prompts,
