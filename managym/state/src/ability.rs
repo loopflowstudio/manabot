@@ -4811,7 +4811,7 @@ impl Effect {
                 read == ContextRead::SourceRecordedState
             }
             Self::MayCast(CastWindow {
-                from: CastFrom::ExiledWithSource,
+                from: CastFrom::ExiledWithSource { .. },
                 ..
             }) if read == ContextRead::SourceRecordedState => true,
             Self::TargetClause { requirement, .. }
