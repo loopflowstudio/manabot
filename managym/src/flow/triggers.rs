@@ -2676,6 +2676,9 @@ impl Game {
             .spell_on_stack(object)
             .map(|spell| spell.spent.clone())
             .unwrap_or_default();
+        let cast_x = self
+            .spell_on_stack(object)
+            .map_or(0, |spell| i32::from(spell.x));
         let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
@@ -2716,6 +2719,8 @@ impl Game {
             let mut trigger = PendingTrigger::new(id, caster, source, index);
             trigger.context = context;
             trigger.spent = spent.clone();
+            // "When you cast this spell, copy it X times": X is the spell's.
+            trigger.x = cast_x;
             self.state.pending_triggers_mut().push(trigger);
         }
         let Some(spell) = self.spell_on_stack(object) else {

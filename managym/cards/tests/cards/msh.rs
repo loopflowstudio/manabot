@@ -8444,3 +8444,90 @@ fn crimson_operative_exiles_the_top_card_and_may_play_it() {
     enter_and_settle(&mut s, "Crimson Operative");
     assert_eq!(zone_of(&s, crate::support::inspect::now(&s, top)), Some(ZoneType::Exile));
 }
+
+#[test]
+fn photon_blast_barrage_copies_itself_x_times_each_with_its_own_target() {
+    use crate::support::{game::five_color_setup, play::{cast, choose_mode, pass_until}};
+    use managym::state::game_object::Target;
+    for x in [0usize, 2] {
+        let mut s = five_color_setup(&["Photon Blast Barrage", "Llanowar Elves"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let elves: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(1, "Llanowar Elves"))
+            .collect();
+        cast(&mut s, "Photon Blast Barrage");
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::Permanent(elves[0])), "x={x}");
+        for elf in &elves[1..=x] {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(*elf)), "x={x}");
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Llanowar Elves").len(),
+            3 - (x + 1),
+            "x={x}"
+        );
+    }
+}
+
+#[test]
+fn hex_magic_exiles_the_hand_draws_that_many_and_lets_you_play_the_exiled() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Hex Magic", "Gray Ogre", "Forest"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Hex Magic");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, crate::support::inspect::now(&s, ogre)), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, crate::support::inspect::now(&s, forest)), Some(ZoneType::Exile));
+    // Hand held {Hex Magic, Ogre, Forest, …}: Hex Magic left for the stack, the
+    // rest were exiled and replaced one for one.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before - 1);
+}
+
+#[test]
+fn i_am_iron_man_makes_a_noncreature_artifact_a_flying_four_four_and_draws() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::{card::{CardType, Keyword}, game_object::Target};
+    let mut s = five_color_setup(&["I Am Iron Man", "Glider Staff"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast(&mut s, "I Am Iron Man");
+    assert!(s.choose_target(Target::Permanent(staff)));
+    settle(&mut s);
+    let c = s.game().characteristics(staff);
+    assert!(c.types.types.contains(&CardType::Artifact) && c.types.types.contains(&CardType::Creature));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(c.keywords.has(Keyword::Flying));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().characteristics(staff).types.types.contains(&CardType::Creature));
+}
+
+#[test]
+fn multiversal_incursion_copies_each_nontoken_creature_without_legendary() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["Multiversal Incursion", "Gray Ogre", "Hulkling, Burgeoning Bruiser"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Hulkling, Burgeoning Bruiser");
+    s.set_player_mana_pool(0, "5UU");
+    cast(&mut s, "Multiversal Incursion");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hulkling, Burgeoning Bruiser").len(),
+        2,
+        "the nonlegendary copy survives the legend rule"
+    );
+}

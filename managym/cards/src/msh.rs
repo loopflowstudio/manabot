@@ -17,7 +17,7 @@ use managym_state::{
         StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
-    effect::{EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
@@ -6252,6 +6252,10 @@ fn composing_cards() -> Vec<CardDefinition> {
         origin_of_the_avengers(),
         rick_jones(),
         crimson_operative(),
+        hex_magic(),
+        i_am_iron_man(),
+        multiversal_incursion(),
+        photon_blast_barrage(),
         kun_lun_warrior(),
         super_speed(),
         super_strength(),
@@ -6830,6 +6834,121 @@ fn rick_jones() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn hex_magic() -> CardDefinition {
+    CardDefinition {
+        key: "msh.hex_magic",
+        scryfall_id: "2283729c-11db-471c-9f63-46092c97bd00",
+        printed: PrintedCharacteristics {
+            name: "Hex Magic".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            subtypes: vec!["Arcane".into()],
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::Zone(ZoneType::Hand)),
+                Effect::GrantPlay {
+                    what: ObjectSelector::Moved,
+                    until: PlayDuration::ThroughYourNextTurn,
+                    terms: Box::new(PlayTerms {
+                        play_lands: true,
+                        ..PlayTerms::default()
+                    }),
+                },
+                Effect::draw_cards(ObjectSelector::Moved.count()),
+            ],
+            text_box: "Exile all the cards from your hand, then draw that many cards. Until the end of your next turn, you may play cards exiled this way.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn i_am_iron_man() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    }));
+    CardDefinition {
+        key: "msh.i_am_iron_man",
+        scryfall_id: "deb16a9a-2fa9-4ad3-bb20-7c16066e3d14",
+        printed: PrintedCharacteristics {
+            name: "I Am Iron Man".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),
+                ),
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::SetBasePt {
+                        power: Some(4.into()),
+                        toughness: Some(4.into()),
+                    },
+                ),
+                Effect::until_end_of_turn(
+                    target,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                ),
+                Effect::draw_cards(1.into()),
+            ],
+            text_box: "Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/4 and gains flying.\nDraw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn multiversal_incursion() -> CardDefinition {
+    CardDefinition {
+        key: "msh.multiversal_incursion",
+        scryfall_id: "d3678fce-6897-4f2c-bf50-243facb6581b",
+        printed: PrintedCharacteristics {
+            name: "Multiversal Incursion".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::CreateTokenCopy {
+                count: 1.into(),
+                of: ObjectSelector::each_you_control(CardPredicate::creature().and_not(CardPredicate::token())),
+                exceptions: vec![CopyException::Nonlegendary],
+                tapped: false,
+                tapped_and_attacking: false,
+            }],
+            text_box: "For each nontoken creature you control, create a token that's a copy of that creature, except it isn't legendary.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn photon_blast_barrage() -> CardDefinition {
+    CardDefinition {
+        key: "msh.photon_blast_barrage",
+        scryfall_id: "a5424e33-ff4e-4c82-8aa9-9d25ced7830a",
+        printed: PrintedCharacteristics {
+            name: "Photon Blast Barrage".into(),
+            mana_cost: Some(ManaCost::parse("{X}{R}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::YouCastThis,
+                program: vec![Effect::Repeat {
+                    count: EffectValue::X,
+                    effect: Box::new(Effect::CopyTriggeringObject),
+                }]
+                .into(),
+            }],
+            spell_effects: vec![Effect::deal_damage(
+                1,
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
+            text_box: "When you cast this spell, copy it X times. You may choose new targets for the copies.\nPhoton Blast Barrage deals 1 damage to target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn crimson_operative() -> CardDefinition {
