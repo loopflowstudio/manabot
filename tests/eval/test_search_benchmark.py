@@ -978,7 +978,11 @@ def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypat
             reference.run, environment=Environment(name="l40s", files="0" * 64)
         ),
     )
-    summary = search_u1868_meta.summarize((gate, reference, l40s))
+    fixed_depth = replace(
+        reference,
+        run=replace(reference.run, candidate=search_u1868_meta.flat(0.05)),
+    )
+    summary = search_u1868_meta.summarize((gate, reference, l40s, fixed_depth))
     row = next(
         line for line in summary.splitlines() if "| gates-no-mana-payment |" in line
     )

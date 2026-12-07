@@ -483,6 +483,14 @@ def paired_control(
             or (
                 run.pass_id.startswith("gates-")
                 and other.run.pass_id == "confirm-winner"
+                and other.run.candidate.params.get("gate", "all") == "all"
+                and run.candidate
+                == other.run.candidate.model_copy(
+                    update={
+                        "params": other.run.candidate.params
+                        | {"gate": run.candidate.params["gate"]}
+                    }
+                )
             )
             or (
                 run.pass_id.startswith("allocation-")
