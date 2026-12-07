@@ -20,8 +20,10 @@ from etude.checkpoints import CheckpointRecord
 from etude.errors import EtudeError
 from etude.eval.records import (
     TOURNAMENT_FILE,
+    Benchmark,
     CheckpointPlayer,
     Code,
+    Environment,
     Match,
     Tournament,
     TournamentRun,
@@ -467,6 +469,66 @@ def test_search_auto_mana_screen_pairs_held_manual_baseline_by_deal() -> None:
         historical=False,
     )
     assert "TLA paired auto − raw · +50.0%" in summarize((confirmation, raw))
+
+
+def test_search_auto_mana_confirmation_pools_decisions_and_root_work() -> None:
+    from experiments.search_auto_mana import HeldComparison, PhaseWork, summarize
+    from manabot.eval.search_benchmark import DealResult
+
+    tla = HeldComparison(
+        "tla",
+        "confirm",
+        "end-of-turn-auto-vs-manual",
+        "tla/",
+        "test-environment",
+        (DealResult(1, score=0.5, times=((0.1,) * 20, (0.2,) * 20)),),
+        phases=(
+            PhaseWork(0, "early", 4, 20, 16, 2.0, 1.0),
+            PhaseWork(1, "early", 9, 80, 64, 3.0, 1.0),
+        ),
+    )
+    fdn = replace(
+        tla,
+        population="fdn",
+        path="fdn/",
+        deals=(DealResult(2, score=1.0, times=((0.5,), (1.0,))),),
+        phases=(
+            PhaseWork(0, "late", 1, 20, 14, 6.0, 1.0),
+            PhaseWork(1, "late", 1, 40, 36, 8.0, 1.0),
+        ),
+    )
+    pooled = summarize((tla, fdn)).split("Pooled · ")[1]
+    assert "75.0%" in pooled
+    assert "auto mean/p95 decision latency 119.0/100.0 ms" in pooled
+    assert "5 searched roots · 8.0 Commands/root · 6.0 forward rows/root" in pooled
+    assert "manual mean/p95 decision latency 238.1/200.0 ms" in pooled
+    assert "10 searched roots · 12.0 Commands/root · 10.0 forward rows/root" in pooled
+
+
+def test_search_auto_mana_raw_shard_has_no_search_evidence_column() -> None:
+    from experiments.search_auto_mana import search_work
+    from experiments.search_ladder import HeldMember
+
+    duckdb = pytest.importorskip("duckdb")
+    environment = Environment(name="test", files="0" * 64)
+    held = TournamentRun(tournament=Benchmark(name="raw", environment=environment))
+    member = HeldMember("raw/", None)
+    with duckdb.connect() as db:
+        db.execute("create table runs (run text, name text, environment text)")
+        db.execute("insert into runs values ('raw', 'raw', ?)", [environment.identity])
+        db.execute(
+            "create table matches as select 'raw' as run, 'a' as match, 'done' as state"
+        )
+        db.execute("""
+            create table search_decisions as select 'raw' as run, 'a' as match,
+                0 as seat, 'early' as turn_phase, 'raw' as reason, 0 as commands,
+                0 as root_branches, 0 as mean_leaf_ply, 1 as turn_number,
+                0 as root_truncated, 0 as truncated_decisions
+            """)
+        assert search_work(db, member, held, ["a"]) == ()
+        db.execute("update search_decisions set reason = 'search'")
+        with pytest.raises(ValueError, match="missing search root evidence"):
+            search_work(db, member, held, ["a"])
 
 
 @pytest.mark.parametrize(

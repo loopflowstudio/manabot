@@ -27,7 +27,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Emit, Result, Tables
 from etude.jobs import EvalJob, ExperimentState
-from etude.report import Report, Score
+from etude.report import Report, Score, markdown_file
 from etude.run import RunListing
 from etude.spec import Resources, Variable
 from etude.storage import Storage, storage_from_uri
@@ -333,7 +333,17 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
-    return Report(score=Score(table="plays", value="score", reference=0.5, unit="legs"))
+    return Report(
+        title="Automatic mana payment in live play and search",
+        summary="Live payment parity and rollout strength and cost on held-out TLA and FDN deals.",
+        tier="experiment",
+        tags=("evaluation", "search", "mana-payment", "tla", "fdn"),
+        revisit=(
+            "Measure held-out strength per training hour when policies learn with automatic payment.",
+        ),
+        body=markdown_file("reports/search_auto_mana.md"),
+        score=Score(table="plays", value="score", reference=0.5, unit="legs"),
+    )
 
 
 @dataclass(frozen=True)
@@ -490,12 +500,17 @@ def search_work(
 ) -> tuple[PhaseWork, ...]:
     if not keys:
         return ()
+    columns = {
+        row[1] for row in db.execute("pragma table_info('search_decisions')").fetchall()
+    }
+    # Etude omits all-null fields, including evidence when no root is searched.
+    evidence = "d.evidence" if "evidence" in columns else "null"
     # Each rollout Command produces a forward row unless it ends that branch.
     rows = db.execute(
-        """
+        f"""
         with decisions as (
-            select d.*, json_extract(evidence, '$.terminal_frac')::double as terminal,
-                json_extract(evidence, '$.leaf_turns')::double as leaf_turn
+            select d.*, json_extract({evidence}, '$.terminal_frac')::double as terminal,
+                json_extract({evidence}, '$.leaf_turns')::double as leaf_turn
             from search_decisions d join matches m using (run, match) join runs r using (run)
             where (d.run = ? or r.name = ?) and r.environment = ?
                   and d.match = any(?) and m.state = 'done'
@@ -667,24 +682,33 @@ def live_cost(work: LiveWork) -> str:
     return f"{commands} decisions/game · {rate} ({work.timed_games} timed games)"
 
 
-def search_cost(record: HeldComparison) -> list[str]:
+def search_cost(records: Sequence[HeldComparison]) -> list[str]:
+    label = records[0].label
+    work_by_seat = defaultdict(list)
+    for record in records:
+        for work in record.phases:
+            work_by_seat[work.seat].append(work)
     lines = []
     latencies = {}
-    for seat in sorted({work.seat for work in record.phases}):
-        mode = MODES[seat] if record.label.endswith("-auto-vs-manual") else record.label
-        seconds = [sample for deal in record.deals for sample in deal.times[seat]]
+    for seat, phases in sorted(work_by_seat.items()):
+        mode = MODES[seat] if label.endswith("-auto-vs-manual") else label
+        seconds = [
+            sample
+            for record in records
+            for deal in record.deals
+            for sample in deal.times[seat]
+        ]
         time = Timing.measure(seconds)
         latencies[seat] = time
         lines.append(
             f"  {mode} mean/p95 decision latency {time.mean * 1000:.1f}/{time.p95 * 1000:.1f} ms"
         )
-        phases = [work for work in record.phases if work.seat == seat]
         roots = sum(work.roots for work in phases)
         lines.append(
             f"    {roots} searched roots · {sum(w.commands for w in phases) / roots:.1f} Commands/root"
             f" · {sum(w.forward_rows for w in phases) / roots:.1f} forward rows/root"
         )
-        for work in phases:
+        for work in phases if len(records) == 1 else ():
             turns = (
                 f"{work.turns:.2f} turns"
                 if work.turns is not None
@@ -698,8 +722,9 @@ def search_cost(record: HeldComparison) -> list[str]:
         lines.append(
             f"  In-duel auto/manual mean {auto.mean / manual.mean:.3f}× · p95 {auto.p95 / manual.p95:.3f}×"
         )
-    if record.timing_issues:
-        lines.append(f"  Timing provenance · {', '.join(record.timing_issues)}")
+    issues = sorted({issue for record in records for issue in record.timing_issues})
+    if issues:
+        lines.append(f"  Timing provenance · {', '.join(issues)}")
     return lines
 
 
@@ -733,7 +758,7 @@ def summarize(records: Sequence[HeldComparison]) -> str:
             if record.live is not None:
                 lines.append(f"  {live_cost(record.live)}")
             else:
-                lines.extend(search_cost(record))
+                lines.extend(search_cost((record,)))
 
         if len(group) == len(sweep.POPULATIONS):
             pooled = [deal for record in group.values() for deal in record.deals]
@@ -754,6 +779,8 @@ def summarize(records: Sequence[HeldComparison]) -> str:
                         )
                     )
                 )
+            elif panel == "confirm":
+                lines.extend(search_cost(tuple(group.values())))
 
         stem, separator, opponent = label.rpartition("auto-vs-")
         if not separator or opponent == "manual":
