@@ -7105,3 +7105,110 @@ fn hydraulic_helper_mana_pays_an_artifact_spell() {
     }
     assert!(castable(&mut s, staff), "the Helper's {{U}} pays an artifact spell");
 }
+
+/// Surveillance Room's entry surveil can put the top card into the graveyard
+/// (or keep it), and {1},{T} makes one mana of a chosen color.
+#[test]
+fn surveillance_room_surveils_and_filters_mana() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{library_top, zone_of},
+        play::{activate, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    for bin in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Surveillance Room", "Gray Ogre"]);
+        let top = pin_top(&mut s, &["Gray Ogre"])[0];
+        let room = library_card_of(&s, "Surveillance Room");
+        crate::support::game::move_card(&mut s, room, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if bin {
+            select_card(&mut s, top);
+        } else {
+            s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, top) == Some(ZoneType::Graveyard),
+            bin,
+            "bin={bin}"
+        );
+        if !bin {
+            assert_eq!(library_top(&s, 0), top);
+        }
+    }
+
+    let mut s = five_color_unfunded_setup(&["Surveillance Room"]);
+    s.allow_priority_floats();
+    let room = s.force_permanent_on_battlefield(0, "Surveillance Room");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, room, 0);
+    choose_mode(&mut s, Color::Blue as usize);
+    assert!(tapped(&s, room));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        1,
+        "{{1}} paid, one blue made"
+    );
+}
+
+fn library_card_of(s: &Table, name: &str) -> ObjectId {
+    crate::support::inspect::library_card(s, 0, name)
+}
+
+/// Castle Doom's colored mana pays an artifact spell and nothing else.
+#[test]
+fn castle_doom_mana_pays_only_for_artifact_spells() {
+    use crate::support::play::{activate, castable};
+    for (color, artifact_ok) in [(Color::White, true), (Color::Red, false)] {
+        let mut s = five_color_unfunded_setup(&["Castle Doom", "Glider Staff", "Gray Ogre"]);
+        s.allow_priority_floats();
+        let castle = s.force_permanent_on_battlefield(0, "Castle Doom");
+        let staff = force_new_card_in_hand(&mut s, 0, "Glider Staff");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, castle, 0);
+        choose_mode(&mut s, color as usize);
+        s.game_mut().state.players[0]
+            .mana_pool
+            .add(&managym::state::mana::Mana::parse("2"), None);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // {2}{W} Staff needs the White; {2}{R} Ogre would need the Red, which
+        // an artifact-only mana cannot pay.
+        assert_eq!(castable(&mut s, staff), artifact_ok, "{color:?}");
+        assert!(!castable(&mut s, ogre), "never a nonartifact spell");
+    }
+}
+
+/// Bullseye's entry may discard a nonland card; when it does, 2 damage lands
+/// on the chosen target.
+#[test]
+fn bullseye_entry_discards_then_deals_two_damage() {
+    use crate::support::{inspect::zone_of, play::select_card};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Bullseye, Death Dealer", "Hill Giant"]);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let card = crate::support::inspect::library_card(&s, 0, "Bullseye, Death Dealer");
+    crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    select_card(&mut s, giant);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+    s.assert_life(1, 18);
+}
