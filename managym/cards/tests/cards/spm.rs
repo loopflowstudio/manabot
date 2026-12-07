@@ -1387,6 +1387,22 @@ fn costume_closet_moves_a_counter_onto_your_creature() {
     assert_eq!(count(&s, ogre), 1);
 }
 
+/// Counters on the noncreature Costume Closet have no effect on its
+/// characteristics (Oracle ruling a2a1f13913aa): it stays a noncreature
+/// artifact and survives state-based actions.
+#[test]
+fn costume_closet_counters_do_not_change_its_characteristics() {
+    use crate::support::game::{five_color_setup, set_counters};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Costume Closet"]);
+    let closet = s.force_permanent_on_battlefield(0, "Costume Closet");
+    set_counters(&mut s, closet, CounterKind::PlusOnePlusOne, 2);
+    let view = s.game().characteristics(closet);
+    assert!(!view.types.is_creature());
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Costume Closet").len(), 1);
+}
+
 /// Costume Closet with no counters can still be activated (it taps), but the
 /// move does nothing: the target gets no counter and none appear.
 #[test]
