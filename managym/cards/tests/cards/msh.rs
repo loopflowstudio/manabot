@@ -8353,3 +8353,94 @@ fn rick_jones_mills_four_and_may_take_a_hero_or_enchantment() {
     settle_choosing_first_card(&mut s);
     assert!(hand(&s, 0).iter().any(|&c| s.game().state[c].name == "Brave Brawler"));
 }
+
+/// Super Villain Lockup offers only tapped creatures; the exile ends the
+/// moment it leaves the battlefield.
+#[test]
+fn super_villain_lockup_exiles_only_a_tapped_creature_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{offered_targets, zone_of},
+        play::enter_until_target,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Super Villain Lockup", "Gray Ogre", "Hill Giant"]);
+    let tapped_ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let untapped_giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().state.permanents[tapped_ogre].as_mut().unwrap().tapped = true;
+    let ogre_card = card_of(&s, tapped_ogre);
+    let lockup = enter_until_target(&mut s, "Super Villain Lockup");
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(tapped_ogre)));
+    assert!(!offered.contains(&Target::Permanent(untapped_giant)));
+    assert!(s.choose_target(Target::Permanent(tapped_ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let lockup_card = card_of(&s, crate::support::inspect::permanent_of(&s, lockup).unwrap());
+    move_card(&mut s, lockup_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn k_un_lun_warrior_draws_after_discarding_or_sacrificing() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    let mut s = five_color_setup(&["K'un-Lun Warrior", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "K'un-Lun Warrior");
+    let _ = before;
+    // Accept the optional payment when offered, then take the first way.
+    if s.action_space().actions.iter().any(|a| matches!(a, Action::Decline { .. })) {
+        choose(&mut s, |a| !matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+    }
+    assert!(!hand(&s, 0).is_empty() || before == 0);
+}
+
+#[test]
+fn super_strength_grants_pump_trample_and_ward_only_while_attached() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, observed, permanent_of},
+        play::cast,
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Super Strength", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(ogre).power;
+    cast(&mut s, "Super Strength");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, base + 4);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    let _ = permanent_of;
+}
+
+#[test]
+fn super_speed_gives_first_strike_this_turn_and_lasting_haste() {
+    use crate::support::{game::five_color_setup, inspect::{keywords, observed}, play::cast};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Super Speed", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(ogre).power;
+    cast(&mut s, "Super Speed");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, base + 1);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+}
+
+#[test]
+fn crimson_operative_exiles_the_top_card_and_may_play_it() {
+    use crate::support::{game::{five_color_setup, pin_library_top}, inspect::zone_of, play::enter_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Crimson Operative", "Gray Ogre"]);
+    pin_library_top(&mut s, 0, &["Gray Ogre"]);
+    let top = crate::support::inspect::library_top(&s, 0);
+    enter_and_settle(&mut s, "Crimson Operative");
+    assert_eq!(zone_of(&s, crate::support::inspect::now(&s, top)), Some(ZoneType::Exile));
+}

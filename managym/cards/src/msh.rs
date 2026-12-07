@@ -6251,6 +6251,11 @@ fn composing_cards() -> Vec<CardDefinition> {
         mole_man(),
         origin_of_the_avengers(),
         rick_jones(),
+        crimson_operative(),
+        kun_lun_warrior(),
+        super_speed(),
+        super_strength(),
+        super_villain_lockup(),
     ]
 }
 
@@ -6825,4 +6830,134 @@ fn rick_jones() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn crimson_operative() -> CardDefinition {
+    let mut card = creature_card(
+        "msh.crimson_operative",
+        "6f10a7db-1343-43e7-9fd6-21147d51149c",
+        "Crimson Operative",
+        "{3}{R}",
+        &["Human", "Villain"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::prowess(),
+                Ability::enters(Effect::exile_top_to_play(1, PlayDuration::ThroughYourNextTurn)),
+            ],
+            text_box: "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn kun_lun_warrior() -> CardDefinition {
+    creature_card(
+        "msh.kun_lun_warrior",
+        "e6e8359d-12be-49be-8cbe-6a3b8506a9e6",
+        "K'un-Lun Warrior",
+        "{1}{R}",
+        &["Human", "Warrior", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: PaymentCost::AnyOf(vec![
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::card_type(CardType::Artifact),
+                        another: false,
+                        attached_to_source: false,
+                    }),
+                    PaymentCost::Discard,
+                ]),
+                if_paid: vec![Effect::draw_cards(1.into())],
+                if_declined: vec![],
+            }])],
+            text_box: "When this creature enters, you may sacrifice an artifact or discard a card. If you do, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn super_speed() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_speed",
+        scryfall_id: "2aa2e596-e5e0-4c60-8eea-14adda1cdaae",
+        printed: PrintedCharacteristics {
+            name: "Super Speed".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            keywords: Keywords::of(&[Keyword::Flash]),
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Attached,
+                Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+            )])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                ],
+            )],
+            text_box: "Flash\nEnchant creature\nWhen this Aura enters, enchanted creature gains first strike until end of turn.\nEnchanted creature gets +1/+0 and has haste.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_strength() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_strength",
+        scryfall_id: "1d24d200-63d4-44cf-8d3a-6c6ece5e16ff",
+        printed: PrintedCharacteristics {
+            name: "Super Strength".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(4, 4),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    Modification::GrantStatic(Box::new(StaticAbility::Ward(PaymentCost::Mana(
+                        ManaCost::parse("{1}"),
+                    )))),
+                ],
+            )],
+            text_box: "Enchant creature\nEnchanted creature gets +4/+4 and has trample and ward {1}. (Whenever enchanted creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_villain_lockup() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_villain_lockup",
+        scryfall_id: "1af5a1ca-3d11-45e3-ba12-c455c5a7fea1",
+        printed: PrintedCharacteristics {
+            name: "Super Villain Lockup".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::permanent_opponent_controls(CardPredicate {
+                    tapped: true,
+                    ..CardPredicate::creature()
+                }),
+                1,
+            )])],
+            text_box: "Flash\nWhen this enchantment enters, exile target tapped creature an opponent controls until this enchantment leaves the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
