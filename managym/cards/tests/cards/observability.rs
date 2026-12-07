@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 59] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 60] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -1997,6 +1997,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
+        Condition::PaidToward(_) => "Condition::PaidToward",
+        Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
         Condition::TargetMatches(_) => "Condition::TargetMatches",
         Condition::TargetIsSource => "Condition::TargetIsSource",
@@ -2084,6 +2086,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
+        Condition::PaidToward(managym::state::payment::Toward::WebSlinging),
+        Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
         Condition::TargetMatches(CardPredicate::creature()),
         Condition::TargetIsSource,
@@ -2284,6 +2288,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Rockalanche",
             "tla",
             "rockalanche_earthbends_by_forests_you_control_and_flashes_back",
+        ),
+        StaticAbility::Mayhem(_) => witnessed(
+            "StaticAbility::Mayhem",
+            Seen::Actions("the graveyard card is offered as a cast only after it was discarded this turn"),
+            "Spider-Islanders",
+            "spm",
+            "mayhem_casts_only_the_card_discarded_this_turn",
         ),
         StaticAbility::Disturb(_) => witnessed(
             "StaticAbility::Disturb",
