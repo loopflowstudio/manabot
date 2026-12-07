@@ -519,6 +519,7 @@ pub(super) struct StaticKinds {
     pub(super) nonmana_lock: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
+    pub(super) spells_have: bool,
     pub(super) spell_spending: bool,
     /// Makes triggered abilities trigger an additional time (CR 603.2d).
     pub(super) trigger_doubler: bool,
@@ -531,6 +532,7 @@ impl StaticKinds {
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
+            StaticAbility::SpellsHave { .. } => self.spells_have = true,
             StaticAbility::Prohibit {
                 what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
                 ..

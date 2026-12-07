@@ -55,6 +55,10 @@ fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
 
+fn permits_alternative_cost(cast: CastChoices, permission: Option<&PlayPermission<'_>>) -> bool {
+    !cast.free && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+}
+
 /// The parts of one offered cast that an unlimited permission can change.
 /// Include any non-mana part of a new `PlayCost` variant in this signature.
 #[derive(PartialEq, Eq)]
@@ -789,15 +793,16 @@ impl Game {
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if let (true, Some(cost)) = (
-            cast.web_slinging == Some(true),
-            self.web_slinging_cost(object, cast),
-        ) {
-            Some(cost)
-        } else if let Some(permission) = permission {
-            permission.mana_cost(spell)
         } else {
-            spell.mana_cost.clone()
+            if cast.web_slinging == Some(true) {
+                if let Some(cost) = self.web_slinging_cost(object, cast) {
+                    return Some(cost);
+                }
+            }
+            match permission {
+                Some(permission) => permission.mana_cost(spell),
+                None => spell.mana_cost.clone(),
+            }
         }
     }
 
@@ -1730,7 +1735,7 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        !(cast.free || permission.is_some_and(|permission| permission.terms.cost.is_alternative()))
+        permits_alternative_cost(cast, permission)
             && self.web_slinging_cost(object, cast).is_some()
             && self.has_tapped_creature(player)
     }
@@ -1750,7 +1755,9 @@ impl Game {
             web_slinging: Some(pay),
             ..cast
         };
-        if !self.web_slinging_offered(player, object, cast) {
+        let permission = self.cast_play_permission(object, cast);
+        if !permits_alternative_cost(cast, permission.as_ref()) || !self.has_tapped_creature(player)
+        {
             return Some(with(false));
         }
         let possible = |cast| {
@@ -1783,6 +1790,7 @@ impl Game {
         if spell.exile_alternative().is_some()
             || spell.alternative_mana().is_some()
             || spell.flash_surcharge().is_some()
+            || !self.with_layer_board(|board| board.static_kinds.spells_have)
         {
             return None;
         }
@@ -1836,8 +1844,7 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        if cast.free || permission.is_some_and(|permission| permission.terms.cost.is_alternative())
-        {
+        if !permits_alternative_cost(cast, permission) {
             return false;
         }
         let card = cast.spell(&self.state[object]);
