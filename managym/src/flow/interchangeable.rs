@@ -437,7 +437,7 @@ impl<'a> ReferenceCensus<'a> {
                 source,
                 ability_set,
                 exiled_object,
-                returns: _,
+                return_to: _,
             } = link;
             self.mark_object(*source);
             self.mark_ability_set(*ability_set);

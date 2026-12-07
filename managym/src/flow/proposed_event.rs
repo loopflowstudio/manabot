@@ -2034,7 +2034,7 @@ impl Game {
                                     source: link.source,
                                     ability_set,
                                     exiled_object: object,
-                                    returns: false,
+                                    return_to: None,
                                 });
                         }
                         if link.gain_life > 0 {
@@ -2151,29 +2151,38 @@ impl Game {
             ..
         } = batch.binding
         {
-            for object in results.iter().flat_map(|result| result.arrivals()) {
-                if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
-                    continue;
-                }
-                if returns
-                    && self
-                        .lookup_current_permanent(linked_source.creator)
-                        .is_err()
-                {
-                    followups.push(self.zone_move_proposal(
-                        object,
-                        ZoneType::Battlefield,
-                        ZoneEntry::default(),
-                    ));
-                } else {
-                    self.state
-                        .exile_links
-                        .push(crate::flow::trigger::ExileLink {
-                            source: linked_source.creator,
-                            ability_set: linked_source.set,
-                            exiled_object: object,
-                            returns,
-                        });
+            for (pending, result) in batch.events.iter().zip(&results) {
+                let origin = match &pending.event {
+                    ProposedEvent::ZoneMove { from, .. } => *from,
+                    _ => None,
+                };
+                let return_to = returns.then_some(origin.unwrap_or(ZoneType::Battlefield));
+                for object in result.arrivals() {
+                    if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+                        continue;
+                    }
+                    match return_to {
+                        Some(zone)
+                            if self
+                                .lookup_current_permanent(linked_source.creator)
+                                .is_err() =>
+                        {
+                            followups.push(self.zone_move_proposal(
+                                object,
+                                zone,
+                                ZoneEntry::default(),
+                            ));
+                        }
+                        _ => self
+                            .state
+                            .exile_links
+                            .push(crate::flow::trigger::ExileLink {
+                                source: linked_source.creator,
+                                ability_set: linked_source.set,
+                                exiled_object: object,
+                                return_to,
+                            }),
+                    }
                 }
             }
         }

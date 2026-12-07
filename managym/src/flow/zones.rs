@@ -1922,7 +1922,7 @@ impl Game {
         // linked exiled cards return under their owners' control.
         let (ended, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.exile_links)
             .into_iter()
-            .partition(|link| link.source == departing_object && link.returns);
+            .partition(|link| link.source == departing_object && link.return_to.is_some());
         self.state.exile_links = kept;
         for link in ended {
             let Ok(exiled_object) = self.state.object(link.exiled_object) else {
@@ -1930,12 +1930,11 @@ impl Game {
             };
             let owner = exiled_object.owner;
             let exiled = link.exiled_object;
-            if self.state.zones.contains(exiled, ZoneType::Exile, owner) {
-                followups.push(self.zone_move_proposal(
-                    exiled,
-                    ZoneType::Battlefield,
-                    ZoneEntry::default(),
-                ));
+            if let Some(zone) = link
+                .return_to
+                .filter(|_| self.state.zones.contains(exiled, ZoneType::Exile, owner))
+            {
+                followups.push(self.zone_move_proposal(exiled, zone, ZoneEntry::default()));
             }
         }
     }
