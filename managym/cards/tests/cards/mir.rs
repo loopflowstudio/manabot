@@ -197,3 +197,27 @@ fn quirion_elves_taps_for_green_or_its_chosen_color() {
         assert_eq!(pool.mana, want.mana, "ability {index}");
     }
 }
+
+#[test]
+fn maro_survives_an_empty_hand_during_balins_resolution() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, hand, zone_of},
+        play::{cast, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Maro", "Balin, Loremaster"]);
+    let maro = s.force_permanent_on_battlefield(0, "Maro");
+    let permanent_card = card_of(&s, maro);
+    let discard = force_new_card_in_hand(&mut s, 0, "Mountain");
+    cast(&mut s, "Balin, Loremaster");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, permanent_card), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(maro).pt(), (1, 1));
+}

@@ -22,7 +22,7 @@ fn proft_etb_draw_and_combat_counts_at_resolution() {
     put_onto_battlefield(&mut s, 0, "Island");
     put_onto_battlefield(&mut s, 0, "Island");
     let gran = put_onto_battlefield(&mut s, 0, "Gran-Gran");
-    s.game_mut().state.turn.history[0].cards_drawn = 1;
+    s.game_mut().draw_cards(PlayerId(0), 1);
     let object = cast_owned(&mut s, "Proft's Eidetic Memory");
     let before = s.zone_size(0, ZoneType::Hand);
     resolve_top(&mut s); // permanent enters, ETB on stack
@@ -36,6 +36,12 @@ fn proft_etb_draw_and_combat_counts_at_resolution() {
     s.game_mut().draw_cards(PlayerId(0), 2);
     resolve_top(&mut s);
     assert_eq!(counters(&s, gran), 3);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(
+        counters(&s, gran),
+        3,
+        "the count does not track later draws"
+    );
 }
 
 #[test]
