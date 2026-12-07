@@ -717,12 +717,17 @@ game processes to replace that upstream behavior.
 ## Search evaluation
 
 Matched-wall-time search evaluation compares search algorithms on the same
-frozen checkpoint, hardware, and open-deck TLA trophy deals without writing a
-custom Etude runner. The shared internal harness lives in
+frozen checkpoint, hardware, and open-deck deals (TLA trophy deals by default,
+or another open-deck population such as FDN via parameterized `search_eval_jobs`
+and `play_search_match(..., pairing=...)`) without writing a custom Etude
+runner. The shared internal harness lives in
 [`manabot/eval/search_benchmark.py`](../manabot/eval/search_benchmark.py) (off
 the published API, no `__all__`, and no backend/Torch/MLX imports);
 [`experiments/search_ladder.py`](../experiments/search_ladder.py) holds the
-pinned checkpoints, deal panels, CLI, and standing leaderboard schedule.
+pinned deployments, deal panels, CLI, and standing leaderboard schedule, and
+[`experiments/search_u1868_meta.py`](../experiments/search_u1868_meta.py) runs
+strong-policy meta-parameter sweeps and per-bucket lift attribution across TLA
+and FDN.
 
 ### Writing and seating a chooser
 
@@ -934,29 +939,107 @@ against the same opponent. Work diagnostics include depth, leaf ply, root
 branches, Commands, skips, offer cutoffs, observed job throughput, peak memory,
 and the execution actually reported by the worker.
 
+### Decision-bucket attribution and selective search
+
+Use fixed per-offer worlds (`params={"worlds": 32}`), selective decision-bucket
+gates (`params={"gate": "..."}`), and the greedy sharpening control
+(`SearchArm(algorithm="raw", params={"greedy": True})`) to separate search lift
+from rollout starvation and policy sharpening, then attribute lift across
+`turn_phase × decision_kind` buckets offline from stored root evidence:
+
+```python
+from manabot.eval.search_benchmark import SearchArm
+
+RAW_GREEDY = SearchArm(algorithm="raw", params={"greedy": True})
+FLAT_W32 = SearchArm(
+    algorithm="flat_mirror",
+    params={"worlds": 32, "beta": 0.05, "depth": 12},
+)
+COMBAT_AND_STACK = SearchArm(
+    algorithm="flat_mirror",
+    params={"worlds": 32, "beta": 0.05, "depth": 12, "gate": "combat_and_stack"},
+)
+```
+
+Pass a distinct `pass_id` per arm when scheduling multiple `flat_mirror`
+variants in one stage so tournament names and `MANABOT_SEARCH_SHARD` slots stay
+unique. To run an end-to-end local check or slice stored Etude deliveries by
+decision bucket and replay `beta` values offline:
+
+```bash
+uv run python -m experiments.search_u1868_meta smoke --population tla --deals 1
+uv run python -m experiments.search_u1868_meta smoke --population fdn --deals 1
+uv run --extra evaluation python -m experiments.search_u1868_meta attribute \
+  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
+```
+
+`smoke` plays four replay-verified legs on a local CPU fixture and prints the
+per-bucket attribution table; `attribute` reads stored `search_decisions` rows
+from completed Etude runs without replaying games:
+
+```text
+phase  kind             n  skip%  time%  ovr%  argmax%  q_lift  agree  horizon_t  flips(+/-)
+early  combat          18  22.2%  14.1%  14.3%   14.3%  +0.021  0.71       2.4     +2 / -1
+mid    stack_response  11  18.2%  16.8%  22.2%   11.1%  +0.048  0.64       2.1     +3 / -0
+mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8     +0 / -0
+```
+
+- **Decision buckets (`manabot/sim/search/decision_bucket.py`):** every root is
+  classified into `turn_phase ∈ {mulligan, early (T1–3), mid (T4–6), late (T7+)}`
+  (`full_turn = (turn_number + 1) // 2`, `0` for mulligan) and
+  `decision_kind ∈ {combat, stack_response, main_sequencing, targeting_modes, mana_payment, mulligan_other}`
+  matching `managym/src/agent/heuristic/prompt.rs`.
+- **Named selective gates:** `all`, `combat_and_stack`, `t4_plus`,
+  `contested_or_wide`, `no_mana_payment`, and `main_sequencing_only`. A gate
+  predicate runs on `ctx.bucket` before drawing worlds; when gated off,
+  `flat_mirror` returns `sample_search_target(ctx.prior, seed=ctx.seed)` with
+  `reason="gate-skip"` and `skipped=True` (matching `raw` rather than argmax
+  sharpening). Selective gates overlap, so their individual win-rate lifts do
+  not add up.
+- **Held-out metrics and offline `beta` replay:** searched roots record
+  `RootEvidence` (`actions`, `prior`, `q_even`, `q_odd`, `terminal_frac`,
+  `leaf_turns`) plus the decision `seed`; skipped roots record `evidence=None`.
+  `attribute` computes held-out split-half `q_lift` (action chosen from even
+  worlds, scored on odd worlds, eliminating same-sample selection bias; roots
+  with `< 2` worlds are excluded), cross-world agreement, effective leaf-turn
+  horizon averaged over rollouts still live at depth (with terminal rollouts
+  reported via `terminal_frac`), common-draw override rate
+  (`a_search != sample_search_target(prior, seed)` beside `!= argmax(prior)`),
+  first-divergence win flips on paired `native-v4` legs (descriptive only —
+  causal lift claims come from matched-deal selective-gate ablations), and exact
+  offline `beta` counterfactuals from the stored evidence.
+
 ### Contract, calibration, and deal panels
 
 - **Chooser boundary and determinism.** `DecisionContext` exposes the resident
   `Evaluator` (`prepare`, `forward`), `layout`, acting seat `actor`, root
   viewer `prior`, retained native `offers` in order, checkpoint
   `action_overflow`, decision `seed`, `deadline`,
-  `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, and lazy
+  `check_deadline()`, `threads`, `rollout_values(roots, depth=...)`, lazy
   `draw_worlds(n)` backed by seeded
-  clone-and-determinize (`physical_search_worlds`). The harness owns the
-  per-decision clock, the seeded action convention, the live `Env` step, and
-  Command replay. Two live games that differ only in hidden information present
-  equivalent `DecisionContext` inputs and produce the same choice for a fixed
-  seed and world draw. The ladder checkpoints use the first 64 native offers
-  at the root and at every simulated ply. Live Commands keep the native offer
-  IDs. Search work records how many root and simulated decisions hit that cap.
+  clone-and-determinize (`physical_search_worlds`), and optional
+  `bucket: DecisionBucket | None` (populated during live legs with turn phase,
+  decision kind, stack size, retained offer count, and `max_prior`). The harness
+  owns the per-decision clock, the seeded action convention, the live `Env`
+  step, and Command replay. Two live games that differ only in hidden
+  information present equivalent `DecisionContext` inputs and produce the same
+  choice for a fixed seed and world draw. The ladder checkpoints use the first
+  64 native offers at the root and at every simulated ply. Live Commands keep
+  the native offer IDs. Search work records how many root and simulated
+  decisions hit that cap.
 - **Built-in choosers and strength anchors.** `BUILT_IN_CHOOSERS` provides
-  `raw` (samples the base policy prior), `flat_mirror` (extracted incumbent
-  from `flat_choice`: 1% root probability gate, skip choice, shared world
-  prefix, signed outcomes, and mirror update defaulting to `beta = 0.02`,
-  overridable via `params={"beta": ...}`), and `mirror_tree`
+  `raw` (samples the base policy prior, or picks `argmax(prior)` when
+  `params={"greedy": True}`), `flat_mirror` (extracted incumbent from
+  `flat_choice`: optional decision-bucket `params={"gate": ...}` defaulting to
+  `"all"`, 1% root probability gate, skip choice, shared world prefix, signed
+  outcomes, either total rollouts via `budget` or per-offer world count via
+  `params={"worlds": ...}` — mutually exclusive — and mirror update defaulting
+  to `beta = 0.02`, overridable via `params={"beta": ...}`), and `mirror_tree`
   ([`manabot/sim/search/mirror_tree.py`](../manabot/sim/search/mirror_tree.py),
   defaulting to `beta = 0.02`, which expands every root sibling per world even
-  past its nominal Command budget). The standard ladder seats each search
+  past its nominal Command budget). When `params["gate"]` is not `"all"`,
+  `flat_mirror` requires a populated `ctx.bucket` and raises `ValueError` if it
+  is absent. The standard ladder seats each search
   candidate against both raw and native-v4, and seats `raw` against native-v4
   without a redundant `raw vs raw` shard. The anchor table reports win rates
   (draws count as half a win) and 95% intervals on the intersection of complete
@@ -990,29 +1073,39 @@ and the execution actually reported by the worker.
 - **Deal panels and reuse.** All deals use `decklists="open"` explicitly with
   all four crossed legs, disjoint from the standing TLA control's scheduled
   indices `0..191`:
-  - **Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
+  - **TLA Screen:** `192..207` (16 deals, budget calibration; MTG-739 used
     `200..203` for a 4-deal screen).
-  - **Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
+  - **TLA Confirm:** `208..271` (64 deals, frozen scoring panel; a 48-deal subset
     is labeled preliminary; MTG-739 confirmed on `240..271`, leaving `208..239`
     unexposed).
-  - **Reserve:** `380..435` (56 contiguous unexposed deals for later promotion
-    panels). MTG-794 exposed 84 deals across `280..291`, `300..331`, and
-    `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
+  - **TLA Reserve:** `380..435` (56 contiguous unexposed deals for later
+    promotion panels; `search_u1868_meta` splits this into `380..403` screen and
+    `404..435` confirm). MTG-794 exposed 84 deals across `280..291`, `300..331`,
+    and `340..379` on the same checkpoints and `native-v4`, leaving three 8-deal
     unexposed gaps (`272..279`, `292..299`, `332..339`). `search_eval_jobs`
-    keeps `208..435` eligible on `panel="confirm"`.
+    keeps `208..435` eligible on `panel="confirm"` for TLA.
+  - **FDN open-deck panels (`search_u1868_meta`):** `200..223` screen and
+    `224..255` confirm (disjoint from `fdn_vs_fdn_tla` `0..159`). Pass custom
+    `deal`, `corpus_input`, `eligible` panel bounds, and a matching
+    `search_environment` to `search_eval_jobs`, alongside a population-aware
+    `pairing` callback to `play_search_match`, to run non-TLA populations on
+    the same harness.
   A later challenger designed after reading leaderboard outcomes may reuse
   `208..271` for comparison with published arms, and uses a fresh panel from
   `380..435` for promotion.
-- **Records, pairing, and uncertainty.** Decision latency rows, four terminal
-  play receipts, and Command records live under one Etude match. `summarize`
-  reads the held schedule and its own deliveries in the recorded environment,
-  lists every missing or partial deal with its reason, and excludes any
-  incomplete four-leg block from estimates. Arms pair by common deal key, and
-  95% confidence intervals use a paired whole-deal bootstrap (2,000 resamples,
-  seed `738`, shared resample indices across arms) over per-deal duel scores or
-  per-deal differences against a common opponent. Failed deals retry under the
-  same keys; deliberate remeasurements distinguish themselves with `pass_id` in
-  the tournament/seating key (never in deal seeds).
+- **Records, pairing, and uncertainty.** Decision latency rows (including
+  `DecisionBucket` fields, decision `seed`, and `RootEvidence` arrays on
+  searched roots), four terminal play receipts, and Command records live under
+  one Etude match. `delivery_rows` remains backward-compatible when reading
+  historical DuckDB tables that lack the bucket and evidence columns.
+  `summarize` reads the held schedule and its own deliveries in the recorded
+  environment, lists every missing or partial deal with its reason, and excludes
+  any incomplete four-leg block from estimates. Arms pair by common deal key,
+  and 95% confidence intervals use a paired whole-deal bootstrap (2,000
+  resamples, seed `738`, shared resample indices across arms) over per-deal duel
+  scores or per-deal differences against a common opponent. Failed deals retry
+  under the same keys; deliberate remeasurements distinguish themselves with
+  `pass_id` in the tournament/seating key (never in deal seeds).
 - **Deployment curves.** The standing ladder in
   [`experiments/search_ladder.py`](../experiments/search_ladder.py) tracks two
   separate deployment curves (`raw → ~0.1 s → ~0.5 s → ~2.0 s/decision`):

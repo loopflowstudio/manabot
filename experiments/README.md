@@ -77,6 +77,7 @@ has not been run, so typing the command again launches what is new.
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 | [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla-s0`–`s3` (primary fold) and `e0-{fdn,vow,fra}-s0`–`s1` (rotation), one target and optimizer seed per job | [report](reports/cross_set_deck_belief.md) | held-out IWAE, paired score tables, and archetype readout diagnostics |
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
+| [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -217,6 +218,40 @@ uv run --with 'etude-sdk[eval,s3]==0.5.3' --extra evaluation python -m experimen
   that completed against both. It also renders the paired whole-deal
   bootstrap leaderboard tables (95% CIs, target compliance, and in-duel latency
   ratios) tracked in [`reports/search_program.md`](reports/search_program.md).
+
+### Strong-policy search meta-sweep and attribution
+
+`experiments/search_u1868_meta.py` re-sweeps `flat_mirror` meta-parameters
+(`beta`, per-offer `worlds` vs total-rollout `budget`, rollout `depth`, and
+matched-time `mirror_tree`) on the `u1868` checkpoint across held-out TLA
+(`380..403` screen, `404..435` confirm) and FDN (`200..223` screen, `224..255`
+confirm) open-deck deals, then attributes search lift by `turn_phase ×
+decision_kind` and tests causal selective-search gates:
+
+```sh
+uv run python -m experiments.search_u1868_meta smoke --population tla --deals 1
+uv run python -m experiments.search_u1868_meta smoke --population fdn --deals 1
+uv run --extra evaluation python -m experiments.search_u1868_meta summarize \
+  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
+uv run --extra evaluation python -m experiments.search_u1868_meta attribute \
+  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
+```
+
+- `smoke --population {tla,fdn} --deals 1` runs a local `workers=1` CPU fixture
+  check (four replay-verified legs) and prints per-bucket attribution metrics
+  (`q_lift`, cross-world agreement, effective leaf-turn horizon, skip/override
+  rates) with zero cloud spend.
+- `summarize` aggregates paired TLA, FDN, and pooled 64-deal confirmation
+  scores with whole-deal bootstrap 95% intervals beside the `raw greedy`
+  sharpening control (marking 16-deal screens and single-set 32-deal slices
+  preliminary).
+- `attribute` slices stored `search_decisions` rows across
+  `turn_phase × decision_kind`, computes held-out split-half Q-lift (even worlds
+  select, odd worlds score), replays `beta ∈ {0.02, 0.05, 0.1, 0.25, 0.5}`
+  offline from stored `RootEvidence`, and pairs first-divergence win flips on
+  matched `native-v4` legs. See
+  [`docs/evaluation.md`](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)
+  for bucket definitions, named gates, and `RootEvidence` semantics.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
