@@ -2065,15 +2065,15 @@ impl<'a> ReferenceCensus<'a> {
 
 /// Settled permanent `spell_entry` summary: only whether it was paid, whether
 /// it was kicked, and its announced X are read after the permanent settles.
-fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8) {
+fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8, Option<ZoneType>) {
     match entry {
-        None => (false, false, 0),
+        None => (false, false, 0, None),
         Some(SpellEntry {
             kicked,
             x,
             payment,
-            cast_from: _,
-        }) => (payment.is_some(), *kicked, *x),
+            cast_from,
+        }) => (payment.is_some(), *kicked, *x, *cast_from),
     }
 }
 

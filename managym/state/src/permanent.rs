@@ -333,6 +333,12 @@ fn serialize_spell_entry<S: serde::Serializer>(
     if entry.kicked {
         map.serialize_entry("kicked", &true)?;
     }
+    if let Some(zone) = entry
+        .cast_from
+        .filter(|zone| *zone != crate::zone::ZoneType::Hand)
+    {
+        map.serialize_entry("cast_from", &zone)?;
+    }
     map.end()
 }
 

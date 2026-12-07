@@ -4830,17 +4830,27 @@ impl Game {
     /// spell's own mana (CR 702.188a, 601.2h). While none is tapped, the mana
     /// step stays open so the player can tap one for mana.
     pub(super) fn awaiting_tapped_return(&self, player: PlayerId, payment: &Payment) -> bool {
+        self.awaiting_return_needs_tap(player, payment)
+            && !self
+                .creature_tap_actions_with(&self.payment_model(player, None), player)
+                .is_empty()
+    }
+
+    fn awaiting_return_needs_tap(&self, player: PlayerId, payment: &Payment) -> bool {
         payment.owed.iter().any(|component| {
             matches!(component, CostComponent::ReturnToHand(cost, _) if cost.predicate.tapped
                 && self.sacrifice_payment_candidates(player, payment, cost).next().is_none())
-        }) && !self.creature_tap_actions(player).is_empty()
+        })
     }
 
     /// Mana actions that tap a creature `player` controls and leave it on the
     /// battlefield, so web-slinging has a tapped creature to return whether or
     /// not its mana pays anything. Each action appears once.
     pub(crate) fn creature_tap_actions(&self, player: PlayerId) -> Vec<Action> {
-        let model = self.payment_model(player, None);
+        self.creature_tap_actions_with(&self.payment_model(player, None), player)
+    }
+
+    fn creature_tap_actions_with(&self, model: &PaymentModel, player: PlayerId) -> Vec<Action> {
         let pool = self.pooled_mana(player);
         let obligations = self.payment_obligations_for(player, &model);
         let untapped_creature = |id: PermanentId| {
@@ -4873,13 +4883,14 @@ impl Game {
                 }
             }
             for (pos, ability) in source.abilities.iter().enumerate() {
-                let taps_creature = if ability.tap_source {
-                    taps_itself && ability.source_departure.is_none()
-                } else {
-                    tapped_by_cost(ability).is_some_and(|chosen| {
-                        chosen.candidates.iter().any(|&c| untapped_creature(c))
-                    })
-                };
+                let taps_creature =
+                    (ability.tap_source && taps_itself && ability.source_departure.is_none())
+                        || tapped_by_cost(ability).is_some_and(|chosen| {
+                            chosen.candidates.iter().any(|&c| {
+                                untapped_creature(c)
+                                    && (ability.source_departure.is_none() || c != source.permanent)
+                            })
+                        });
                 if taps_creature
                     && model.payable(
                         PaymentQuery::new(&pool, &obligations).activating(source_index, pos),
@@ -4903,10 +4914,12 @@ impl Game {
         let model = self.payment_model(player, None);
         let explicit = extra || payment.waterbends() || model.coupled.is_some();
         let pool = self.pooled_mana(player);
-        let awaiting = payment.paying_mana() && self.awaiting_tapped_return(player, payment);
         let mut actions = self.mana_ability_actions_with(&model, player, explicit);
-        if awaiting {
-            for action in self.creature_tap_actions(player) {
+        let mut awaiting = false;
+        if payment.paying_mana() && self.awaiting_return_needs_tap(player, payment) {
+            let creature_taps = self.creature_tap_actions_with(&model, player);
+            awaiting = !creature_taps.is_empty();
+            for action in creature_taps {
                 if !actions.contains(&action) {
                     actions.push(action);
                 }
@@ -4932,7 +4945,11 @@ impl Game {
                     need_taps: false,
                 },
             ) {
-                actions.extend(taps);
+                for tap in taps {
+                    if !actions.contains(&tap) {
+                        actions.push(tap);
+                    }
+                }
             }
         }
         actions.extend(help);

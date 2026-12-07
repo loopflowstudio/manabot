@@ -2605,8 +2605,8 @@ pub enum AdditionalCost {
     },
     /// Web-slinging (CR 702.188a): "You may cast this spell by paying
     /// [cost] and returning a tapped creature you control to its owner's
-    /// hand rather than paying its mana cost." Chosen like kicker, which
-    /// marks the spell kicked.
+    /// hand rather than paying its mana cost." Chosen like kicker; the spell
+    /// is not marked kicked.
     WebSlinging(ManaCost),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if

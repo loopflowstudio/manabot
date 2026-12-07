@@ -2313,11 +2313,59 @@ fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
         .iter()
         .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
         .unwrap();
+    // Tap the land first, then the creature, and finish the cast.
+    let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    let sanctuary_tap = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == sanctuary))
+        .unwrap();
+    s.step_action(sanctuary_tap);
+    let tap = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
+        .unwrap_or(tap);
     s.step_action(tap);
-    assert!(
-        !s.action_space().actions.is_empty(),
-        "mana step continues after the creature tap"
+    for _ in 0..6 {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            break;
+        }
+        crate::support::play::pay_rest(&mut s);
+    }
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
     );
+    assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
+/// A mana creature offered by the creature-tap list and the useful-tap list
+/// appears once, never as a self-alias, even when it cannot be folded.
+#[test]
+fn web_slinging_never_duplicates_a_mana_creature_offer() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Llanowar Elves"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let spell = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    let space = s.action_space();
+    let taps: Vec<&Action> = space
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
+        .collect();
+    assert_eq!(taps.len(), 1, "one TapForMana offer for the elves");
 }
 
 /// A mana ability that taps other creatures as its cost (Supportive Parents)
