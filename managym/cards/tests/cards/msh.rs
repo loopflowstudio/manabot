@@ -9157,6 +9157,42 @@ fn daredevil_exiles_the_top_card_and_pumps_only_for_a_hero() {
     }
 }
 
+/// If Daredevil is gone before its trigger resolves, the top card is still
+/// only exiled after an explicit yes, never revealed by a card-naming choice.
+#[test]
+fn daredevil_removed_in_response_leaves_the_top_card_unexiled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{library_card, zone_of},
+        play::{attack_with, bolt},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Daredevil, Man Without Fear",
+        "Jessica Jones, Private Eye",
+        "Lightning Bolt",
+    ]);
+    let dd = s.force_permanent_on_battlefield(0, "Daredevil, Man Without Fear");
+    clear_summoning_sickness(&mut s, dd);
+    let card = library_card(&s, 0, "Jessica Jones, Private Eye");
+    put_on_top_of_library(&mut s, card);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, dd);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected Daredevil's attack trigger".into(),
+    );
+    bolt(&mut s, dd);
+    bolt(&mut s, dd);
+    assert!(s.game().state.permanents[dd].is_none(), "Daredevil died");
+    pass_to_choice(&mut s);
+    // The trigger still resolves, but the offer is a bare yes/no: the card
+    // stays hidden until the player says yes, so declining reveals nothing.
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+}
+
 #[test]
 fn grim_reaper_returns_a_creature_tapped_and_attacking_with_a_finality_counter() {
     use crate::support::{
