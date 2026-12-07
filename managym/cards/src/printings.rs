@@ -69,7 +69,7 @@ pub(crate) fn keys_by_oracle_id() -> HashMap<&'static str, &'static str> {
 }
 
 fn set_codes(text: &str) -> impl Iterator<Item = &str> {
-    text.split(' ').filter(|_| text != "-")
+    text.split(' ').filter(move |_| text != "-")
 }
 
 fn valid_set(code: &str) -> bool {
