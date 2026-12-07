@@ -295,6 +295,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "mana_taps",
         "opponent_memory",
         "search_beta_and_heuristic",
+        "search_exit",
         "search_filtering",
         "search_ladder",
         "search_sweep",
