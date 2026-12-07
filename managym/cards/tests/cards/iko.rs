@@ -630,3 +630,51 @@ fn kinnan_doubles_a_treasure_tap_sacrifice() {
     let pool = &s.game().state.players[0].mana_pool;
     assert_eq!(pool.total(), 2, "one produced, one from Kinnan: {pool:?}");
 }
+
+/// Kinnan's extra mana carries none of the tapped source's restriction: a
+/// Powerstone's restricted {C} is joined by one unrestricted mana.
+#[test]
+fn kinnan_adds_unrestricted_mana_to_a_restricted_source() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::game_object::PlayerId;
+    use managym::state::mana::Color;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let stone = s
+        .game_mut()
+        .create_token("token.powerstone", PlayerId(0))
+        .unwrap();
+    s.game_mut().state.permanents[stone]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, stone, 0);
+    // A mana ability surfaces its single printed mode as a Modal choice.
+    s.step_action(0);
+    // Kinnan's bonus mana is the tapped permanent's own type: restricted
+    // units stay restricted, and Kinnan's extra unit is unrestricted.
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 2);
+    assert_eq!(pool.unrestricted_colors()[Color::Colorless as usize], 1);
+}
+
+/// Tapping for mana means a mana ability with {T} in its cost: Ramos's
+/// counter-removal ability gives Kinnan nothing.
+#[test]
+fn kinnan_ignores_a_mana_ability_without_the_tap_symbol() {
+    use crate::support::game::{five_color_unfunded_setup, set_counters};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Ramos, Dragon Engine"]);
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let ramos = s.force_permanent_on_battlefield(0, "Ramos, Dragon Engine");
+    set_counters(&mut s, ramos, CounterKind::PlusOnePlusOne, 5);
+    s.allow_priority_floats();
+    crate::support::play::activate(&mut s, ramos, 0);
+    s.step_action(0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 10);
+}
