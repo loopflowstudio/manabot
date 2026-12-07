@@ -151,6 +151,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantCast { .. }
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::SpendAnyManaToCast(_)
+        | StaticAbility::PayLifeForMana { .. }
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)

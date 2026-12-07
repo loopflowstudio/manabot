@@ -225,6 +225,10 @@ pub struct ContinuationFrame {
     pub sacrifice: Option<VisibleReference>,
     pub cost: Option<[u8; 7]>,
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mana_remaining: Option<UnfundedMana>,
     /// The payment has a purpose (a cast spell or an activation), so some
@@ -267,6 +271,10 @@ pub struct ContinuationFrame {
 pub struct UnfundedMana {
     pub cost: [u8; 7],
     pub hybrid: Vec<[u8; 2]>,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian: [u8; 5],
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub phyrexian_any: u8,
 }
 
 pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
@@ -394,6 +402,8 @@ impl ContinuationFrame {
     }
     fn cost(&mut self, cost: &ManaCost) {
         self.cost = Some(cost.cost);
+        self.phyrexian = cost.phyrexian;
+        self.phyrexian_any = cost.phyrexian_any;
         self.hybrid = cost
             .hybrid
             .iter()
@@ -576,6 +586,8 @@ impl Game {
         let remaining = self.unfunded_mana(payer, cost);
         frame.mana_remaining = Some(UnfundedMana {
             cost: remaining.cost,
+            phyrexian: remaining.phyrexian,
+            phyrexian_any: remaining.phyrexian_any,
             hybrid: remaining
                 .hybrid
                 .iter()
@@ -1557,6 +1569,11 @@ fn relation_count(frames: &[ContinuationFrame]) -> usize {
                 + f.remembered.len()
                 + usize::from(f.delayed_frequency.is_some())
                 + f.hybrid.len()
+                + f.phyrexian
+                    .iter()
+                    .map(|&count| usize::from(count))
+                    .sum::<usize>()
+                + usize::from(f.phyrexian_any)
                 + 2 * f.mana_outputs.len()
         })
         .sum()
@@ -1612,7 +1629,13 @@ fn relation_rows(
         if let Some(cost) = &frame.mana_remaining {
             header[relation::MANA_REMAINING] =
                 cost.cost.iter().map(|&pips| i64::from(pips)).sum::<i64>()
-                    + cost.hybrid.len() as i64;
+                    + cost.hybrid.len() as i64
+                    + cost
+                        .phyrexian
+                        .iter()
+                        .map(|&count| i64::from(count))
+                        .sum::<i64>()
+                    + i64::from(cost.phyrexian_any);
         }
         emit(&header)?;
         let mut reference_row = |kind: i64,
@@ -1676,6 +1699,22 @@ fn relation_rows(
             row[relation::HYBRID_FIRST] = (pair[0] + 1) as i64;
             row[relation::HYBRID_SECOND] = (pair[1] + 1) as i64;
             emit(&row)?;
+        }
+        // A zero second color denotes paying with life. A zero first color
+        // denotes any mana after a spending permission.
+        for (color, count) in frame
+            .phyrexian
+            .iter()
+            .enumerate()
+            .map(|(index, &count)| (index as i64 + 1, count))
+            .chain([(0, frame.phyrexian_any)])
+        {
+            for _ in 0..count {
+                let mut row = header;
+                row[relation::KIND] = 5;
+                row[relation::HYBRID_FIRST] = color;
+                emit(&row)?;
+            }
         }
         for output in &frame.mana_outputs {
             for (restricted, amounts) in [(false, output.mana), (true, output.lesson)] {

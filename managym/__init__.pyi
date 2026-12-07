@@ -1063,6 +1063,10 @@ class EventEntityKindEnum(IntEnum):
 class ManaCost:
     hybrid: List[tuple[int, int]]
     monocolored_hybrid: list[int]
+    # W/U/B/R/G pips payable with their color or two life.
+    phyrexian: list[int]
+    # Pips payable with any mana or two life.
+    phyrexian_any: int
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -1551,6 +1555,8 @@ class ClauseTarget:
 class UnfundedMana:
     cost: list[int]
     hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
 
 class ContinuationFrame:
     effect_execution: list[tuple[int, int]]
@@ -1580,6 +1586,8 @@ class ContinuationFrame:
     sacrifice: VisibleReference | None
     cost: list[int] | None
     hybrid: list[list[int]]
+    phyrexian: list[int]
+    phyrexian_any: int
     mana_remaining: UnfundedMana | None
     lesson: bool
     waterbend: bool

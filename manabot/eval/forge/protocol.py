@@ -77,15 +77,52 @@ class Seat(Wire):
     life_lost: int
 
 
+class Announced(Wire):
+    target_groups: list[list[Ref]] = Field(default_factory=list)
+    kicked: bool = False
+    x: int | None = None
+    modes: list[int] = Field(default_factory=list)
+
+
+class TargetGroup(Wire):
+    min: int
+    max: int
+    candidates: list[Ref]
+
+
+class ActivationCost(Wire):
+    mana: str
+    tap: bool
+    crew: PositiveInt | None = None
+
+
+class AbilityRef(Wire):
+    kind: Literal["trigger", "ability"]
+    printed: bool
+    trigger_mode: str | None
+    cost: ActivationCost | None
+    target_group_count: int
+
+
 class StackItem(Wire):
     id: int
     kind: Literal["spell", "trigger", "ability"]
     controller: SeatId | None
     source: Ref | None
-    targets: list[Ref]
-    kicked: bool
-    x: int | None
-    chosen_mode_count: int
+    announced: Announced
+    ability: AbilityRef | None = None
+
+
+class PendingTrigger(Wire):
+    source: Ref | None
+    ability: AbilityRef
+    target_groups: list[TargetGroup]
+    mode_count: int | None
+
+
+class TriggerPlay(Wire):
+    index: int
+    announced: Announced
 
 
 class Attack(Wire):
@@ -104,7 +141,9 @@ class ExternalPosition(Wire):
     seats: list[Seat]
     cards: list[Card]
     stack: list[StackItem]
+    resolving: StackItem | None
     combat: list[Attack]
+    pending_triggers: list[PendingTrigger] = Field(default_factory=list)
 
 
 class Option(Wire):
@@ -112,7 +151,13 @@ class Option(Wire):
     source: Ref | None
     target: Ref | None
     name: str | None
-    targets: list[Ref]
+    target_groups: list[TargetGroup]
+    ability: AbilityRef | None = None
+    cast_route: Literal["hand", "flashback", "unsupported"] | None = None
+
+
+class TriggerConfirmation(Wire):
+    mana: str | None
 
 
 class Decision(Wire):
@@ -122,13 +167,17 @@ class Decision(Wire):
     options: list[Option]
     min: int
     max: int
+    trigger_confirmation: TriggerConfirmation | None = None
 
 
 class Reply(Wire):
     type: Literal["reply"] = "reply"
-    action: Literal["play", "pass", "fallback", "keep", "mulligan", "select"]
+    action: Literal[
+        "play", "pass", "fallback", "keep", "mulligan", "select", "place_triggers"
+    ]
     choices: list[int] = Field(default_factory=list)
-    targets: list[Ref] = Field(default_factory=list)
+    announced: Announced | None = None
+    triggers: list[TriggerPlay] = Field(default_factory=list)
     reason: str | None = None
 
 
@@ -147,6 +196,7 @@ class Result(Wire):
     auto_pass_no_options: int
     fallbacks: list[Fallback]
     translation_errors: int
+    delegated_payments: int
     opening_deal_mirrored: bool | None
 
 

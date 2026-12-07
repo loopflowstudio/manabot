@@ -303,8 +303,11 @@ def assert_grouping_parity(
         if precision == "bf16" and (regroup or cache_split or different_kernel)
         else atol
     )
+    # Float32 GEMM batch-size changes can shift scalar outputs by a few ULPs
+    # when untrained weights land at larger magnitudes (~1e-7 relative error).
+    value_rtol = 1e-6 if precision == "float32" else 0
     torch.testing.assert_close(
-        collector_values, learner_values, atol=value_atol, rtol=0
+        collector_values, learner_values, atol=value_atol, rtol=value_rtol
     )
 
 
