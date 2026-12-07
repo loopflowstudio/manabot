@@ -10547,6 +10547,28 @@ fn wiccan_flickers_a_permanent_until_the_next_end_step() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
+/// Wiccan's trigger needs a nontoken permanent: with only a token to pick, it has no target.
+#[test]
+fn wiccan_cannot_flicker_a_token() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Wiccan, Rising Magician", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Wiccan, Rising Magician");
+    let token = s
+        .game_mut()
+        .create_token("token.soldier_1_1_w", PlayerId(1))
+        .unwrap();
+    cast_owned(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert!(s.game().characteristics(token).power == 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wiccan, Rising Magician").len(), 1);
+}
+
 /// The Masters of Evil pumps other Villains you control, and discarding it
 /// from hand fetches a Plan card.
 #[test]
