@@ -2020,9 +2020,8 @@ they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.
 
 ### Continuous restrictions, replacements, and player statics
 
-Each restriction, replacement, and static rule has one owning Rust enum instead
-of parallel variants across `Modification`, `Restriction`, `ReplacementEffect`,
-and `StaticAbility`. Duration-limited continuous effects wrap `Restriction` in
+Printed and duration-limited forms share rule types where they have the same
+semantics. Duration-limited continuous effects wrap `Restriction` in
 `Modification::Restriction` and `ReplacementEffect` in
 `Modification::Replacement`, and player-affecting static abilities reuse
 `Modification` through `StaticAbility::PlayerHas`:
@@ -2071,12 +2070,14 @@ One frame rule covers every wrapped record: **the holder stands where a printed
 source would stand.** A `Modification::Restriction(r)` record restricts the
 permanent it sits on; a `Modification::Replacement(r)` record is matched as
 though the affected object or player had `r` printed (`This` is the affected
-object, `Actor::You` is the affected player).
+object, `Actor::You` is the affected player). Unearth uses
+`Modification::ExileIfWouldLeave` to exile the permanent if it would leave
+the battlefield for another zone (CR 702.84a).
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
 | Permanent restriction (all 16 `Restriction` kinds, including `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` | `Modification::Restriction(Restriction::*)` |
-| Replacement or prevention (damage, graveyard, tokens, entry counters, `EntersTapped`/`EntersUntapped`) | `PrintedCharacteristics.replacement_effects` | `Modification::Replacement(Box<ReplacementEffect>)` |
+| Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player-affecting static rule (`CantCast`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
