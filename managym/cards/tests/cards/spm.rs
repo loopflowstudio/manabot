@@ -997,10 +997,9 @@ fn carnage_crimson_chaos_reanimates_a_creature_that_must_attack() {
     assert_eq!(declines, 0, "must attack if able");
 }
 
-/// The returned creature is sacrificed when it connects, and a summoning-sick
-/// one is not forced to attack (CR 508.1c "if able").
+/// The returned creature is sacrificed when it deals combat damage to a player.
 #[test]
-fn carnage_crimson_chaos_sacrifices_on_connect_and_spares_summoning_sick() {
+fn carnage_crimson_chaos_sacrifices_the_creature_when_it_connects() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
         inspect::{now, permanent_of},
