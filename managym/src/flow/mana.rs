@@ -68,15 +68,16 @@ use crate::{
     },
 };
 
-/// A delayed-trigger mana suffix other than `TappedForMana` only registers a
-/// waiting trigger under CR 603.3 and cannot fire or mutate life, board state,
-/// or mana supply during payment.
-pub(super) fn is_non_payment_delayed_trigger_suffix(suffix: &[Effect]) -> bool {
-    matches!(
-        suffix,
-        [Effect::CreateDelayedTrigger { event, .. }]
-            if !matches!(event, DelayedEvent::TappedForMana(_))
-    )
+/// Whether a mana suffix has no effect during mana payment (empty, or a
+/// delayed trigger other than `TappedForMana`, which only registers a
+/// waiting trigger under CR 603.3).
+pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
+    suffix.is_empty()
+        || matches!(
+            suffix,
+            [Effect::CreateDelayedTrigger { event, .. }]
+                if !matches!(event, DelayedEvent::TappedForMana(_))
+        )
 }
 
 /// Fast deterministic non-cryptographic hasher for internal per-plan search
@@ -3948,7 +3949,7 @@ impl Game {
         object: ObjectId,
         suffix: &[Effect],
     ) -> Option<i32> {
-        if suffix.is_empty() || is_non_payment_delayed_trigger_suffix(suffix) {
+        if is_payment_inert_mana_suffix(suffix) {
             return Some(0);
         }
         if !matches!(
@@ -4080,9 +4081,7 @@ impl Game {
                                     && limits.reuse_exhaust,
                                 counters: remove_counters.is_some()
                                     || ability.add_counters().is_some(),
-                                life: life_cost > 0
-                                    || (!suffix.is_empty()
-                                        && !is_non_payment_delayed_trigger_suffix(suffix)),
+                                life: life_cost > 0 || !is_payment_inert_mana_suffix(suffix),
                                 sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                                 rule_source,
                                 unverified_suffix: life_delta.is_none(),
@@ -6307,7 +6306,10 @@ impl Game {
             // The departure's last known information includes the cost counters.
             costs.queue.push_back(match how {
                 How::Exiled => Effect::exile(ObjectSelector::This),
-                _ => Effect::sacrifice_this(),
+                _ => {
+                    debug_assert_eq!(how, How::Sacrificed);
+                    Effect::sacrifice_this()
+                }
             });
         }
         costs.completion = FrameCompletion::ManaOutput(Box::new(output));

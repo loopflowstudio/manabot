@@ -2456,20 +2456,37 @@ struct LayerValueEnv<'a, 'live, 'seeds, I> {
 /// `EffectValue` reads `ObjectSelector::Affected` and must be evaluated per
 /// target.
 enum PlanLayerParts {
-    Uninit,
     Empty,
-    One(usize, Option<ResolvedValue>),
+    One((usize, Option<ResolvedValue>)),
     Many(Vec<(usize, Option<ResolvedValue>)>),
 }
 
 impl PlanLayerParts {
-    fn push_part(&mut self, part: usize, value: Option<ResolvedValue>) {
-        match self {
-            Self::Uninit | Self::Empty => *self = Self::One(part, value),
-            Self::One(first_part, first_value) => {
-                *self = Self::Many(vec![(*first_part, *first_value), (part, value)]);
+    fn from_plan(
+        plan: &SourcePlan,
+        layer: Layer,
+        env: &LayerValueEnv<'_, '_, '_, impl LayerInput>,
+    ) -> Self {
+        let mut parts = Self::Empty;
+        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
+            if *part_layer != layer {
+                continue;
             }
-            Self::Many(entries) => entries.push((part, value)),
+            let value = (!operation_reads_affected(op)).then(|| env.resolve_operation(op));
+            match &mut parts {
+                Self::Empty => parts = Self::One((part, value)),
+                Self::One(first) => parts = Self::Many(vec![*first, (part, value)]),
+                Self::Many(entries) => entries.push((part, value)),
+            }
+        }
+        parts
+    }
+
+    fn as_slice(&self) -> &[(usize, Option<ResolvedValue>)] {
+        match self {
+            Self::Empty => &[],
+            Self::One(entry) => std::slice::from_ref(entry),
+            Self::Many(entries) => entries,
         }
     }
 }
@@ -3106,31 +3123,19 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
             },
         };
-        let mut cached = PlanLayerParts::Uninit;
+        let mut cached: Option<PlanLayerParts> = None;
         let mut push_target = |controller, id, out: &mut Vec<Instruction>| {
-            if matches!(cached, PlanLayerParts::Uninit) {
-                let mut resolved = PlanLayerParts::Empty;
-                let shared_env = LayerValueEnv {
+            let parts = cached.get_or_insert_with(|| {
+                let env = LayerValueEnv {
                     eval: self,
                     source: Some(source),
                     controller,
                     affected: None,
                     counts,
                 };
-                for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
-                    if *part_layer != layer {
-                        continue;
-                    }
-                    let value = if operation_reads_affected(op) {
-                        None
-                    } else {
-                        Some(shared_env.resolve_operation(op))
-                    };
-                    resolved.push_part(part, value);
-                }
-                cached = resolved;
-            }
-            let emit = |part: usize, value: Option<ResolvedValue>, out: &mut Vec<Instruction>| {
+                PlanLayerParts::from_plan(plan, layer, &env)
+            });
+            for &(part, value) in parts.as_slice() {
                 let value = value.unwrap_or_else(|| {
                     let env = LayerValueEnv {
                         eval: self,
@@ -3146,15 +3151,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     part,
                     value,
                 });
-            };
-            match &cached {
-                PlanLayerParts::Uninit | PlanLayerParts::Empty => {}
-                PlanLayerParts::One(part, value) => emit(*part, *value, out),
-                PlanLayerParts::Many(parts) => {
-                    for &(part, value) in parts {
-                        emit(part, value, out);
-                    }
-                }
             }
         };
         if let Some(targets) = bound_targets {

@@ -1047,23 +1047,6 @@ impl Game {
         evaluate_value(&env, value)
     }
 
-    /// Evaluate an amount bound to a specific affected object (for example,
-    /// each damage source's own power in a multi-source `Effect::DealDamage`).
-    pub(super) fn effect_value_for_affected(
-        &self,
-        value: &EffectValue,
-        frame: &EffectFrame,
-        slot: Option<ResolutionTarget>,
-        affected_object: Option<ObjectId>,
-    ) -> i32 {
-        let env = GameValueEnv {
-            slot,
-            affected_object,
-            ..GameValueEnv::resolving(self, frame)
-        };
-        evaluate_value(&env, value)
-    }
-
     /// Evaluate an amount a pending ability reads from what paid its cost.
     pub(crate) fn paid_cost_value(
         &self,
@@ -3455,51 +3438,42 @@ impl Game {
                     combat: false,
                 };
                 let binding = EventBinding::Damage { result: None };
-                let sources: Vec<Option<ObjectId>> = match by {
-                    None => vec![frame.source_ref()],
-                    Some(selector) => {
-                        if matches!(
-                            selector,
-                            ObjectSelector::Triggering | ObjectSelector::Remembered
-                        ) {
-                            self.select_one_or_lki(selector, frame)
-                                .into_iter()
-                                .map(Some)
-                                .collect()
-                        } else {
-                            self.select(selector, frame)
-                                .into_iter()
-                                .map(Some)
-                                .collect()
-                        }
-                    }
+                let eval_amount = |slot, affected_object| {
+                    let env = GameValueEnv {
+                        slot,
+                        affected_object,
+                        ..GameValueEnv::resolving(self, frame)
+                    };
+                    evaluate_value(&env, amount)
                 };
                 let mut events = Vec::new();
-                if let Some(slots) = frame.slots(what) {
-                    let slots: Vec<_> = slots.collect();
-                    for &source in &sources {
-                        let affected_object = by.is_some().then_some(source).flatten();
-                        for &slot in &slots {
+                let mut recipients = None;
+                let mut emit = |source, affected_object| {
+                    if let Some(slots) = frame.slots(what) {
+                        for slot in slots {
                             let Some(affected) = self.affected_target(slot.target) else {
                                 continue;
                             };
-                            let amount = self.effect_value_for_affected(
-                                amount,
-                                frame,
-                                Some(slot),
-                                affected_object,
-                            );
+                            events.push(damage(
+                                source,
+                                affected,
+                                eval_amount(Some(slot), affected_object),
+                            ));
+                        }
+                    } else {
+                        let recipients =
+                            recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
+                        let amount = eval_amount(None, affected_object);
+                        for &affected in recipients.iter() {
                             events.push(damage(source, affected, amount));
                         }
                     }
-                } else {
-                    let recipients = self.resolve_affected(what, frame);
-                    for &source in &sources {
-                        let affected_object = by.is_some().then_some(source).flatten();
-                        let amount =
-                            self.effect_value_for_affected(amount, frame, None, affected_object);
-                        for &affected in &recipients {
-                            events.push(damage(source, affected, amount));
+                };
+                match by {
+                    None => emit(frame.source_ref(), None),
+                    Some(selector) => {
+                        for source in self.select_damage_sources(selector, frame) {
+                            emit(Some(source), Some(source));
                         }
                     }
                 }
@@ -4767,6 +4741,23 @@ impl Game {
         match by {
             Some(by) => self.select_one_or_lki(by, frame),
             None => frame.source_ref(),
+        }
+    }
+
+    fn select_damage_sources(
+        &self,
+        selector: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Vec<ObjectId> {
+        if matches!(
+            selector,
+            ObjectSelector::Triggering | ObjectSelector::Remembered
+        ) {
+            self.select_one_or_lki(selector, frame)
+                .into_iter()
+                .collect()
+        } else {
+            self.select(selector, frame)
         }
     }
 

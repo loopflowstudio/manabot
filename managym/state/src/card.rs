@@ -1545,20 +1545,16 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::This, How::Sacrificed)
     }
 
-    /// "Exile this": the activation consumes its source.
-    pub fn exiles_source(&self) -> bool {
-        self.pays_with(&ObjectSelector::This, How::Exiled)
-    }
-
-    /// How the activation's own cost removes its source from the battlefield.
+    /// How paying the cost removes the source permanent from the battlefield
+    /// (sacrificed, exiled, or returned to hand).
     pub fn source_departure(&self) -> Option<How> {
-        if self.sacrifices_source() {
-            Some(How::Sacrificed)
-        } else if self.exiles_source() {
-            Some(How::Exiled)
-        } else {
-            None
-        }
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: how @ (How::Sacrificed | How::Exiled | How::Returned),
+            } => Some(*how),
+            _ => None,
+        })
     }
 
     /// "Exile [the permanent granting this ability]".
@@ -1587,15 +1583,7 @@ impl ActivatedAbilityDefinition {
     /// Whether paying the cost removes the source permanent from the
     /// battlefield (sacrificed, exiled, or returned to hand).
     pub fn source_leaves(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::This,
-                    how: How::Sacrificed | How::Exiled | How::Returned,
-                }
-            )
-        })
+        self.source_departure().is_some()
     }
 
     /// For a known mana ability, does activation change anything besides

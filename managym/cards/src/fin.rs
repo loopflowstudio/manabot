@@ -290,7 +290,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
-
 fn blitzball() -> CardDefinition {
     let text_box = "{T}: Add one mana of any color.\nGOOOOAAAALLL! — {T}, Sacrifice this artifact: Draw two cards. Activate only if an opponent was dealt combat damage by a legendary creature this turn.";
     CardDefinition {

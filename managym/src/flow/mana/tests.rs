@@ -2678,7 +2678,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
 #[test]
 fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers() {
     use crate::flow::game::Game;
-    use crate::flow::mana::is_non_payment_delayed_trigger_suffix;
+    use crate::flow::mana::is_payment_inert_mana_suffix;
     use crate::state::{
         ability::{DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, TriggerProgram},
         card::CardType,
@@ -2744,7 +2744,7 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
         x: None,
         program: TriggerProgram::Effects(vec![Effect::add_mana(Mana::parse("U"))]),
     }];
-    assert!(!is_non_payment_delayed_trigger_suffix(&tapped_for_mana_suffix));
+    assert!(!is_payment_inert_mana_suffix(&tapped_for_mana_suffix));
     assert_eq!(
         game.mana_suffix_life_delta(player, ether_object, &tapped_for_mana_suffix),
         None
