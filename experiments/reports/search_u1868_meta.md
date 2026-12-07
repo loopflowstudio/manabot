@@ -134,6 +134,31 @@ Late combat averaged +0.042 and +0.038 in held-out signed value lift per
 eligible root at 6.8% and 9.3% of decision time. The selective gates will test
 whether those buckets translate into live wins.
 
+## Settings for the follow-up benchmarks
+
+Use the all-search end-of-turn arm as the candidate in the clean Forge
+benchmark (`d65f06`). Keep sampled u1868 as the matched control. The original
+96-rollout, β = 0.02 arm provides continuity with the first Forge comparison.
+Measure the candidate on the same live and rebuilt native-v4 controls to
+account for the reconstruction gap. For interactive play, compare presets
+under a p95 latency budget before adopting the end-of-turn cutoff.
+
+```python
+SearchArm(
+    algorithm="flat_mirror",
+    params={"beta": 0.05, "worlds": 32, "turns": 1, "depth": 48},
+)
+```
+
+For optimistic turn-plan reuse (`374c5e`), start a fresh search at precombat
+main after the draw, at combat declarations, and after an opponent adds
+something to the stack. Test reuse between those points when the public
+state and next Command match a high-agreement continuation. Late mana
+payments are the first reuse target because they take a large share of the
+decision clock and have low held-out value. Keep early main eligible for fresh
+search. It is cheap and accounts for the largest group of first-divergence
+flips. Use end-of-turn at every eligible root as the matched-time reference.
+
 ## Study design
 
 We expect fixed worlds per offer to improve search on wide combat and sequencing
