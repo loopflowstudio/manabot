@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
+from math import ceil
 
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
@@ -42,6 +43,7 @@ class SearchTarget:
     values: FloatArray
     played_action: int
     raw_value: float
+    decision_index: int  # zero-based position in the live game's action trace
     outcome: int | None = None
 
 
@@ -58,6 +60,17 @@ def search_policy(
     return regularized_update(
         base, q, np.full_like(base, 1 / len(base)), alpha=alpha, beta=beta
     )
+
+
+def distillation_policy(
+    prior: FloatArray, actions: list[int], q: FloatArray, *, alpha: float, beta: float
+) -> FloatArray:
+    """Redistribute only the prior mass for which the teacher has scores."""
+    policy = prior.copy()
+    policy[actions] = prior[actions].sum() * search_policy(
+        prior, actions, q, alpha=alpha, beta=beta
+    )
+    return policy
 
 
 def cross_fitted_value(
@@ -120,7 +133,8 @@ def search_target_quality(
             - target.raw_value
         )
         for temp in entropy:
-            p = search_policy(prior, actions, q, alpha=alpha, beta=temp)
+            p = distillation_policy(prior, actions, q, alpha=alpha, beta=temp)
+            p = p[p > 0]
             entropy[temp] -= float(p @ np.log(p))
 
     n = len(targets)
@@ -182,6 +196,7 @@ def update_search_target_iteration(
     max_grad_norm: float,
     minibatch_rows: int,
     layout: InferenceLayout | None,
+    warmup_steps: int = 0,
 ) -> dict[str, float | int]:
     """Derive detached targets once, then step Adam over shuffled minibatches."""
     capacity = targets[0].observation[0].layout.limits.actions
@@ -189,7 +204,7 @@ def update_search_target_iteration(
     value = np.empty(len(targets), dtype=np.float32) if learning.value_coef else None
     beta = learning.target_beta
     for row, target in enumerate(targets):
-        policy[row, target.actions] = search_policy(
+        policy[row, : len(target.prior)] = distillation_policy(
             target.prior,
             target.actions,
             target.values.mean(axis=0),
@@ -208,6 +223,7 @@ def update_search_target_iteration(
 
     totals = np.zeros(4, dtype=np.float64)
     steps = 0
+    ramp = min(warmup_steps, learning.epochs * ceil(len(targets) / minibatch_rows))
     device = learner.device
     for _ in range(learning.epochs):
         order = rng.permutation(len(targets))
@@ -243,11 +259,12 @@ def update_search_target_iteration(
                 reference,
                 learning,
             )
-            norm = learner.step(loss, max_grad_norm, learning_rate=learning_rate)
+            steps += 1
+            rate = learning_rate * steps / ramp if steps < ramp else learning_rate
+            norm = learner.step(loss, max_grad_norm, learning_rate=rate)
             totals += torch.stack(
                 [loss.detach(), ce.detach(), mse.detach(), norm]
             ).tolist()
-            steps += 1
     return {
         **dict(
             zip(
@@ -258,4 +275,5 @@ def update_search_target_iteration(
         ),
         "optimizer_steps": steps,
         "optimizer_exposures": len(targets) * learning.epochs,
+        "learning_rate": rate,
     }

@@ -1477,6 +1477,14 @@ def run_training(
         else None
     )
     has_rl = search_exit is None or search_exit.hybrid_rl_steps > 0
+    rl_settings = settings
+    if search_exit is not None and has_rl:
+        learning = settings.learning
+        assert isinstance(learning, DampedPolicyLearning)
+        # The first ExIt generation has already warmed the shared Adam.
+        rl_settings = settings.model_copy(
+            update={"learning": learning.model_copy(update={"warmup_updates": 0})}
+        )
     declaration = run.files.run_file()
     address = declaration.id if declaration is not None else None
     admission = training_admission(record_directory(run.out, address))
@@ -1713,7 +1721,7 @@ def run_training(
                 else:
                     assert collector is not None
                     row = step(
-                        settings,
+                        rl_settings,
                         learner,
                         ema,
                         collector,

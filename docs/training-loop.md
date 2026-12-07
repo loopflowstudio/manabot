@@ -656,9 +656,10 @@ citing ExIt results and validate any win with belief-sampled decks before
 changing a standing default.
 
 Searched root observations are compacted via `ObservationBatch.gather` per wave
-so unsearched rows are freed immediately. Once `batch_roots` searched roots are
-collected, remaining in-flight games finish under the fast raw policy (no
-search) so every searched root receives its exact terminal outcome
+so unsearched rows are freed immediately. The `batch_roots` quota stops
+starting games, not searching them. In-flight games keep the same search
+probability through their final decision and can take the batch over quota.
+Only completed games contribute targets with terminal outcome
 $z \in \{-1, 0, +1\}$. Searched roots step the acting-rule sample drawn from
 `regularized_update(restricted, pooled_q, uniform, alpha=search.alpha, beta=search.beta)`,
 so $z$ reflects the search-mixed policy rather than the raw student.
@@ -673,12 +674,15 @@ distillation target $\pi^*$ at loss time from `values` using
 temperature (`search.beta`) separate from the distillation temperature
 (`target_beta`):
 
-- **Policy loss:** safe masked forward cross-entropy
+- **Policy loss:** keep unsearched legal actions at their stored prior and
+  scale the updated distribution to the prior mass of the searched actions.
+  Use safe masked forward cross-entropy
   $-\sum_{a \in M} \pi^*(a) \log \pi_\theta(a)$ over legal actions, plus
   `logit_z_loss` ($\text{logsumexp}^2$) and an optional reverse-KL magnet
   `tau * KL(pi_theta || action_type_uniform)`.
 - **Cross-fitted value target:** splits `values [worlds, actions]` into two
-  disjoint world halves $A$ and $B$ and computes
+  disjoint world halves $A$ and $B$ and scores only the searched actions.
+  Each half's policy is normalized over those actions when computing
   $v_{\text{search}} = \frac{1}{2}\sum_a \pi^*_A(a)\hat{Q}_B(a) + \frac{1}{2}\sum_a \pi^*_B(a)\hat{Q}_A(a)$
   to avoid winner's-curse upward bias from selecting and scoring on the same
   noisy rollouts, then blends
@@ -690,6 +694,11 @@ temperature (`search.beta`) separate from the distillation temperature
   `value_coef=0.0` (zero critic gradient from search targets) so the shared
   critic that feeds on-policy RL advantages estimates on-policy returns rather
   than search-mixed values.
+
+ExIt applies `warmup_updates` over Adam minibatch steps inside the first
+generation, starting above zero and reaching the full rate by the final step.
+Hybrid RL steps share Adam and do not restart warmup. `exit/learning_rate`
+is the rate used on the generation's last step.
 
 ### Active-time stopping, fallbacks and accounting
 

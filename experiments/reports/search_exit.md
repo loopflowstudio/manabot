@@ -27,6 +27,11 @@ the teacher online. We expect larger gains from either search-trained policy in
 the search screen than in raw play if the critic improves but the actor has not
 yet absorbed the same decisions.
 
+The throughput probe searches through complete games at each probability.
+Read roots per game and mean root position alongside split-half agreement and
+gap noise when choosing an operating point. A fast opening-only sample would
+not tell us the cost or reliability of labels across a match.
+
 ## How to read the comparison
 
 - **Raw strength is primary.** At 4,500 and 9,000 active seconds, each matched

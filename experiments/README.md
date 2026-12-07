@@ -239,15 +239,20 @@ uv run --no-sync etude smoke experiments/search_exit.py --step train --probe --f
   `load_policy`-admitted `.safetensors` checkpoint.
 - `--probe` selects just `throughput-probe`. It runs a warmup and then crosses
   32, 64, 128, and 256 target rollouts with search probabilities 0.1, 0.25,
-  0.5, and 1.0. The GPU job is capped at USD 2 and starts each cell from the
+  0.5, and 1.0. The default cells start 64, 32, 16, and 8 games respectively
+  and search through their final decisions at the cell's probability.
+  The GPU job is capped at USD 2 and starts each cell from the
   same warm weights and fresh Adam. The CPU fixture runs two tiny cells. A
   probe writes metrics, not policies. Read `probe/`, `labels/`, `throughput/`,
   and `time/` together, excluding the `probe/warmup=1` row when ranking cells.
+  Read `throughput/roots_per_game` and `labels/mean_root_position` (decision
+  index divided by completed game length) alongside agreement and gap SE.
   Check GPU timings and memory before choosing the training settings.
 - Full training starts all three arms (2 seeds each: `79101`, `79102`) from the
   same warm raw weights with fresh Adam (`warmup_updates=5`, constant hot
   `lr=5e-5`) and packs all 6 jobs onto one shared `rp-pro6000-s8` to a matched
-  active compute budget (`max_training_seconds=9000.0`).
+  active compute budget (`max_training_seconds=9000.0`). ExIt warms up in the
+  first five Adam steps, not the first five generations.
 - Raw-strength jobs on `rp-l40s-s6` hold one shard per seed and milestone
   (4,500 and 9,000 active seconds). Each shard uses the same 64 held-out closed-deck
   TLA deals for the arm pairs, warm start, and `native-v4`, with four crossed

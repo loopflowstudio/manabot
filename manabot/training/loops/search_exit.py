@@ -67,7 +67,8 @@ class SearchExit(BaseModel):
     self_play: SelfPlay
     search: LocalSearchConfig
     target_learning: SearchTargetLearning = SearchTargetLearning()
-    batch_roots: int = Field(default=2048, ge=1)
+    # None collects just the initial cohort, for whole-game throughput cells.
+    batch_roots: int | None = Field(default=2048, ge=1)
     search_streams: int = Field(default=64, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
 
@@ -137,6 +138,7 @@ class SearchCollection:
     contested: int
     searched: int
     fallbacks: int
+    root_position_sum: float
     game_errors: GameErrorState
     phases: dict[str, float]
 
@@ -242,7 +244,7 @@ def collect_search_targets(
     game_errors: GameErrorState | None = None,
     record_attempt: RecordAttempt | None = None,
 ) -> SearchCollection:
-    """Gather a quota of successful roots, then finish the in-flight games."""
+    """Stop admitting games at the root quota, but search live games to the end."""
     base, search = settings.self_play, settings.search
     agent = learner.agent
     layout = agent.observation_space.layout
@@ -257,6 +259,7 @@ def collect_search_targets(
     }
     targets: list[SearchTarget] = []
     pending = games = decisions = contested = searched = fallbacks = 0
+    root_position_sum = 0.0
 
     with profiler.track("collection"):
         vector = managym.VectorEnv(
@@ -327,15 +330,12 @@ def collect_search_targets(
                 logits, raw_values = evaluate(batch, clip_value=False)
                 priors = policy_probabilities(logits, batch.action_counts)
                 choices = [0] * size
-                capacity = settings.batch_roots - len(targets) - pending
                 selected = []
                 mask = [False] * size
                 for slot, prior, raw_value in zip(
                     live, priors, raw_values, strict=True
                 ):
                     choices[slot] = int(rng.choice(len(prior), p=prior))
-                    if capacity <= 0:
-                        continue
                     _, actions = restrict_prior(prior, search.prior_floor)
                     if len(actions) >= 2 and prior.max() < 0.98:
                         contested += 1
@@ -350,7 +350,6 @@ def collect_search_targets(
                                     int(rng.integers(2**63)),
                                 )
                             )
-                            capacity -= 1
                 prepared_roots = []
                 requests = []
                 if selected:
@@ -419,6 +418,7 @@ def collect_search_targets(
                                     result.values,
                                     action,
                                     raw_value,
+                                    decision_index=len(traces[slot].actions),
                                 )
                             )
                         pending += len(requests)
@@ -475,6 +475,9 @@ def collect_search_targets(
                     pending -= len(game.pending)
                     if outcome == "completed":
                         games += 1
+                        root_position_sum += sum(
+                            target.decision_index for target in game.pending
+                        ) / len(game.actions)
                         winner = winners[slot]
                         targets.extend(
                             replace(
@@ -490,7 +493,11 @@ def collect_search_targets(
                     game.pending.clear()
                     active[slot] = False
                     finished.append(slot)
-                if len(targets) + pending < settings.batch_roots and finished:
+                if (
+                    finished
+                    and settings.batch_roots is not None
+                    and len(targets) + pending < settings.batch_roots
+                ):
                     loads = [managym.SlotLoad.fresh(slot) for slot in finished]
                     vector.load_slots_into_buffers(loads)
                     setups, seeds = (
@@ -508,6 +515,7 @@ def collect_search_targets(
         contested,
         searched,
         fallbacks,
+        root_position_sum,
         errors,
         profiler.flame_seconds(),
     )
@@ -540,7 +548,7 @@ def search_exit_step(
         record_attempt=record_attempt,
     )
     started = perf_counter()
-    rate, _ = learning.rates(
+    rate, _ = learning.model_copy(update={"warmup_updates": 0}).rates(
         counts.updates + 1, learner_transitions=counts.learner_transitions
     )
     target_learning = settings.target_learning
@@ -556,6 +564,7 @@ def search_exit_step(
         max_grad_norm=learning.max_grad_norm,
         minibatch_rows=learning.minibatch_rows or learner.minibatch_rows,
         layout=collection_layout(base),
+        warmup_steps=learning.warmup_updates if counts.updates == 0 else 0,
     )
     if ema is not None:
         assert learning.ema is not None
@@ -579,7 +588,6 @@ def search_exit_step(
         | resource_metrics(base.device)
         | {f"exit/{name}": value for name, value in metrics.items()}
         | {
-            "exit/learning_rate": rate,
             "exit/roots": len(collection.targets),
             "exit/contested": collection.contested,
             "exit/searched": collection.searched,
@@ -615,5 +623,9 @@ def search_exit_step(
             ),
             "throughput/decisions_per_second": collection.decisions / active_seconds,
             "throughput/games_per_hour": 3600 * collection.games / active_seconds,
+            "throughput/roots_per_game": len(collection.targets) / collection.games,
+            "labels/mean_root_position": (
+                collection.root_position_sum / len(collection.targets)
+            ),
         }
     return row, collection.game_errors

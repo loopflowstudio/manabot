@@ -200,11 +200,17 @@ def train(config: Config) -> None:
 def probe(config: Config) -> None:
     """Time one grid in one rental, rewinding to the same warm policy each cell."""
     budgets = (4, 6) if config.fixture else (32, 64, 128, 256)
-    probabilities = (1.0,) if config.fixture else (0.1, 0.25, 0.5, 1.0)
-    grid = tuple(product(budgets, probabilities))
+    # Balance approximate label counts by reducing the number of whole games,
+    # not by cutting off search partway through games in denser cells.
+    cohorts = (
+        ((1.0, config.search_streams),)
+        if config.fixture
+        else ((0.1, 64), (0.25, 32), (0.5, 16), (1.0, 8))
+    )
+    grid = tuple(product(budgets, cohorts))
     # One real collection/learn window to warm both compiled paths. Retain
     # its timings, but keep it out of operating-point comparisons.
-    cells = ((grid[0] if config.fixture else (64, 0.25)), *grid)
+    cells = ((grid[0] if config.fixture else (64, cohorts[1])), *grid)
     with track(clocks=CLOCKS, config=config, strict=True) as run:
         base = settings(config)
         if not config.fixture:
@@ -223,7 +229,8 @@ def probe(config: Config) -> None:
                 for name, tensor in learner.agent.state_dict().items()
             }
             for update in run.steps("updates", to=len(cells)):
-                budget, probability = cells[update - 1]
+                budget, (probability, games) = cells[update - 1]
+                streams = min(games, config.search_streams)
                 search = config.search.model_copy(
                     update={
                         "rollouts": budget,
@@ -234,8 +241,8 @@ def probe(config: Config) -> None:
                 window = SearchExit(
                     self_play=base,
                     search=search,
-                    search_streams=config.search_streams,
-                    batch_roots=config.batch_roots,
+                    search_streams=streams,
+                    batch_roots=None,
                     target_learning=SearchTargetLearning(
                         target_beta=config.target_beta
                     ),
@@ -270,6 +277,7 @@ def probe(config: Config) -> None:
                     | {
                         "probe/rollouts": budget,
                         "probe/search_probability": probability,
+                        "probe/games_started": streams,
                         "probe/warmup": int(update == 1),
                         "probe/cell_wall_seconds": wall,
                         "probe/peak_process_rss_bytes": resource.getrusage(
@@ -320,9 +328,7 @@ def training_jobs(
             TrainingJob(
                 name="throughput-probe" if probe else arm,
                 train=run_probe if probe else train,
-                config=smoke
-                if fixture
-                else Config(arm=arm, **({"batch_roots": 256} if probe else {})),
+                config=smoke if fixture else Config(arm=arm),
                 smoke=smoke if fixture else None,
                 repo=None if fixture else root,
                 revision=revision,

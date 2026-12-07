@@ -1,5 +1,6 @@
 """Exercise closed-deck search targets through real native games and Adam."""
 
+from math import ceil
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -40,6 +41,7 @@ from manabot.training.updates.search_target import (
     SearchTarget,
     SearchTargetLearning,
     cross_fitted_value,
+    distillation_policy,
     search_policy,
     search_target_loss,
     search_target_quality,
@@ -49,7 +51,7 @@ import managym
 from tests.fixtures.training_records import recording
 
 
-def settings() -> exit_loop.SearchExit:
+def settings(*, warmup_updates: int = 0) -> exit_loop.SearchExit:
     base = gray_ogre_self_play(horizon=2)
     assert base.match is not None
     base = base.model_copy(
@@ -61,6 +63,7 @@ def settings() -> exit_loop.SearchExit:
                 minibatch_rows=4,
                 learning_rate_min=5e-5,
                 learning_rate_max=5e-5,
+                warmup_updates=warmup_updates,
             ),
             "game_errors": GameErrorPolicy(recover_capacity=True),
             "checkpoint_learner": False,
@@ -139,18 +142,22 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
         )
         assert max(calls) == 2
         assert collection.fallbacks == 1
-        assert collection.searched == ex.batch_roots
-        assert attempted == ex.batch_roots + 1
+        assert attempted == collection.searched + 1
         assert collection.games == 2
         assert collection.game_errors.completed == 2
         targets = collection.targets
-        assert len(targets) == ex.batch_roots
+        assert ex.batch_roots is not None
+        assert len(targets) == collection.searched > ex.batch_roots
+        # Both games start together: the decision index of the Nth root is
+        # the wave where the quota was crossed, regardless of settlement order.
+        quota_wave = sorted(t.decision_index for t in targets)[ex.batch_roots - 1]
         assert all(
             t.outcome in (-1, 0, 1) and t.played_action in t.actions for t in targets
         )
         assert all(t.values.shape == (2, len(t.actions)) for t in targets)
         assert all(np.isfinite(t.raw_value) for t in targets)
         cursor = 0
+        positions = []
         for attempt in attempts:
             env = managym.Env(seed=attempt.seed)
             env.reset(Match(attempt.matchup).to_rust())
@@ -160,12 +167,17 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
                 assert not truncated
             assert terminated
             winner = info.get("winner_index")
-            for target in targets[cursor : cursor + attempt.valid_samples]:
+            game_targets = targets[cursor : cursor + attempt.valid_samples]
+            assert any(target.decision_index > quota_wave for target in game_targets)
+            for target in game_targets:
+                assert attempt.actions[target.decision_index] == target.played_action
+                positions.append(target.decision_index / len(attempt.actions))
                 assert target.outcome == (
                     0 if winner is None else 1 if winner == target.viewer else -1
                 )
             cursor += attempt.valid_samples
         assert cursor == len(targets)
+        assert collection.root_position_sum == pytest.approx(sum(positions))
         rows = [t.observation for t in targets]
         batch = rows[0][0].gather(rows)
         assert_closed(batch)
@@ -193,7 +205,7 @@ def test_real_closed_deck_rollouts_learn_and_reopen(
             )
 
         first = update(ex.target_learning)
-        assert first["optimizer_steps"] == 2
+        assert first["optimizer_steps"] == ceil(len(targets) / 4)
         assert first["value_mse"] > 0
         # Even with Adam momentum from the first update, policy-only ExIt
         # leaves critic-specific weights and their Adam steps untouched.
@@ -237,6 +249,7 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
             np.column_stack((difficulty, difficulty + gap)),
             played_action=0,
             raw_value=-0.2,
+            decision_index=0,
         )
         for gap in gaps
     ]
@@ -290,6 +303,29 @@ def test_target_temperature_changes_loss_without_recollecting() -> None:
         objective(0.02)
 
 
+def test_unsearched_action_has_no_initial_distillation_gradient() -> None:
+    prior = np.array([0.6, 0.395, 0.005])
+    policy = distillation_policy(
+        prior, [0, 1], np.array([-0.2, 0.2]), alpha=0.02, beta=0.1
+    )
+    assert policy.sum() == pytest.approx(1)
+    assert policy[2] == prior[2]
+    logits = torch.tensor(np.log(prior)[None, :], requires_grad=True)
+    loss, _, _ = search_target_loss(
+        logits,
+        torch.zeros(1),
+        torch.ones((1, 3), dtype=torch.bool),
+        torch.from_numpy(policy[None, :]).float(),
+        None,
+        None,
+        SearchTargetLearning(logit_z_loss=0, tau=0),
+    )
+    loss.backward()
+    assert logits.grad[0, 0] > 0
+    assert logits.grad[0, 1] < 0
+    assert logits.grad[0, 2] == pytest.approx(0, abs=1e-8)
+
+
 def test_cross_fit_does_not_reward_selecting_the_luckiest_action() -> None:
     rng = np.random.default_rng(10)
     prior = np.full(4, 0.25)
@@ -332,7 +368,46 @@ def test_canonical_rl_stops_and_publishes_on_active_time(
 def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ex = settings().model_copy(update={"hybrid_rl_steps": 1})
+    ex = settings(warmup_updates=5).model_copy(update={"hybrid_rl_steps": 1})
+    rate = 5e-5
+    exit_step = exit_loop.search_exit_step
+    seen = []
+
+    def check_warmup(settings, learner, ema, counts, rng, **kwargs):
+        first = counts.updates == 0
+        if not first:
+            assert learner.optimizer.param_groups[0]["lr"] == rate
+        step = learner.step
+        rates = []
+
+        def record_rate(*args, learning_rate, **kwargs):
+            rates.append(learning_rate)
+            return step(*args, learning_rate=learning_rate, **kwargs)
+
+        weights = (
+            [p.detach().clone() for p in learner.agent.parameters()] if first else []
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(learner, "step", record_rate)
+            row, errors = exit_step(settings, learner, ema, counts, rng, **kwargs)
+        assert rates[-1] == row["exit/learning_rate"] == rate
+        if first:
+            ramp = min(5, len(rates))
+            assert rates == pytest.approx(
+                [rate * min(1, index / ramp) for index in range(1, len(rates) + 1)]
+            )
+            assert any(
+                not torch.equal(param, previous)
+                for param, previous in zip(
+                    learner.agent.parameters(), weights, strict=True
+                )
+            )
+        else:
+            assert all(lr == rate for lr in rates)
+        seen.append(counts.updates)
+        return row, errors
+
+    monkeypatch.setattr(exit_loop, "search_exit_step", check_warmup)
 
     def attempt(name: str, updates: int, *, resume: bool = False, settings=ex):
         monkeypatch.setenv("ETUDE_OUT", str(tmp_path / name))
@@ -352,7 +427,8 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
 
     uninterrupted = attempt("uninterrupted", 3)
     first = attempt("resumed", 1)
-    assert first.record.at["learner_transitions"] == ex.batch_roots
+    assert ex.batch_roots is not None
+    assert first.record.at["learner_transitions"] > ex.batch_roots
     with pytest.raises(ValueError, match="resumed ExIt settings differ"):
         attempt(
             "resumed",
@@ -363,6 +439,7 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
     resumed = attempt("resumed", 3, resume=True)
     assert resumed.record.at["updates"] == 3
     assert resumed.record.at["learner_transitions"] > 2 * ex.batch_roots
+    assert seen == [1, 3, 1, 3]
     assert (
         resumed.record.at["training_seconds"] > first.record.at["training_seconds"] > 0
     )
@@ -407,7 +484,9 @@ def test_stop_during_search_keeps_previous_completed_save(
     assert not (tmp_path / "out/policies/00000002-raw.safetensors").exists()
     saved = read_state(tmp_path / "out/state")
     assert saved is not None and saved.record.at["updates"] == 1
-    assert saved.record.at["learner_transitions"] == settings().batch_roots
+    roots = settings().batch_roots
+    assert roots is not None
+    assert saved.record.at["learner_transitions"] >= roots
     stop.unlink()
     with recording(
         experiment="search_exit",
@@ -420,6 +499,9 @@ def test_stop_during_search_keeps_previous_completed_save(
     ) as run:
         path = exit_loop.search_exit(settings(), run, updates=2)
         assert run.at("updates") == 2
-        assert run.at("learner_transitions") == 2 * settings().batch_roots
+        assert (
+            run.at("learner_transitions")
+            >= saved.record.at["learner_transitions"] + roots
+        )
         assert run.at("training_seconds") > saved.record.at["training_seconds"]
     load_policy(path)
