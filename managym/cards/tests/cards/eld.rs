@@ -1010,3 +1010,52 @@ fn kenrith_has_five_activations_with_their_own_targets() {
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
     assert_eq!(s.game().state.permanents[back].as_ref().unwrap().controller, PlayerId(1));
 }
+
+#[test]
+fn syr_konrad_counts_deaths_graveyard_entries_and_departures_separately() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_library_top},
+        inspect::card_of,
+    };
+
+    let mut s = five_color_setup(&["Syr Konrad, the Grim", "Lightning Bolt", "Gray Ogre", "Giant Killer"]);
+    s.set_player_mana_pool(0, "20BBBBR");
+    let konrad = s.force_permanent_on_battlefield(0, "Syr Konrad, the Grim");
+    clear_summoning_sickness(&mut s, konrad);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mut expect = s.life(1);
+    let mut check = |s: &mut Scenario, drop: i32, why: &str| {
+        settle(s);
+        expect -= drop;
+        assert_eq!(s.life(1), expect, "{why}");
+    };
+
+    // Another creature dying counts once; the creature card entering the
+    // graveyard from the battlefield is not a second trigger.
+    crate::support::play::bolt(&mut s, victim);
+    check(&mut s, 1, "another creature dies");
+
+    // Each player milling a creature card is two entries; lands add nothing.
+    let mill = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "20B");
+        crate::support::play::activate(s, konrad, 0);
+        settle(s);
+    };
+    let ogre = pin_library_top(&mut s, 0, &["Gray Ogre", "Island"])[0];
+    let killer = pin_library_top(&mut s, 1, &["Giant Killer", "Island"])[0];
+    mill(&mut s);
+    check(&mut s, 2, "creature cards milled from both libraries");
+    mill(&mut s);
+    check(&mut s, 0, "land cards milled");
+
+    // A creature card leaving your graveyard counts; leaving theirs doesn't.
+    crate::support::play::move_and_settle(&mut s, ogre, ZoneType::Exile);
+    check(&mut s, 1, "creature card leaves your graveyard");
+    crate::support::play::move_and_settle(&mut s, killer, ZoneType::Exile);
+    check(&mut s, 0, "creature card leaves their graveyard");
+
+    // Konrad dying himself triggers nothing.
+    let konrad_obj = card_of(&s, konrad);
+    move_card(&mut s, konrad_obj, ZoneType::Graveyard);
+    check(&mut s, 0, "Konrad's own death");
+}

@@ -3,7 +3,7 @@ use managym_state::ability::Modes;
 use managym_state::ability::TriggerProgram;
 use managym_state::{
     ability::{
-        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
         PaymentCost, Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject,
     },
@@ -40,6 +40,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         embercleave(),
         giant_killer(),
         kenrith_the_returned_king(),
+        syr_konrad_the_grim(),
     ]
 }
 
@@ -661,6 +662,71 @@ fn kenrith_the_returned_king() -> CardDefinition {
                     ..Default::default()
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn syr_konrad_the_grim() -> CardDefinition {
+    let text_box = "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard, Syr Konrad deals 1 damage to each opponent.\n{1}{B}: Each player mills a card. (They each put the top card of their library into their graveyard.)";
+    let ping = || {
+        vec![Effect::DealDamageToPlayer {
+            player: PlayerSelector::EachOpponent,
+            amount: 1.into(),
+            by: Some(ObjectSelector::This),
+        }]
+        .into()
+    };
+    CardDefinition {
+        key: "eld.syr_konrad_the_grim",
+        scryfall_id: "a808868f-aea8-4651-9357-85a4d7b4f290",
+        printed: PrintedCharacteristics {
+            name: "Syr Konrad, the Grim".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(5),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::dies(TriggerSubject::another(
+                        CardPredicate::creature(),
+                    )),
+                    program: ping(),
+                },
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::PutIntoGraveyard {
+                        whose: Actor::AnyPlayer,
+                        predicate: CardPredicate::creature(),
+                        except_from: Some(ZoneType::Battlefield),
+                        per: Per::Object,
+                    },
+                    program: ping(),
+                },
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::LeavesGraveyard {
+                        whose: Actor::You,
+                        predicate: CardPredicate::creature(),
+                        per: Per::Object,
+                    },
+                    program: ping(),
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                effects: vec![Effect::MillCards {
+                    count: 1.into(),
+                    target: None,
+                    player: Some(PlayerSelector::EachPlayer),
+                }],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
