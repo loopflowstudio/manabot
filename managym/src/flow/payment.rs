@@ -533,50 +533,43 @@ pub(crate) struct LifePayment {
 impl LifePayment {
     pub const LIFE: u32 = 2;
 
-    pub(crate) fn candidates(cost: &ManaCost, colors: u8) -> Vec<Self> {
-        if !Self::available(cost, colors) {
-            return Vec::new();
-        }
-        let mut seen = 0u64;
-        Color::COLORS
+    pub(super) fn candidates(cost: &ManaCost, colors: u8) -> impl Iterator<Item = Self> + '_ {
+        let printed = Color::COLORS
             .into_iter()
-            .filter(|color| cost.phyrexian[*color as usize] > 0)
-            .map(|phyrexian| CostPip::Phyrexian { phyrexian })
-            .chain((cost.phyrexian_any > 0).then_some(CostPip::PhyrexianAny {}))
-            .chain(
-                Color::COLORS
-                    .into_iter()
-                    .filter(|color| cost.cost[*color as usize] > 0)
-                    .map(|color| CostPip::Fixed { color }),
-            )
-            .chain(cost.hybrid.iter().map(|&hybrid| CostPip::Hybrid { hybrid }))
-            .filter(|pip| pip.life_permission() == 0 || pip.life_permission() & colors != 0)
-            .map(|pip| Self { pip })
-            .filter(|payment| {
-                let bit = 1u64 << payment.mode();
+            .filter(|&color| cost.phyrexian[color as usize] != 0)
+            .map(|phyrexian| CostPip::Phyrexian { phyrexian });
+        let fixed = Color::COLORS
+            .into_iter()
+            .filter(move |&color| colors & color.bit() != 0 && cost.cost[color as usize] != 0)
+            .map(|color| CostPip::Fixed { color });
+        let mut seen = 0u64;
+        let hybrids = cost
+            .hybrid
+            .iter()
+            .copied()
+            .filter(move |&pair| {
+                if colors & (pair[0].bit() | pair[1].bit()) == 0 {
+                    return false;
+                }
+                let bit = 1u64 << CostPip::hybrid_mode(pair);
                 let first = seen & bit == 0;
                 seen |= bit;
                 first
             })
-            .collect()
+            .map(|hybrid| CostPip::Hybrid { hybrid });
+        printed
+            .chain((cost.phyrexian_any != 0).then_some(CostPip::PhyrexianAny {}))
+            .chain(fixed)
+            .chain(hybrids)
+            .map(|pip| Self { pip })
     }
 
     pub(crate) fn for_mode(cost: &ManaCost, mode: usize) -> Option<Self> {
-        Self::candidates(cost, 0b1_1111)
-            .into_iter()
-            .find(|payment| payment.mode() == mode)
+        Self::candidates(cost, 0b1_1111).find(|payment| payment.mode() == mode)
     }
 
     pub(crate) fn available(cost: &ManaCost, colors: u8) -> bool {
-        cost.has_phyrexian()
-            || colors != 0
-                && (Color::COLORS
-                    .into_iter()
-                    .any(|color| colors & color.bit() != 0 && cost.cost[color as usize] != 0)
-                    || cost
-                        .hybrid
-                        .iter()
-                        .any(|&[a, b]| colors & (a.bit() | b.bit()) != 0))
+        cost.has_phyrexian() || colors != 0 && Self::candidates(cost, colors).next().is_some()
     }
 
     pub(crate) fn mode(self) -> usize {
@@ -609,10 +602,16 @@ impl LifePayment {
 }
 
 /// Deferred life and the alternative colors that can authorize each substitution.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub(crate) struct LifeCost {
-    pub(super) amount: u32,
-    pub(super) permissions: u32,
+    #[serde(rename = "life_cost")]
+    pub(crate) amount: u32,
+    /// Bit N requires at least one color in the WUBRG mask N.
+    #[serde(
+        rename = "life_permissions",
+        skip_serializing_if = "crate::state::is_zero"
+    )]
+    permissions: u32,
 }
 
 impl From<u32> for LifeCost {

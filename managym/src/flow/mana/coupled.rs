@@ -440,7 +440,7 @@ fn upfront_mutates(
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         counters: activation.add_counters.is_some() || activation.remove_counters.is_some(),
-        life: activation.life_cost > 0
+        life: activation.life.amount > 0
             || activation.mana_cost.has_phyrexian()
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
         sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
@@ -885,15 +885,11 @@ impl CoupledSearch<'_, '_> {
                         let (model, _) = self.reserved_model(&game, obligations);
                         return self.choose_object(&game, obligations, &model, &choice);
                     }
-                    if self.policy.allows_life()
-                        && self.prefix_taps.is_none()
-                        && game
-                            .life_budget(player)
-                            .can_pay(activation.life_cost.saturating_add(LifePayment::LIFE))
-                    {
-                        for payment in LifePayment::candidates(
+                    if self.policy.allows_life() && self.prefix_taps.is_none() {
+                        for payment in game.life_budget(player).substitutions(
                             &activation.mana_cost,
                             game.life_payment_colors(player),
+                            activation.life.amount,
                         ) {
                             if let Some(path) = self.after(
                                 fork_for_payment(&game),
@@ -1067,13 +1063,11 @@ impl CoupledSearch<'_, '_> {
             return None;
         }
 
-        if let Some((cost, life)) = self
-            .policy
-            .allows_life()
-            .then(|| PaymentModel::life_substitution_cost(obligations))
-            .flatten()
-        {
-            for payment in model.life_payments(cost, life.amount, |_| true) {
+        if self.policy.allows_life() {
+            for payment in model
+                .life
+                .owed_substitutions(obligations, model.life_colors)
+            {
                 if let Some(path) = self.after(
                     fork_for_payment(&game),
                     obligations,
@@ -1425,10 +1419,8 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
         return None;
     };
     if game.state.permanents[*permanent].is_none()
-        || !activation
-            .life_payment_cost()
-            .permits(game.life_payment_colors(*player))
-        || !game.life_budget(*player).can_pay(activation.life_cost)
+        || !activation.life.permits(game.life_payment_colors(*player))
+        || !game.life_budget(*player).can_pay(activation.life.amount)
         || game
             .upfront_tap_payers(*player, *permanent, activation)
             .is_none()

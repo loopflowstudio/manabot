@@ -652,6 +652,49 @@ impl LifeBudget {
         }
     }
 
+    fn substitutions(
+        self,
+        cost: &ManaCost,
+        colors: u8,
+        owed: u32,
+    ) -> impl Iterator<Item = LifePayment> + '_ {
+        let can_substitute = (cost.has_phyrexian() || colors != 0)
+            && self.can_pay(owed.saturating_add(LifePayment::LIFE));
+        can_substitute
+            .then_some(cost)
+            .into_iter()
+            .flat_map(move |cost| LifePayment::candidates(cost, colors))
+    }
+
+    fn owed_substitutions(
+        self,
+        obligations: &[Obligation],
+        colors: u8,
+    ) -> impl Iterator<Item = LifePayment> + '_ {
+        let current = match obligations {
+            [Obligation::Pay { cost, .. }, tail @ ..] => {
+                let mut life = LifeCost::default();
+                for owed in tail {
+                    match owed {
+                        Obligation::Pay { .. } => {}
+                        Obligation::PayLife(cost) => life = life.plus(*cost),
+                        Obligation::Output { life_cost, .. } => {
+                            life = life.plus(*life_cost);
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+                Some((cost, life))
+            }
+            [Obligation::Helped(helped), ..] => Some((&helped.cost, helped.life)),
+            _ => None,
+        };
+        current
+            .into_iter()
+            .flat_map(move |(cost, owed)| self.substitutions(cost, colors, owed.amount))
+    }
+
     fn pay(self, amount: u32) -> Option<Self> {
         self.can_pay(amount).then(|| Self {
             life: self.life - amount as i32,
@@ -1975,43 +2018,6 @@ impl PaymentModel<'_> {
             })
     }
 
-    fn life_payments(
-        &self,
-        cost: &ManaCost,
-        life_owed: u32,
-        mut completes: impl FnMut(LifePayment) -> bool,
-    ) -> impl Iterator<Item = LifePayment> {
-        let affordable = self
-            .life
-            .can_pay(life_owed.saturating_add(LifePayment::LIFE));
-        LifePayment::candidates(cost, self.life_colors)
-            .into_iter()
-            .filter(move |&choice| affordable && completes(choice))
-    }
-
-    fn life_substitution_cost(obligations: &[Obligation]) -> Option<(&ManaCost, LifeCost)> {
-        let (first, tail) = obligations.split_first()?;
-        match first {
-            Obligation::Pay { cost, .. } => {
-                let mut life = LifeCost::default();
-                for owed in tail {
-                    match owed {
-                        Obligation::Pay { .. } => {}
-                        Obligation::PayLife(cost) => life = life.plus(*cost),
-                        Obligation::Output { life_cost, .. } => {
-                            life = life.plus(*life_cost);
-                            break;
-                        }
-                        _ => break,
-                    }
-                }
-                Some((cost, life))
-            }
-            Obligation::Helped(helped) => Some((&helped.cost, helped.life)),
-            _ => None,
-        }
-    }
-
     /// The choice is made before spending mana. Its life is owed after the
     /// mana tiers, so a mana ability still sees the player's actual total.
     fn substitute_life(obligations: &[Obligation], payment: LifePayment) -> Vec<Obligation> {
@@ -2486,16 +2492,11 @@ impl PaymentModel<'_> {
                 }
             }
             Obligation::Pay { cost, taps } => {
-                if life_pips
-                    && state.prefix.is_none()
-                    && LifePayment::available(cost, self.life_colors)
-                    && Self::life_substitution_cost(&state.obligations).is_some_and(|(_, life)| {
-                        state
-                            .life
-                            .can_pay(life.amount.saturating_add(LifePayment::LIFE))
-                    })
-                {
-                    for payment in LifePayment::candidates(cost, self.life_colors) {
+                if life_pips && state.prefix.is_none() {
+                    for payment in state
+                        .life
+                        .owed_substitutions(&state.obligations, self.life_colors)
+                    {
                         let mut next = (*state).clone();
                         next.obligations = Self::substitute_life(&state.obligations, payment);
                         if let Some(mut path) = self.witness(next, policy, visited) {
@@ -4538,7 +4539,7 @@ impl Game {
                     }
                     result.push(Obligation::Output {
                         choices: outputs.into(),
-                        life_cost: activation.life_payment_cost(),
+                        life_cost: activation.life,
                         life_delta,
                     });
                 }
@@ -5063,7 +5064,9 @@ impl Game {
     ) -> Vec<LifePayment> {
         let cost = payment.mana().0;
         model
-            .life_payments(cost, payment.life(), |life| {
+            .life
+            .substitutions(cost, model.life_colors, payment.life())
+            .filter(|&life| {
                 let mut after = payment.clone();
                 life.apply(&mut after.owed);
                 let owed = self.announced_obligations(player, &after, model.coupled.is_some(), 0);
@@ -5171,7 +5174,9 @@ impl Game {
     ) -> Vec<LifePayment> {
         let life = payment.tail_life_cost();
         model
-            .life_payments(cost, life.amount, |choice| {
+            .life
+            .substitutions(cost, model.life_colors, life.amount)
+            .filter(|&choice| {
                 let owed = self.cost_obligations(
                     payment.player,
                     &choice.pip.remaining(cost),
@@ -6468,7 +6473,13 @@ impl Game {
         let pool = self.pooled_mana(player);
         let owed = self.payment_obligations_for(player, model);
         model
-            .life_payments(&activation.mana_cost, activation.life_cost, |choice| {
+            .life
+            .substitutions(
+                &activation.mana_cost,
+                model.life_colors,
+                activation.life.amount,
+            )
+            .filter(|&choice| {
                 if let Some(coupled) = &model.coupled {
                     return coupled.payable_after(
                         pool.clone(),
@@ -6646,8 +6657,8 @@ impl Game {
             self.tap_permanent(permanent, true);
             tapped = Some(self.tapped_for_mana(player, permanent));
         }
-        if activation.life_cost > 0 {
-            self.change_life(player, -(activation.life_cost as i32));
+        if activation.life.amount > 0 {
+            self.change_life(player, -(activation.life.amount as i32));
         }
         let sacrifices: Vec<_> = activation
             .sacrificed()

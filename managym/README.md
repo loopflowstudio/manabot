@@ -1196,18 +1196,11 @@ monocolored hybrid symbol or a matching colored reduction, the caster fixes
 the half before pricing and only sees choices that leave a payable completion.
 Printed mana value and colors follow the card.
 
-Monocolored Phyrexian mana pips (`{W/P}`..`{G/P}`, CR 107.4f) and
-`StaticAbility::PayLifeForMana { color }` (such as K'rrik, Son of Yawgmoth)
-share one payment-time life substitution path across spells, activated
-abilities, mana abilities, resolution payments and attack taxes. `CostPip`
-names a pip paid without mana and is shared by `TapPayment` (a creature of
-color `C` may convoke `{C/P}`) and `LifePayment` (`Action::ChooseMode`,
-offering at most one `"Pay 2 life for {B/P}"` / `"{B}"` / `"{B/R}"` per
-distinct life-payable pip kind). Choosing a `LifePayment` removes that single
-pip from the owed `ManaCost` and appends 2 to the payment's deferred life
-obligation without closing the mana-ability window; life is deducted at
-payment completion onto `PaymentReceipt.life` (never `SpentMana`). Paying
-life requires at least 2 life and a life total that can change.
+For each Phyrexian pip or symbol covered by K'rrik, the payer can choose
+“Pay 2 life” and keep funding the remaining cost. The engine records the
+life on `PaymentReceipt.life` when payment completes. A creature of the
+matching color can also convoke a printed Phyrexian pip.
+[Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
@@ -1251,16 +1244,10 @@ until you begin your first exhaust activation. The turn record counts the
 announcement before costs. A previously used exhaust mana ability cannot
 fund the activation that closes this permission.
 
-The automatic payer pays only the mana component, and pays it with mana:
-which creatures crew, saddle or station, every other object a cost takes,
-each convoke or improvise tap or delve exile when mana alone cannot pay, and
-any mana-versus-life choice for a Phyrexian pip or `PayLifeForMana`
-substitution, is the player's choice under either `mana_payment` setting.
-With lands for the whole cost and no life-payment offer, it asks nothing; when
-a life offer is present, the automatic payer stops so the player chooses
-between paying 2 life for a pip or paying the remainder with mana (`PayCost`),
-and skips automatically only when paying life is the sole legal action.
-Waterbend taps are the exception and are still made for the player.
+The automatic payer funds the mana component with mana. Both payment settings
+let the player choose objects for crew, saddle, station and other costs,
+contributions for convoke, improvise or delve when mana alone falls short,
+and whether to spend life on a pip. Waterbend taps are automatic.
 Spending is a native unit/class decision whenever receipts or remaining pools
 differ, including generic colors, restrictions, riders and combat expiry. Each
 offer can complete every saved payment. Partial spending, nested activation
@@ -2005,8 +1992,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   Picking `PayCost` taps four Plains and three Swamps and loses 0 life; picking
   `Pay 2 life for {B/P}` once and then `PayCost` taps four Plains and two
   Swamps and loses 2 life. With only four Plains and 20 life (no black mana),
-  paying 2 life is forced for all three pips and completes with 6 life and four
-  Plains without prompting under `skip_trivial`.
+  `skip_trivial` takes the three forced life payments. The caster ends at 14
+  life with four tapped Plains.
 - **Actions and wording.** When a payment stops, each class of
   [indistinguishable](#indistinguishable-objects) useful permanents gets one
   offer (its other copies travel in `InteractionOffer.aliases` on Academy

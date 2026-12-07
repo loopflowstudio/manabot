@@ -27,7 +27,7 @@ use crate::{
         game::{CastChoices, Game},
         identity::LatestAppearance,
         knowledge::Announcement,
-        payment::{CostComponent, Payment, PaymentProgress},
+        payment::{CostComponent, LifeCost, LifePayment, Payment, PaymentProgress},
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ProposedEvent, ReplacementCandidate, ZoneEntry,
@@ -62,9 +62,8 @@ pub struct ManaUpfrontActivation {
     pub(crate) tap_source: bool,
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
-    pub(crate) life_cost: u32,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    life_permissions: u32,
+    #[serde(flatten)]
+    pub(crate) life: LifeCost,
     pub(crate) source_departure: Option<How>,
     /// "Sacrifice [another] [predicate]": permanents chosen before the fee
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
@@ -86,8 +85,7 @@ impl ManaUpfrontActivation {
             tap_source: raw.taps_source(),
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
-            life_cost: raw.life_cost(),
-            life_permissions: 0,
+            life: raw.life_cost().into(),
             source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
             chosen: PaymentReceipt::default(),
@@ -101,18 +99,9 @@ impl ManaUpfrontActivation {
         self.chosen.paid_as(How::Sacrificed)
     }
 
-    pub(super) fn substitute_life(&mut self, payment: super::payment::LifePayment) {
+    pub(super) fn substitute_life(&mut self, payment: LifePayment) {
         self.mana_cost = payment.pip.remaining(&self.mana_cost);
-        let life = self.life_payment_cost().substitute(payment);
-        self.life_cost = life.amount;
-        self.life_permissions = life.permissions;
-    }
-
-    pub(super) fn life_payment_cost(&self) -> super::payment::LifeCost {
-        super::payment::LifeCost {
-            amount: self.life_cost,
-            permissions: self.life_permissions,
-        }
+        self.life = self.life.substitute(payment);
     }
 }
 
@@ -3472,49 +3461,40 @@ impl Game {
                 return Err(AgentError("mana color cannot complete the payment".into()));
             }
         }
-        if let (
-            Decision::ManaUpfront {
-                player,
-                tap_remaining: 0,
-                sacrifice_remaining: 0,
-                ..
-            },
-            Action::PayCost { .. },
-        ) = (&suspended.decision, action)
-        {
-            return self.pay_mana_upfront(*player);
-        }
-        if let (
-            Decision::ManaUpfront {
-                player,
-                tap_remaining: 0,
-                sacrifice_remaining: 0,
-                ..
-            },
-            Action::ChooseMode { mode, .. },
-        ) = (&suspended.decision, action)
-        {
-            return self.pay_mana_upfront_life(*player, *mode);
-        }
         match (&suspended.decision, action) {
+            (
+                Decision::ManaUpfront {
+                    player,
+                    tap_remaining: 0,
+                    sacrifice_remaining: 0,
+                    ..
+                },
+                action,
+            ) => match action {
+                Action::PayCost { .. } => return self.pay_mana_upfront(*player),
+                Action::ChooseMode { mode, .. } => {
+                    return self.pay_mana_upfront_life(*player, *mode)
+                }
+                _ => {}
+            },
             (Decision::Payment(payment), Action::ChooseMode { mode, .. })
                 if matches!(payment.current(), Some(CostComponent::Mana { .. })) =>
             {
                 let choice = self.resolution_life_payment(payment, &suspended.frame, *mode)?;
-                let mut suspended = self.state.suspended_decision_mut().take().unwrap();
-                let Decision::Payment(payment) = &mut suspended.decision else {
+                let suspended = self.state.suspended_decision_mut().take().unwrap();
+                let Decision::Payment(mut payment) = suspended.decision else {
                     unreachable!()
                 };
                 choice.apply(&mut payment.owed);
                 payment.committed = true;
                 if matches!(payment.current(), Some(CostComponent::Mana { cost, .. }) if cost.mana_value == 0)
                 {
-                    let Decision::Payment(payment) = suspended.decision else {
-                        unreachable!()
-                    };
                     self.advance_resolution_payment(payment, suspended.frame);
                 } else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
+                    *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+                        decision: Decision::Payment(payment),
+                        frame: suspended.frame,
+                    });
                 }
                 return Ok(());
             }

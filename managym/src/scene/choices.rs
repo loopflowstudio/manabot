@@ -56,8 +56,8 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         hybrid: &'a [[Color; 2]],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         x: u8,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        phyrexian: Option<&'a [u8; 5]>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        phyrexian: [u8; 5],
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         phyrexian_any: u8,
     }
@@ -66,7 +66,7 @@ fn pips(cost: &ManaCost) -> Result<Program, SceneReadError> {
         mana_value: cost.mana_value,
         hybrid: &cost.hybrid,
         x: cost.x,
-        phyrexian: (cost.phyrexian != [0; 5]).then_some(&cost.phyrexian),
+        phyrexian: cost.phyrexian,
         phyrexian_any: cost.phyrexian_any,
     })
 }
@@ -680,8 +680,8 @@ impl<'game> Projection<'game> {
         if let Some((kind, count)) = activation.add_counters {
             costs.push(PaymentCost::AddCounters { kind, count });
         }
-        if activation.life_cost > 0 {
-            costs.push(PaymentCost::Life(activation.life_cost));
+        if activation.life.amount > 0 {
+            costs.push(PaymentCost::Life(activation.life.amount));
         }
         if let Some(how) = activation.source_departure {
             costs.push(PaymentCost::source(how));
