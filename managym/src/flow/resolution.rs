@@ -1979,28 +1979,11 @@ impl Game {
         if modification == Modification::PhasedOut {
             return self.phase_out(frame.source(), frame.controller, affected);
         }
-        let source_object = match duration {
-            EffectDuration::UntilSourceCastFromExile => frame
-                .source_ref()
-                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile)),
-            // An effect that follows control has no duration if its source has
-            // already left or is already controlled by another player (CR 611.2b).
-            EffectDuration::WhileYouControlSource => {
-                let Some(source) = frame.source_ref().filter(|source| {
-                    self.lookup_current_permanent(*source)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .is_some_and(|permanent| permanent.controller == frame.controller)
-                }) else {
-                    return;
-                };
-                Some(source)
-            }
-            EffectDuration::WhileSourceOnBattlefield => frame.source_ref(),
-            // A token-creation replacement is ordered by the object that made it.
-            _ if matches!(modification, Modification::MultiplyTokens(_)) => frame.source_ref(),
-            _ => None,
-        };
+        let mut source_object = frame.source_ref();
+        if duration == EffectDuration::UntilSourceCastFromExile {
+            source_object = source_object
+                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile));
+        }
         self.record_continuous(
             frame.source(),
             source_object,

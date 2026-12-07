@@ -355,3 +355,46 @@ fn fog_bank_requires_lethal_assignment_before_trample_can_hit_the_player() {
     assert_eq!(permanent(&s, fog).damage, 0);
     s.assert_life(1, 17);
 }
+
+#[test]
+fn chimeric_staff_reanimation_resets_types_and_base_stats_but_keeps_pumps_and_damage() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters, until_end_of_turn, Scenario},
+        inspect::permanent,
+        play::{activate, choose_mode, pay_rest, settle},
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Chimeric Staff"]);
+    let staff = s.force_permanent_on_battlefield(0, "Chimeric Staff");
+    let animate = |s: &mut Scenario, x, mana| {
+        s.set_player_mana_pool(0, mana);
+        activate(s, staff, 0);
+        choose_mode(s, x);
+        pay_rest(s);
+        settle(s);
+    };
+    animate(&mut s, 3, "3");
+    until_end_of_turn(
+        &mut s,
+        staff,
+        Modification::SetCreatureTypes(vec!["Snake".into()]),
+    );
+    until_end_of_turn(&mut s, staff, Modification::pump(-1, -1));
+    set_counters(&mut s, staff, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[staff]
+        .as_mut()
+        .unwrap()
+        .damage = 1;
+    let animated = s.game().characteristics(staff);
+    assert!(animated.has_subtype("Snake"));
+    assert!(!animated.has_subtype("Construct"));
+    assert_eq!(animated.pt(), (4, 4));
+    animate(&mut s, 4, "4");
+    let animated = s.game().characteristics(staff);
+    assert!(animated.types.is_artifact() && animated.types.is_creature());
+    assert!(animated.has_subtype("Construct"));
+    assert!(!animated.has_subtype("Snake"));
+    assert_eq!(animated.pt(), (5, 5));
+    assert_eq!(permanent(&s, staff).damage, 1);
+}

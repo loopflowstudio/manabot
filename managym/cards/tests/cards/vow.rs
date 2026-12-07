@@ -6682,6 +6682,43 @@ fn markov_purifier_may_pay_to_draw_after_gaining_life() {
 }
 
 #[test]
+fn markov_purifiers_optional_payment_waits_for_resolution_even_if_it_dies() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::cast_card;
+
+    let mut s = five_color_setup(&["Markov Purifier", "Lightning Bolt"]);
+    let purifier = s.force_permanent_on_battlefield(0, "Markov Purifier");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    attack_and_settle(&mut s, &[purifier]);
+    s.set_player_mana_pool(0, "0");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    s.pass_priority();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(purifier)));
+    play::resolve_top(&mut s);
+    assert!(s.game().state.permanents[purifier].is_none());
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "CC");
+    play::resolve_top(&mut s);
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    decline.assert_zone_size(0, ZoneType::Hand, hand);
+    choose(&mut s, |a| {
+        !matches!(a, Action::Decline { .. } | Action::PassPriority { .. })
+    });
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+}
+
+#[test]
 fn markov_waltzer_pumps_up_to_two_of_your_creatures() {
     let mut s = five_color_setup(&["Markov Waltzer", "Gray Ogre", "Llanowar Elves"]);
     s.force_permanent_on_battlefield(0, "Markov Waltzer");

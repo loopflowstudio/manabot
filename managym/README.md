@@ -710,8 +710,9 @@ stale ledger rows: 0
 ### Oracle rulings ledger
 
 The ledger records Wizards rulings attached to deck-entry cards in
-`managym_cards::catalog()`. VOW, FRA, HOB, TLA, FDN, and built FIN cards are
-closed, including reprints.
+`managym_cards::catalog()`. Every catalog card is audited in either the ruling
+ledger or the zero-ruling list; VOW, FRA, HOB, FIN, TLA, TLE, and FDN also pin
+their deduplicated ruling counts in `CLOSED_SETS`, including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
 their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
 [Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
@@ -759,25 +760,30 @@ Run both checks from the repository root.
 ```bash
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci \
   --ignore-default-filter --test rules_tests -E 'test(oracle_rulings)' --test-threads 2)
-uv run --no-project python scripts/rulings_census.py --set vow --set fra --set hob --set fin --set tla --set fdn
+uv run --no-project python scripts/rulings_census.py
+```
+
+A clean whole-catalog census prints:
+
+```text
+rulings snapshot: 2026-12-06T22:00:33.124+00:00
+scope: catalog (2147 cards: 1246 with 5288 rulings, 901 with none)
+ledger rows: 5039 tested, 3 ignored, 99 needs, 147 out-of-scope
+missing rulings: 0
+missing zero-ruling cards: 0
+stale rows: 0
 ```
 
 The offline guard checks row schema, identities, ordering, shared classifications,
-test references, and the Oracle ID map against the catalog. For each set in
-`CLOSED_SETS` it checks the pinned ruling count and that every built card
-printed in that set appears in exactly one of the two ruling fixtures.
+test references, and the Oracle ID map. It requires every catalog card to appear
+in exactly one ruling fixture and verifies the pinned counts for closed sets.
 [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
 [Oracle ID map](cards/src/oracle_ids.tsv)
 
-The census fetches a fresh Scryfall rulings snapshot, or reads a local JSONL
-or gzip file with `--rulings <path>`. Repeat `--set` to check a union of sets
-or omit it for the whole catalog. Close a set when missing rulings, missing
-zero-ruling cards, and stale rows all reach zero for its built cards. A changed
-date or a `needs` card now in the catalog counts as stale. Pin the verified
-ruling count in `CLOSED_SETS` — updating it when adding cards to a closed set
-or when a scoped live census confirms an upstream ruling change — and report
-the snapshot, status counts, ignored witnesses, and fixed or filed divergences
-in the PR.
+The census fetches a fresh Scryfall snapshot. Use `--rulings <path>` for local
+JSONL or gzip and repeat `--set` to scope an audit to specific sets. A changed
+publication date or a `needs` card now in the catalog counts as stale. In-flight
+and partial sets stay unpinned until they close.
 
 ### Release-note mechanic rulings ledger
 

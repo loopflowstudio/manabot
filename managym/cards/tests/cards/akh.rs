@@ -421,9 +421,11 @@ fn vizier_cannot_cast_or_play_a_land_creature_from_the_top() {
 #[test]
 fn anointed_procession_doubles_only_its_controllers_tokens() {
     use crate::support::play::play_and_settle;
-    for (owner, goblins) in [(0, 4), (1, 2)] {
+    for (owner, copies, goblins) in [(0, 1, 4), (0, 2, 8), (0, 3, 16), (1, 1, 2)] {
         let mut s = five_color_setup(&["Anointed Procession", "Dragon Fodder"]);
-        s.force_permanent_on_battlefield(owner, "Anointed Procession");
+        for _ in 0..copies {
+            s.force_permanent_on_battlefield(owner, "Anointed Procession");
+        }
         play_and_settle(&mut s, "Dragon Fodder");
         crate::assert_creature_tokens(
             &s,
@@ -433,6 +435,47 @@ fn anointed_procession_doubles_only_its_controllers_tokens() {
             &[managym::state::mana::Color::Red],
             &[],
         );
+    }
+}
+
+#[test]
+fn anointed_procession_doubles_each_kind_in_one_entry_batch() {
+    use crate::support::{
+        inspect::{counters, keywords},
+        play::{cast, spend_colorless, target_opponent},
+    };
+
+    for copies in 0..=1 {
+        let mut s = five_color_setup(&[
+            "Anointed Procession",
+            "Face Yourself",
+            "Good-Fortune Unicorn",
+            "Gray Ogre",
+        ]);
+        for _ in 0..copies {
+            s.force_permanent_on_battlefield(0, "Anointed Procession");
+        }
+        s.force_permanent_on_battlefield(1, "Good-Fortune Unicorn");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Face Yourself");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        settle(&mut s);
+
+        for (name, expected_counters) in [
+            ("Good-Fortune Unicorn", (1 << copies) - 1),
+            ("Gray Ogre", 1 << copies),
+        ] {
+            let tokens = s.battlefield_permanents_named(0, name);
+            assert_eq!(tokens.len(), 1 << copies, "{name}");
+            let view = s.game().characteristics(tokens[0]);
+            for token in tokens {
+                assert_eq!(s.game().characteristics(token), view);
+                assert!(keywords(&s, token).has(Keyword::Haste));
+                // Every Unicorn can see every other member of the batch enter.
+                assert_eq!(counters(&s, token), expected_counters);
+            }
+        }
     }
 }
 
