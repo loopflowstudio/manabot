@@ -773,6 +773,58 @@ decks before installing that mix for fresh deals. An opening saved before its
 first decision counts as a start when played. Resume refuses an added,
 removed or changed schedule.
 
+#### Automated guild curricula
+
+`manabot.training.guild_curriculum` (internal, off `PUBLIC_MODULES`, with no
+Torch or recipe imports) builds matched-set 2×2 schedules over sets and
+color-pair guilds directly from complete-deck `manabot.belief.deck_stats.summarize`
+profiles:
+
+```python
+from manabot.training.guild_curriculum import (
+    build_2x2_curriculum,
+    guild_labels,
+    order_guilds,
+)
+
+# profiles_by_set maps each set name (in expansion order) to float32 [N, 13]
+# rows from summarize(deck_stats(cards), counts).
+plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
+print(plan.guild_order)
+# ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
+print([group.name for group in plan.groups])
+# ['FDN-k1', 'FDN-k3', 'VOW-k3', 'FDN-k6', 'VOW-k6', 'FRA-k6',
+#  'FDN-all', 'VOW-all', 'FRA-all', 'TLA-all']
+print([(stage.name, stage.updates) for stage in plan.schedule.stages])
+# [('s1', 100), ('s2', 100), ('s3', 100), ('joint', None)]
+```
+
+`guild_labels(profiles)` assigns each deck to one of the ten color-pair guilds
+(`UW`, `BU`, `BR`, `GR`, `GW`, `WB`, `UR`, `BG`, `RW`, `GU`) from its top two
+positive WUBRG pip shares with stable WUBRG tie-breaking. Mono-color decks (one
+positive pip share) fold into that set's largest natural guild containing that
+color (ties broken by guild name). Because `deck_stats.summarize` maps zero-pip
+decks to uniform `0.2` across WUBRG, zero-pip rows from `summarize` land in `UW`
+under WUBRG tie-breaking; raw all-zero pip rows fold into the set's largest
+natural guild.
+
+`order_guilds(profiles_by_set, labels_by_set)` computes each guild's
+equal-set-weighted 12-dimensional Color+Macro centroid (`pips / 0.2`
+concatenated with `macro / MACRO_SCALES`), starts from the guild with the
+highest equal-set mean share, and greedily appends the remaining guild with
+minimum single-link Euclidean distance to the active guild set (ties broken by
+higher equal-set mean share, then guild name).
+
+`build_2x2_curriculum` supports four arms — `flat-all`, `expand-set`,
+`expand-archetype`, and `expand-piecewise` — returning stage-scoped
+`<SET>-k1`/`<SET>-k3`/`<SET>-k6`/`<SET>-all` member-index groups paired with a
+`DeckSchedule` (`same_group_prob=1.0`, `blend_updates=10`, edges at
+`i * max(updates, 400) // 6` for `i = 0..3`). Stage-scoped groups keep every
+game matched-set with natural within-set cross-guild matchups among active
+guilds without changing `UniformDecks` or native `RootRoster`. Every arm ends on
+the same four `<SET>-all` multisets at weight `0.25`. Any empty `(set, stage)`
+cell raises `ValueError`.
+
 ### Learning from both seats
 
 `SelfPlay.learning_seats` defaults to `"both"` for current-self and

@@ -70,6 +70,7 @@ has not been run, so typing the command again launches what is new.
 | [tla_trophies](tla_trophies.py) | monitoring combat decisions on the full TLA trophy population | packed w64 seeds on 7,859 training pools | fixed four-leg deals from 873 held-out pools against the capped heuristic | strength, play behaviour and combat probes |
 | [four_set_curriculum](four_set_curriculum.py) | continuous expansion across FDN, VOW, FRA and TLA | joint, uniform expansion and 75%-newest expansion, two seeds each | all four held-out formats against native-v4, with same-seed cross-arm and same-arm cross-seed endpoint matches | per-format held-out curves and training metrics |
 | [tla_nested_curriculum](tla_nested_curriculum.py) | restricting early deck diversity on TLA | flat human builds, nested card pools and a guild ramp, two seeds each | unchanged held-out human builds at u100, u200, u300, u400 and u600, plus endpoint head-to-heads | held-out curves, training metrics and projection audit |
+| [curriculum_2x2](curriculum_2x2.py) | 2×2 expansion across sets and color-pair guilds | `flat-all`, `expand-set`, `expand-archetype`, and `expand-piecewise`, two seeds each | all four held-out formats against native-v4 (`bf16` on rented L40S), plus u600 cross-arm and cross-seed head-to-heads | per-format held-out curves, paired 2×2 contrasts, and [report](reports/curriculum_2x2.md) |
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [tla_scene_encoder_2x2](tla_scene_encoder_2x2.py) | Scene program encoder and card frames | matched GRU and Transformer runs, frames off and on, two seeds | TLA and FDN paired deals | training curves in Etude, [complete-deal strength tables](reports/tla_scene_encoder_2x2.md#endpoint-readout) |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
@@ -106,6 +107,40 @@ actually available during play. Pool size, card power, copies and deck
 coherence all change. The separate 90 → 900 → full deck-count control would
 use nested real human builds with zero replacements. It is not one of these
 six runs.
+
+### Automated 2×2 curriculum experiment
+
+`experiments/curriculum_2x2.py` separates **set expansion** (`FDN → VOW → FRA → TLA`)
+from **color-pair guild expansion** in automated color-bridge order (via
+`manabot.training.guild_curriculum`, documented in
+[automated guild curricula](../docs/training.md#automated-guild-curricula)).
+Verify real-corpus deck admission, Etude declarations, and a local 1-update CPU
+smoke before any paid launch:
+
+```sh
+uv run --extra artifacts python -c "from experiments.curriculum_2x2 import verify_all_arms_admission; verify_all_arms_admission()"
+uv run etude check experiments/curriculum_2x2.py
+ETUDE_TRACK_DIR=$(mktemp -d) uv run etude smoke experiments/curriculum_2x2.py
+```
+
+`verify_all_arms_admission()` admits all four arms' real-corpus `UniformDecks`
+rosters (`37,549` decks for `flat-all`/`expand-set`, `79,861` for
+`expand-archetype`, `65,587` for `expand-piecewise`) through `UniformDecks.check()`
+with zero missing cards and writes per-arm `curriculum-audit.json` summaries
+(guild order, per-set cell counts, and stage weights). `etude smoke` runs a
+1-update `float32` CPU pass (`workers=1`, `threads=1`, `streams=2`) through
+training, held-out eval, and report generation.
+
+The full 2×2 runs four arms (`flat-all`, `expand-set`, `expand-archetype`,
+`expand-piecewise`) × two seeds (`40901`, `40902`) for `u600` (`tla-v3` `w384l8`
+`bf16`, `workers=1`, `threads=1`, packed 8/8 on `colab-g4-s8`). Stages advance
+at `u100`, `u200`, and `u300` with 10-update blends and share a 300-update joint
+tail (`u301..600`) over all four sets and all ten guilds (`same_group_prob=1.0`,
+100% matched-set games). Held-out evaluation scores all four formats on rented
+RunPod L40S in `bf16` (`160` deals vs `native-v4` at `u600`, `32`-deal
+preliminary ladders at `u200`/`u400`, plus `u600` cross-arm and cross-seed
+head-to-heads; never `mini-r2`). See the [E3 report](reports/curriculum_2x2.md)
+for the study specification, paired 2×2 contrasts, and findings.
 
 ### Closed-decklist belief experiment
 
