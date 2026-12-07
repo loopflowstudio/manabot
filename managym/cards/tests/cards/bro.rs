@@ -774,3 +774,23 @@ fn loran_with_no_artifact_or_enchantment_enters_without_a_target() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// With no legal opponent to target (CR 602.2b, 115.2), Loran's tap ability
+/// is not offered: it cannot be activated and nobody draws.
+#[test]
+fn loran_cannot_activate_while_the_only_opponent_has_hexproof() {
+    use crate::support::play::{cast, settle};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Loran of the Third Path", "Crystal Barricade"]);
+    s.force_permanent_on_battlefield(1, "Crystal Barricade");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let loran = s.battlefield_permanents_named(0, "Loran of the Third Path")[0];
+    crate::support::game::clear_summoning_sickness(&mut s, loran);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!s.action_space().actions.iter().any(|a| matches!(
+        a,
+        Action::ActivateAbility { permanent, .. } if *permanent == loran
+    )));
+}
