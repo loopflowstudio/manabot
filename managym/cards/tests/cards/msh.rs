@@ -10006,6 +10006,65 @@ fn elektra_sneak_does_not_attack_a_planeswalker_that_left() {
     assert_eq!(combat.defender(on_field[0]), None, "not attacking");
 }
 
+/// CR 509.1h: a creature stays blocked after its blocker leaves combat, so it
+/// is still not an unblocked attacker and cannot pay Sneak.
+#[test]
+fn elektra_sneak_cannot_return_an_attacker_whose_blocker_died() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{attack_with, castable},
+    };
+    use managym::state::game_object::Target;
+    let mut s = combat_priority_setup(&[
+        "Elektra, Daughter of the Hand",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(blocker)));
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[blocker].is_none(), "blocker died");
+    let elektra = force_new_card_in_hand(&mut s, 0, "Elektra, Daughter of the Hand");
+    s.set_player_mana_pool(0, "1BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, elektra), "the attacker remains blocked");
+}
+
+/// CR 118.9d: cost reductions still apply to an alternative cost. Radagast
+/// reduces the first creature spell by {2}, so Sneak {1}{B}{B} costs {B}{B}.
+#[test]
+fn radagast_reduces_the_sneak_cost() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{attack_with, castable},
+    };
+    let mut s = combat_priority_setup(&[
+        "Elektra, Daughter of the Hand",
+        "Radagast of Rhosgobel",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Radagast of Rhosgobel");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    let elektra = force_new_card_in_hand(&mut s, 0, "Elektra, Daughter of the Hand");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, elektra), "Sneak costs {{B}}{{B}} after the reduction");
+}
+
 /// Chapter II records the discount on the player: it outlasts the Saga, covers
 /// artifact spells only, and ends at cleanup. Chapter I's optional draw gives
 /// opponents a card only if you drew (CR 608.2d).
