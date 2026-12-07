@@ -223,6 +223,11 @@ impl PaymentReceipt {
         Arc::make_mut(self.0.get_or_insert_with(Default::default)).cast_with = Some(keyword);
     }
 
+    /// The keyword whose cost paid for the cast, if any.
+    pub fn cast_keyword(&self) -> Option<crate::permission::PlayKeyword> {
+        self.paid().cast_with
+    }
+
     /// Whether the spell was cast paying `keyword`'s cost.
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.paid().cast_with == Some(keyword)
