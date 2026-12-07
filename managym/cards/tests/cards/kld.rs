@@ -1305,3 +1305,54 @@ fn smugglers_copter_may_be_overpaid_with_a_larger_crew() {
     settle(&mut s);
     assert!(tapped(&s, ogre));
 }
+
+/// Smuggler's Copter says "attacks or blocks": crewed on the opponent's turn
+/// after attackers are declared, it blocks and its controller may loot.
+#[test]
+fn smugglers_copter_loots_when_it_blocks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{hand, offered_cards},
+        play::{activate, attack_with, choose, choose_mode, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+    let mut s = five_color_setup(&["Smuggler's Copter", "Llanowar Elves", "Gray Ogre"]);
+    let copter = s.force_permanent_on_battlefield(1, "Smuggler's Copter");
+    clear_summoning_sickness(&mut s, copter);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.pass_priority();
+    activate(&mut s, copter, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(tapped(&s, elves));
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+        "blockers".into(),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        choose(&mut s, |a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(attacker),
+                ..
+            } => *blocker == copter && *attacker == ogre,
+            _ => false,
+        });
+    }
+    let before = hand(&s, 1).len();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    assert_eq!(hand(&s, 1).len(), before);
+}
