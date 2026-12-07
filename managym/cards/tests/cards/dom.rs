@@ -846,3 +846,21 @@ fn traxos_ignores_a_historic_permanent_that_was_not_cast() {
     settle(&mut s);
     assert!(tapped(&s, traxos));
 }
+
+/// Playing a legendary land is not casting a historic spell (CR 305.1), so it
+/// does not untap Traxos.
+#[test]
+fn traxos_ignores_a_legendary_land_that_was_played() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, play_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Eye of Ugin"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    play_and_settle(&mut s, "Eye of Ugin");
+    assert_eq!(s.battlefield_permanents_named(0, "Eye of Ugin").len(), 1);
+    assert!(tapped(&s, traxos), "a played legendary land is not a spell");
+}

@@ -688,3 +688,38 @@ fn captain_lannery_storm_ignores_treasures_sacrificed_to_cast_her() {
     let captain = s.battlefield_permanents_named(0, "Captain Lannery Storm")[0];
     assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
 }
+
+/// Lannery triggers on any Treasure sacrifice, not only for mana: the Treasure
+/// sacrificed as Deadly Dispute's additional cost still gives +1/+0.
+#[test]
+fn captain_lannery_storm_pumps_for_a_treasure_sacrificed_as_a_cost() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, permanent_named},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Captain Lannery Storm", "Deadly Dispute"]);
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    let treasure_card = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "BB");
+    let dispute = library_card(&s, 0, "Deadly Dispute");
+    let dispute = move_card(&mut s, dispute, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == dispute),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
+}
