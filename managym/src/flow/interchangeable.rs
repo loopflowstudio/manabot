@@ -2135,7 +2135,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && tapped == r_tapped
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
-        && damage_history == r_damage_history
+        && damage_history.without_tapped() == r_damage_history.without_tapped()
         && counters == r_counters
         && attacking == r_attacking
         && settled_spell_entry_key(spell_entry.as_deref())
@@ -2631,6 +2631,13 @@ impl Game {
         if !same_permanent_record_cheap(left, right) {
             return false;
         }
+        // Whether a permanent already became tapped this turn only shows
+        // through a "first time each turn" tap trigger.
+        if left.damage_history.tapped_this_turn() != right.damage_history.tapped_this_turn()
+            && self.reads_first_tap_this_turn()
+        {
+            return false;
+        }
         if !self.state.turn.attacks_this_turn.is_empty()
             && self.state.turn.attack_count(left.object)
                 != self.state.turn.attack_count(right.object)
@@ -2638,6 +2645,29 @@ impl Game {
             return false;
         }
         self.same_combat_role(left_id, right_id)
+    }
+
+    fn reads_first_tap_this_turn(&self) -> bool {
+        (0..self.state.players.len())
+            .map(PlayerId)
+            .any(|player| {
+                self.iter_battlefield_permanents(player).any(|id| {
+                    self.characteristics(id)
+                        .triggered_abilities
+                        .iter()
+                        .any(|t| {
+                            matches!(
+                                t.ability.trigger_rule().event,
+                                TriggerEvent::Condition(
+                                    crate::state::ability::TriggerCondition::BecomesTapped {
+                                        first_this_turn: true,
+                                        ..
+                                    }
+                                )
+                            )
+                        })
+                })
+            })
     }
 
     fn same_combat_role(&self, left: PermanentId, right: PermanentId) -> bool {

@@ -424,6 +424,12 @@ impl PermanentDamageHistory {
         self.0 & Self::TAPPED_THIS_TURN != 0
     }
 
+    /// The same history without the first-tap flag, for comparisons that
+    /// only care about it when a "first time each turn" trigger exists.
+    pub fn without_tapped(self) -> Self {
+        Self(self.0 & !Self::TAPPED_THIS_TURN)
+    }
+
     fn record_tapped(&mut self) {
         self.0 |= Self::TAPPED_THIS_TURN;
     }
