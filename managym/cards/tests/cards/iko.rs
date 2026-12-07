@@ -6,7 +6,7 @@ use crate::support::{
         plant_in_graveyard, until_end_of_turn, Scenario,
     },
     inspect::{
-        card_of, keywords, library, library_card, offered_cards, permanent_named, permanent_of,
+        card_of, keywords, library, library_card, library_top, offered_cards, permanent_named, permanent_of,
         tapped, zone_of,
     },
     play::{
@@ -561,4 +561,40 @@ fn kinnan_doubles_a_mana_creature_but_not_a_land() {
         s.game().state.players[0].mana_pool,
         managym::state::mana::Mana::parse("GGG")
     );
+}
+
+/// Kinnan's activation looks at five cards, offers only non-Human creatures,
+/// and sends the other four to the bottom of the library.
+#[test]
+fn kinnan_puts_a_non_human_creature_from_the_top_five_onto_the_battlefield() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Kinnan, Bonder Prodigy",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Opt",
+        "Forest",
+        "Island",
+        "Plains",
+    ]);
+    let kinnan = s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let top = pin_top(
+        &mut s,
+        &["Opt", "Gray Ogre", "Kinnan, Bonder Prodigy", "Llanowar Elves", "Forest", "Island"],
+    );
+    s.set_player_mana_pool(0, "5GU");
+    activate(&mut s, kinnan, 0);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2, "only the non-Human creatures: {offered:?}");
+    assert!(offered.contains(&top[1]) && offered.contains(&top[3]));
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Battlefield));
+    for unchosen in [top[0], top[2], top[3], top[4]] {
+        assert_eq!(zone_of(&s, unchosen), Some(ZoneType::Library));
+    }
+    assert_eq!(zone_of(&s, top[5]), Some(ZoneType::Library));
+    assert_eq!(library_top(&s, 0), top[5]);
 }
