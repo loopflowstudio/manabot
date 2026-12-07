@@ -300,11 +300,16 @@ def read_member(
     if not keys:
         return SearchEvidence(population, run, {}, {})
     filters = [source.member or source.name, list(keys)]
+    columns = {
+        item[1]
+        for item in db.execute("pragma table_info('search_decisions')").fetchall()
+    }
+    evidence_column = "evidence" if "evidence" in columns else "null as evidence"
     query = db.execute(
-        """
+        f"""
         select match, game, seat, offer_id, turn_phase, decision_kind, turn_number,
                retained_offers, seconds, reason, skipped, action, raw_action,
-               greedy_action, evidence, root_branches, seed
+               greedy_action, {evidence_column}, root_branches, seed
         from search_decisions
         where run = ? and match = any(?)
         order by match, game, revision
@@ -469,7 +474,11 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
         run = record.run
         opponent = "native-v4" if isinstance(run.opponent, Code) else "raw"
         groups[
-            run.pass_id, opponent, run.candidate.model_dump_json(), run.checkpoint
+            run.pass_id,
+            opponent,
+            run.candidate.model_dump_json(),
+            run.checkpoint.key,
+            run.checkpoint.artifact.sha256,
         ].append(record)
         lines.append(
             summary_row(
@@ -485,7 +494,7 @@ def summarize(records: Sequence[SearchEvidence]) -> str:
                 missing.append(
                     f"- {record.population.upper()} {run.pass_id} vs {opponent}, deal {deal.seed} in `{deal.run or run.name}` — {deal.missing or deal.timing_issue}"
                 )
-    for (label, opponent, _, _), group in groups.items():
+    for (label, opponent, *_), group in groups.items():
         if len(group) != 2 or {r.population for r in group} != set(POPULATIONS):
             continue
         lines.append(

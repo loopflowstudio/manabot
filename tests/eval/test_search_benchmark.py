@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 import torch
 
-from experiments import search_ladder
+from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
@@ -821,6 +821,56 @@ def stored_result(
         },
         execution={"inference": inference, "search": execution or {}},
     )
+
+
+def test_u1868_readers_pool_greedy_deals_without_split_world_evidence(tmp_path: Path):
+    from etude.eval.tournament import evaluating
+
+    for population, wins in (("tla", 3), ("fdn", 1)):
+        job = search_u1868_meta.jobs_for(
+            population,
+            "beta",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )[-1]
+        result = stored_result(
+            0.03, execution={"placement": "local", "threads": 1}, wins=wins
+        )
+        for row in result.tables["search_decisions"]:
+            row.update(
+                offer_id="fixture",
+                revision=row["seat"],
+                turn_phase="early",
+                decision_kind="main_sequencing",
+                turn_number=1,
+                retained_offers=2,
+                skipped=False,
+                action=0,
+                raw_action=1,
+                greedy_action=0,
+                seed="1",
+            )
+        with evaluating(
+            job.tournament,
+            experiment=search_u1868_meta.EXPERIMENT,
+            directory=tmp_path,
+            run=population,
+        ) as held:
+            held.store(held.matches[0], result)
+
+    records = search_u1868_meta.read_runs(tmp_path, ("tla", "fdn"), evidence=True)
+    assert all(len(record.decisions) == 4 for record in records)
+    assert all(
+        row["evidence"] is None
+        for record in records
+        for rows in record.decisions.values()
+        for row in rows
+    )
+    summary = search_u1868_meta.summarize(records)
+    assert "| TLA + FDN | beta-greedy | raw | 50.0%" in summary
+    assert "2/2 deals preliminary" in summary
 
 
 def test_calibrate_cli_reads_raw_and_custom_members_with_one_pass_id(
