@@ -77,15 +77,25 @@ class Seat(Wire):
     life_lost: int
 
 
+class Announced(Wire):
+    target_groups: list[list[Ref]] = Field(default_factory=list)
+    kicked: bool = False
+    x: int | None = None
+    modes: list[int] = Field(default_factory=list)
+
+
+class TargetGroup(Wire):
+    min: int
+    max: int
+    candidates: list[Ref]
+
+
 class StackItem(Wire):
     id: int
     kind: Literal["spell", "trigger", "ability"]
     controller: SeatId | None
     source: Ref | None
-    targets: list[Ref]
-    kicked: bool
-    x: int | None
-    chosen_mode_count: int
+    announced: Announced
 
 
 class Attack(Wire):
@@ -104,6 +114,7 @@ class ExternalPosition(Wire):
     seats: list[Seat]
     cards: list[Card]
     stack: list[StackItem]
+    resolving: StackItem | None
     combat: list[Attack]
 
 
@@ -112,7 +123,7 @@ class Option(Wire):
     source: Ref | None
     target: Ref | None
     name: str | None
-    targets: list[Ref]
+    target_groups: list[TargetGroup]
 
 
 class Decision(Wire):
@@ -128,7 +139,7 @@ class Reply(Wire):
     type: Literal["reply"] = "reply"
     action: Literal["play", "pass", "fallback", "keep", "mulligan", "select"]
     choices: list[int] = Field(default_factory=list)
-    targets: list[Ref] = Field(default_factory=list)
+    announced: Announced | None = None
     reason: str | None = None
 
 

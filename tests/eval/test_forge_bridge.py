@@ -11,7 +11,13 @@ import pytest
 from manabot.eval.forge import bridge
 from manabot.eval.forge.bridge import BridgeError, _line, forge_worker
 from manabot.eval.forge.decks import smoke_fdn_deck
-from manabot.eval.forge.protocol import MAX_LINE, Decision, GameRequest, Reply
+from manabot.eval.forge.protocol import (
+    MAX_LINE,
+    Announced,
+    Decision,
+    GameRequest,
+    Reply,
+)
 from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import _extract, launch_files
 
@@ -117,11 +123,17 @@ def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) 
             for index, option in enumerate(prompt.options):
                 if option.kind in ("land", "spell"):
                     # Leave a response in hand until we've seen a real priority window on the stack.
-                    if option.targets and "stack" not in fixtures:
+                    if option.target_groups and "stack" not in fixtures:
                         continue
-                    targets = option.targets[:1]
-                    selected_targets += len(targets)
-                    return Reply(action="play", choices=[index], targets=targets)
+                    groups = [
+                        group.candidates[: group.min] for group in option.target_groups
+                    ]
+                    selected_targets += sum(map(len, groups))
+                    return Reply(
+                        action="play",
+                        choices=[index],
+                        announced=Announced(target_groups=groups),
+                    )
             return Reply(action="pass")
         if method in ("declareAttackers", "declareBlockers"):
             fixtures.add(method)

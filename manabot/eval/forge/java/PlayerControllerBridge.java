@@ -19,6 +19,7 @@ import forge.game.replacement.ReplacementEffect;
 import forge.game.spellability.AbilitySub;
 import forge.game.spellability.Spell;
 import forge.game.spellability.SpellAbility;
+import forge.game.spellability.TargetChoices;
 import forge.game.trigger.WrappedAbility;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollectionView;
@@ -34,7 +35,7 @@ import java.util.function.Supplier;
 final class PlayerControllerBridge extends PlayerControllerAi {
     private final BridgeRunner.Decisions decisions;
     private SpellAbility selectedPlay;
-    private List<PositionSerializer.Ref> selectedTargets = List.of();
+    private List<TargetChoices> selectedTargets = List.of();
     private boolean passAfterRejection;
 
     PlayerControllerBridge(Game game, Player player, LobbyPlayer lobby, BridgeRunner.Decisions decisions) {
@@ -68,18 +69,39 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         return new PositionSerializer.Option("card", PositionSerializer.ref(card), null, name(card), List.of());
     }
 
-    private static SpellAbility targetingPart(SpellAbility ability) {
-        for (var part = ability; part != null; part = part.getSubAbility()) {
-            if (part.usesTargeting()) {
-                return part;
-            }
-        }
-        return null;
+    private List<GameEntity> targetMenu(SpellAbility part) {
+        return part.getTargetRestrictions().getAllCandidates(part).stream()
+            .filter(entity -> PositionSerializer.visibleRef(entity, player) != null).toList();
     }
 
-    private List<GameEntity> targetMenu(SpellAbility part) {
-        return part == null ? List.of() : part.getTargetRestrictions().getAllCandidates(part).stream()
-            .filter(entity -> PositionSerializer.visibleRef(entity, player) != null).toList();
+    private List<TargetChoices> announcedTargets(SpellAbility ability, PositionSerializer.Announced announced) {
+        if (announced == null || announced.target_groups() == null || announced.modes() == null
+                || announced.kicked() || announced.x() != null || !announced.modes().isEmpty()) {
+            return null;
+        }
+        var parts = PositionSerializer.targetingParts(ability.copy(player));
+        if (parts.size() != announced.target_groups().size()) {
+            return null;
+        }
+        var selected = new ArrayList<TargetChoices>();
+        for (int i = 0; i < parts.size(); i++) {
+            var part = parts.get(i);
+            var group = announced.target_groups().get(i);
+            part.resetTargets();
+            if (group == null || group.size() < part.getMinTargets() || group.size() > part.getMaxTargets()) {
+                return null;
+            }
+            // Later clauses can depend on targets selected in earlier clauses.
+            for (var ref : group) {
+                var target = targetMenu(part).stream()
+                    .filter(e -> PositionSerializer.ref(e).equals(ref)).findFirst().orElse(null);
+                if (target == null || !part.canTarget(target) || !part.getTargets().add(target)) {
+                    return null;
+                }
+            }
+            selected.add(part.getTargets().clone());
+        }
+        return selected;
     }
 
     @Override
@@ -98,6 +120,9 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         var abilities = new ArrayList<SpellAbility>();
         var options = new ArrayList<PositionSerializer.Option>();
         for (var card : cards) {
+            if (!PositionSerializer.visible(card, player)) {
+                continue;
+            }
             for (var ability : card.getAllPossibleAbilities(player, true)) {
                 if (ability.isManaAbility() || !ability.canPlay()
                         || !ComputerUtilCost.canPayCost(ability, player, false)
@@ -105,10 +130,13 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                     continue;
                 }
                 abilities.add(ability);
-                var targets = targetMenu(targetingPart(ability)).stream().map(PositionSerializer::ref).toList();
+                var groups = PositionSerializer.targetingParts(ability).stream().map(part ->
+                    new PositionSerializer.TargetGroup(part.getMinTargets(), part.getMaxTargets(),
+                        targetMenu(part).stream().map(PositionSerializer::ref).toList())
+                ).toList();
                 options.add(new PositionSerializer.Option(
                     ability.isLandAbility() ? "land" : ability.isSpell() ? "spell" : "ability",
-                    PositionSerializer.ref(card), null, name(card), targets
+                    PositionSerializer.ref(card), null, name(card), groups
                 ));
             }
         }
@@ -124,15 +152,15 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             return null;
         }
         int index = reply.choices().size() == 1 ? reply.choices().get(0) : -1;
-        if ("play".equals(reply.action()) && index >= 0 && index < abilities.size()
-                && options.get(index).targets().containsAll(reply.targets())) {
-            var part = targetingPart(abilities.get(index));
-            if (part != null && targetingPart(part.getSubAbility()) != null) {
-                fallback(method, part.getHostCard(), "multiple_target_groups");
+        if ("play".equals(reply.action()) && index >= 0 && index < abilities.size()) {
+            var ability = abilities.get(index);
+            var targets = announcedTargets(ability, reply.announced());
+            if (targets == null) {
+                fallback(method, ability.getHostCard(), "rejected_reply");
                 return super.chooseSpellAbilityToPlay();
             }
-            selectedPlay = abilities.get(index);
-            selectedTargets = reply.targets();
+            selectedPlay = ability;
+            selectedTargets = targets;
             return List.of(selectedPlay);
         }
         fallback(method, null, declineReason(reply));
@@ -144,7 +172,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         if (ability != selectedPlay) {
             return super.playChosenSpellAbility(ability);
         }
-        List<PositionSerializer.Ref> targets = selectedTargets;
+        List<TargetChoices> targets = selectedTargets;
         selectedPlay = null;
         selectedTargets = List.of();
 
@@ -155,23 +183,12 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 ability.resolve();
             }
         } else {
-            var part = targetingPart(ability);
-            if (part != null && (targets.size() < part.getMinTargets() || targets.size() > part.getMaxTargets())) {
-                played = false;
-            } else {
-                played = playWithRollback(ability, part == null ? null : cast -> {
-                    var targeting = targetingPart(cast);
-                    if (targeting == null) {
-                        return;
-                    }
-                    targeting.resetTargets();
-                    var legal = targetMenu(targeting);
-                    for (var target : targets) {
-                        legal.stream().filter(e -> PositionSerializer.ref(e).equals(target)).findFirst()
-                            .ifPresent(e -> targeting.getTargets().add(e));
-                    }
-                });
-            }
+            played = playWithRollback(ability, targets.isEmpty() ? null : cast -> {
+                var parts = PositionSerializer.targetingParts(cast);
+                for (int i = 0; i < parts.size(); i++) {
+                    parts.get(i).setTargets(targets.get(i));
+                }
+            });
         }
         if (played) {
             decisions.accepted();
@@ -428,7 +445,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public boolean playSaFromPlayEffect(SpellAbility ability) {
-        if (ability instanceof Spell && (!ability.getPayCosts().isMandatory() || targetingPart(ability) != null)) {
+        if (ability instanceof Spell && (!ability.getPayCosts().isMandatory() || !PositionSerializer.targetingParts(ability).isEmpty())) {
             unsupported("playSaFromPlayEffect", ability);
         }
         return super.playSaFromPlayEffect(ability);
@@ -484,7 +501,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     private void noteStockTrigger(String method, SpellAbility trigger) {
         // Stock AI chooses targets here without calling chooseTargetsFor unless TargetingPlayer is set.
-        if (targetingPart(trigger) != null && !trigger.hasParam("TargetingPlayer")) {
+        if (!PositionSerializer.targetingParts(trigger).isEmpty() && !trigger.hasParam("TargetingPlayer")) {
             decisions.fallback(player, method, name(trigger.getHostCard()), "unsupported_trigger_targets");
         }
     }

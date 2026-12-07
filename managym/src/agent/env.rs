@@ -165,6 +165,31 @@ mod state_edit_tests;
 use provenance::{GameProvenance, Intervention, RecordedAction};
 pub use snapshot::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
 
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn external_announced(env: &Env, id: u32) -> Result<(Vec<usize>, Vec<usize>), AgentError> {
+    use crate::state::stack_object::StackObject;
+    let item = env
+        .game
+        .as_ref()
+        .and_then(|game| {
+            game.state
+                .stack_objects
+                .iter()
+                .find(|item| item.id().0 == id)
+        })
+        .ok_or_else(|| AgentError("committed external play is missing".into()))?;
+    let target_clauses = (0..item.targets().len())
+        .map(|i| item.target_clause(i))
+        .collect();
+    let modes = match item {
+        StackObject::Spell(spell) => spell.chosen_modes.clone(),
+        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
+        StackObject::ActivatedAbility(_) => Vec::new(),
+    };
+    Ok((target_clauses, modes))
+}
+
 #[derive(Debug)]
 pub struct Env {
     game: Option<Game>,
@@ -349,8 +374,15 @@ impl Env {
         decision: crate::flow::external_position::ExternalDecision,
         setup: GameSetup,
         seed: u64,
-    ) -> Result<(Self, crate::flow::external_position::PositionPublicIds), AgentError> {
-        let (game, ids) = Game::from_external_position(decision, &setup, seed)?;
+    ) -> Result<
+        (
+            Self,
+            crate::flow::external_position::PositionPublicIds,
+            crate::flow::external_position::PositionLoss,
+        ),
+        AgentError,
+    > {
+        let (game, ids, loss) = Game::from_external_position(decision, &setup, seed)?;
         let ids = ids.public_ids(&game);
         Ok((
             Self {
@@ -360,6 +392,7 @@ impl Env {
                 ..Self::new(seed, false, false)
             },
             ids,
+            loss,
         ))
     }
 
@@ -368,7 +401,14 @@ impl Env {
     pub fn reconstruct_external_decision(
         &self,
         seed: u64,
-    ) -> Result<(Self, crate::flow::external_position::PositionPublicIds), AgentError> {
+    ) -> Result<
+        (
+            Self,
+            crate::flow::external_position::PositionPublicIds,
+            crate::flow::external_position::PositionLoss,
+        ),
+        AgentError,
+    > {
         let game = self
             .game
             .as_ref()

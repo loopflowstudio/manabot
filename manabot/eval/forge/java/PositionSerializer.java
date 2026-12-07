@@ -7,6 +7,7 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,9 @@ import java.util.Map;
 // Explicit wire projection. Never serialize Forge game objects or their toString() output.
 final class PositionSerializer {
     record Ref(String kind, int id) {}
-    record Option(String kind, Ref source, Ref target, String name, List<Ref> targets) {}
+    record TargetGroup(int min, int max, List<Ref> candidates) {}
+    record Announced(List<List<Ref>> target_groups, boolean kicked, Integer x, List<Integer> modes) {}
+    record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups) {}
     record VisibleCard(
         int id, String name, int owner, int controller, String zone, boolean token, boolean face_down,
         boolean tapped, boolean summoning_sick, int damage, Map<String, Integer> counters,
@@ -26,12 +29,11 @@ final class PositionSerializer {
         int id, int life, int poison, int hand_size, int library_size, int lands_played,
         List<Integer> mana_pool, int cards_drawn, int spells_cast, int life_gained, int life_lost
     ) {}
-    record StackItem(int id, String kind, Integer controller, Ref source, List<Ref> targets,
-                     boolean kicked, Integer x, int chosen_mode_count) {}
+    record StackItem(int id, String kind, Integer controller, Ref source, Announced announced) {}
     record Attack(Ref attacker, Ref defender, List<Ref> blockers, boolean blocked) {}
     record Position(
         int viewer, int turn, String phase, Integer active_player, Integer priority_player,
-        List<Seat> seats, List<VisibleCard> cards, List<StackItem> stack, List<Attack> combat
+        List<Seat> seats, List<VisibleCard> cards, List<StackItem> stack, StackItem resolving, List<Attack> combat
     ) {}
 
     static final List<ZoneType> PUBLIC_ZONES = List.of(
@@ -45,8 +47,8 @@ final class PositionSerializer {
     }
 
     static boolean visible(Card card, Player viewer) {
-        return (card.isInZone(ZoneType.Hand) && card.getOwner().equals(viewer))
-            || PUBLIC_ZONES.stream().anyMatch(card::isInZone);
+        return !card.isImmutable() && ((card.isInZone(ZoneType.Hand) && card.getOwner().equals(viewer))
+            || PUBLIC_ZONES.stream().anyMatch(card::isInZone));
     }
 
     static String visibleName(Card card, Player viewer) {
@@ -96,6 +98,50 @@ final class PositionSerializer {
         );
     }
 
+    static List<SpellAbility> targetingParts(SpellAbility ability) {
+        var parts = new ArrayList<SpellAbility>();
+        for (var part = ability; part != null; part = part.getSubAbility()) {
+            if (part.usesTargeting()) {
+                parts.add(part);
+            }
+        }
+        return parts;
+    }
+
+    private static StackItem stackItem(SpellAbility ability, Card source, Player viewer) {
+        if (source != null && source.isImmutable()) {
+            source = source.getEffectSource();
+        }
+        var groups = targetingParts(ability).stream().map(part -> {
+            var targets = new ArrayList<Ref>();
+            for (var target : part.getTargets()) {
+                var reference = visibleRef(target, viewer);
+                if (reference != null) {
+                    targets.add(reference);
+                }
+            }
+            return List.copyOf(targets);
+        }).toList();
+        var modeChoices = ability.getAdditionalAbilityList("Choices");
+        var modes = ability.getChosenList() == null ? List.<Integer>of()
+            : ability.getChosenList().stream().map(chosen -> {
+                if (modeChoices == null) {
+                    return -1;
+                }
+                for (int i = 0; i < modeChoices.size(); i++) {
+                    if (modeChoices.get(i).getMapParams().equals(chosen.getMapParams())) {
+                        return i;
+                    }
+                }
+                return -1;
+            }).toList();
+        return new StackItem(
+            ability.getId(), ability.isSpell() ? "spell" : ability.isTrigger() ? "trigger" : "ability",
+            seat(ability.getActivatingPlayer()), visibleRef(source, viewer),
+            new Announced(groups, ability.isKicked(), ability.getXManaCostPaid(), modes)
+        );
+    }
+
     static Position capture(Player viewer) {
         var game = viewer.getGame();
         var phase = game.getPhaseHandler();
@@ -111,29 +157,35 @@ final class PositionSerializer {
                 player.getSpellsCastThisTurn(), player.getLifeGainedThisTurn(), player.getLifeLostThisTurn()
             ));
         }
-        viewer.getCardsIn(ZoneType.Hand).forEach(c -> cards.add(card(c, viewer, ZoneType.Hand)));
-        for (ZoneType zone : PUBLIC_ZONES) {
-            game.getCardsIn(zone).forEach(c -> cards.add(card(c, viewer, zone)));
-        }
-
+        var liveStack = game.getStack();
+        var resolvingAbility = liveStack.isResolving() ? liveStack.getResolvingAbility() : null;
+        var resolving = resolvingAbility == null ? null
+            : stackItem(resolvingAbility, resolvingAbility.getHostCard(), viewer);
         var stack = new ArrayList<StackItem>();
-        for (var instance : game.getStack()) {
-            SpellAbility ability = instance.getSpellAbility();
-            var targets = new ArrayList<Ref>();
-            for (var part = ability; part != null; part = part.getSubAbility()) {
-                for (var target : part.getTargets()) {
-                    Ref ref = visibleRef(target, viewer);
-                    if (ref != null) {
-                        targets.add(ref);
-                    }
+        for (var instance : liveStack) {
+            var ability = instance.getSpellAbility();
+            // Forge removes the resolving instance only after its callbacks.
+            if (resolving == null || ability.getId() != resolving.id()) {
+                stack.add(stackItem(ability, instance.getSourceCard(), viewer));
+            }
+        }
+        var stackedCards = new HashSet<Ref>();
+        for (var item : stack) {
+            if ("spell".equals(item.kind())) {
+                stackedCards.add(item.source());
+            }
+        }
+        if (resolving != null && "spell".equals(resolving.kind())) {
+            stackedCards.add(resolving.source());
+        }
+        viewer.getCardsIn(ZoneType.Hand).stream().filter(c -> visible(c, viewer))
+            .forEach(c -> cards.add(card(c, viewer, ZoneType.Hand)));
+        for (ZoneType zone : PUBLIC_ZONES) {
+            for (Card c : game.getCardsIn(zone)) {
+                if (visible(c, viewer) && (zone != ZoneType.Stack || stackedCards.contains(ref(c)))) {
+                    cards.add(card(c, viewer, zone));
                 }
             }
-            stack.add(new StackItem(
-                ability.getId(), ability.isSpell() ? "spell" : ability.isTrigger() ? "trigger" : "ability",
-                seat(ability.getActivatingPlayer()), visibleRef(instance.getSourceCard(), viewer),
-                targets, ability.isKicked(), ability.getXManaCostPaid(),
-                ability.getChosenList() == null ? 0 : ability.getChosenList().size()
-            ));
         }
 
         var combat = new ArrayList<Attack>();
@@ -148,6 +200,6 @@ final class PositionSerializer {
             }
         }
         return new Position(viewer.getId(), phase.getTurn(), phase.getPhase() == null ? null : phase.getPhase().name(),
-            seat(phase.getPlayerTurn()), seat(phase.getPriorityPlayer()), seats, cards, stack, combat);
+            seat(phase.getPlayerTurn()), seat(phase.getPriorityPlayer()), seats, cards, stack, resolving, combat);
     }
 }

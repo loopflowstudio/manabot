@@ -39,7 +39,7 @@ impl MenuOption {
             _kind: "card".into(),
             source: Some(Ref::card(object)),
             target: None,
-            _targets: Vec::new(),
+            _target_groups: Vec::new(),
             name: Some(object.name.clone()),
         }
     }
@@ -297,10 +297,23 @@ impl ExternalPosition {
                     .ok()
                     .map(Ref::card)
                     .filter(|source| visible_objects.contains(&source.id));
-                let targets = item
-                    .targets()
+                let modes = match item {
+                    StackObject::Spell(spell) => spell.chosen_modes.clone(),
+                    StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
+                    _ => Vec::new(),
+                };
+                let occupied_groups = item
+                    .target_req_indices()
                     .iter()
-                    .filter_map(|target| {
+                    .max()
+                    .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
+                let target_group_count = game
+                    .stack_target_requirements(item, None)
+                    .len()
+                    .max(occupied_groups);
+                let mut target_groups = vec![Vec::new(); target_group_count];
+                for (slot, target) in item.targets().iter().enumerate() {
+                    let reference = (|| {
                         let reference = match *target {
                             Target::Player(player) => Ref::player(player),
                             Target::StackAbility(id) => Ref {
@@ -318,20 +331,23 @@ impl ExternalPosition {
                         };
                         (reference.kind != RefKind::Card || visible_objects.contains(&reference.id))
                             .then_some(reference)
-                    })
-                    .collect();
+                    })();
+                    if let Some(reference) = reference {
+                        if let Some(group) = target_groups.get_mut(item.target_clause(slot)) {
+                            group.push(reference);
+                        }
+                    }
+                }
                 StackItem {
                     id: item.id().0,
                     kind,
                     controller: Some(item.controller().0),
                     source,
-                    targets,
-                    kicked: item.kicked(),
-                    x: u8::try_from(item.x()).ok(),
-                    chosen_mode_count: match item {
-                        StackObject::Spell(spell) => spell.chosen_modes.len(),
-                        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.len(),
-                        _ => 0,
+                    announced: Announced {
+                        target_groups,
+                        kicked: item.kicked(),
+                        x: u8::try_from(item.x()).ok().filter(|&x| x != 0),
+                        modes,
                     },
                 }
             })
@@ -389,6 +405,7 @@ impl ExternalPosition {
             seats,
             cards,
             stack,
+            resolving: None,
             combat,
         })
     }

@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 import logging
 
-from manabot.eval.forge.protocol import Decision, Ref, Reply
+from manabot.eval.forge.protocol import Announced, Decision, Ref, Reply, TargetGroup
 from managym import (
     Action,
     ActionEnum as A,
@@ -14,10 +14,11 @@ from managym import (
     Env,
     GameSetup,
     Observation,
+    StackObject,
     StackObjectKindEnum,
     StackTarget,
 )
-from managym._managym import _build_external_position
+from managym._managym import _build_external_position, _external_announced
 
 Choose = Callable[[Env, Observation], int]
 PublicIds = dict[str, dict[int, int]]
@@ -73,6 +74,10 @@ class DecisionMetrics:
     agreement: Agreement = field(default_factory=Agreement)
     delegated_payments: int = 0
     native_translation_errors: int = 0
+    rebuilt_prompts: int = 0
+    opaque_stack_prompts: int = 0
+    rebuilt_stack_non_spell_ids: set[int] = field(default_factory=set)
+    rebuilt_stack_executable_ids: set[int] = field(default_factory=set)
 
 
 # A menu key uses native public IDs. The kind keeps plays and targets separate.
@@ -229,6 +234,37 @@ def _target(target: StackTarget, menu: list[Ref], ids: PublicIds) -> Ref:
     raise CannotTranslate("unmatched_target")
 
 
+def _announced(
+    env: Env,
+    committed: StackObject,
+    menu: list[TargetGroup],
+    ids: PublicIds,
+) -> Announced:
+    clauses, modes = _external_announced(env, committed.stack_object_id)
+    if committed.kicked or committed.announced_x is not None or modes:
+        raise CannotTranslate("unsupported_spell_variant")
+    if len(clauses) != len(committed.targets):
+        raise CannotTranslate("unmatched_target")
+    groups: list[list[Ref]] = [[] for _ in menu]
+    visible: list[Ref] | None = None
+    for clause, target in zip(clauses, committed.targets):
+        if clause >= len(groups):
+            raise CannotTranslate("unmatched_target_group")
+        candidates = menu[clause].candidates
+        if clause:
+            # A later group's menu may only exist after Forge binds its
+            # earlier targets. Forge rechecks the complete sequence.
+            if visible is None:
+                visible = [
+                    Ref(kind=kind, id=key)
+                    for kind in ("player", "card", "stack")
+                    for key in ids[kind]
+                ]
+            candidates = visible
+        groups[clause].append(_target(target, candidates, ids))
+    return Announced(target_groups=groups)
+
+
 def _step(env: Env, index: int) -> Observation:
     try:
         return env.step(index)[0]
@@ -279,7 +315,7 @@ def _priority(
         if action.action_type == A.PRIORITY_PLAY_LAND:
             if paid_mana:
                 raise CannotTranslate("untransmitted_floated_mana")
-            return Reply(action="play", choices=[option_index])
+            return Reply(action="play", choices=[option_index], announced=Announced())
 
         previous_stack = {item.stack_object_id for item in observation.stack_objects}
         stack_kind = (
@@ -287,7 +323,7 @@ def _priority(
             if action.action_type == A.PRIORITY_CAST_SPELL
             else StackObjectKindEnum.ACTIVATED_ABILITY
         )
-        target_menu = prompt.options[option_index].targets
+        target_groups = prompt.options[option_index].target_groups
         for _ in range(MAX_SUBDECISIONS):
             observation = _step(env, index)
             committed = next(
@@ -306,22 +342,10 @@ def _priority(
                 S.PRIORITY,
                 S.ORDER_TRIGGERS,
             ):
-                if (
-                    committed.kicked
-                    or committed.announced_x is not None
-                    or committed.chosen_mode is not None
-                ):
-                    raise CannotTranslate("unsupported_spell_variant")
+                announced = _announced(env, committed, target_groups, ids)
                 if manual and (paid_mana or committed.mana_spent):
                     metrics.delegated_payments += 1
-                return Reply(
-                    action="play",
-                    choices=[option_index],
-                    targets=[
-                        _target(target, target_menu, ids)
-                        for target in committed.targets
-                    ],
-                )
+                return Reply(action="play", choices=[option_index], announced=announced)
             index, action = _choose(choose, env, observation, viewer)
             if (
                 observation.action_space.action_space_type == S.CHOOSE_TARGET
@@ -483,12 +507,21 @@ def translate(
     if prompt.method not in {_PRIORITY, "mulliganKeepHand", *_COMBAT, *_SELECTION}:
         return Reply(action="fallback", reason="unsupported_prompt")
     try:
-        env, ids = _build_external_position(prompt.model_dump_json(), setup, seed=seed)
+        env, ids, loss = _build_external_position(
+            prompt.model_dump_json(), setup, seed=seed
+        )
         observation = env.decision_observation()
     except AgentError as error:
         logging.getLogger(__name__).debug("%s: %s", prompt.method, error)
         metrics.native_translation_errors += 1
         return Reply(action="fallback", reason="position_rejected")
+    metrics.rebuilt_prompts += 1
+    metrics.opaque_stack_prompts += bool(loss.opaque_stack_ids)
+    abilities = {item.id for item in prompt.position.stack if item.kind != "spell"}
+    metrics.rebuilt_stack_non_spell_ids.update(abilities)
+    metrics.rebuilt_stack_executable_ids.update(
+        abilities.difference(loss.opaque_stack_ids)
+    )
     ids["player"] = {
         p.player_index: p.id for p in (observation.agent, observation.opponent)
     }

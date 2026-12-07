@@ -47,7 +47,7 @@ public final class BridgeRunner {
     record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
                   List<PositionSerializer.Option> options, int min, int max) {}
-    record Reply(String type, String action, List<Integer> choices, List<PositionSerializer.Ref> targets,
+    record Reply(String type, String action, List<Integer> choices, PositionSerializer.Announced announced,
                  String reason) {}
     record Fallback(String method, String card, String phase, String reason) {}
     record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
@@ -113,7 +113,7 @@ public final class BridgeRunner {
                 send(new Prompt("decision", method, PositionSerializer.capture(viewer), options, min, max));
                 var reply = read(Reply.class);
                 if (reply == null || !"reply".equals(reply.type()) || reply.action() == null
-                        || reply.choices() == null || reply.targets() == null) {
+                        || reply.choices() == null) {
                     throw new IOException("Invalid reply to Forge decision");
                 }
                 return reply;

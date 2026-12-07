@@ -183,7 +183,7 @@ def _reconstructed_choice(
     kind = str(obs.action_space.action_space_type).rsplit(".", 1)[-1]
     counts.candidate += 1
     try:
-        branch, ids = _build_external_position(env, seed=projection_seed)
+        branch, ids, _ = _build_external_position(env, seed=projection_seed)
         rebuilt = branch.decision_observation()
     except AgentError as error:
         counts.live_only[f"{kind}: {error}"] += 1
@@ -233,7 +233,7 @@ def _declare(
     kind = obs.action_space.action_space_type
     declarations: dict[int, Declaration] = {}
     try:
-        branch, ids = _build_external_position(env, seed=projection_seed)
+        branch, ids, _ = _build_external_position(env, seed=projection_seed)
         row = branch.decision_observation()
     except AgentError:
         return declarations

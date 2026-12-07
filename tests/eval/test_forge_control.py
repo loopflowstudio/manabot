@@ -75,7 +75,7 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
         / "managym/tests/fixtures/forge_positions.json"
     )
     prompt = Decision.model_validate(json.loads(fixture.read_text())["opening"])
-    env, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    env, _, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
     obs = env.decision_observation()
     assert obs.decklists_closed
 

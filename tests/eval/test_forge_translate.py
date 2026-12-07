@@ -61,10 +61,79 @@ def test_translates_exact_cast_and_target(positions, setup, manual):
     metrics = DecisionMetrics()
     reply = translate(prompt, setup, choose, metrics, seed=42)
     assert reply.action == "play" and reply.choices == [0]
-    assert len(reply.targets) == 1 and reply.targets[0] in prompt.options[0].targets
+    assert reply.announced is not None
+    (targets,) = reply.announced.target_groups
+    assert (
+        len(targets) == 1
+        and targets[0] in prompt.options[0].target_groups[0].candidates
+    )
     assert metrics.agreement.forge_matched == 1
     assert metrics.delegated_payments == int(manual)
     assert ActionEnum.CHOOSE_TARGET in seen
+
+
+@pytest.mark.parametrize("exile_equipment", [False, True])
+def test_fiery_annihilation_reply_preserves_optional_target_clause(
+    positions, exile_equipment
+):
+    raw = positions["stack"].model_dump()
+    position = raw["position"]
+    position["seats"][1]["mana_pool"] = [8, 8, 8]
+    for card in position["cards"]:
+        if card["id"] == 59:
+            card.update(name="Fiery Annihilation", color_mask=8)
+        if card["id"] == 38:
+            card.update(name="Goldvein Pick", attached_to={"kind": "card", "id": 2})
+    creature = Ref(kind="card", id=2)
+    equipment = Ref(kind="card", id=38)
+    raw["options"][0].update(
+        name="Fiery Annihilation",
+        target_groups=[
+            {"min": 1, "max": 1, "candidates": [creature.model_dump()]},
+            {"min": 0, "max": 1, "candidates": []},
+        ],
+    )
+    decks = [{card.name: card.count for card in smoke_fdn_deck()} for _ in range(2)]
+    for deck, old, new in zip(
+        decks,
+        ["Forest", "Giant Growth"],
+        ["Goldvein Pick", "Fiery Annihilation"],
+        strict=True,
+    ):
+        deck[old] -= 1
+        deck[new] = 1
+    setup = GameSetup(
+        [PlayerConfig("A", decks[0]), PlayerConfig("B", decks[1])],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    prompt = Decision.model_validate(raw)
+    _, ids, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    chosen = {ids["permanent"][creature.id]}
+    if exile_equipment:
+        chosen.add(ids["permanent"][equipment.id])
+
+    def choose(_env, observation):
+        for i, action in enumerate(observation.action_space.actions):
+            if action.action_type == ActionEnum.PRIORITY_CAST_SPELL:
+                return i
+            if (
+                action.action_type == ActionEnum.CHOOSE_TARGET
+                and set(action.focus) <= chosen
+            ):
+                return i
+        return next(
+            i
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type == ActionEnum.DECLINE_CHOICE
+        )
+
+    reply = translate(prompt, setup, choose, DecisionMetrics(), seed=42)
+    assert reply.action == "play" and reply.announced is not None
+    assert reply.announced.target_groups == [
+        [creature],
+        [equipment] if exile_equipment else [],
+    ]
 
 
 def test_ambiguous_cast_is_not_resolved_by_option_order(positions, setup):
@@ -99,7 +168,7 @@ def test_folded_land_copies_covered_by_same_native_offer(positions, setup):
             source=Ref(kind="card", id=card["id"]),
             target=None,
             name=card["name"],
-            targets=[],
+            target_groups=[],
         ).model_dump()
         for card in position["cards"]
         if card["zone"] == "Hand" and card["name"] == "Forest"
@@ -149,7 +218,7 @@ def test_london_bottom_orders_choices_for_forge(positions, setup):
             source=Ref(kind="card", id=card.id),
             target=None,
             name=card.name,
-            targets=[],
+            target_groups=[],
         )
         for card in prompt.position.cards
         if card.zone == "Hand"
@@ -162,7 +231,7 @@ def test_london_bottom_orders_choices_for_forge(positions, setup):
             "max": 2,
         }
     )
-    _, ids = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    _, ids, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
     menu = {
         ids["card"][option.source.id]: index for index, option in enumerate(options)
     }
