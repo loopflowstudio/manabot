@@ -186,3 +186,30 @@ fn sram_trigger_resolves_before_the_spell_that_caused_it() {
     assert_eq!(hand(&s, 0).len(), before + 1);
     assert_eq!(zone_of(&s, boots), Some(ZoneType::Stack));
 }
+
+/// Revolt counts only permanents that left under your control: an opposing
+/// permanent dying leaves Fatal Push at mana value 2 or less.
+#[test]
+fn fatal_push_revolt_ignores_an_opponents_permanent_leaving() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::bolt,
+    };
+    let mut s = five_color_setup(&[
+        "Fatal Push",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Lightning Bolt",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, victim);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    bolt(&mut s, elves);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Fatal Push");
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}

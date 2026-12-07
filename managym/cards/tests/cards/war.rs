@@ -684,3 +684,25 @@ fn dovins_veto_survives_a_counterspell_and_still_counters() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 20);
 }
+
+/// Dovin's Veto targets only noncreature spells: with only a creature spell
+/// on the stack it cannot be cast, and with a noncreature spell it can.
+#[test]
+fn dovins_veto_cannot_target_a_creature_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, castable, spend_colorless},
+    };
+    for (spell, ok) in [("Gray Ogre", false), ("Lightning Bolt", true)] {
+        let mut s = five_color_setup(&["Dovin's Veto", spell]);
+        let veto = force_new_card_in_hand(&mut s, 0, "Dovin's Veto");
+        cast(&mut s, spell);
+        spend_colorless(&mut s);
+        if ok {
+            s.choose_target(managym::state::target::Target::Player(
+                managym::state::game_object::PlayerId(1),
+            ));
+        }
+        assert_eq!(castable(&mut s, veto), ok, "{spell}");
+    }
+}
