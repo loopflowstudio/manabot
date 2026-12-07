@@ -67,6 +67,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         avengers_under_siege(),
         armor_wars(),
         world_war_hulk(),
+        wakandan_drone_flock(),
+        training_regimen(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -7697,4 +7699,62 @@ fn moonstone_harsh_mistress() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn wakandan_drone_flock() -> CardDefinition {
+    CardDefinition {
+        key: "msh.wakandan_drone_flock",
+        scryfall_id: "4b12dc1f-2218-4c71-aafa-ea6a26eeb0aa",
+        printed: PrintedCharacteristics {
+            name: "Wakandan Drone Flock".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::Scry { count: 2 }])],
+            text_box: "Flying\nWhen this creature enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn training_regimen() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.training_regimen",
+        scryfall_id: "a27aee6d-1fc3-4307-bb16-b964d723fe2f",
+        printed: PrintedCharacteristics {
+            name: "Training Regimen".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
+                    ..Default::default()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![on_target(
+                    mine(),
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(mine()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                )]
+                .into(),
+            }],
+            text_box: "Creatures you control with +1/+1 counters on them have trample.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

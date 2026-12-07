@@ -10074,3 +10074,35 @@ fn world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant() {
     let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     assert!(!castable(&mut s, second), "the paid cast used the grant up");
 }
+
+/// Training Regimen grants trample to creatures with +1/+1 counters, and puts
+/// a counter on one of your creatures at the beginning of your combat.
+#[test]
+fn training_regimen_counters_a_creature_at_combat_and_grants_it_trample() {
+    use crate::support::inspect::{counters_of, keywords};
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+    let mut s = five_color_unfunded_setup(&["Training Regimen", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Training Regimen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Trample));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+/// Wakandan Drone Flock scries 2 when it enters.
+#[test]
+fn wakandan_drone_flock_scries_two_on_entering() {
+    use crate::support::{game::move_card, inspect::library_card, play::pass_until};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Wakandan Drone Flock", "Gray Ogre", "Hill Giant"]);
+    let card = library_card(&s, 0, "Wakandan Drone Flock");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+}
