@@ -659,6 +659,7 @@ mrd.gilded_lotus	40k blc brr cmm dom fdn m13 msc pdom pw26 sld v13
 mrd.leonin_skyhunter	9ed ddg fdn mbs psal
 mrd.seething_song	9ed arc c21 ddg plst sld wc04
 mrd.solemn_simulacrum	afc blc brc c14 c15 c16 c19 c20 c21 clb cm2 cmd cmm ddu dmc drc dsc fdn fic j22 m12 m21 m3c mkc mps msc ncc nec onc pfdn pip plst pm21 prm pw26 scd sld soc tdc tsr who
+mrd.thirst_for_knowledge	2xm brc c18 cmr ddf eoc f08 fdc hop jmp mma msh neo pip prm td2 trc wc04
 mrd.viridian_joiner	plst
 msh.avengers_tower	pmei
 msh.baxter_building	sld
@@ -666,6 +667,7 @@ msh.captain_america_living_legend	pmei
 msh.crimson_operative	msc
 msh.dark_deed	pw26
 msh.echo_perceptive_prodigy	pw26
+msh.elektra_daughter_of_the_hand	pspl
 msh.hellcat_undying_vigilante	pw26
 msh.hero_in_training	msc
 msh.hex_magic	sld
@@ -673,6 +675,7 @@ msh.hulk_gamma_goliath	pmei
 msh.loki_god_of_mischief	pmei
 msh.mister_fantastic_reed_richards	pw26
 msh.quicksilver_brash_blur	ppro
+msh.shuri_wakandan_inventor	pmei
 msh.villainous_hideout	pmei
 ncc.extravagant_replication	dsc fdn pfdn pncc prm
 nec.release_to_memory	prm tle
