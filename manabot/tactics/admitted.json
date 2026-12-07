@@ -2,7 +2,7 @@
   "positions": {
     "alpha_strike/crew_with_the_small_body": {
       "band": "heuristic_solvable",
-      "digest": "b8c48b53631a2590101ae29b2d9cf67a46bd0bcf94365ca225b39c2fb8ee6561",
+      "digest": "868536926dc98bdb2b6499b1baea210a744bd428e2852d8a90799e9c1457a41f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -18,7 +18,7 @@
     },
     "alpha_strike/fly_over_for_the_last_one": {
       "band": "heuristic_solvable",
-      "digest": "5010ea070f6108ba631d0802e9075de69b1d6c49b5aaee09dfa0ecfb03c7a670",
+      "digest": "4240569a27a2f2d6c9dbabed3a4854bdd8f8a0ee00b312fd93a443c91a7b3cf9",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -34,7 +34,7 @@
     },
     "alpha_strike/leave_no_creatures_to_crack_back": {
       "band": "beyond_heuristic",
-      "digest": "04240993787333e368154593b64bcb714bc21eed8491f714b315002753f95496",
+      "digest": "c72cf02ea11cf1339f45540ba5d25c8b5647e7e09c2091c4df007b440046a7a9",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -50,7 +50,7 @@
     },
     "alpha_strike/lone_attack_beats_a_wide_attack": {
       "band": "heuristic_solvable",
-      "digest": "9b337ada689553f361aa63e2ffe8f6637f71cc0d133cf958e5eed77946832256",
+      "digest": "5cf261ead067aaebb0dce153b095ad77d0422f1a6eafb87fb45b2d1a5dae1f29",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -66,7 +66,7 @@
     },
     "alpha_strike/never_hold_back_a_soldier": {
       "band": "beyond_heuristic",
-      "digest": "048625fde8c8bd235a0deb17c80b741c7ecb77a6e8bd1b30a67327791d03aad5",
+      "digest": "b9e79ce683091ec2562a4caf26e30e78b15227ff5330e454ab5743281bd332a4",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -82,7 +82,7 @@
     },
     "alpha_strike/only_vigilant_bodies_go_twice": {
       "band": "heuristic_solvable",
-      "digest": "6672251a44a8e8ef88275b3794d679708876698a78f70ade9700d9298797fd40",
+      "digest": "40959da15ea3194c0085f53c125be1ad9c04e2904ab4acb95fd077b9a7a3f643",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -98,7 +98,7 @@
     },
     "alpha_strike/stun_before_the_all_in": {
       "band": "beyond_heuristic",
-      "digest": "37f8e302cfad1b89b075b3579362d26319b4d40b4a63fa134feb8d0b442ffe4a",
+      "digest": "8c78ad433c9dee5e8809d174502891cb6d6caf5e3ce6e9f383781f9b45fc428f",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -114,7 +114,7 @@
     },
     "alpha_strike/sweep_then_send_the_boulder": {
       "band": "heuristic_solvable",
-      "digest": "e36f7389fa180feecb325ab3971406d25caeba043076b09f0235bf12a02ffeae",
+      "digest": "ea90324c8e3ff09405f35ddd5a809c112d085d6d8d3ca1d647da801dd0808859",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -130,7 +130,7 @@
     },
     "alpha_strike/wide_attack_over_a_huge_blocker": {
       "band": "heuristic_solvable",
-      "digest": "8116bca66a195161e351127d42133d7e89d709f729056dbbaadc880ffc9c3d41",
+      "digest": "a38ef3b2a064461207a2f04fa0576e54968f90bbf555b819479f2765a03f71b3",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -146,7 +146,7 @@
     },
     "alpha_strike/widen_then_skip_the_crackback": {
       "band": "beyond_heuristic",
-      "digest": "7bdcaf2859ebaaf0966284c7aeab03cedd32186fb1a91231250f6247ce000e5b",
+      "digest": "d077b0c2656dbed576a2ba7025e28699d4531442aa3c65d91b3ec00af6e32e57",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -162,7 +162,7 @@
     },
     "blocking/block_then_let_ruffians_die": {
       "band": "heuristic_solvable",
-      "digest": "036ca78cb273e536e467886b3a572b6640f07878778666b97d0b29f2fc887a84",
+      "digest": "a7616d48aa069df584351ecfd11a973e7f2556bc2e26ec53cd13ff053f1b2e5c",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -178,7 +178,7 @@
     },
     "blocking/dont_block_inspector": {
       "band": "beyond_heuristic",
-      "digest": "b776901d1a2bf0d7aa0e25ba9db3803a8458e8bc78faaee2f6afa3fccc78d223",
+      "digest": "b1ba8cbab89607f87bc69c162695d9d718ae5589ff1c718f08a822425ec564dd",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -194,7 +194,7 @@
     },
     "blocking/double_block_beats_menace": {
       "band": "heuristic_solvable",
-      "digest": "dc4af41226e816b19f060320e2b34804e1595b0f28654c04794ad0d1c924828d",
+      "digest": "1d81c31008659458e1e3a753c6dcf31acb1b9bdb40273b4ebdf46e36e014af36",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -210,7 +210,7 @@
     },
     "blocking/let_indestructibility_save_a_trade": {
       "band": "beyond_heuristic",
-      "digest": "0e324fd9e8698568d5d52e94c9c28280a7e8d04c66098a3e56be35bfbc037834",
+      "digest": "c718d2dfb2b265e0690bc9d3e64bea98debccd54edbd27424a2f88affb7708c2",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -226,7 +226,7 @@
     },
     "blocking/lifelink_needs_real_damage": {
       "band": "heuristic_solvable",
-      "digest": "709c4f0ea4180fc59ad7d522cf7b0a1bf0060136fb52cedef5be604deaa40be3",
+      "digest": "cbb3c697d77322252ca05c7b2583de8d45832015c61175fffe450e67bf0dc4d1",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -242,7 +242,7 @@
     },
     "blocking/split_reach_and_ground": {
       "band": "beyond_heuristic",
-      "digest": "e7374deab356b451a03e00274d244f2145231af1f7887ffe3bf7f48dc2d8b0d8",
+      "digest": "78bd56e9a1ef567e94d64a19bc09d84adacd133ca775f213112da57cafadc32a",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -258,7 +258,7 @@
     },
     "blocking/take_the_small_hit_to_keep_the_lord": {
       "band": "beyond_heuristic",
-      "digest": "c4cedb3099ab230bf6e5b02eb1b14a0212d0933200b4b6e30be250363071d0b2",
+      "digest": "7500473b3047bbe92b6c48cdd0815d687f5ceb2e1d1e8616d7a656bdc6de553b",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -274,7 +274,7 @@
     },
     "blocking/trade_to_move_counters": {
       "band": "heuristic_solvable",
-      "digest": "503c559a627fc89c1c2a7e996fbc3333b285fb92a60fcda8011a536e4ed8e3ec",
+      "digest": "339bf418cbe8fbd490c459f45f0c72d7c24d2985300c4d353c3b251e1e1f2810",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -290,7 +290,7 @@
     },
     "blocking/two_first_strikers_versus_one_big": {
       "band": "heuristic_solvable",
-      "digest": "4c4c5099cd42c66bf85ad10a9e282bde14bfba4ea9b5d0e56faef5081f98a2f1",
+      "digest": "2e3355666f5fbcedee965adb724cee7a09032adc60535ff767be4eccfafa348f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -306,7 +306,7 @@
     },
     "blocking/use_the_five_toughness": {
       "band": "heuristic_solvable",
-      "digest": "b4c1009c8602e63dec3c6a14a84140530b0738e77f222d3a4ff639a917e16f98",
+      "digest": "7767cee2ec1ad4369dea56d2fd828740091415c1720efdf388f463b0823f6f0c",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -322,7 +322,7 @@
     },
     "blocking/vehicle_can_block_now": {
       "band": "heuristic_solvable",
-      "digest": "407a5425578960248f1f1b5b6b9193f706e3c6549bf47eee1948d3c74f095b7a",
+      "digest": "1d32179c828d6f44a160ebc6f3e4cea27ce5316e0077bcb30ee7102f0eaaa32c",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -338,7 +338,7 @@
     },
     "combat_tricks/first_strike_saves_the_blocker": {
       "band": "heuristic_solvable",
-      "digest": "ad778ac58c9ab2a56c0a7a703688f0437f3478e0e1cd711950d671246515bd13",
+      "digest": "7c05fc0332630c8a790aea681fbc30ed8ccb7931c385b578c651ec4bd4f8760d",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -354,7 +354,7 @@
     },
     "combat_tricks/get_reach_before_declarations": {
       "band": "heuristic_solvable",
-      "digest": "b54d86acb36655367cb110cdeb7dba995a88679e6a2327367fdd56b6127330aa",
+      "digest": "b6248826a9c7ac168f886ea8822990eae058a015651719c057968c2c8ae0e59e",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -370,7 +370,7 @@
     },
     "combat_tricks/hold_pump_until_blocks": {
       "band": "beyond_heuristic",
-      "digest": "6c187a9913164a0d86432864ea6e88ad2abca2849385dd46134e3af5867532bc",
+      "digest": "ef398c761ec1ad5e0f049269d0f4679a0ba0db29690b20be4f5629fa8171beeb",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -386,7 +386,7 @@
     },
     "combat_tricks/keep_a_combat_damage_shield": {
       "band": "heuristic_solvable",
-      "digest": "408bf2113fbad2bb12ea7ff1c0b528c6e8715ba8ef4b8d5d645c5ed83520cfa3",
+      "digest": "ac3ed9928741692a8f0b0b9a1eab42d1ef2bc8e1560c97dfb68292666fa23f4b",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -402,7 +402,7 @@
     },
     "combat_tricks/leave_two_for_the_double_hit": {
       "band": "beyond_heuristic",
-      "digest": "6715838302cb4317e8853bafb7536161dedfae76e47e8e40e0559aa361e20e35",
+      "digest": "cbaf714be1dcd1193b8f664ee74604694af22e6647da7b73cb5e91c4f5bfb6d8",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -418,7 +418,7 @@
     },
     "combat_tricks/make_the_ally_fly_before_blocks": {
       "band": "beyond_heuristic",
-      "digest": "0e830c64c855c4692a33f89fa4ca66feb48d6999320fdbb0d543cf3580d587a8",
+      "digest": "56f1cb5ad2da701b860221f091624bdf76e65665c057cf1cf39919a16eb5426b",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -434,7 +434,7 @@
     },
     "combat_tricks/pump_through_the_attackers_death": {
       "band": "beyond_heuristic",
-      "digest": "ed9da07891a77d359a62aba9d50719c144ecc0fd8310cad468319d8dfedce994",
+      "digest": "4631a4234b694c96858508bf18a59553ccc8d8be613fed627d350519e02d7b8f",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -450,7 +450,7 @@
     },
     "combat_tricks/save_the_small_blocker": {
       "band": "heuristic_solvable",
-      "digest": "1bb02076205a46ce1ebcf187892261c2eff814cdf40d85791626857439cc58e1",
+      "digest": "5628f7660921d5e7ccbaeff24a8d3b11d2203a002e3657b50f7ba3329d80e0db",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -466,7 +466,7 @@
     },
     "combat_tricks/trade_the_minimum_to_razor_rings": {
       "band": "heuristic_solvable",
-      "digest": "49af884926c9116b4180c2e00687c4c794f20f7a35b4a678c43b389d0a113cf7",
+      "digest": "25bd6a7b2fb1d171f5ef80443ed3c1e0a9fb1e68b1b84219485a38d9557db6e1",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -482,7 +482,7 @@
     },
     "combat_tricks/untap_for_a_second_block": {
       "band": "heuristic_solvable",
-      "digest": "5093a9c0f935f7d10371b270afcd45c8454d4c4f8383ceb4af5253e297abf6e0",
+      "digest": "c08d104afe8f9a5c692390a3cacc6fa6d394a7fd328357abd4fecfbc1f72749f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -498,7 +498,7 @@
     },
     "holding_up/hold_flash_for_both_attackers": {
       "band": "beyond_heuristic",
-      "digest": "c7e9afddcbe51c1da63bd097f92f1bad51d72edca1f9b83148af642cd620b5d4",
+      "digest": "ac222a9077ecd82b44a7c2bdd5c1391e6c0935ace1b14c94fbc591a3ef67e76d",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -514,7 +514,7 @@
     },
     "holding_up/hold_reversal_for_the_crackback": {
       "band": "beyond_heuristic",
-      "digest": "aa352daf14419fa6fe13f28480890da46eb264b8c31e15dcf830e0dd07210435",
+      "digest": "72455dc638e64cadee101b687343e4f1296354eb88ceaf5503f0d3c8eb0daf71",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -530,7 +530,7 @@
     },
     "holding_up/keep_rings_for_the_manland": {
       "band": "beyond_heuristic",
-      "digest": "ca374409f6481d2601156689b255840bb35c366ae64828e2d48ef3efb0e308e7",
+      "digest": "b3053a542b54fb06d596ac725a0681193bbb2ddb6492d01d9a164e58bef28fe1",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -546,7 +546,7 @@
     },
     "holding_up/keep_swords_for_firebreathing": {
       "band": "heuristic_solvable",
-      "digest": "ba19fc64a0d3dcd8572bc5dcf79ec9d76c58cf2bfbc958db8a02c5401e798c27",
+      "digest": "4cd48d1d99aeb3fcaa10ee390ddd8879f97b3c0c334e0f38065d838640ffca60",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -562,7 +562,7 @@
     },
     "holding_up/leave_two_for_food": {
       "band": "beyond_heuristic",
-      "digest": "93f8659789691a5628ac8f72bbed3e56af41af66f573d9aa436480252be81419",
+      "digest": "9c12621def94a89b4f9478439d4a758b1206af59ad3e5d9b4cf2401b4cbdeae5",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -578,7 +578,7 @@
     },
     "holding_up/make_the_bolt_wait_for_the_pump": {
       "band": "beyond_heuristic",
-      "digest": "d9a825629be925e7e737664ca7773391a65b19dc8a0501833373d758a06bb22a",
+      "digest": "4e291ec2c3da54b4ed294d39836d757a4bcfb5080a2e625d6f0c569544967cd3",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -594,7 +594,7 @@
     },
     "holding_up/reserve_the_flight_for_villain": {
       "band": "beyond_heuristic",
-      "digest": "d6f0576931d74e741720fe2ecb622cda46dcc7c88dca9126a954d284004f44dc",
+      "digest": "d3cf1b4fe185af7b3b1693666aad3725cee316a4ce0d196fd4bad5497567622e",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -610,7 +610,7 @@
     },
     "holding_up/save_a_blocker_from_combat_burn": {
       "band": "beyond_heuristic",
-      "digest": "bef9ed7b28f0b2352f15bf3335bd5746e171ac13162961f3d6dce445498b5396",
+      "digest": "412378e6c4acd0f496f88c50b64ad15c9bb4bb25e9f03a1ada32f0cf6cbc76e6",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -626,7 +626,7 @@
     },
     "holding_up/save_the_attack_trigger_answer": {
       "band": "heuristic_solvable",
-      "digest": "2e88b4a65da58fb7bf0abd47a2e35c0134aa96cc08a41b598e26ee7f32cbdfd2",
+      "digest": "2176fb1c02037354510d6ea81e66cd59818756b1445032727ef9632191be08f5",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -642,7 +642,7 @@
     },
     "holding_up/shrink_the_trampler_with_a_blocker": {
       "band": "beyond_heuristic",
-      "digest": "470a20b58d8fcb22bc242778258c1c0973ccecc88aa400bf0ba450f597cf79e1",
+      "digest": "713c4c28d7b220633050fdfb518d408db84852f9ec9f714c47d8d3ecdd3e7252",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -658,7 +658,7 @@
     },
     "lethal/air_nomad_exact_damage": {
       "band": "heuristic_solvable",
-      "digest": "0844b23f5814100ecf15f423a96ac88c576b480263421179a2220e1c9729e836",
+      "digest": "4cc8b2397b04d74d61d6f8a6ab48b0d7448a3223e6aa8d0c32be742be502885f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -674,7 +674,7 @@
     },
     "lethal/appas_lift": {
       "band": "beyond_heuristic",
-      "digest": "096edd6d9e31e84a6b4ed4943f4d520b70ae2e9e9295ee584e89638638e7a737",
+      "digest": "e6e768459097aae2be5608c25dddefb545ca96a5b0c0cdcfe70d1aefb7879da2",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -690,7 +690,7 @@
     },
     "lethal/avatar_flyer_alone": {
       "band": "heuristic_solvable",
-      "digest": "5ac9bb468651cf826e778fb38060144e9b7ab255c2d8ac32e419a4a35d5fcfa8",
+      "digest": "27aac96bc7446a9eb6c8884c634f86736a6e9137f87459c2e20102f2ea33e860",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -706,7 +706,7 @@
     },
     "lethal/burn_the_blocker": {
       "band": "beyond_heuristic",
-      "digest": "3816bcb662da3a5c1f3b507c5d14f54e629721d52c34dd9f8812977a19824be0",
+      "digest": "6193578bc5a874d71f979471adbfcec50d3251fc1af63af152b804a0e5700907",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -722,7 +722,7 @@
     },
     "lethal/counter_grants_trample": {
       "band": "beyond_heuristic",
-      "digest": "f03ffb6ba824b269ec28beef62cf13417b61490f04b40badb0f8696328f8e1b1",
+      "digest": "143b9a9b1e032b17ff9fc90880207067cd750a76898c894d1f690743a013db25",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -738,7 +738,7 @@
     },
     "lethal/dont_pay_life_to_attack": {
       "band": "heuristic_solvable",
-      "digest": "9a0e13e8f5c0861466299510d636471c3b31461ee466e364869ed3bcc968cd80",
+      "digest": "932af52f6341ebe9a8a48fd2abf1a4073f0d816c30425acf9bc72623bcde3dfb",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -754,7 +754,7 @@
     },
     "lethal/lift_the_biggest_attacker": {
       "band": "heuristic_solvable",
-      "digest": "b4b59481d6dd114e4dbaa83895201df492e04f0b12eb412c80538da5b16e8581",
+      "digest": "cdfc4aafca784cbc248bc5accb7e7ee9202562d4e56a459e7b809ac724985852",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -770,7 +770,7 @@
     },
     "lethal/menace_and_the_cap": {
       "band": "beyond_heuristic",
-      "digest": "6b481d1a97c3ef94ef93483614b758317c91c04cf98333cadeebd3ab883d63dc",
+      "digest": "f5b9c2c53cb9cd51f948e1de53a9f3ccae6a423a0caf08ec5fd0bcdc9135dc96",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -786,7 +786,7 @@
     },
     "lethal/remove_the_reach_blocker": {
       "band": "heuristic_solvable",
-      "digest": "a5e8558007ff97a70e1a2ef3acf5a9b2f6be7f1de7145ea517ef0ed413017904",
+      "digest": "abed9c786d6717cd350f12043ec5359ff0fa12798701df58b2694cd4d8d74392",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -802,7 +802,7 @@
     },
     "lethal/seven_point_haste": {
       "band": "heuristic_solvable",
-      "digest": "5e9aa089ea2ec539be2e40f6dbe8059e52022d83513ed8b529295c489e2d8994",
+      "digest": "a4aa7830d1139e0174e490f93589ba399f03840dd9fd4e091343affeff8e6951",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -818,7 +818,7 @@
     },
     "lethal/trample_includes_the_flyer": {
       "band": "beyond_heuristic",
-      "digest": "1990680226e570c0fce67a254e9e45c71a79206da6b330594b16d89378dadfc7",
+      "digest": "fe3cdfe577fd140f9f7c8d2d1c283906439c96ae38955fe89ea358f83c0b76a5",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -834,7 +834,7 @@
     },
     "lethal/two_flyers_and_prowess": {
       "band": "heuristic_solvable",
-      "digest": "f6a26506f653143fd29e76cc45c2d71842908d08a2cb7b4e2929ce33346ed7e8",
+      "digest": "09366fba9d39a765602e1eb82f1b139943ea4753536a5ec683ac0ed35d0d8409",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -850,7 +850,7 @@
     },
     "lethal/undercut_the_blockers": {
       "band": "beyond_heuristic",
-      "digest": "06a1c6760b8fdfc6152b8cac7038e3dcd98054e1cea89fbafc695ba938dc215a",
+      "digest": "6d500ffb651763bed02c0301f00ace5de98e2c6ca7e37bbdfaf15bd458f11d4c",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -866,7 +866,7 @@
     },
     "lethal/use_the_sweep_mode": {
       "band": "heuristic_solvable",
-      "digest": "02010bc80e4858ac8ea84f7961601c0c69843fb0f80b80b3dd0abc460cebc74e",
+      "digest": "9d8472baf1f021846b35edfd4f7e01f60f49a88bf333ca559c3097ddefbf876a",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -882,7 +882,7 @@
     },
     "mana/ascension_tap_spare_creature": {
       "band": "heuristic_solvable",
-      "digest": "7d5ad8fcbc56c2d3d2c582139ba1048b3cae48d6496a5f555003d2d6354a1b77",
+      "digest": "bebc194742bacd29949e3e442de318ccdd0767c9425ec987fd12d5d6559c1a44",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -898,7 +898,7 @@
     },
     "mana/fight_for_the_last_two_spells": {
       "band": "heuristic_solvable",
-      "digest": "13a089a1737aa158942d5887692d2eed998d1d362bc1d57d48c72023185bea1b",
+      "digest": "c4a2add1542342195838a8b1a8e9f89411a129ee785a9d2b8bf66ffaa3d9b8a0",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -914,7 +914,7 @@
     },
     "mana/last_agni_kai_fuels_double_strike": {
       "band": "heuristic_solvable",
-      "digest": "b25fa058ee8916b51666d3b0917394cbf91eefa3cb1dba5aaf0fc9a8d10c4074",
+      "digest": "d969f172244cfdf13db5f5c213bc19adfc71db586178d0ff19fb2b89b4e57518",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -930,7 +930,7 @@
     },
     "mana/lesson_not_the_exile_ability": {
       "band": "heuristic_solvable",
-      "digest": "cbe6a730725d3ce218ca2773084898f40bf2ff872d6fe988042f091a45ab0c7d",
+      "digest": "ecf638e98b2c8aae9e620d7db2794886d1dc0314e7e0882e42c51d7671c74966",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -946,7 +946,7 @@
     },
     "mana/pay_the_five_life_or_the_two_mana": {
       "band": "beyond_heuristic",
-      "digest": "72be1dff27b9760aafd7ccaa84f8d62232161fb378514b82ac6d14ddb7969624",
+      "digest": "1f675bf6951b4f888620bee675f52b6138aa5bb5e7f6462256d21947782ab9e3",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -962,7 +962,7 @@
     },
     "mana/save_unrestricted_red_for_bolt": {
       "band": "beyond_heuristic",
-      "digest": "e17bfa25c8cca5be9c26095e424e34bd08a8ad9798d5ef79a81264bb1f28033e",
+      "digest": "bd6ae382137ffce0e941212da664b92e1f0c9bbd5ba251bd367877db29d0b42b",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -978,7 +978,7 @@
     },
     "mana/untap_the_mana_rock_with_cat_owl": {
       "band": "beyond_heuristic",
-      "digest": "5057c3d7cae9c9a9ae695a70ee851674ce03dfc26fb8d4871d4499d0c0670560",
+      "digest": "60e8fff6e8543517fc25729d006e5463ccdbd0b62cc42d5fe9d9f19fee378a1e",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -994,7 +994,7 @@
     },
     "mana/use_the_sunbaked_source_exactly_once": {
       "band": "beyond_heuristic",
-      "digest": "a68d4c1ecee4757bbaf8bc56f7a61e91afc28ac47170b5822bb2197691b6e766",
+      "digest": "5e4eac33ec53dd66055569abf59a974e96718369c1b29b802f02ab569599d16d",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1010,7 +1010,7 @@
     },
     "mana/use_waterskin_for_second_color": {
       "band": "beyond_heuristic",
-      "digest": "bb872a3af669c96a5fb09bc378411adf43975f591fea5509525fd19077d6faf0",
+      "digest": "c812229956da8790394ef8639a6c59c1b2e97a802ae22fc0eaad70faadd3a914",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1026,7 +1026,7 @@
     },
     "mana/waterbend_with_the_clue_not_the_attacker": {
       "band": "heuristic_solvable",
-      "digest": "1b5fd05e181bea2e14772eb383d9d693e1005267cccc42823abac23a43884aff",
+      "digest": "2ac9ebc0537d8ee31739e2ea0b71e19f9c801384fb5974cda65de2ad0e9154c2",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1042,7 +1042,7 @@
     },
     "playing_around/attack_under_a_reach_untap": {
       "band": "heuristic_solvable",
-      "digest": "13d3ea047d9f3e995246e55e98261acfbfca815b47d5276636c6de859b32ca9c",
+      "digest": "29b3b6509cd105294bbf35bf5b70047686ac6a73da6cb2306e56946802087177",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1058,7 +1058,7 @@
     },
     "playing_around/deny_the_rings_excess_damage": {
       "band": "beyond_heuristic",
-      "digest": "1d26f1ee5199bcd62ed2dd7cea6d2ddbeb59fac7c6b12ed8b9077269b7a7366f",
+      "digest": "a9c9b883dd751c68cd7bde8a9f50840f380cdb0bda8ac2829cd4eff54df13bef",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1074,7 +1074,7 @@
     },
     "playing_around/fly_over_the_protected_blocker": {
       "band": "beyond_heuristic",
-      "digest": "49beb19daaae7bf3a8bf41af55c31f50d2c670b714f8e99610106cd2d188b6e0",
+      "digest": "7e20de0efc89c71d69f8e988e4dfa01a4225de64d38df75e38b2741509a1ab6e",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1090,7 +1090,7 @@
     },
     "playing_around/keep_the_flyer_out_of_a_pumped_block": {
       "band": "beyond_heuristic",
-      "digest": "ddcda9bf3194fa24e9efbe5f8d3d86b3081be84d561a8a32b9f700e707f1815e",
+      "digest": "99c4c311688685628070b9adda64488db0150dd5575f8035045b97533a923c73",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1106,7 +1106,7 @@
     },
     "playing_around/leave_quench_for_the_sweeper": {
       "band": "beyond_heuristic",
-      "digest": "03174d4db4eefeedb4a9b86c92941a351a14e6eb5a82f3114fb17fa68d22a792",
+      "digest": "2a871de65208425b3bbf83bb8922f7c871f71f9dbd251fff562544dce8ba17eb",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1122,7 +1122,7 @@
     },
     "playing_around/pay_for_the_counter": {
       "band": "heuristic_solvable",
-      "digest": "759fe671598cda47babe3ec44df83912bdd33154408c6800a4a2f845d635a295",
+      "digest": "592e77270c13731780df50ed0732c34e4bb83e1f9f640c2e47dbd8cfdd6005c1",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1138,7 +1138,7 @@
     },
     "playing_around/pump_the_attacker_that_survives_burn": {
       "band": "heuristic_solvable",
-      "digest": "990e089d54df9940c75536082f53216d261fa574c5ecc644d0855c1325f82560",
+      "digest": "295009db53078994a0e8527670bb64f824ebc911a586c861cae30b5a5aad6198",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1154,7 +1154,7 @@
     },
     "playing_around/reserve_burn_for_the_burn_spell": {
       "band": "beyond_heuristic",
-      "digest": "0df055b31a2ead31049e9765dca189a7529b2f16b7e67fff195499c2e45c7551",
+      "digest": "3ecdcd9b2380d78e410abee839a5f1d77df67a516746f9ea87b976eb1ab3bd50",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1170,7 +1170,7 @@
     },
     "playing_around/send_three_into_flash_reinforcements": {
       "band": "heuristic_solvable",
-      "digest": "a06edda037a9953520d6111373069a93d7524a88b61f6a5ef7863acc11eff26e",
+      "digest": "856a1d05b5b0899b8015595a625d403a803b9de9d9c8d5b50d477601970b3a15",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1186,7 +1186,7 @@
     },
     "playing_around/wait_to_grant_hexproof": {
       "band": "heuristic_solvable",
-      "digest": "e859ca138013c388d5faba80398d58e1ace5bef29ec94967f4d30ddb3f84c9d7",
+      "digest": "484779bb275270b3e20a8f21a614c5b932841ff6446c5112e35d34f81ca68c2b",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1202,7 +1202,7 @@
     },
     "race/buy_one_turn_with_a_food": {
       "band": "beyond_heuristic",
-      "digest": "e42105f7cecc88b9ca801eb30215019d50ba6aa1a9c2df15f5dd433285857299",
+      "digest": "cd493d5ad3941d490d7c9de1e6c595cd84d5e3f69b2072d487ca2bde7f0cf946",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1218,7 +1218,7 @@
     },
     "race/clear_the_reach_before_lifelink": {
       "band": "heuristic_solvable",
-      "digest": "a3f28ba79ea501caada881203007502273d1682cd437ca27c5ae2011cd72329f",
+      "digest": "922a294c0381086064ff66a9116735896518dc0280010628ac1352339e11a9af",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1234,7 +1234,7 @@
     },
     "race/drain_before_combat_damage": {
       "band": "beyond_heuristic",
-      "digest": "71c1f2f71e9fbd15631c657be189f12264449a7da9aefcce207f27f946c8c998",
+      "digest": "5a5bc2b8ff128461ec4d8981c88a6d9f92dcfc03c832c1a5616165146811e258",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1250,7 +1250,7 @@
     },
     "race/leave_the_temperamental_clock_home": {
       "band": "beyond_heuristic",
-      "digest": "80d78541bf42917834e3ff9c0ce44b760ccdd781a4aa965aea458d2fb82767f5",
+      "digest": "a43479e160cf9d106f31918282dba28f5f0b0baf8773e03077ec172ea755b523",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1266,7 +1266,7 @@
     },
     "race/life_from_the_right_death": {
       "band": "heuristic_solvable",
-      "digest": "e2c9a975e2d4ba9801fa7a95c8cb02700116f021351a8e58881e6dc60611d781",
+      "digest": "2bbe37c12bee340c8ba1536f8fd6b13fd70b0034e67f763b4061cfcebdaca629",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1282,7 +1282,7 @@
     },
     "race/reverse_the_lifelink_race": {
       "band": "heuristic_solvable",
-      "digest": "17e34696f7a1c131fb2bb53e2b7f8fb6817847540b1c3573f5e0f74a095e1197",
+      "digest": "405090e19cbd03010bcac393e88d572f7cccb1e62b2d7ce50cfb5b160484580f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1298,7 +1298,7 @@
     },
     "race/skip_only_their_combat": {
       "band": "beyond_heuristic",
-      "digest": "b17d46a0d55550a5274e4e5707481a975e1964dc7a6c143d71a53863afe6b980",
+      "digest": "e8846a8dbdc2cae284fcb02d032300fe23d2a00a0f90a0c1e59b230f1e06172a",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1314,7 +1314,7 @@
     },
     "race/take_a_turn_away_with_stun": {
       "band": "heuristic_solvable",
-      "digest": "3606e095cba77ab3a5a2bc3e4aa3870be46f48b6aa17d09407595de08857e0da",
+      "digest": "fee87b5583b5730af1aca9025dc24e291779b7cb4931292b266de2aaab3d41cd",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1330,7 +1330,7 @@
     },
     "race/transform_a_clock_into_a_blocker": {
       "band": "beyond_heuristic",
-      "digest": "2957e388453ca9ce8401c15726252b6c6ae61e481178e9ec18b26a40ec01a1b6",
+      "digest": "e9f8b01d2f371a3c647d69ff310261c12749c22f17888e2221359e1177a212e9",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1346,7 +1346,7 @@
     },
     "race/vigilant_flyer_pays_for_a_clock": {
       "band": "heuristic_solvable",
-      "digest": "866dad567569d2865b113367f4c8a8b23377f3992a24ce211b575ae89d275cd8",
+      "digest": "96f510f772aa6dc8e34c991fed124dbbfdbd977bc2a3a8d7daef168e1e0d415b",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1362,7 +1362,7 @@
     },
     "sequencing/earthbend_the_unblockable_land": {
       "band": "heuristic_solvable",
-      "digest": "1bc0bb586a2b3197fbb7a9c52810cbc1f76bf776f620e331981425d6f4a06c14",
+      "digest": "53743f902d7e9a8aa6292d4a8ab082c0f99a48a20a12142de7bd59200ef27f44",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1378,7 +1378,7 @@
     },
     "sequencing/glider_staff_before_attack": {
       "band": "beyond_heuristic",
-      "digest": "07b34086bd9dc37c8443056d9b3df9f3258478234dbaafd381e5794284158fdf",
+      "digest": "b3061bfd815e1938b8ef44c1b9c7ce951b48b34af543ad74f94d31c998087e39",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1394,7 +1394,7 @@
     },
     "sequencing/haste_enabler_before_ally": {
       "band": "beyond_heuristic",
-      "digest": "3867fc44e954c891a47d522a5d15e19a123b4c89c7402154a775df098154a90a",
+      "digest": "86dc06f61f57e39e182c18d44d149a5506d2c123dc68c5198e936bedd9a462d5",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1410,7 +1410,7 @@
     },
     "sequencing/landfall_makes_trample": {
       "band": "beyond_heuristic",
-      "digest": "636681e5cb5b03f0e69b3be617164600c330a30d0887b21a782b1cc8b55c0a11",
+      "digest": "047355cd2bdc7efb59302d149f3b7f17059c66405a44941e9121c59bb3d7b5c0",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1426,7 +1426,7 @@
     },
     "sequencing/lay_the_land_and_cast": {
       "band": "heuristic_solvable",
-      "digest": "4538489cce10d5ca220b1f8c2936b8716dd59c55123e5294ff2057ed985e8ab2",
+      "digest": "87349a7b345c036f6f66a7da8ac2f42f9ba1be3cd8b941172bc5f758995aeb99",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1442,7 +1442,7 @@
     },
     "sequencing/lesson_before_combat": {
       "band": "beyond_heuristic",
-      "digest": "90a2b1d3b15449e702baf06c03b7c8c2eda479b5ed9c5fb0a04b32b31de3ac54",
+      "digest": "0188126464d61c01b3d763a5948f8562665e7a36f36fb5fddc1a502897358dbf",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1458,7 +1458,7 @@
     },
     "sequencing/let_the_lesson_resolve_before_crew": {
       "band": "heuristic_solvable",
-      "digest": "f1288fd16ace0e8e2473b6c5dc57d5beb9759b1fb8adf893ba41cab011062e37",
+      "digest": "a4dca8904e89d90ccd9adf9afd6e3c218cb40ebcd0e8c941a25bf3e8bf4a431f",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1474,7 +1474,7 @@
     },
     "sequencing/mark_the_inspector_before_the_sweep": {
       "band": "beyond_heuristic",
-      "digest": "7dd4e7c11ed149c7d8e784be208964c8ea28554c7cd80cae0fc264d2978af336",
+      "digest": "19b2fab1ebe33b95ae5098bc4eb023241505f193787b747bf4e97a1722cc87bd",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1490,7 +1490,7 @@
     },
     "sequencing/rid_the_sentries_before_training": {
       "band": "beyond_heuristic",
-      "digest": "61dd6b5adeb631947ca22a94b253bdf998c65ab5621b7dc4bcdec5fe04ee16c5",
+      "digest": "ec611e5df6ad300c3b6a2ca462fb7119193cddd12275adedeee9c0a84720dfa5",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1506,7 +1506,7 @@
     },
     "sequencing/trigger_landfall_before_attacking": {
       "band": "heuristic_solvable",
-      "digest": "f900399e663cf861d7305197bed1bbc06bbfa0214d515668ad12a295484ec1be",
+      "digest": "a0ea5d25d69ad516a297a047a3052c258884fc46fb24e06669b9e28505201a53",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1522,7 +1522,7 @@
     },
     "stack/cash_in_the_doomed_blocker": {
       "band": "heuristic_solvable",
-      "digest": "1c220e083377a788d34298db1d01671d4d98b863b19d2be694a85c8748e0e9eb",
+      "digest": "bcfb55f8271c32fe32ed7539372565a0aa7e479ebac2da1d1cc403c8ede6a819",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1538,7 +1538,7 @@
     },
     "stack/cast_burn_after_azula_attacks": {
       "band": "beyond_heuristic",
-      "digest": "b526ed00a169c6b4544449fe3166bda1fa872857e55cca1b63c1bbeacbe4d960",
+      "digest": "f465d6ba9511c8ec93750a04063a594a77f7469ac69183417c6e9c03d4a7e7eb",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1554,7 +1554,7 @@
     },
     "stack/counter_ward_not_the_spell": {
       "band": "heuristic_solvable",
-      "digest": "1ca3172261868df934d3a80404d3394edd7cec60cb9b17b40fabb583600e28b1",
+      "digest": "39350d8a6d29b6be01c7d228598f9eb854ef5092f94a56cf1ad89d76ca8bc332",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1570,7 +1570,7 @@
     },
     "stack/give_hexproof_in_response": {
       "band": "heuristic_solvable",
-      "digest": "c242f733a1da0ec2f06b878bef9501ccc0db4533519474a874760d8e8c09ef5c",
+      "digest": "f89d3351961f886fa6add4feb866b5a0b39d3c3d4a1c279f79cfe37401704f75",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1586,7 +1586,7 @@
     },
     "stack/leave_the_tap_trigger_waiting": {
       "band": "heuristic_solvable",
-      "digest": "0dc5079328086a60903afa88f37608754760f68b23f9d900702a1fb4a6a3a6d0",
+      "digest": "6180b895285d6d76c0b9fe9359fb0990c05cf996d10dcc08689a2624b1a68b8d",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1602,7 +1602,7 @@
     },
     "stack/pick_the_lethal_trigger": {
       "band": "beyond_heuristic",
-      "digest": "1b9c11f1adb76d65286e4ac06ed5be5acbee46d5a1ec8f7b38abaf8b291b65fd",
+      "digest": "9f4d5d27b3786485180153b8584fed1c5a878af04db2f00ceee979712d4f8d8c",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1618,7 +1618,7 @@
     },
     "stack/sacrifice_in_response_to_lifelink": {
       "band": "beyond_heuristic",
-      "digest": "a52f39f75c004a2ebc2c875a94a0a3040975785d2b9293c25f7ededd8cc9e099",
+      "digest": "3399d52f00f278965ff3279ccd732facee920846340ca999b52bceb4b3fac872",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1634,7 +1634,7 @@
     },
     "stack/stifle_the_crewing": {
       "band": "heuristic_solvable",
-      "digest": "f1365ef8cbaa4608258515a1d184b2ddfa25daea167251c9597950c9a390f3c7",
+      "digest": "987aa61bf79bb48ece19f64f59202e71a391ab3b7cc1e5209878c39d70bc9583",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1650,7 +1650,7 @@
     },
     "stack/stifle_the_manland": {
       "band": "heuristic_solvable",
-      "digest": "f27f8e99b42136bf10da3b28cb144e08031fa53a1884a2729591df4099254e77",
+      "digest": "24ded6043869977c93eb054857928034c6182929a521d3803ffa0ece057992aa",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1666,7 +1666,7 @@
     },
     "stack/stop_the_trigger_not_its_source": {
       "band": "heuristic_solvable",
-      "digest": "8af8eaac8603683a4d1477847439873a19b8bc03ce552ff904b8551f74d86363",
+      "digest": "7af7f4ecf895fbd917ba7ba9f25353d889b64a7e742287775e79750b1721cd9b",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1682,7 +1682,7 @@
     },
     "threat_assessment/answer_the_next_trigger": {
       "band": "heuristic_solvable",
-      "digest": "826e04c5221cae0131d67adb3d923e8dece2665a1af7d67fe2cea30916a22bd4",
+      "digest": "c12058f4b8ab4a5096887f31d137ac6030107dd375b7b089d9f4f95241a13d15",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1698,7 +1698,7 @@
     },
     "threat_assessment/deny_the_gun_its_reload": {
       "band": "beyond_heuristic",
-      "digest": "ed55dc6224b09b9a2dfc85b90ebe36d49499f19655fb06d926d55ed1454b9248",
+      "digest": "ec7ceefa5b69cce5d10cf363818579d28a6091a8b3b6627a3c96026349ade964",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1714,7 +1714,7 @@
     },
     "threat_assessment/kill_the_supporting_four_power": {
       "band": "beyond_heuristic",
-      "digest": "1fb78663b3ae81fbc1773c63be44a5c9e920b08d511ed9f40b022ee462b81474",
+      "digest": "77a1dc8b3f6be993de3f24faf63a814efb977fd827eb22a3a10dec2a2f80166c",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1730,7 +1730,7 @@
     },
     "threat_assessment/know_which_land_is_a_threat": {
       "band": "beyond_heuristic",
-      "digest": "3b0679936f0d44251a27df1a63c5be6be1af886babf6a7850c107b3f8d5b941a",
+      "digest": "2213c9c4b8c8f912e33911a60b70ad5d9a3026341879fc7adfc890ba92906292",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1746,7 +1746,7 @@
     },
     "threat_assessment/leave_the_counter_carrier_alive": {
       "band": "beyond_heuristic",
-      "digest": "a17cc6c063891ae7ea2c819630ebb0655246ac729bc2f67ccc616f3714f0063e",
+      "digest": "61d15ccd7fd6eefa4d9c1d2ceebcba58fed57d5f7ee0deb18b663ace8a6906d5",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1762,7 +1762,7 @@
     },
     "threat_assessment/leave_the_die_trigger_on_board": {
       "band": "heuristic_solvable",
-      "digest": "716ef1a7bb10b581872bd85ad30ee38ab7d95b2b6ccdc51ed8a9c29d2e81eecb",
+      "digest": "80a3f90be21a3d0371190db49491abb7946f13c341196450ec73b037e35412b1",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1778,7 +1778,7 @@
     },
     "threat_assessment/life_is_not_free_on_removal": {
       "band": "heuristic_solvable",
-      "digest": "caac9cb3444bea545e20a3d0ad680ec1fcce7784a3b6611deab06aae45203ba8",
+      "digest": "938b7d7bfbe91f57021df1e453bf81afb8611739131ccc383119053cd170c3b5",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1794,7 +1794,7 @@
     },
     "threat_assessment/remove_the_live_ascension": {
       "band": "beyond_heuristic",
-      "digest": "b6f2dda1410aa156040c6947d886d78f02bd8c235b4bf480032737f4e42135bc",
+      "digest": "01d4c7b12f3149b5dd58e531071de4c4e0d6ee583c8b5f35edc129ac2e7379a9",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1810,7 +1810,7 @@
     },
     "threat_assessment/remove_the_lord_before_damage": {
       "band": "heuristic_solvable",
-      "digest": "81858dc3b885adeae4e35dfd137fed165d6da19147b1c76cd3bde376d84f4cb8",
+      "digest": "21b721af7cda7c2699f3b7cbf0314a788b8a72b8d216658c49cf99ecf6917791",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1826,7 +1826,7 @@
     },
     "threat_assessment/the_blocker_should_become_small": {
       "band": "beyond_heuristic",
-      "digest": "1f3db5308debd0aa5632e15a1aa732c51fd4e9fb33a8e1e48e749f12c5e05687",
+      "digest": "3b1ccf6b8eefacc7a4ef3356ffe7420f508a8553a73c85d021f366ddfb50adfd",
       "ladder": {
         "heuristic": {
           "solved": 0,
