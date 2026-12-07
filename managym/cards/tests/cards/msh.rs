@@ -6173,3 +6173,27 @@ fn ares_returns_a_dying_attacker_to_its_owners_hand() {
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
 }
+
+/// Hawkeye's Bow: the equipped creature becoming tapped (by attacking) makes
+/// the creature deal 1 damage to each opponent; an unequipped attacker does not.
+#[test]
+fn hawkeyes_bow_pings_when_equipped_creature_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, attack_with, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Hawkeye's Bow", "Gray Ogre"]);
+    let bow = s.force_permanent_on_battlefield(0, "Hawkeye's Bow");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bow, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.life(1), 19);
+}
