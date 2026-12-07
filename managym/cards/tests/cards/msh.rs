@@ -7347,6 +7347,26 @@ fn kid_loki_gives_hexproof_to_creatures_you_put_counters_on() {
     assert!(!keywords(&s, other).has(Keyword::Hexproof));
 }
 
+/// Kid Loki grows by one +1/+1 counter on your second draw each turn only.
+#[test]
+fn kid_loki_gets_a_counter_on_the_second_draw_only() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind::PlusOnePlusOne;
+    let mut s = five_color_unfunded_setup(&["Kid Loki", "Gray Ogre"]);
+    let loki = s.force_permanent_on_battlefield(0, "Kid Loki");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert!(s.game().state.stack_objects.is_empty(), "first draw");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the second-draw trigger".into(),
+    );
+    settle(&mut s);
+    assert_eq!(counters_of(&s, loki, PlusOnePlusOne), 1);
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert!(s.game().state.stack_objects.is_empty(), "third draw");
+}
+
 /// Red Guardian targets only an opponent's creature that dealt damage this
 /// turn, not one that merely took damage or one you control.
 #[test]
@@ -8366,6 +8386,45 @@ fn powerful_broker_adds_one_counter_of_each_kind_without_proliferating() {
     let p = permanent(&s, ogre);
     assert_eq!(p.counter_count(CounterKind::PlusOnePlusOne), 2);
     assert_eq!(p.counter_count(CounterKind::Shield), 2);
+}
+
+/// Powerful Broker is not proliferate: a "whenever you proliferate" trigger stays silent.
+#[test]
+fn powerful_broker_does_not_trigger_proliferate_watchers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, inject_ability, set_counters},
+        inspect::card_of,
+        play::activate,
+    };
+    use managym::state::{
+        ability::{Ability, Actor, Effect, KeywordAction, TriggerCondition},
+        game_object::Target,
+        permanent::CounterKind,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Powerful Broker", "Gray Ogre", "Tam, the Possibility"]);
+    let tam = s.force_permanent_on_battlefield(0, "Tam, the Possibility");
+    let tam_object = card_of(&s, tam);
+    inject_ability(
+        &mut s,
+        tam_object,
+        Ability::Triggered {
+            condition: TriggerCondition::Performs {
+                who: Actor::You,
+                any_of: vec![KeywordAction::Proliferate],
+            },
+            intervening_if: None,
+            program: vec![Effect::gain_life(1)].into(),
+        },
+    );
+    let broker = s.force_permanent_on_battlefield(0, "Powerful Broker");
+    clear_summoning_sickness(&mut s, broker);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, broker, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.assert_life(0, 20);
 }
 
 #[test]
