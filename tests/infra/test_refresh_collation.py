@@ -39,114 +39,78 @@ def test_cache_only_accepts_the_pinned_snapshot(tmp_path, monkeypatch):
     assert (tmp_path / "fixture" / "TLA.json.gz").read_bytes() == raw
 
 
-def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(monkeypatch):
-    rarity_weights = {"common": 2, "uncommon": 1, "rare_or_mythic": 6}
-    monkeypatch.setattr(
-        refresh_collation,
-        "OVERRIDES",
-        {("tla", "arena", "wildcard"): {"rarity_weights": rarity_weights}},
+@pytest.mark.parametrize(
+    ("rare_weights", "expected"),
+    [
+        ({"rare_or_mythic": 6}, [[0, 3], [1, 3], [2, 1], [3, 2]]),
+        ({"rare": 8, "mythic": 1}, [[0, 3], [1, 6], [2, 2], [3, 1]]),
+    ],
+)
+def test_rarity_override_uses_printing_rarity_before_merging_oracle_ids(
+    monkeypatch, rare_weights, expected
+):
+    rarity_weights = {"common": 2, "uncommon": 1, **rare_weights}
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("tla", "arena", "wildcard"),
+        {"rarity_weights": rarity_weights},
     )
     printings = {
         uuid: {"identifiers": {"scryfallOracleId": oid}, "rarity": rarity}
         for uuid, oid, rarity in [
             ("c", "shared", "common"),
             ("u", "shared", "uncommon"),
-            ("r", "rare", "rare"),
-            ("m", "mythic", "mythic"),
-        ]
-    }
-    booster = {
-        "sheets": {"wildcard": {"cards": {"c": 13, "u": 7, "r": 10, "m": 5}}},
-        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
-    }
-    result = refresh_collation.build_booster(
-        "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
-    )
-    assert result["sheets"]["wildcard"] == {
-        "balance_colors": False,
-        "fixed": False,
-        "allow_duplicates": False,
-        "cards": [[0, 3], [1, 4], [2, 2]],
-    }
-
-    printings["u"]["rarity"] = "special"
-    with pytest.raises(ValueError, match="unsupported rarity 'special'"):
-        refresh_collation.build_booster(
-            "tla", "arena", booster, printings, {"shared": 0, "rare": 1, "mythic": 2}
-        )
-
-
-def test_overrides_reject_unknown_keys_and_invalid_rarity_weights(monkeypatch):
-    printings = {
-        "c": {"identifiers": {"scryfallOracleId": "common"}, "rarity": "common"},
-        "u": {"identifiers": {"scryfallOracleId": "uncommon"}, "rarity": "uncommon"},
-    }
-    booster = {
-        "sheets": {"wildcard": {"cards": {"c": 1, "u": 1}}},
-        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
-    }
-    index = {"common": 0, "uncommon": 1}
-
-    monkeypatch.setattr(
-        refresh_collation,
-        "OVERRIDES",
-        {("tla", "arena", "wildcard"): {"unknown_option": True}},
-    )
-    with pytest.raises(TypeError, match="unknown_option"):
-        refresh_collation.build_booster("tla", "arena", booster, printings, index)
-
-    for bad_weights in (
-        {"common": 1},
-        {"common": 1, "uncommon": 1, "rare_or_mythic": 1},
-        {"common": 0, "uncommon": 1},
-        {"common": True, "uncommon": 1},
-    ):
-        monkeypatch.setattr(
-            refresh_collation,
-            "OVERRIDES",
-            {("tla", "arena", "wildcard"): {"rarity_weights": bad_weights}},
-        )
-        with pytest.raises(ValueError, match="expected positive integer weights"):
-            refresh_collation.build_booster("tla", "arena", booster, printings, index)
-
-
-def test_rarity_override_can_weight_rare_and_mythic_separately():
-    printings = {
-        uuid: {"identifiers": {"scryfallOracleId": oid}, "rarity": rarity}
-        for uuid, oid, rarity in [
-            ("r1a", "rare1", "rare"),
-            ("r1b", "rare1", "rare"),
+            ("r1", "rare1", "rare"),
             ("r2", "rare2", "rare"),
             ("m", "mythic", "mythic"),
         ]
     }
-    result = refresh_collation.build_sheet(
-        {"cards": {"r1a": 2, "r1b": 1, "r2": 1, "m": 7}},
-        printings,
-        {"rare1": 0, "rare2": 1, "mythic": 2},
-        ("fin", "arena", "rareMythic"),
-        rarity_weights={"rare": 12, "mythic": 2},
+    booster = {
+        "sheets": {"wildcard": {"cards": {"c": 13, "u": 7, "r1": 6, "r2": 2, "m": 4}}},
+        "boosters": [{"contents": {"wildcard": 1}, "weight": 1}],
+    }
+    index = {"shared": 0, "rare1": 1, "rare2": 2, "mythic": 3}
+    result = refresh_collation.build_booster("tla", "arena", booster, printings, index)
+    assert result["sheets"]["wildcard"] == {
+        "balance_colors": False,
+        "fixed": False,
+        "allow_duplicates": False,
+        "cards": expected,
+    }
+
+    printings["u"]["rarity"] = "special"
+    with pytest.raises(ValueError, match="unsupported rarity 'special'"):
+        refresh_collation.build_booster("tla", "arena", booster, printings, index)
+
+
+def test_booster_rejects_unknown_sheet_option(monkeypatch):
+    monkeypatch.setitem(
+        refresh_collation.OVERRIDES,
+        ("tla", "arena", "wildcard"),
+        {"unknown_option": True},
     )
-    assert result["cards"] == [[0, 9], [1, 3], [2, 2]]
-
-
-@pytest.mark.parametrize("rarity", ["rare", "mythic"])
-def test_rarity_override_rejects_mixed_rare_buckets(rarity):
-    with pytest.raises(ValueError, match="cannot mix rare_or_mythic"):
-        refresh_collation.rescale_rarity(
-            {"r": 1, "m": 1},
-            {"r": {"rarity": "rare"}, "m": {"rarity": "mythic"}},
-            {"rare_or_mythic": 1, rarity: 1},
-            ("fin", "arena", "rareMythic"),
+    with pytest.raises(TypeError, match="unknown_option"):
+        refresh_collation.build_booster(
+            "tla", "arena", {"sheets": {"wildcard": {}}}, {}, {}
         )
 
 
-def test_rarity_override_requires_weights_for_all_sheet_buckets():
+@pytest.mark.parametrize(
+    "weights",
+    [
+        {"rare": 1},
+        {"rare_or_mythic": 1, "rare": 1},
+        {"rare_or_mythic": 1, "mythic": 1},
+        {"rare_or_mythic": 0},
+        {"rare_or_mythic": True},
+    ],
+)
+def test_rarity_override_requires_positive_integer_weights_for_each_bucket(weights):
     with pytest.raises(ValueError, match="expected positive integer weights"):
         refresh_collation.rescale_rarity(
             {"r": 1, "m": 1},
             {"r": {"rarity": "rare"}, "m": {"rarity": "mythic"}},
-            {"rare": 1},
+            weights,
             ("fin", "arena", "rareMythic"),
         )
 

@@ -355,17 +355,6 @@ unmatched card names.
   buckets present on the sheet. Printings within each bucket retain their
   relative weights.
 
-```python
-# In scripts/cards/refresh_collation.py OVERRIDES:
-("fin", "arena", "throughTheAges"): {
-    "card_weights": {"Strixhaven Stadium": "Fatal Push"},
-    "rarity_weights": {"uncommon": 87, "rare": 22, "mythic": 11},
-},
-```
-
-The entry adds `Strixhaven Stadium` to Arena's bonus sheet at `Fatal Push`'s
-uncommon weight, then rescales the sheet to 87:22:11 uncommon:rare:mythic.
-
 Compare 100,000 opened Arena packs per set (adjust with `--packs`) against
 the frozen 10,000-pack 17Lands sample (`validate_collation.py` discovers sets
 from `managym/cards/src/collation/*.json`):
@@ -375,12 +364,11 @@ uv run python -m scripts.cards.validate_collation --table --set tla --set fra
 ```
 
 The table reports rarity mix, mythic rate, basics, lands, bonus cards, and
-five-color common coverage. Offline tests also compare common card rates by
-color count, rare-to-mythic per-card ratios, and every individual card's
-appearance rate against the fixture. A column can reach `|z|` between 2 and 3
-through sampling variance. Check a larger 17Lands sample before adjusting a
-weight. Use `--refresh` to cache the source under `.cache/17lands/` and rebuild
-the histograms and per-card counts in
+five-color common coverage. Offline tests also compare each card's copies per
+pack and the rates of commons grouped by color count. A column can reach `|z|`
+between 2 and 3 through sampling variance. Check a larger 17Lands sample
+before adjusting a weight. Use `--refresh` to cache the source under
+`.cache/17lands/` and rebuild the histograms and per-card counts in
 `tests/fixtures/collation/17lands_p1p1_sample.json`.
 
 Run the offline collation guards (no network required) from the repository root
@@ -388,7 +376,7 @@ after rebuilding the native extension:
 
 ```sh
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test catalog scryfall:: -p managym-engine --lib format::collation)
-uv run --extra dev pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
+uv run --extra dev python -m pytest tests/infra/test_refresh_collation.py tests/training/test_pack_collation.py -q
 ```
 
 ## Effect vocabulary checks

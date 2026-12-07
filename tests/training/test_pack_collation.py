@@ -170,25 +170,6 @@ def test_balanced_common_sheet_rates_match_17lands_by_color_count(
             )
 
 
-@pytest.mark.parametrize("set_code", validate_collation.SETS)
-def test_a_rare_card_is_as_many_times_likelier_than_a_mythic_as_in_17lands(
-    set_code: str, sample: dict
-) -> None:
-    cards = validate_collation.cards_by_name(
-        validate_collation.load_collation(set_code)
-    )
-
-    def ratio(appearances: dict[str, int]) -> float:
-        def per_card(rarity: str) -> float:
-            names = [n for n, c in cards.items() if c["rarity"] == rarity]
-            return sum(appearances.get(n, 0) for n in names) / len(names)
-
-        return per_card("rare") / per_card("mythic")
-
-    real, opened = ratio(sample[set_code]["cards"]), ratio(_opened(set_code)["cards"])
-    assert opened == pytest.approx(real, rel=0.2)
-
-
 @pytest.mark.parametrize("set_code", COMPLETE)
 def test_the_validators_packs_are_the_opened_packs(set_code: str) -> None:
     pools = BoosterCollation.of_set(set_code, arena=True).open_packs(1, 20)

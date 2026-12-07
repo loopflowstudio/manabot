@@ -263,8 +263,6 @@ def adjust_card_weights(cards, printings, index, card_weights, key) -> dict[str,
 
 def rescale_rarity(cards, printings, rarity_weights, key) -> dict[str, int]:
     combine_rares = "rare_or_mythic" in rarity_weights
-    if combine_rares and RARE_MYTHIC.intersection(rarity_weights):
-        raise ValueError(f"{key}: cannot mix rare_or_mythic with rare or mythic")
     buckets = {}
     totals: Counter = Counter()
     for uuid, weight in cards.items():
