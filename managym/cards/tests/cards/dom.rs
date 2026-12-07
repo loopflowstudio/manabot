@@ -862,6 +862,25 @@ fn traxos_untap_resolves_before_a_legendary_artifact_spell() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
 }
 
+/// A Saga spell is historic (CR 700.6) even though it is neither an artifact
+/// nor legendary, so casting one untaps Traxos.
+#[test]
+fn traxos_untaps_when_a_saga_is_cast() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Leaves from the Vine"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Leaves from the Vine");
+    settle(&mut s);
+    assert!(!tapped(&s, traxos), "a Saga spell untaps Traxos");
+}
+
 /// A historic permanent that enters without being cast does not untap Traxos.
 #[test]
 fn traxos_ignores_a_historic_permanent_that_was_not_cast() {
