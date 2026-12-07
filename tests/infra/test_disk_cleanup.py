@@ -22,6 +22,16 @@ def _touch_old(path: Path, age_seconds: float) -> None:
     os.utime(path.parent, (old, old))
 
 
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True)
+
+
+def _init_checkout(repo: Path) -> None:
+    repo.mkdir(parents=True)
+    _git(repo, "init", "-q")
+    (repo / ".gitignore").write_text(".runs/\nexperiments/data/\n")
+
+
 def test_preserves_protected_etude_and_open_and_tracked_files(tmp_path: Path) -> None:
     home = tmp_path / "home"
     src = home / "src"
@@ -38,18 +48,13 @@ def test_preserves_protected_etude_and_open_and_tracked_files(tmp_path: Path) ->
 
     # Manabot git checkout with gitignored .runs and tracked experiments/data/keep.txt
     repo = src / "manabot.sample"
-    repo.mkdir(parents=True)
-    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
-    (repo / ".gitignore").write_text(".runs/\nexperiments/data/\n")
+    _init_checkout(repo)
     _touch_old(repo / ".runs" / "trial" / "out.bin", 48 * 3600)
     os.utime(repo / ".runs", (time.time() - 48 * 3600, time.time() - 48 * 3600))
 
     # Force-add a tracked file under experiments/data to verify tracked files veto deletion
     _touch_old(repo / "experiments" / "data" / "tracked.json", 48 * 3600)
-    subprocess.run(
-        ["git", "-C", str(repo), "add", "-f", "experiments/data/tracked.json"],
-        check=True,
-    )
+    _git(repo, "add", "-f", "experiments/data/tracked.json")
     os.utime(
         repo / "experiments" / "data",
         (time.time() - 48 * 3600, time.time() - 48 * 3600),
@@ -116,41 +121,7 @@ def test_open_path_check_preserves_aliased_paths_with_one_parent_resolution(
     assert resolutions == [alias]
 
 
-@pytest.fixture
-def git_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    (repo / ".gitignore").write_text(".runs/\nexperiments/data/\n")
-    subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repo),
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "Ignore run outputs",
-        ],
-        check=True,
-    )
-    return repo
-
-
-def _add_worktree(repo: Path, slot: Path) -> None:
-    subprocess.run(
-        ["git", "-C", str(repo), "worktree", "add", "-q", "--detach", str(slot)],
-        check=True,
-    )
-
-
-def test_discovers_manabot_workspace_slots(tmp_path: Path, git_repo: Path) -> None:
+def test_discovers_manabot_workspace_slots(tmp_path: Path) -> None:
     workspaces = tmp_path / "workspaces"
     bucket = workspaces / "manabot-abc123"
     ready = bucket / ".ready"
@@ -158,7 +129,8 @@ def test_discovers_manabot_workspace_slots(tmp_path: Path, git_repo: Path) -> No
     other_bucket = workspaces / "loopflow-def456"
     other_slot = other_bucket / "task"
     for slot in (ready, task, other_slot):
-        _add_worktree(git_repo, slot)
+        slot.mkdir(parents=True)
+        (slot / ".git").touch()
     (bucket / "not-a-checkout").mkdir()
     (workspaces / "manabot-linked-bucket").symlink_to(other_bucket)
     (bucket / "linked-slot").symlink_to(other_slot)
@@ -171,13 +143,27 @@ def test_discovers_manabot_workspace_slots(tmp_path: Path, git_repo: Path) -> No
 
 
 def test_cleanup_checks_git_safety_in_workspace_slots(
-    tmp_path: Path, git_repo: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     workspaces = tmp_path / "workspaces"
     bucket = workspaces / "manabot-abc123"
     slot, ready, broken = (bucket / name for name in ("task", ".ready", "broken"))
-    for checkout in (slot, ready, broken):
-        _add_worktree(git_repo, checkout)
+    repo = tmp_path / "repo"
+    _init_checkout(repo)
+    _git(repo, "add", ".gitignore")
+    _git(
+        repo,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--no-gpg-sign",
+        "-qm",
+        "Ignore run outputs",
+    )
+    for checkout in (slot, ready):
+        _git(repo, "worktree", "add", "-q", "--detach", str(checkout))
 
     tracked = ready / "experiments/data/tracked.json"
     broken_run = broken / ".runs/output.bin"
@@ -191,10 +177,7 @@ def test_cleanup_checks_git_safety_in_workspace_slots(
     ):
         _touch_old(path, 48 * 3600)
     (ready / ".runs").symlink_to(link_target)
-    subprocess.run(
-        ["git", "-C", str(ready), "add", "-f", "experiments/data/tracked.json"],
-        check=True,
-    )
+    _git(ready, "add", "-f", "experiments/data/tracked.json")
     (broken / ".git").write_text(f"gitdir: {tmp_path / 'missing-gitdir'}\n")
     monkeypatch.setenv("MANABOT_WORKSPACES", str(tmp_path / "unused-workspaces"))
     monkeypatch.setenv("LF_HOME", str(tmp_path / "unused-lf-home"))

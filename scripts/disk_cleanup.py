@@ -18,7 +18,9 @@ Uses Python's standard library only so it runs directly under macOS's
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 from dataclasses import dataclass
+from functools import cache
 import os
 from pathlib import Path
 import shutil
@@ -173,23 +175,6 @@ def _index_open_paths(open_paths: Set[Path]) -> Set[Path]:
     return indexed
 
 
-def _is_held_open(
-    candidate: Path, indexed_open_paths: Set[Path], resolved_parents: dict[Path, Path]
-) -> bool:
-    if candidate in indexed_open_paths:
-        return True
-
-    # The caller rules out symlink candidates. Siblings can share their
-    # parent's resolved path when lsof reports the canonical spelling.
-    parent = candidate.parent
-    if parent not in resolved_parents:
-        try:
-            resolved_parents[parent] = parent.resolve()
-        except OSError:
-            return False
-    return resolved_parents[parent] / candidate.name in indexed_open_paths
-
-
 def _git_is_ignored_and_untracked(checkout: Path, target: Path) -> bool:
     """True only if ``target`` is ignored by git and contains zero tracked files."""
     try:
@@ -232,20 +217,16 @@ def resolve_workspaces_root(
 
 
 def _child_directories(root: Path, prefix: str = "") -> Iterable[Path]:
-    try:
+    with suppress(OSError):
         if root.is_symlink():
             return
         with os.scandir(root) as entries:
             for entry in entries:
-                try:
+                with suppress(OSError):
                     if entry.name.startswith(prefix) and entry.is_dir(
                         follow_symlinks=False
                     ):
                         yield root / entry.name
-                except OSError:
-                    continue
-    except OSError:
-        return
 
 
 def discover_checkouts(src_root: Path, workspaces_root: Path) -> list[Path]:
@@ -256,11 +237,9 @@ def discover_checkouts(src_root: Path, workspaces_root: Path) -> list[Path]:
     checkouts = []
     for entry in sorted(entries):
         git_path = entry / ".git"
-        try:
+        with suppress(OSError):
             if not entry.is_symlink() and (git_path.is_dir() or git_path.is_file()):
                 checkouts.append(entry)
-        except OSError:
-            continue
     return checkouts
 
 
@@ -293,15 +272,13 @@ def discover_candidates(
             ("experiments/data", "checkout-data"),
         ):
             target = checkout / rel_sub
-            try:
+            with suppress(OSError):
                 if target.parent.is_symlink() or target.is_symlink():
                     continue
                 if target.is_dir():
                     candidates.append(
                         Candidate(target, category, runs_hours * 3600.0, checkout)
                     )
-            except OSError:
-                continue
 
     # 3. Etude disposable caches (~/.etude/cache/*, ~/.etude/sources/*,
     #    old ~/.etude/sessions/*, old ~/.etude/track/*, old sqlite backups)
@@ -341,7 +318,17 @@ def evaluate_and_clean(
 ) -> list[Decision]:
     ts = time.time() if now is None else now
     indexed_open_paths = _index_open_paths(open_paths) if open_paths else set()
-    resolved_parents: dict[Path, Path] = {}
+    resolve_parent = cache(Path.resolve)
+
+    def is_held_open(path: Path) -> bool:
+        if path in indexed_open_paths:
+            return True
+        # Candidates are never symlinks, but lsof may use a parent's canonical name.
+        try:
+            return resolve_parent(path.parent) / path.name in indexed_open_paths
+        except OSError:
+            return False
+
     decisions: list[Decision] = []
     for cand in candidates:
         if cand.path.is_symlink() or not cand.path.exists():
@@ -356,9 +343,7 @@ def evaluate_and_clean(
                 Decision(cand, "keep", "not gitignored or has tracked files", 0)
             )
             continue
-        if indexed_open_paths and _is_held_open(
-            cand.path, indexed_open_paths, resolved_parents
-        ):
+        if indexed_open_paths and is_held_open(cand.path):
             decisions.append(Decision(cand, "keep", "held open by live process", 0))
             continue
         newest = _newest_mtime(cand.path)
