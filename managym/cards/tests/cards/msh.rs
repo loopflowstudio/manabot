@@ -11772,6 +11772,31 @@ fn black_widow_declining_the_counter_lets_any_mana_cast_the_exiled_spell() {
     assert!(!can_cast(&mut s, pinned[0]), "lands are not offered");
 }
 
+/// With nothing but lands in the defender's library, Black Widow's trigger
+/// exiles all of it (CR 701.18-style "until" exile ends at the empty library)
+/// and offers neither the counter nor a cast.
+#[test]
+fn black_widow_all_lands_library_exiles_everything_and_offers_nothing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::counters,
+        play::attack_with,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Black Widow, Super Spy"]);
+    let widow = s.force_permanent_on_battlefield(0, "Black Widow, Super Spy");
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 1, "Black Widow, Super Spy");
+    }
+    clear_summoning_sickness(&mut s, widow);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, widow);
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 0, "library exiled");
+    assert_eq!(counters(&s, widow), 0);
+}
+
 /// Klaw enters with `graveyard_creatures` creature cards in the controller's
 /// graveyard and four cards in the opponent's hand; stops at the opponent's
 /// choice of which cards to reveal.
