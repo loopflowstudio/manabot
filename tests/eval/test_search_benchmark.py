@@ -925,12 +925,21 @@ def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatc
     assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
 
 
-def test_u1868_gate_summary_uses_matching_strength_and_verified_timing():
+def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypatch):
+    monkeypatch.delenv("MANABOT_SEARCH_WINNER", raising=False)
     environment = Environment(name="blackwell", files="0" * 64)
-    reference_arm = search_u1868_meta.turn_boundary(0.05, "end-of-turn")
-    gate_arm = reference_arm.model_copy(
-        update={"params": {**reference_arm.params, "gate": "no_mana_payment"}}
+    reference_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("confirm")
+        if arm.label == "winner"
     )
+    gate_arm = next(
+        arm.arm
+        for arm in search_u1868_meta.comparisons("gates")
+        if arm.label == "no-mana-payment"
+    )
+    assert reference_arm.params == {"beta": 0.05, "worlds": 32, "depth": 48, "turns": 1}
+    assert gate_arm.params == {**reference_arm.params, "gate": "no_mana_payment"}
 
     def deal(seed, score, seconds, timing_issue=None):
         return search.DealResult(

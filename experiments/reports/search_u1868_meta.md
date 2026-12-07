@@ -15,16 +15,33 @@ per set on a shared L40S. Intervals bootstrap whole deals.
 | End-of-turn | Native-v4 | 75.0% | 72.7% | 73.8% [68.8, 78.9] | +12.5 [+6.6, +18.8] |
 
 Against native-v4, end-of-turn averaged 0.186 s per decision with a p95 of
-0.752 s. Sampled u1868 averaged 0.020 s with a p95 of 0.023 s. Early main
-sequencing was the first difference in 19 positive and seven regressive
-win flips. The first difference was in midgame main sequencing for another
-ten positive and three regressive flips. Late mana payments consumed 16.2% of
-candidate decision time in TLA and 12.7% in FDN with about +0.001 in held-out
-value per eligible root in each. The selective-search gates will test whether
-these patterns hold when search is disabled outside a bucket.
+0.752 s. Sampled u1868 averaged 0.020 s with a p95 of 0.023 s.
 
 The fresh greedy and β = 0.02 controls are pending. They will show how much
 of the gain carries over from simpler changes to the policy.
+
+## Where the trajectories split
+
+Early and midgame main sequencing contained the first differing action for
+29 improved and 10 regressive legs against native-v4. Late mana payments used
+13–16% of the decision clock per set for about +0.001 in held-out value per
+eligible root. The flip counts describe where paired trajectories separated.
+The selective gates test the effect of enabling search in those situations.
+
+| Set | Turn and decision | Roots | Skipped | Decision time | Override | Held-out Q lift | Split agreement | Live leaf horizon (full turns) | First divergence (+ / −) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| TLA | T1–3 main | 819 | 27.7% | 3.1% | 11.0% | +0.011 | 96.8% | 0.502 | 10 / 4 |
+| FDN | T1–3 main | 855 | 28.7% | 6.0% | 12.0% | +0.023 | 98.4% | 0.502 | 9 / 3 |
+| TLA | T4–6 main | 1,042 | 39.8% | 8.2% | 14.2% | +0.016 | 93.3% | 0.500 | 6 / 3 |
+| FDN | T4–6 main | 898 | 39.3% | 10.2% | 13.0% | +0.017 | 94.5% | 0.500 | 4 / 0 |
+| TLA | T7+ mana payment | 799 | 12.8% | 16.2% | 14.1% | +0.001 | 89.0% | 0.495 | 0 / 0 |
+| FDN | T7+ mana payment | 446 | 7.4% | 12.7% | 15.0% | +0.001 | 89.1% | 0.500 | 0 / 0 |
+
+Overrides use the action sampled from the raw prior with the same draw.
+The `attribute` reader emits every observed bucket, overrides versus argmax,
+eligible Q-lift counts, terminal fraction, and realized plies by turn phase.
+Use the four native-v4 run IDs in `Core confirmation` below to
+reproduce the table with [the documented command](../README.md#strong-policy-search-meta-sweep-and-attribution).
 
 ## Beta screen
 

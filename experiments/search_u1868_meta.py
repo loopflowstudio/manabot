@@ -206,7 +206,12 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
         raise ValueError(
             "MANABOT_SEARCH_WAVE must be beta, allocation, horizons, confirm or gates"
         )
-    winner = SearchArm.model_validate_json(os.environ["MANABOT_SEARCH_WINNER"])
+    winner_override = os.environ.get("MANABOT_SEARCH_WINNER")
+    winner = (
+        SearchArm.model_validate_json(winner_override)
+        if winner_override
+        else turn_boundary(0.05, "end-of-turn")
+    )
     if wave == "confirm":
         candidates = {
             "greedy": RAW_GREEDY,
