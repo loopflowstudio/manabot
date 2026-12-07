@@ -26,6 +26,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bishops_soldier(),
         crushing_canopy(),
         settle_the_wreckage(),
+        captain_lannery_storm(),
     ]
 }
 
@@ -269,6 +270,46 @@ fn settle_the_wreckage() -> CardDefinition {
                         )],
                         vec![],
                     ])],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn captain_lannery_storm() -> CardDefinition {
+    use managym_state::ability::Per;
+    let text_box = "Haste\nWhenever Captain Lannery Storm attacks, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nWhenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn.";
+    CardDefinition {
+        key: "xln.captain_lannery_storm",
+        scryfall_id: "5ab86a8a-7a0a-473e-9a97-da2fe0ab866c",
+        printed: PrintedCharacteristics {
+            name: "Captain Lannery Storm".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Orc".into(), "Pirate".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Treasure")),
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(1, 0),
+                    )]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

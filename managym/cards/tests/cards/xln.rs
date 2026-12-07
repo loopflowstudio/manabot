@@ -613,3 +613,27 @@ fn storm_fleet_spy_draws_only_when_you_attacked_this_turn() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + usize::from(attacked));
     }
 }
+
+/// Every Treasure its controller sacrifices (here for mana) pumps Captain
+/// Lannery Storm; the boost lasts through the turn.
+#[test]
+fn captain_lannery_storm_gets_plus_one_power_per_treasure_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_first, choose, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
+}
