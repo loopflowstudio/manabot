@@ -1,0 +1,181 @@
+"""Check the Scene compile boundary without renting a CUDA worker."""
+
+from copy import deepcopy
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+import torch
+
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.compile import eager_forward
+from manabot.backends.torch.compile_cache import board_cache_key
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.scene.input import PreparedScene
+from tests.fixtures.scene_nodes import reordered_opt_rows
+
+
+def _cpu_packed_attention(q, k, v, offsets, _max_length):
+    # The CPU jagged fallback cannot run under FakeTensor. Dense attention
+    # with the same sequence boundaries exercises the multi-game board trace.
+    positions = torch.arange(q.shape[0], device=q.device)
+    game = torch.searchsorted(offsets[1:], positions, right=True)
+    return (
+        torch.nn.functional.scaled_dot_product_attention(
+            *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v)),
+            attn_mask=game[:, None] == game[None, :],
+        )
+        .squeeze(0)
+        .transpose(0, 1)
+    )
+
+
+def test_scene_collection_stays_eager_on_cpu(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    session = CollectionSession(device="cpu", seed=609, precision="bf16")
+    monkeypatch.setenv("MANABOT_TORCH_COMPILE", "1")
+    rows = reordered_opt_rows().select(slice(0, 2))
+    with (
+        session.scope(model) as collection,
+        patch.object(SceneInference, "score_board") as compiled,
+    ):
+        assert isinstance(collection.inference, SceneInference)
+        assert not collection.inference.compile_board
+        obs = collection._prepare(rows)
+        actual = collection.inference.forward_distribution(obs)
+        with eager_forward():
+            expected = collection.inference.forward_distribution(obs)
+        compiled.assert_not_called()
+    torch.testing.assert_close(actual, expected)
+
+
+@pytest.mark.parametrize("device_name", ("cuda", "mps"))
+def test_scene_board_compile_default_respects_precision_and_overrides(
+    monkeypatch: pytest.MonkeyPatch, device_name: str
+) -> None:
+    monkeypatch.delenv("MANABOT_TORCH_COMPILE", raising=False)
+    model = ScenePolicy(16, 2, depth=1)
+    device = torch.device(device_name)
+    session = CollectionSession(device="cpu", seed=609, precision="bf16")
+    # Exercise dispatch without allocating CUDA or MPS buffers.
+    session.device = device
+    with patch("manabot.backends.torch.collection.device_of", return_value=device):
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert collection.inference.compile_board == (device_name == "cuda")
+        with eager_forward(), session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
+        monkeypatch.setenv("MANABOT_TORCH_COMPILE", "0")
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
+        monkeypatch.delenv("MANABOT_TORCH_COMPILE")
+        session.precision = "float32"
+        with session.scope(model) as collection:
+            assert isinstance(collection.inference, SceneInference)
+            assert not collection.inference.compile_board
+
+
+def test_compiled_board_traces_without_owning_weights(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
+    model = ScenePolicy(16, 2, depth=1)
+    rows = reordered_opt_rows()
+    original = deepcopy(model.state_dict())
+    parameters = tuple(model.parameters())
+    optimizer = torch.optim.Adam(parameters)
+    compile = torch.compile
+    graphs = []
+
+    def record_graph(graph: torch.fx.GraphModule, _inputs: list[object]):
+        graphs.append(graph)
+        return graph.forward
+
+    def trace(body, *, backend, dynamic):
+        assert backend == "inductor" and dynamic
+        return compile(body, backend=record_graph, fullgraph=True, dynamic=dynamic)
+
+    with (
+        torch.no_grad(),
+        patch("torch.compile", side_effect=trace) as compiled,
+        patch("manabot.backends.torch.compile.load_cache", return_value=0) as load,
+        patch("manabot.backends.torch.compile.persist_cache") as persist,
+        patch(
+            "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
+        ),
+    ):
+        for size in (1, 2, 3):
+            obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
+            assert isinstance(obs, PreparedScene)
+            inference = SceneInference(model, compile_board=True)
+            programs = model.encode_programs(obs.programs, inference)
+            max_nodes = max(obs.graph.node_lengths)
+            # Reassign existing nodes to the otherwise absent kind, without
+            # changing the topology, games, or offered-action count.
+            assert len(obs.graph.node_values[2]) == 0
+            for count in (0, 1, 4, 0):
+                destinations = list(obs.graph.value_nodes)
+                values = list(obs.graph.node_values)
+                destinations[2], destinations[1] = (
+                    destinations[1][:count].clone(),
+                    destinations[1][count:].clone(),
+                )
+                values[2], values[1] = (
+                    values[2].new_ones((count, values[2].shape[1])),
+                    values[1][count:].clone(),
+                )
+                graph = replace(
+                    obs.graph,
+                    value_nodes=tuple(destinations),
+                    node_values=tuple(values),
+                    node_lengths=(),
+                )
+                torch.testing.assert_close(
+                    inference.score_board(graph, programs, max_nodes),
+                    model._score_board(graph, programs, max_nodes),
+                )
+        compiled.assert_called_once()
+        load.assert_called_once()
+        persist.assert_called_once_with(*load.call_args.args)
+        assert len(graphs) == 2
+        assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
+    assert all(
+        prior is current
+        for prior, current in zip(
+            optimizer.param_groups[0]["params"], model.parameters(), strict=True
+        )
+    )
+    torch.testing.assert_close(model.state_dict(), original)
+    ema = deepcopy(model)
+    assert ema.load_state_dict(original, strict=True).missing_keys == []
+    assert all(
+        prior is not copied
+        for prior, copied in zip(parameters, ema.parameters(), strict=True)
+    )
+
+
+def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
+    shallow = ScenePolicy(16, 2, depth=1)
+    deep = ScenePolicy(16, 2, depth=2)
+    framed = ScenePolicy(16, 2, depth=1, card_frames=True)
+    device = torch.device("cpu")
+    original = board_cache_key(shallow, device)
+    with torch.inference_mode():
+        inference = board_cache_key(shallow, device)
+    assert original == board_cache_key(deepcopy(shallow), device)
+    assert (
+        len(
+            {
+                original.digest,
+                inference.digest,
+                board_cache_key(deep, device).digest,
+                board_cache_key(framed, device).digest,
+            }
+        )
+        == 4
+    )
