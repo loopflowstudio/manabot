@@ -120,22 +120,35 @@ smoke before any paid launch:
 ```sh
 uv run --extra artifacts python -c "from experiments.curriculum_2x2 import verify_all_arms_admission; verify_all_arms_admission()"
 uv run etude check experiments/curriculum_2x2.py
-ETUDE_TRACK_DIR=$(mktemp -d) uv run etude smoke experiments/curriculum_2x2.py
+
+smoke_root=$(mktemp -d)
+export ETUDE_HOME="$smoke_root/home" ETUDE_TRACK_DIR="$smoke_root/track"
+uv run etude train experiments/curriculum_2x2.py \
+    --job expand-piecewise --seed 40901 \
+    --config '{"device":"cpu","updates":1,"checkpoint_every":1,"workers":1,"threads":1,"streams":2,"rows":64}'
+mkdir -p "$smoke_root/eval"
+ETUDE_OUTPUT_DIR="$smoke_root/eval" MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --extra artifacts --extra evaluation python -c \
+    'import os; from pathlib import Path; from experiments.curriculum_2x2 import verify_smoke_evaluation; verify_smoke_evaluation(Path(os.environ["ETUDE_TRACK_DIR"]))'
+uv run --extra evaluation etude smoke experiments/curriculum_2x2.py \
+    --step report --source "$ETUDE_TRACK_DIR"
 ```
 
 `verify_all_arms_admission()` admits all four arms' real-corpus `UniformDecks`
-rosters (`37,549` decks for `flat-all`/`expand-set`, `79,861` for
-`expand-archetype`, `65,587` for `expand-piecewise`) through `UniformDecks.check()`
+rosters (`37,549` entries for `flat-all`/`expand-set`, `79,939` for
+`expand-archetype`, `74,275` for `expand-piecewise`) through `UniformDecks.check()`
 with zero missing cards and writes per-arm `curriculum-audit.json` summaries
-(guild order, per-set cell counts, and stage weights). `etude smoke` runs a
-1-update `float32` CPU pass (`workers=1`, `threads=1`, `streams=2`) through
-training, held-out eval, and report generation.
+(guild order, per-set cell counts, and stage weights) under `out/curriculum_2x2`.
+The local commands train the combined arm for one update in `float32`, play
+and replay-check one held-out deal per set in-process. The report step reads
+the local results. Neither step starts an evaluation worker or publishes a
+source ref.
 
 The full 2×2 runs four arms (`flat-all`, `expand-set`, `expand-archetype`,
 `expand-piecewise`) × two seeds (`40901`, `40902`) for `u600` (`tla-v3` `w384l8`
 `bf16`, `workers=1`, `threads=1`, packed 8/8 on `colab-g4-s8`). Stages advance
-at `u100`, `u200`, and `u300` with 10-update blends and share a 300-update joint
-tail (`u301..600`) over all four sets and all ten guilds (`same_group_prob=1.0`,
+after `u100`, `u200`, and `u300` with 10-update blends. From `u310` on all
+arms draw from the same four sets and ten guilds (`same_group_prob=1.0`,
 100% matched-set games). Held-out evaluation scores all four formats on rented
 RunPod L40S in `bf16` (`160` deals vs `native-v4` at `u600`, `32`-deal
 preliminary ladders at `u200`/`u400`, plus `u600` cross-arm and cross-seed

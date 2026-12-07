@@ -793,10 +793,19 @@ plan = build_2x2_curriculum("expand-piecewise", profiles_by_set, updates=600)
 print(plan.guild_order)
 # ('UW', 'BU', 'UR', 'GU', 'GR', 'BG', 'RW', 'GW', 'WB', 'BR')
 print([group.name for group in plan.groups])
-# ['FDN-k1', 'FDN-k3', 'VOW-k3', 'FDN-k6', 'VOW-k6', 'FRA-k6',
-#  'FDN-all', 'VOW-all', 'FRA-all', 'TLA-all']
-print([(stage.name, stage.updates) for stage in plan.schedule.stages])
-# [('s1', 100), ('s2', 100), ('s3', 100), ('joint', None)]
+# ['FDN-k1', 'FDN-k3', 'VOW-k1', 'VOW-k3', 'FDN-k6', 'VOW-k6',
+#  'FRA-k3', 'FRA-k6', 'FDN-all', 'VOW-all', 'FRA-all', 'TLA-k6', 'TLA-all']
+```
+
+At the settled stage targets, the combined arm progresses from FDN at depth 1
+to two sets at depth 3, three at depth 6, then all four sets and all ten guilds:
+
+```python
+from manabot.training.deck_schedule import active_group_weights
+
+for update in (100, 110, 210, 310):
+    weights = active_group_weights(plan.schedule, update)
+    print([group for group, weight in zip(plan.schedule.groups, weights) if weight])
 ```
 
 `guild_labels(profiles)` assigns each deck to one of the ten color-pair guilds
@@ -818,12 +827,14 @@ higher equal-set mean share, then guild name).
 `build_2x2_curriculum` supports four arms — `flat-all`, `expand-set`,
 `expand-archetype`, and `expand-piecewise` — returning stage-scoped
 `<SET>-k1`/`<SET>-k3`/`<SET>-k6`/`<SET>-all` member-index groups paired with a
-`DeckSchedule` (`same_group_prob=1.0`, `blend_updates=10`, edges at
+`DeckSchedule` (`same_group_prob=1.0`, 10-update blends, edges at
 `i * max(updates, 400) // 6` for `i = 0..3`). Stage-scoped groups keep every
 game matched-set with natural within-set cross-guild matchups among active
-guilds without changing `UniformDecks` or native `RootRoster`. Every arm ends on
-the same four `<SET>-all` multisets at weight `0.25`. Any empty `(set, stage)`
-cell raises `ValueError`.
+guilds without changing `UniformDecks` or native `RootRoster`. The combined
+arm multiplies the two marginal ramps at each update. Its three extra groups
+let the newly added set draw from the previous guild prefix during the blend.
+Every arm settles on the same four `<SET>-all` multisets at weight `0.25`.
+Any empty `(set, stage)` cell raises `ValueError`.
 
 ### Learning from both seats
 
