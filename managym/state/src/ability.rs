@@ -918,7 +918,8 @@ pub enum Condition {
     /// was never cast, so it paid nothing (CR 707.10).
     PaidToward(Toward),
     /// The spell or the spell that became this permanent was cast paying the
-    /// cost of a play permission's keyword (mayhem). A copy was never cast.
+    /// cost of a play permission's keyword (mayhem). A copy of such a spell
+    /// keeps the paid cost (CR 707.10).
     CastWithKeyword(crate::permission::PlayKeyword),
     /// The entering, resolving or settled spell was cast (not a copy),
     /// optionally from a particular zone and/or a zone owned by `owner`

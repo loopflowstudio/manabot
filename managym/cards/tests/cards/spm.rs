@@ -973,6 +973,47 @@ fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
     }
 }
 
+/// A copy of a spell cast with mayhem keeps the paid mayhem cost (CR 707.10),
+/// so the copy also spares your creatures.
+#[test]
+fn a_copy_of_a_mayhem_cast_sandmans_quicksand_also_spares_your_creatures() {
+    use crate::support::{
+        game::{clear_hand, force_lands},
+        inspect::{top_spell, zone_of},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&[
+        "Thrill of Possibility",
+        "Sandman's Quicksand",
+        "Gray Ogre",
+        "Fork",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (mine, theirs) = (
+        s.game().state.permanents[mine].as_ref().unwrap().object,
+        s.game().state.permanents[theirs].as_ref().unwrap().object,
+    );
+    force_lands(&mut s, 0, "Swamp", 4);
+    force_lands(&mut s, 0, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    let card = discard_for_mayhem(&mut s, "Sandman's Quicksand");
+    cast_card(&mut s, card);
+    let original = top_spell(&s).object;
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    // Decline choosing new targets, if offered; the copy is now on top.
+    s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice);
+    assert_ne!(top_spell(&s).object, original);
+    resolve_top(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard), "opponent's");
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield), "yours");
+}
+
 /// Discards `name` to Thrill of Possibility and returns the graveyard object,
 /// leaving the player at priority with the mayhem window open.
 fn discard_for_mayhem(
@@ -1244,6 +1285,20 @@ fn oscorp_industries_plays_from_graveyard_tapped_and_costs_life() {
     let land = permanent_of(&s, now(&s, card)).expect("land entered");
     assert!(tapped(&s, land));
     assert_eq!(s.life(0), life - 2);
+
+    // The play uses the turn's land play, so a second discarded Oscorp
+    // Industries cannot be played this turn (ruling 31f55d63e983).
+    let mut s = five_color_setup(&["Thrill of Possibility", "Oscorp Industries", "Mountain"]);
+    let card = discard_for_mayhem(&mut s, "Oscorp Industries");
+    s.game_mut().state.turn.lands_played = 1;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == card)
+        ),
+        "land play already used"
+    );
 }
 
 /// Green Goblin gives each nonland card discarded this turn mayhem at its own
@@ -2210,6 +2265,59 @@ fn web_slinging_land_taps_before_the_mana_creature_never_strand_the_return() {
             "{spell_name}"
         );
     }
+}
+
+/// While the return is still owed, a non-creature mana source (Suburban
+/// Sanctuary) stays offered alongside the creature, once each.
+#[test]
+fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&[
+        "Spider-Man, Web-Slinger",
+        "Suburban Sanctuary",
+        "Llanowar Elves",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    let sanctuary = s.force_permanent_on_battlefield(0, "Suburban Sanctuary");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let spell = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    let offers = |s: &crate::support::game::Scenario, p| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| {
+                matches!(
+                    a,
+                    Action::TapForMana { permanent, .. }
+                        | Action::ActivateAbility { permanent, .. } if *permanent == p
+                )
+            })
+            .count()
+    };
+    assert_eq!(
+        offers(&s, sanctuary),
+        1,
+        "sanctuary offered once before elves"
+    );
+    assert!(offers(&s, elves) >= 1, "elves offered");
+    let tap = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves))
+        .unwrap();
+    s.step_action(tap);
+    assert!(
+        !s.action_space().actions.is_empty(),
+        "mana step continues after the creature tap"
+    );
 }
 
 /// A mana ability that taps other creatures as its cost (Supportive Parents)
