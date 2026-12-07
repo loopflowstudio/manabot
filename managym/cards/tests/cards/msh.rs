@@ -11182,6 +11182,24 @@ fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
     assert_eq!(observed(&s, taskmaster).characteristics.power, 3);
 }
 
+/// A double-faced creature card in a graveyard has only its front face's
+/// characteristics, so Taskmaster copies Bruce Banner's 1/1 (CR 712.8a).
+#[test]
+fn taskmaster_copies_the_front_face_of_a_graveyard_double_faced_card() {
+    let mut s = five_color_setup(&["Taskmaster, Mercenary Mimic", "Bruce Banner"]);
+    let taskmaster = s.force_permanent_on_battlefield(0, "Taskmaster, Mercenary Mimic");
+    let bruce = crate::support::game::plant_in_graveyard(&mut s, 1, "Bruce Banner");
+    advance_to_own_first_main(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(bruce)));
+    resolve_top(&mut s);
+    let seen = observed(&s, taskmaster);
+    assert_eq!(seen.characteristics.name, "Taskmaster, Mercenary Mimic");
+    assert_eq!(
+        (seen.characteristics.power, seen.characteristics.toughness),
+        (1, 1)
+    );
+}
+
 /// Secret Invasion exiles another creature and turns the enchanted creature
 /// into a copy of it; neither the enchanted creature nor the Aura's absence
 /// leaves either effect behind (CR 610.3a, 611.2b).
