@@ -136,7 +136,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 ).toList();
                 options.add(new PositionSerializer.Option(
                     ability.isLandAbility() ? "land" : ability.isSpell() ? "spell" : "ability",
-                    PositionSerializer.ref(card), null, name(card), groups
+                    PositionSerializer.ref(card), null, name(card), groups,
+                    PositionSerializer.abilityRef(ability, card, groups.size())
                 ));
             }
         }

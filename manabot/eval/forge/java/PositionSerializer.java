@@ -1,9 +1,12 @@
+import forge.card.CardStateName;
+import forge.game.CardTraitBase;
 import forge.game.GameEntity;
 import forge.game.GameObject;
 import forge.game.card.Card;
 import forge.game.combat.Combat;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
 import forge.game.zone.ZoneType;
 
 import java.util.ArrayList;
@@ -17,7 +20,13 @@ final class PositionSerializer {
     record Ref(String kind, int id) {}
     record TargetGroup(int min, int max, List<Ref> candidates) {}
     record Announced(List<List<Ref>> target_groups, boolean kicked, Integer x, List<Integer> modes) {}
-    record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups) {}
+    record ActivationCost(String mana, boolean tap) {}
+    record AbilityRef(String kind, boolean printed, String trigger_mode, ActivationCost cost, int target_group_count) {}
+    record Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups, AbilityRef ability) {
+        Option(String kind, Ref source, Ref target, String name, List<TargetGroup> target_groups) {
+            this(kind, source, target, name, target_groups, null);
+        }
+    }
     record VisibleCard(
         int id, String name, int owner, int controller, String zone, boolean token, boolean face_down,
         boolean tapped, boolean summoning_sick, int damage, Map<String, Integer> counters,
@@ -29,7 +38,7 @@ final class PositionSerializer {
         int id, int life, int poison, int hand_size, int library_size, int lands_played,
         List<Integer> mana_pool, int cards_drawn, int spells_cast, int life_gained, int life_lost
     ) {}
-    record StackItem(int id, String kind, Integer controller, Ref source, Announced announced) {}
+    record StackItem(int id, String kind, Integer controller, Ref source, Announced announced, AbilityRef ability) {}
     record Attack(Ref attacker, Ref defender, List<Ref> blockers, boolean blocked) {}
     record Position(
         int viewer, int turn, String phase, Integer active_player, Integer priority_player,
@@ -108,11 +117,49 @@ final class PositionSerializer {
         return parts;
     }
 
+    private static String triggerMode(Trigger trigger) {
+        return switch (trigger.getMode()) {
+            case ChangesZone, ChangesZoneAll -> {
+                String origin = trigger.getOriginalParam("Origin");
+                String destination = trigger.getOriginalParam("Destination");
+                if ("Battlefield".equals(destination)) yield "enters";
+                if ("Battlefield".equals(origin) && "Graveyard".equals(destination)) yield "dies";
+                if ("Battlefield".equals(origin) && "Any".equals(destination)) yield "leaves";
+                yield null;
+            }
+            case Phase -> trigger.getOriginalParam("Phase");
+            default -> trigger.getMode().name();
+        };
+    }
+
+    static AbilityRef abilityRef(SpellAbility ability, Card source, int clauses) {
+        if (ability.isSpell() || ability.isLandAbility()) {
+            return null;
+        }
+        var trigger = ability.getTrigger();
+        var original = ability.getOriginalAbility();
+        CardTraitBase printedTrait = trigger != null ? trigger : original != null ? original : ability;
+        boolean printed = source != null && !source.isImmutable() && !source.isCloned()
+            && !source.isFaceDown() && !ability.isCopied() && printedTrait.isIntrinsic()
+            && printedTrait.getKeyword() == null
+            && printedTrait.getCardStateName() == CardStateName.Original
+            && (trigger == null ? ability.isIntrinsic() : trigger.getSpawningAbility() == null);
+        var costs = printed && trigger == null && ability.isActivatedAbility()
+            ? ((SpellAbility) printedTrait).getPayCosts() : null;
+        return new AbilityRef(ability.isTrigger() ? "trigger" : "ability", printed,
+            printed && trigger != null ? triggerMode(trigger) : null,
+            costs == null ? null : new ActivationCost(
+                costs.hasNoManaCost() ? "" : costs.getTotalMana().toString(), costs.hasTapCost()),
+            clauses);
+    }
+
     private static StackItem stackItem(SpellAbility ability, Card source, Player viewer) {
+        var parts = targetingParts(ability);
+        var identity = abilityRef(ability, source != null && visible(source, viewer) ? source : null, parts.size());
         if (source != null && source.isImmutable()) {
             source = source.getEffectSource();
         }
-        var groups = targetingParts(ability).stream().map(part -> {
+        var groups = parts.stream().map(part -> {
             var targets = new ArrayList<Ref>();
             for (var target : part.getTargets()) {
                 var reference = visibleRef(target, viewer);
@@ -135,10 +182,15 @@ final class PositionSerializer {
                 }
                 return -1;
             }).toList();
+        if (identity != null && (modes.contains(-1) || parts.stream().anyMatch(part ->
+                part.getTargets().stream().anyMatch(target -> visibleRef(target, viewer) == null)))) {
+            identity = new AbilityRef(identity.kind(), false, identity.trigger_mode(), identity.cost(), parts.size());
+            modes = List.of();
+        }
         return new StackItem(
             ability.getId(), ability.isSpell() ? "spell" : ability.isTrigger() ? "trigger" : "ability",
             seat(ability.getActivatingPlayer()), visibleRef(source, viewer),
-            new Announced(groups, ability.isKicked(), ability.getXManaCostPaid(), modes)
+            new Announced(groups, ability.isKicked(), ability.getXManaCostPaid(), modes), identity
         );
     }
 

@@ -90,12 +90,26 @@ class TargetGroup(Wire):
     candidates: list[Ref]
 
 
+class ActivationCost(Wire):
+    mana: str
+    tap: bool
+
+
+class AbilityRef(Wire):
+    kind: Literal["trigger", "ability"]
+    printed: bool
+    trigger_mode: str | None
+    cost: ActivationCost | None
+    target_group_count: int
+
+
 class StackItem(Wire):
     id: int
     kind: Literal["spell", "trigger", "ability"]
     controller: SeatId | None
     source: Ref | None
     announced: Announced
+    ability: AbilityRef | None = None
 
 
 class Attack(Wire):
@@ -124,6 +138,7 @@ class Option(Wire):
     target: Ref | None
     name: str | None
     target_groups: list[TargetGroup]
+    ability: AbilityRef | None = None
 
 
 class Decision(Wire):

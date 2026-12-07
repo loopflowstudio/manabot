@@ -10,7 +10,10 @@ use std::{
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 
+mod ability_match;
 mod projection;
+
+use ability_match::{AbilityRef, ResolvedAbility};
 
 use crate::{
     agent::action::{ActionSpace, AgentError},
@@ -127,6 +130,7 @@ struct StackItem {
     controller: Option<usize>,
     source: Option<Ref>,
     announced: Announced,
+    ability: Option<AbilityRef>,
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -185,6 +189,8 @@ struct MenuOption {
     name: Option<String>,
     #[serde(rename = "target_groups")]
     _target_groups: Vec<TargetGroup>,
+    #[serde(rename = "ability")]
+    _ability: Option<AbilityRef>,
 }
 
 #[derive(Deserialize)]
@@ -908,19 +914,22 @@ impl Game {
     ) -> Result<(), AgentError> {
         let mut spells = BTreeSet::new();
         for item in stack.iter().rev() {
-            let source = map
-                .card(
-                    item.source
-                        .ok_or_else(|| invalid("stack source is not visible"))?,
-                )?
-                .0;
-            let spell = (item.kind == StackKind::Spell).then_some(source);
-            if spell.is_some()
-                && (self.state.zones.zone_of(source) != Some(ZoneType::Stack)
-                    || !spells.insert(source))
-            {
-                return Err(invalid("stack entry has no unique spell card"));
-            }
+            let spell = if item.kind == StackKind::Spell {
+                let source = map
+                    .card(
+                        item.source
+                            .ok_or_else(|| invalid("stack spell is not visible"))?,
+                    )?
+                    .0;
+                if self.state.zones.zone_of(source) != Some(ZoneType::Stack)
+                    || !spells.insert(source)
+                {
+                    return Err(invalid("stack entry has no unique spell card"));
+                }
+                Some(source)
+            } else {
+                None
+            };
             if map
                 .stack
                 .insert(item.id, (self.state.id_gen_mut().next_id(), spell))
@@ -947,13 +956,28 @@ impl Game {
 
         // Forge iterates top first and managym pops from the end.
         for item in stack.iter().rev() {
-            let source = map
-                .card(item.source.ok_or_else(|| invalid("missing stack source"))?)?
-                .0;
             let controller = seat(
                 item.controller
                     .ok_or_else(|| invalid("missing stack controller"))?,
             )?;
+            let (id, spell) = map.stack[&item.id];
+            let source = spell
+                .or_else(|| {
+                    item.source
+                        .and_then(|reference| map.card(reference).ok().map(|row| row.0))
+                })
+                .unwrap_or_else(|| {
+                    // A token may have ceased to exist or the source may be
+                    // hidden. Keep the ability targetable without exposing a card.
+                    let id = self.state.id_gen_mut().next_id();
+                    self.add_object(Object::from_definition(
+                        id,
+                        controller,
+                        CardDefId::ANONYMOUS,
+                        Arc::new(PrintedCharacteristics::default()),
+                        ObjectKind::Token,
+                    ))
+                });
             let announced = &item.announced;
             let mut targets = Vec::new();
             let mut target_req_indices = Vec::new();
@@ -963,9 +987,20 @@ impl Game {
                     target_req_indices.push(index);
                 }
             }
-            let id = map.stack[&item.id].0;
             let source_definition_id = self.state[source].definition_id;
             let x = announced.x.unwrap_or_default();
+            let resolved = item.ability.as_ref().and_then(|ability| {
+                let face = default_content_pack().definition(source_definition_id)?;
+                ability.resolve(
+                    &face.printed,
+                    item.kind,
+                    announced,
+                    self.state.zones.zone_of(source),
+                )
+            });
+            if item.kind != StackKind::Spell && resolved.is_none() {
+                loss.opaque_stack_ids.push(item.id);
+            }
             let object = match item.kind {
                 StackKind::Spell => {
                     let spell = &self.state[source];
@@ -998,65 +1033,76 @@ impl Game {
                         spent: Default::default(),
                     })
                 }
-                // There is no Forge effect program on the wire. Keep the
-                // ability's visible source, targets and controller, not a
-                // guess at a native ability index with executable effects.
-                StackKind::Ability => StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                    effects: Vec::new(),
-                    copiable_ability: None,
-                    program: true,
-                    cant_be_copied: false,
-                    source_transforms: 0,
-                    inherited_from: None,
-                    id,
-                    controller,
-                    source_definition_id,
-                    source_object: source,
-                    ability_index: 0,
-                    targets,
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                    attached: None,
-                    x: i32::from(x),
-                    loyalty_change: None,
-                    acquired: None,
-                    paid: Default::default(),
-                }),
-                StackKind::Trigger => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                    source_face: (source_definition_id == CardDefId::ANONYMOUS)
-                        .then(|| self.state[source].copiable_definition()),
-                    program: true,
-                    follows_departure: false,
-                    triggering_amount: 0,
-                    remembered: Vec::new(),
-                    source_transforms: 0,
-                    id,
-                    controller,
-                    source_identity: AbilitySource::exact(source),
-                    source_lki: None,
-                    source_definition_id,
-                    ability_index: 0,
-                    targets,
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                    context: None,
-                    departed_spell: None,
-                    player: None,
-                    kicked: announced.kicked,
-                    x: i32::from(x),
-                    spent: Default::default(),
-                    chosen_modes: Vec::new(),
-                    inline: Some(Box::new(InlineTrigger::new(
-                        TriggerEvent::Delayed,
-                        Vec::<Effect>::new(),
-                    ))),
-                    inherited_from: None,
-                    acquired: None,
-                }),
+                StackKind::Ability => {
+                    let matched = match resolved {
+                        Some(ResolvedAbility::Activated(index, ability)) => Some((index, ability)),
+                        _ => None,
+                    };
+                    StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                        effects: matched
+                            .map_or_else(Vec::new, |(_, ability)| ability.effects.clone()),
+                        copiable_ability: None,
+                        program: matched.is_none(),
+                        cant_be_copied: matched.is_some_and(|(_, ability)| ability.cant_be_copied),
+                        source_transforms: 0,
+                        inherited_from: None,
+                        id,
+                        controller,
+                        source_definition_id,
+                        source_object: source,
+                        ability_index: matched.map_or(0, |(index, _)| index),
+                        targets,
+                        target_req_indices,
+                        target_divisions: Vec::new(),
+                        attached: None,
+                        x: i32::from(x),
+                        loyalty_change: matched
+                            .and_then(|(_, ability)| ability.loyalty_cost())
+                            .map(|cost| cost.counter_change(i32::from(x))),
+                        acquired: None,
+                        paid: Default::default(),
+                    })
+                }
+                StackKind::Trigger => {
+                    let index = match resolved {
+                        Some(ResolvedAbility::Triggered(index)) => Some(index),
+                        _ => None,
+                    };
+                    StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                        source_face: (source_definition_id == CardDefId::ANONYMOUS)
+                            .then(|| self.state[source].copiable_definition()),
+                        program: index.is_none(),
+                        follows_departure: false,
+                        triggering_amount: 0,
+                        remembered: Vec::new(),
+                        source_transforms: 0,
+                        id,
+                        controller,
+                        source_identity: AbilitySource::exact(source),
+                        source_lki: None,
+                        source_definition_id,
+                        ability_index: index.unwrap_or_default(),
+                        targets,
+                        target_req_indices,
+                        target_divisions: Vec::new(),
+                        context: None,
+                        departed_spell: None,
+                        player: None,
+                        kicked: announced.kicked,
+                        x: i32::from(x),
+                        spent: Default::default(),
+                        chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
+                        inline: index.is_none().then(|| {
+                            Box::new(InlineTrigger::new(
+                                TriggerEvent::Delayed,
+                                Vec::<Effect>::new(),
+                            ))
+                        }),
+                        inherited_from: None,
+                        acquired: None,
+                    })
+                }
             };
-            if item.kind != StackKind::Spell {
-                loss.opaque_stack_ids.push(item.id);
-            }
             self.state.stack_objects_mut().push(object);
         }
         Ok(())
@@ -1549,6 +1595,7 @@ mod tests {
                 target: None,
                 name: None,
                 _target_groups: Vec::new(),
+                _ability: None,
             })
             .collect();
         let chooser = PlayerId(decision.position.viewer);
@@ -1583,6 +1630,116 @@ mod tests {
     }
 
     #[test]
+    fn printed_stack_abilities_resolve_and_granted_triggers_stay_opaque() {
+        for (name, identity, targets, index, life_after) in [
+            (
+                "Goblin Bombardment",
+                serde_json::json!({
+                    "kind": "ability", "printed": true, "cost": {"mana": "", "tap": false},
+                    "target_group_count": 1,
+                }),
+                vec![vec![Ref {
+                    kind: RefKind::Player,
+                    id: 1,
+                }]],
+                Some(0),
+                [20, 19],
+            ),
+            (
+                "Vampire Spawn",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "enters",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                Some(0),
+                [22, 18],
+            ),
+            (
+                "Dreadwing Scavenger",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "Attacks",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                Some(1),
+                [20, 20],
+            ),
+            (
+                "Vampire Spawn",
+                serde_json::json!({
+                    "kind": "trigger", "printed": false, "trigger_mode": "enters",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
+            (
+                "Earth Kingdom General",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "CounterAddedOnce",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            *setup.players[0]
+                .deck
+                .main
+                .get_mut(source.name.as_ref().unwrap())
+                .unwrap() -= 1;
+            setup.players[0].deck.main.insert(name.into(), 1);
+            source.name = Some(name.into());
+            let identity: AbilityRef = serde_json::from_value(identity).unwrap();
+            source.zone = ZoneType::Battlefield;
+            let item = &mut decision.position.stack[0];
+            item.kind = identity.kind;
+            item.ability = Some(identity);
+            item.announced.target_groups = targets;
+
+            let (mut game, _, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+            assert_eq!(loss.opaque_stack_ids.is_empty(), index.is_some());
+            if let Some(index) = index {
+                let observation = Observation::try_new(&game, []).unwrap();
+                assert_eq!(
+                    observation.stack_objects.last().unwrap().ability_index,
+                    Some(index)
+                );
+            }
+            for _ in 0..2 {
+                let pass = game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PassPriority { .. }))
+                    .unwrap();
+                game.step(pass).unwrap();
+            }
+            assert!(game.state.stack_objects.is_empty());
+            assert_eq!(
+                game.state
+                    .players
+                    .iter()
+                    .map(|player| player.life)
+                    .collect::<Vec<_>>(),
+                life_after
+            );
+        }
+    }
+
+    #[test]
     fn opaque_trigger_from_an_uncatalogued_token_has_observable_source() {
         let mut decision = fixture().remove("stack").unwrap();
         let source = decision
@@ -1605,6 +1762,7 @@ mod tests {
                     id: source.id,
                 }),
                 announced: Announced::default(),
+                ability: None,
             },
         );
         let (game, _, loss) = Game::from_external_position(decision, &setup(), 42).unwrap();
@@ -1646,6 +1804,7 @@ mod tests {
                 target: None,
                 name: Some(name.into()),
                 _target_groups: Vec::new(),
+                _ability: None,
             })
             .collect();
         decision.min = 0;

@@ -26,6 +26,11 @@ def test_control_keeps_combat_batches_without_launching_forge(tmp_path, monkeypa
     assert receipt["rebuilt_minus_live_win_rate"] == 0
     assert receipt["action_agreement"] == 1
     decisions = receipt["decisions"]
+    assert decisions["stack_abilities_mismatched"] == 0
+    assert decisions["stack_abilities_resolved"] == decisions["stack_abilities_matched"]
+    assert receipt["rebuilt_stack_ability_agreement"] == (
+        1 if decisions["stack_abilities_resolved"] else None
+    )
     assert 0 < decisions["projected"] < decisions["candidate"]
     assert decisions["combat_batches"] > 0
     assert any("ChooseTarget" in reason for reason in decisions["live_only"])

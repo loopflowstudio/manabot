@@ -2,7 +2,9 @@
 
 from io import BytesIO
 import json
+from os import pathsep
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 
@@ -19,7 +21,7 @@ from manabot.eval.forge.protocol import (
     Reply,
 )
 from manabot.eval.forge.run import main
-from manabot.eval.forge.setup import _extract, launch_files
+from manabot.eval.forge.setup import JAR, _extract, launch_files
 
 
 @pytest.mark.parametrize(
@@ -94,6 +96,26 @@ def test_captured_forge_positions_omit_hidden_zones() -> None:
         _assert_viewer_safe(Decision.model_validate(capture))
     assert len(raw["stack"]["position"]["stack"]) > 0
     assert len(raw["declareBlockers"]["position"]["combat"]) > 0
+
+
+def test_forge_projects_printed_ability_identity(tmp_path: Path) -> None:
+    try:
+        java, dist, classes = launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    source = Path(__file__).with_name("data") / "ForgeAbilityIdentity.java"
+    classpath = pathsep.join(map(str, (dist / JAR, classes, tmp_path)))
+    subprocess.run(
+        [java.with_name("javac"), "-cp", classpath, "-d", tmp_path, source],
+        check=True,
+        timeout=30,
+    )
+    subprocess.run(
+        [java, "-cp", classpath, "ForgeAbilityIdentity", f"{dist}/res/languages/"],
+        check=True,
+        timeout=30,
+    )
 
 
 def test_forge_worker_plays_swapped_seats_and_counts_delegation(tmp_path: Path) -> None:
