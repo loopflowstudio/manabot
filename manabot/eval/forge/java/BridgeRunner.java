@@ -46,7 +46,9 @@ public final class BridgeRunner {
     record DeckCard(String name, int count) {}
     record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
-                  List<PositionSerializer.Option> options, int min, int max) {}
+                  List<PositionSerializer.Option> options, int min, int max,
+                  TriggerConfirmation trigger_confirmation) {}
+    record TriggerConfirmation(String mana) {}
     record TriggerPlay(int index, PositionSerializer.Announced announced) {}
     record Reply(String type, String action, List<Integer> choices, PositionSerializer.Announced announced,
                  List<TriggerPlay> triggers, String reason) {}
@@ -116,9 +118,19 @@ public final class BridgeRunner {
 
         Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max,
                   List<PositionSerializer.PendingTrigger> pending) {
+            return ask(viewer, method, options, min, max, pending, null);
+        }
+
+        Reply askTriggerConfirmation(Player viewer, TriggerConfirmation confirmation) {
+            return ask(viewer, "confirmTrigger", List.of(), 0, 1, List.of(), confirmation);
+        }
+
+        private Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max,
+                          List<PositionSerializer.PendingTrigger> pending, TriggerConfirmation confirmation) {
             try {
                 socket.setSoTimeout(DECISION_TIMEOUT_MS);
-                send(new Prompt("decision", method, PositionSerializer.capture(viewer, pending), options, min, max));
+                send(new Prompt("decision", method, PositionSerializer.capture(viewer, pending),
+                    options, min, max, confirmation));
                 var reply = read(Reply.class);
                 if (reply == null || !"reply".equals(reply.type()) || reply.action() == null
                         || reply.choices() == null) {

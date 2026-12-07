@@ -9,6 +9,7 @@ use crate::{
             TurnStep,
         },
         card::{ActivatedAbilityDefinition, PrintedCharacteristics},
+        mana::ManaCost,
         payment::Toward,
         zone::ZoneType,
     },
@@ -51,8 +52,12 @@ impl ActivationCost {
     pub(super) fn matches(&self, ability: &ActivatedAbilityDefinition) -> bool {
         self.tap == ability.taps_source()
             && self.crew == Self::crew(ability)
-            && mana_symbols(&self.mana) == mana_symbols(&cost_description(&ability.mana_cost))
+            && mana_matches(&self.mana, &ability.mana_cost)
     }
+}
+
+pub(super) fn mana_matches(forge: &str, native: &ManaCost) -> bool {
+    mana_symbols(forge) == mana_symbols(&cost_description(native))
 }
 
 fn mana_symbols(cost: &str) -> Vec<String> {

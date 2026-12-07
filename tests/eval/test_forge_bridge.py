@@ -214,10 +214,11 @@ def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("source_name", "land", "mana_cost", "counter_count"),
+    ("source_name", "land", "mana_cost", "counter_count", "mode_callback"),
     [
-        ("Felidar Savior", "Plains", 4, 1),
-        ("Apothecary Stomper", "Blossoming Sands", 6, 2),
+        ("Felidar Savior", "Plains", 4, 1, False),
+        ("Apothecary Stomper", "Blossoming Sands", 6, 2, False),
+        ("Apothecary Stomper", "Blossoming Sands", 6, 2, True),
     ],
 )
 def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
@@ -226,6 +227,7 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
     land: str,
     mana_cost: int,
     counter_count: int,
+    mode_callback: bool,
 ) -> None:
     try:
         launch_files()
@@ -267,6 +269,8 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
                 for item in position.stack
                 if item.kind == "trigger" and item.source is not None
             ]
+            if mode_callback:
+                stacked = [item for item in stacked if item.source.id in accepted_order]
             if [item.source.id for item in stacked] == accepted_order:
                 observed_order = True
                 assert stacked[-1].announced.target_groups == [
@@ -280,7 +284,9 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
 
         if prompt.method == "mulliganKeepHand":
             return Reply(action="keep")
-        if prompt.method == "orderAndPlaySimultaneousSa":
+        if mode_callback and prompt.method == "orderAndPlaySimultaneousSa":
+            return Reply(action="fallback")
+        if prompt.method in ("orderAndPlaySimultaneousSa", "chooseModeForAbility"):
             waiting = position.pending_triggers
             targeted = next(
                 (
@@ -291,7 +297,7 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
                 ),
                 None,
             )
-            if targeted is None or len(waiting) < 2:
+            if targeted is None or (not mode_callback and len(waiting) < 2):
                 return Reply(action="fallback")
             picked_target = False
 
@@ -377,10 +383,85 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
     assert observed_order
     assert resolved_counter
     assert not any(
-        fallback.method == "orderAndPlaySimultaneousSa"
+        fallback.method in ("orderAndPlaySimultaneousSa", "chooseModeForAbility")
         and fallback.reason != "policy_declined"
         for fallback in result.fallbacks
     )
+
+
+def test_forge_confirms_optional_library_trigger_from_its_native_choice(
+    tmp_path: Path,
+) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = [
+        DeckCard(name="Island", count=22),
+        DeckCard(name="Micromancer", count=10),
+        DeckCard(name="Opt", count=8),
+    ]
+    opponent = [
+        DeckCard(name="Island", count=20),
+        DeckCard(name="Aegis Turtle", count=20),
+    ]
+    setup = GameSetup(
+        [
+            PlayerConfig(name, {card.name: card.count for card in cards})
+            for name, cards in [("A", deck), ("B", opponent)]
+        ],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    confirmations = 0
+
+    def respond(prompt: Decision) -> Reply:
+        nonlocal confirmations
+        _assert_viewer_safe(prompt)
+        if prompt.method == "mulliganKeepHand":
+            return Reply(action="keep")
+        if prompt.method == "chooseSpellAbilityToPlay":
+            for i, option in enumerate(prompt.options):
+                if option.kind == "land" or (
+                    option.name == "Micromancer" and confirmations < 2
+                ):
+                    return Reply(action="play", choices=[i], announced=Announced())
+            return Reply(action="pass")
+        if prompt.method == "confirmTrigger":
+            resolving = prompt.position.resolving
+            assert resolving is not None and resolving.kind == "trigger"
+            assert all(item.id != resolving.id for item in prompt.position.stack)
+
+            def choose(_env, observation):
+                space = observation.action_space
+                assert space.action_space_type == ActionSpaceEnum.MODAL
+                mode = int(confirmations == 0)
+                return next(
+                    i
+                    for i, action in enumerate(space.actions)
+                    if action.mode_index == mode
+                )
+
+            reply = translate(prompt, setup, choose, DecisionMetrics(), seed=42)
+            assert reply.action == "select", reply
+            assert reply.choices == [int(confirmations > 0)]
+            confirmations += 1
+            return reply
+        return Reply(action="fallback")
+
+    with forge_worker(tmp_path / "forge.log") as play:
+        result = play(GameRequest(seed=42, seat=0, decks=(deck, opponent)), respond)
+    assert result.outcome in ("win", "loss", "draw")
+    assert result.translation_errors == 0
+    assert confirmations == 2
+    assert not any(fallback.method == "confirmTrigger" for fallback in result.fallbacks)
+    # Forge still chooses the specific library card after acceptance.
+    assert [
+        fallback.card
+        for fallback in result.fallbacks
+        if fallback.method == "chooseSingleCardForZoneChange"
+    ] == ["Micromancer"]
 
 
 def test_forge_plays_cast_announcements_using_dual_land_mana(tmp_path: Path) -> None:

@@ -1880,9 +1880,12 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   verified mirrored deals and terminal outcomes for every leg.
 - **Fallbacks.** Priority plays bridge multi-target-group spells, kicker, X
   values, modal casts, multi-ability permanents, printed Crew and alternate
-  cast zones such as Flashback. Simultaneous triggers bridge ordering, modes and
-  targeting through native trigger placement, and surveil bridges both card
-  selection and top-of-library ordering. Forge's AI acts for Manabot on prompts
+  cast zones such as Flashback. Native trigger placement drives simultaneous
+  ordering and targeting, including printed trigger modes offered separately.
+  On resolution, matching optional triggers can ask the policy whether to pay
+  a mana cost or search its own library. Forge handles the resulting payment
+  or library card selection. Surveil bridges card selection and top-of-library
+  ordering. Forge's AI acts for Manabot on prompts
   that cannot be represented viewer-safely or matched unambiguously, including
   opponent-library searches, unmatched pending triggers or targets,
   `allowRepeat` multi-mode choices, copy retargeting and exotic pile or type

@@ -33,6 +33,7 @@ import org.apache.commons.lang3.tuple.ImmutablePair;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -630,7 +631,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             pending.add(new PositionSerializer.PendingTrigger(
                 PositionSerializer.visibleRef(card, player),
                 PositionSerializer.abilityRef(ability, card, groups.size()), groups,
-                ability.getApi() == ApiType.Charm && modes != null ? modes.size() : null));
+                body.getApi() == ApiType.Charm && modes != null ? modes.size() : null));
         }
         var reply = decisions.ask(player, method, List.of(), 0, 0, pending);
         if (!"place_triggers".equals(reply.action()) || reply.triggers() == null
@@ -736,7 +737,41 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                 return modes;
             }
         }
-        unsupported("chooseModeForAbility", sa);
+        String method = "chooseModeForAbility";
+        if (castingPlay == null && sa.getApi() == ApiType.Charm && sa.isTrigger() && sa.getParent() == null
+                && !getGame().getStack().isResolving() && !allowRepeat && !sa.usesTargeting()
+                && !sa.hasParam("Chooser") && !sa.hasParam("Optional") && !sa.hasParam("Random")) {
+            if (max == 0) {
+                return new ArrayList<>();
+            }
+            var plays = triggerBatch(method, List.of(sa));
+            if (plays != null) {
+                var play = plays.get(0);
+                var modes = announcedModes(sa, possible, play.modes(), min, max, false);
+                if (modes != null) {
+                    // CharmEffect chains copies of these modes after the callback.
+                    modes.sort(Comparator.comparingInt(mode -> mode.getSVarInt("CharmOrder")));
+                    var selected = new ArrayList<AbilitySub>();
+                    var parts = new ArrayList<SpellAbility>();
+                    for (var mode : modes) {
+                        var copy = (AbilitySub) mode.copy(player);
+                        selected.add(copy);
+                        parts.addAll(PositionSerializer.targetingParts(copy));
+                    }
+                    if (parts.size() == play.targets().size()) {
+                        for (int i = 0; i < parts.size(); i++) {
+                            parts.get(i).setTargets(play.targets().get(i));
+                        }
+                        sa.setChosenList(selected);
+                        decisions.accepted();
+                        return selected;
+                    }
+                }
+                fallback(method, sa.getHostCard(), "rejected_reply");
+            }
+        } else {
+            unsupported(method, sa);
+        }
         return super.chooseModeForAbility(sa, possible, min, max, allowRepeat);
     }
 
@@ -765,7 +800,35 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public boolean confirmTrigger(WrappedAbility wrapper) {
-        unsupported("confirmTrigger", wrapper);
+        if (wrapper.isMandatory()) {
+            return true;
+        }
+        String method = "confirmTrigger";
+        var liveStack = getGame().getStack();
+        var resolving = liveStack.isResolving() ? liveStack.getResolvingAbility() : null;
+        var body = wrapper.getWrappedAbility();
+        var cost = body.getPayCosts();
+        var card = wrapper.getHostCard();
+        if (resolving != null && resolving.getId() == wrapper.getId()
+                && player.equals(wrapper.getActivatingPlayer()) && name(card) != null) {
+            boolean mana = cost != null && cost.isOnlyManaCost() && !cost.isFree();
+            boolean search = cost != null && cost.isFree() && body.getApi() == ApiType.ChangeZone
+                && "Library".equals(body.getParam("Origin")) && "Hand".equals(body.getParam("Destination"))
+                && !body.hasParam("Defined") && !body.usesTargeting();
+            if (mana || search) {
+                var reply = decisions.askTriggerConfirmation(player,
+                    new BridgeRunner.TriggerConfirmation(mana ? cost.getTotalMana().toString() : null));
+                if (validSelection(reply, 2, 1, 1)
+                        && (reply.choices().get(0) == 0 || !mana
+                            || ComputerUtilCost.canPayCost(body, player, false))) {
+                    decisions.accepted();
+                    return reply.choices().get(0) == 1;
+                }
+                fallback(method, card, declineReason(reply));
+                return super.confirmTrigger(wrapper);
+            }
+        }
+        unsupported(method, wrapper);
         return super.confirmTrigger(wrapper);
     }
 }

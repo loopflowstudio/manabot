@@ -20,7 +20,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{Decision, SelectionOrigin},
+        decision::{
+            Decision, EffectFrame, FrameCompletion, ResolutionTarget, SelectionOrigin,
+            SuspendedResolution,
+        },
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
@@ -29,7 +32,8 @@ use crate::{
     },
     state::{
         ability::{
-            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PlayerSelector, TriggerEvent,
+            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
+            TriggerEvent,
         },
         card::{CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
@@ -229,6 +233,14 @@ pub struct ExternalDecision {
     options: Vec<MenuOption>,
     min: usize,
     max: usize,
+    trigger_confirmation: Option<TriggerConfirmation>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriggerConfirmation {
+    // A free choice to search the controller's library has no mana price.
+    mana: Option<String>,
 }
 
 /// Public IDs are what the observation uses for action focus. Native
@@ -451,6 +463,7 @@ impl Game {
             options,
             min,
             max,
+            trigger_confirmation,
         } = decision;
         let viewer = seat(position.viewer)?;
         if kind != "decision"
@@ -698,6 +711,7 @@ impl Game {
         };
         if let Some(item) = position
             .resolving
+            .as_ref()
             .filter(|item| item.kind == StackKind::Spell)
         {
             let source = map
@@ -747,6 +761,7 @@ impl Game {
                 | "orderSimultaneousSa"
                 | "playTrigger"
                 | "chooseTargetsFor"
+                | "chooseModeForAbility"
         ) {
             game.install_external_triggers(&position.pending_triggers, &map, viewer)?;
             game.flush_triggers()
@@ -755,7 +770,16 @@ impl Game {
             if !position.pending_triggers.is_empty() {
                 return Err(invalid("unexpected pending trigger batch"));
             }
-            game.external_action_space(&method, viewer, min, max, looked)?
+            if method == "confirmTrigger" {
+                game.external_trigger_confirmation(
+                    position.resolving.as_ref(),
+                    trigger_confirmation.as_ref(),
+                    &map,
+                    viewer,
+                )?
+            } else {
+                game.external_action_space(&method, viewer, min, max, looked)?
+            }
         };
         game.refresh_visible_cards();
         if space.actions.is_empty() || space.player != Some(viewer) {
@@ -767,6 +791,123 @@ impl Game {
         game.publish_action_space(space);
         game.assert_stack_consistent();
         Ok((game, map, loss))
+    }
+
+    fn external_trigger_confirmation(
+        &mut self,
+        resolving: Option<&StackItem>,
+        confirmation: Option<&TriggerConfirmation>,
+        map: &PositionIdMap,
+        viewer: PlayerId,
+    ) -> Result<ActionSpace, AgentError> {
+        let unmatched = || invalid("unmatched trigger confirmation");
+        let item = resolving
+            .filter(|item| item.kind == StackKind::Trigger && item.controller == Some(viewer.0))
+            .ok_or_else(unmatched)?;
+        let confirmation = confirmation.ok_or_else(unmatched)?;
+        let source = map
+            .card(item.source.ok_or_else(unmatched)?)
+            .map_err(|_| unmatched())?
+            .0;
+        let definition_id = self.state.source_base(source).0;
+        let face = &default_content_pack()
+            .definition(definition_id)
+            .ok_or_else(unmatched)?
+            .printed;
+        let Some(ResolvedAbility::Triggered(index)) = item.ability.as_ref().and_then(|ability| {
+            ability.resolve(
+                face,
+                item.kind,
+                &item.announced,
+                self.state.zones.zone_of(source),
+            )
+        }) else {
+            return Err(unmatched());
+        };
+        let rule = face.abilities[index].trigger_rule();
+        if rule.intervening_if.is_some() {
+            return Err(unmatched());
+        }
+        let program = rule.program.selected(&item.announced.modes);
+        // The wrapper asks before its body starts. A target clause only binds
+        // the already-announced targets, so its first instruction is still at
+        // the start of resolution.
+        let first = match program.first() {
+            Some(Effect::TargetClause { effects, .. }) => effects.first(),
+            first => first,
+        };
+        let effect = match (confirmation.mana.as_deref(), first) {
+            (
+                Some(mana),
+                Some(
+                    effect @ Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(cost),
+                        ..
+                    },
+                ),
+            ) if ability_match::mana_matches(mana, cost) => effect,
+            (None, Some(effect @ Effect::Modal(modes)))
+                if matches!(
+                    modes.modes.as_slice(),
+                    [yes, no] if no.is_empty()
+                        && matches!(yes.as_slice(), [Effect::SelectCards {
+                            from: ObjectSelector::Zone(ZoneType::Library), ..
+                        }])
+                ) =>
+            {
+                effect
+            }
+            _ => return Err(unmatched()),
+        };
+        let identity = AbilitySource::exact(source);
+        let x = i32::from(item.announced.x.unwrap_or_default());
+        let mut frame = EffectFrame {
+            source_identity: Some(identity),
+            ability_face: Some(definition_id),
+            kicked: item.announced.kicked,
+            x,
+            completion: FrameCompletion::Continue,
+            ..EffectFrame::new(viewer, Vec::new())
+        };
+        let requirements = rule.target_requirements(Some(&item.announced.modes));
+        match (
+            requirements.as_ref(),
+            item.announced.target_groups.as_slice(),
+        ) {
+            ([], []) => (),
+            ([requirement], [group])
+                if requirement.relation.is_none() && requirement.together.is_none() =>
+            {
+                let [reference] = group.as_slice() else {
+                    return Err(unmatched());
+                };
+                let target = map.target(self, *reference).map_err(|_| unmatched())?;
+                let targeting = self.targeting_source(viewer, source);
+                if !self.target_fits_clause(
+                    target,
+                    requirement,
+                    &targeting,
+                    identity,
+                    x,
+                    &frame.spent,
+                    false,
+                ) {
+                    return Err(unmatched());
+                }
+                frame.targets.push(ResolutionTarget {
+                    target,
+                    requirement: 0,
+                    legal: true,
+                    division: 0,
+                });
+            }
+            _ => return Err(unmatched()),
+        }
+        let decision = self
+            .execute_frame_effect(effect, &mut frame)
+            .ok_or_else(unmatched)?;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+        self.suspended_decision_action_space().ok_or_else(unmatched)
     }
 
     fn install_external_triggers(

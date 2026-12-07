@@ -10,7 +10,7 @@ from manabot.eval.forge.protocol import Decision, Option, Ref, Reply, Result
 from manabot.eval.forge.run import Leg, summarize
 from manabot.eval.forge.seats import heuristic_seat
 from manabot.eval.forge.translate import DecisionMetrics, translate
-from managym import ActionEnum, GameSetup, PlayerConfig
+from managym import ActionEnum, ActionSpaceEnum, GameSetup, PlayerConfig
 from managym._managym import _build_external_position
 
 
@@ -228,6 +228,72 @@ def test_translates_targeted_mode_for_waiting_trigger(positions):
     assert trigger.index == 0
     assert trigger.announced.modes == [0]
     assert trigger.announced.target_groups == [[Ref.model_validate(stomper)]]
+
+
+@pytest.mark.parametrize(
+    ("mana", "take", "expected"),
+    [
+        ("{R}", ActionEnum.PAY_COST, Reply(action="select", choices=[1])),
+        ("{R}", ActionEnum.DECLINE_CHOICE, Reply(action="select", choices=[0])),
+        (
+            "{G}",
+            None,
+            Reply(action="fallback", reason="unmatched_trigger_confirmation"),
+        ),
+    ],
+)
+def test_translates_only_the_matched_optional_trigger_payment(
+    positions, mana, take, expected
+):
+    raw = positions["stack"].model_dump()
+    raw.update(
+        method="confirmTrigger",
+        options=[],
+        min=0,
+        max=1,
+        trigger_confirmation={"mana": mana},
+    )
+    position = raw["position"]
+    viewer = position["viewer"]
+    source = next(card for card in position["cards"] if card["id"] == 68)
+    source.update(name="Frenzied Goblin", types="Creature", power=1, toughness=1)
+    position["seats"][viewer]["mana_pool"] = [8]
+    position["resolving"] = {
+        "id": 999,
+        "kind": "trigger",
+        "controller": viewer,
+        "source": {"kind": "card", "id": 68},
+        "announced": {"target_groups": [[{"kind": "card", "id": 2}]]},
+        "ability": {
+            "kind": "trigger",
+            "printed": True,
+            "trigger_mode": "Attacks",
+            "cost": None,
+            "target_group_count": 1,
+        },
+    }
+    deck = {card.name: card.count for card in smoke_fdn_deck()}
+    viewer_deck = {**deck, "Forest": deck["Forest"] - 1, "Frenzied Goblin": 1}
+    setup = GameSetup(
+        [PlayerConfig("A", deck), PlayerConfig("B", viewer_deck)],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+
+    def choose(_env, observation):
+        assert take is not None
+        space = observation.action_space
+        assert space.action_space_type == ActionSpaceEnum.PAY_OR_NOT
+        return next(
+            i for i, action in enumerate(space.actions) if action.action_type == take
+        )
+
+    metrics = DecisionMetrics()
+    assert (
+        translate(Decision.model_validate(raw), setup, choose, metrics, seed=42)
+        == expected
+    )
+    assert metrics.native_translation_errors == 0
 
 
 def test_ambiguous_cast_is_not_resolved_by_option_order(positions, setup):

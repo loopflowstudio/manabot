@@ -41,7 +41,9 @@ _TRIGGER_PLACEMENT = {
     "orderSimultaneousSa",
     "playTrigger",
     "chooseTargetsFor",
+    "chooseModeForAbility",
 }
+_TRIGGER_CONFIRMATION = "confirmTrigger"
 _CAST_ROUTES = {"hand": 1, "flashback": 4}
 _COMBAT = {
     "declareAttackers": (S.DECLARE_ATTACKER, A.DECLARE_ATTACKER),
@@ -457,6 +459,25 @@ def _place_triggers(
     raise CannotTranslate("continuation_limit")
 
 
+def _confirm_trigger(
+    prompt: Decision, env: Env, observation: Observation, choose: Choose
+) -> Reply:
+    space = observation.action_space
+    confirmation = prompt.trigger_confirmation
+    if confirmation is None:
+        raise CannotTranslate("unmatched_trigger_confirmation")
+    if confirmation.mana is None and space.action_space_type == S.MODAL:
+        _, action = _choose(choose, env, observation, prompt.position.viewer)
+        if action.action_type == A.CHOOSE_MODE and action.mode_index in (0, 1):
+            return Reply(action="select", choices=[int(action.mode_index == 0)])
+    elif space.action_space_type == S.PAY_OR_NOT and all(
+        action.action_type in (A.PAY_COST, A.DECLINE_CHOICE) for action in space.actions
+    ):
+        _, action = _choose(choose, env, observation, prompt.position.viewer)
+        return Reply(action="select", choices=[int(action.action_type == A.PAY_COST)])
+    raise CannotTranslate("unmatched_trigger_confirmation")
+
+
 def _combat(
     prompt: Decision,
     env: Env,
@@ -641,6 +662,7 @@ def translate(
         *_COMBAT,
         *_SELECTION,
         *_TRIGGER_PLACEMENT,
+        _TRIGGER_CONFIRMATION,
     }:
         return Reply(action="fallback", reason="unsupported_prompt")
     try:
@@ -657,6 +679,11 @@ def translate(
             return Reply(
                 action="fallback", reason=str(error).split(": ", 1)[1].replace(" ", "_")
             )
+        if (
+            prompt.method == _TRIGGER_CONFIRMATION
+            and str(error) == "external position: unmatched trigger confirmation"
+        ):
+            return Reply(action="fallback", reason="unmatched_trigger_confirmation")
         metrics.native_translation_errors += 1
         return Reply(action="fallback", reason="position_rejected")
     metrics.rebuilt_prompts += 1
@@ -682,6 +709,8 @@ def translate(
             )
         if prompt.method in _TRIGGER_PLACEMENT:
             return _place_triggers(prompt, env, observation, ids, choose)
+        if prompt.method == _TRIGGER_CONFIRMATION:
+            return _confirm_trigger(prompt, env, observation, choose)
         if prompt.method in _COMBAT:
             return _combat(prompt, env, observation, ids, choose, metrics)
         if prompt.method == "mulliganKeepHand":

@@ -120,6 +120,7 @@ impl ExternalDecision {
             options,
             min,
             max,
+            trigger_confirmation: None,
         })
     }
 }

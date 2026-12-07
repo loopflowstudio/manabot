@@ -156,6 +156,10 @@ class Option(Wire):
     cast_route: Literal["hand", "flashback", "unsupported"] | None = None
 
 
+class TriggerConfirmation(Wire):
+    mana: str | None
+
+
 class Decision(Wire):
     type: Literal["decision"]
     method: str
@@ -163,6 +167,7 @@ class Decision(Wire):
     options: list[Option]
     min: int
     max: int
+    trigger_confirmation: TriggerConfirmation | None = None
 
 
 class Reply(Wire):
