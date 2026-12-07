@@ -1137,6 +1137,8 @@ pub enum ContextRead {
     AnnouncedX,
     /// Object or player attached to the ability's source.
     SourceAttachment,
+    /// State recorded for the source, such as linked exile, choices or combat damage.
+    SourceRecordedState,
     /// The exact appearance that supplied the ability.
     SourceObject,
     /// A characteristic of the source other than power, read as it last
@@ -4534,6 +4536,10 @@ impl ObjectSelector {
             Self::Triggering => read == ContextRead::TriggeringObject,
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
             Self::Attached => read == ContextRead::SourceAttachment,
+            Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
+            Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => {
+                read == ContextRead::SourceRecordedState && spec.exiled_with_source
+            }
             Self::This => read == ContextRead::SourceObject,
             Self::Remembered => read == ContextRead::Remembered,
             Self::Selected => read == ContextRead::Selected,
@@ -4542,19 +4548,29 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
+                controller,
                 except,
                 exact_mana_value,
                 max_mana_value,
                 ..
             } => {
-                matches!(
-                    (read, except),
-                    (ContextRead::TriggeringObject, Some(Except::Triggering))
-                        | (ContextRead::Remembered, Some(Except::Remembered))
-                ) || [exact_mana_value, max_mana_value]
-                    .into_iter()
-                    .flatten()
-                    .any(|value| value.reads(read))
+                (read == ContextRead::SourceRecordedState
+                    && matches!(
+                        controller,
+                        Some(
+                            BoundController::ChosenPlayer
+                                | BoundController::DamagedBySourceInCombat
+                        )
+                    ))
+                    || matches!(
+                        (read, except),
+                        (ContextRead::TriggeringObject, Some(Except::Triggering))
+                            | (ContextRead::Remembered, Some(Except::Remembered))
+                    )
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.reads(read))
             }
             Self::Chosen {
                 except: Some(Except::Triggering),
@@ -4707,6 +4723,19 @@ impl Effect {
         match self {
             Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
                 read == ContextRead::TriggeringObject
+            }
+            Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
+                read == ContextRead::SourceRecordedState
+            }
+            Self::MayCast(CastWindow {
+                from: CastFrom::ExiledWithSource,
+                ..
+            }) if read == ContextRead::SourceRecordedState => true,
+            Self::TargetClause { requirement, .. }
+                if read == ContextRead::SourceRecordedState
+                    && requirement.spec.exiled_with_source =>
+            {
+                true
             }
             Self::ApplyContinuous { modification, .. } => modification_reads(modification),
             Self::Move {
@@ -6011,6 +6040,7 @@ impl EffectValue {
                 read == ContextRead::SourceLki
             }
             Self::X => read == ContextRead::AnnouncedX,
+            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment

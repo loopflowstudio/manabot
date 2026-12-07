@@ -1882,14 +1882,15 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   values, modal casts, multi-ability permanents, printed Crew and alternate
   cast zones such as Flashback. Native trigger placement drives simultaneous
   ordering and targeting, including printed trigger modes offered separately.
-  On resolution, matching optional triggers can ask the policy whether to pay
-  a mana cost or search its own library. Forge handles the resulting payment
-  or library card selection. Surveil bridges card selection and top-of-library
-  ordering. Forge's AI acts for Manabot on prompts
-  that cannot be represented viewer-safely or matched unambiguously, including
-  opponent-library searches, unmatched pending triggers or targets,
-  `allowRepeat` multi-mode choices, copy retargeting and exotic pile or type
-  prompts. Each fallback records the method, card, phase and reason.
+  At the start of resolution, matching optional triggers can ask the policy
+  whether to pay a mana cost or search its own library. Forge handles the
+  resulting payment or library card selection. Surveil bridges card selection
+  and top-of-library ordering. Forge's AI handles granted exile plays,
+  resolution-time color choices, nontrivial combat damage assignments and
+  other prompts without a viewer-safe native match, including opponent-library
+  searches, unmatched pending triggers or targets, `allowRepeat` multi-mode
+  choices and copy retargeting. Each fallback records the method, card, phase
+  and reason.
   `fallback_rate` divides fallbacks by accepted decisions plus fallbacks. Read
   `fallbacks_per_game` and `zero_fallback_win_rate` alongside the score. Empty
   priority windows (`auto_pass_no_options`) are counted separately.
@@ -1904,9 +1905,12 @@ Any mismatch indicates a wrong ability match rather than an opaque stub.
   groups, kicker, X value and chosen modes. Rebuilt non-spell stack items
   (activated and triggered abilities) resolve to an executable native printed
   ability on the source card only when the match is unique and
-  provenance-complete. This includes intrinsic Crew and Prowess on the original
-  printing. Granted abilities, effect-card abilities, other keyword-derived
-  abilities and items with ambiguous or incomplete provenance stay opaque.
+  the snapshot contains the state its resolution needs. This includes intrinsic
+  Crew and Prowess on the original printing. Granted abilities, effect-card
+  abilities, other keyword-derived abilities and ambiguous matches stay opaque.
+  So do abilities that read missing facts such as the triggering event, costs
+  already paid, or state recorded by the source, such as cards exiled with Koh,
+  the Face Stealer.
   `rebuilt_stack_executable_rate` reports the fraction of
   distinct non-spell Forge stack items per game resolved to executable native
   abilities (`rebuilt_stack_executable / rebuilt_stack_non_spell_total`).

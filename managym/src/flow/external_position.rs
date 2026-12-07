@@ -2049,6 +2049,16 @@ mod tests {
                 None,
                 [20, 20],
             ),
+            (
+                "Koh, the Face Stealer",
+                serde_json::json!({
+                    "kind": "ability", "printed": true, "cost": {"mana": "", "tap": false},
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
         ] {
             let mut setup = setup();
             let mut decision = fixture().remove("stack").unwrap();
@@ -2068,12 +2078,14 @@ mod tests {
             let identity: AbilityRef = serde_json::from_value(identity).unwrap();
             source.zone = ZoneType::Battlefield;
             let item = &mut decision.position.stack[0];
+            let item_id = item.id;
             item.kind = identity.kind;
             item.ability = Some(identity);
             item.announced.target_groups = targets;
 
             let (mut game, _, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
-            assert_eq!(loss.opaque_stack_ids.is_empty(), index.is_some());
+            let expected_opaque = index.is_none().then_some(item_id);
+            assert_eq!(loss.opaque_stack_ids, expected_opaque.as_slice(), "{name}");
             if let Some(index) = index {
                 let observation = Observation::try_new(&game, []).unwrap();
                 assert_eq!(

@@ -292,6 +292,7 @@ fn provenance_complete(
         ContextRead::TriggeringEventValue,
         ContextRead::TriggeringSpellManaSources,
         ContextRead::SourceAttachment,
+        ContextRead::SourceRecordedState,
     ]
     .into_iter()
     .any(&reads)
