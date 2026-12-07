@@ -1735,7 +1735,6 @@ impl Game {
         let mut followups = Vec::new();
         let mut died = Vec::new();
         let mut deaths = Vec::new();
-        let mut entered: Vec<(ObjectId, Option<ZoneType>)> = Vec::new();
         let mut destroyed = Vec::new();
         let mut shuffles = Vec::new();
         let mut fixed_arrivals = Vec::new();
@@ -1962,7 +1961,6 @@ impl Game {
             }
             if result.committed {
                 if let ProposedEvent::ZoneMove {
-                    from,
                     to: ZoneType::Battlefield,
                     entry,
                     ..
@@ -1970,11 +1968,6 @@ impl Game {
                 {
                     let arrival = result.arrivals().next();
                     entering_blocks.extend(entry.blocked_attacker.zip(arrival));
-                    if *from != Some(ZoneType::Battlefield) {
-                        if let Some(arrival) = arrival {
-                            entered.push((arrival, *from));
-                        }
-                    }
                 }
                 // "When you do" fires only if the replaced move happened.
                 if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
@@ -2170,23 +2163,6 @@ impl Game {
         }
         if !deaths.is_empty() {
             self.emit_trigger_event(GameEvent::DeathBatch { deaths });
-        }
-        if !entered.is_empty() {
-            let entries: Vec<_> = entered
-                .into_iter()
-                .filter_map(|(object, from)| {
-                    let permanent = self.state.permanent_of(object)?;
-                    let controller = self.state.permanents[permanent].as_ref()?.controller;
-                    Some(crate::flow::event::BattlefieldEntry {
-                        object,
-                        from,
-                        controller,
-                    })
-                })
-                .collect();
-            if !entries.is_empty() {
-                self.emit_trigger_event(GameEvent::EnterBatch { entries });
-            }
         }
         if !destroyed.is_empty() {
             self.presentation_destroyed(&destroyed);

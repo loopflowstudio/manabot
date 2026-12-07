@@ -1020,9 +1020,9 @@ impl Game {
                     }
                 }
             }
-            for event in events {
+            for event in &events {
                 let waiting = self.state.pending_triggers.len();
-                match (&event, before) {
+                match (event, before) {
                     (
                         GameEvent::CardMoved {
                             from: Some(ZoneType::Battlefield),
@@ -1031,18 +1031,18 @@ impl Game {
                         Some(before),
                     ) => {
                         let after = self.indexed_sources(EventKinds::of(event.kind()));
-                        self.check_triggers_for_event(&event, &after, Some(before));
+                        self.check_triggers_for_event(event, &after, Some(before));
                     }
                     (
                         GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
                         Some(before),
                     ) => {
-                        self.check_triggers_for_event(&event, before, None);
+                        self.check_triggers_for_event(event, before, None);
                     }
                     (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
                         // CR 603.10d: abilities that trigger when a player loses control of
                         // a permanent look back to the board immediately before the change.
-                        let after = self.trigger_ability_sources(&event);
+                        let after = self.trigger_ability_sources(event);
                         let before_control: Vec<_> = after
                             .iter()
                             .cloned()
@@ -1056,16 +1056,74 @@ impl Game {
                                 source
                             })
                             .collect();
-                        self.check_triggers_for_event(&event, &after, Some(&before_control));
+                        self.check_triggers_for_event(event, &after, Some(&before_control));
                     }
                     _ => {
-                        let sources = self.trigger_ability_sources(&event);
-                        self.check_triggers_for_event(&event, &sources, None);
+                        let sources = self.trigger_ability_sources(event);
+                        self.check_triggers_for_event(event, &sources, None);
                     }
                 }
-                self.presentation_triggers(&event, waiting);
+                self.presentation_triggers(event, waiting);
             }
+            self.check_enter_batch_triggers(&events);
         }
+    }
+
+    /// "Whenever one or more ... enter" counts one event per simultaneous
+    /// battlefield-entry batch (CR 603.2c). Derived on demand here so boards
+    /// with no `EnterBatch` watcher pay zero per-ETB allocation or trigger-scan
+    /// overhead.
+    fn check_enter_batch_triggers(&mut self, events: &[GameEvent]) {
+        if !events.iter().any(|event| {
+            matches!(
+                event,
+                GameEvent::CardMoved {
+                    from,
+                    to: ZoneType::Battlefield,
+                    ..
+                } if *from != Some(ZoneType::Battlefield)
+            )
+        }) {
+            return;
+        }
+        let sources = self.indexed_sources(EventKinds::of(EventKind::EnterBatch));
+        let has_delayed = self.state.delayed_triggers.iter().any(|t| {
+            matches!(
+                &t.event,
+                DelayedTriggerEvent::Whenever(condition)
+                    if condition_event_kinds(condition).contains(EventKind::EnterBatch)
+            )
+        });
+        if sources.is_empty() && !has_delayed {
+            return;
+        }
+        let entries: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CardMoved {
+                    object_id,
+                    from,
+                    to: ZoneType::Battlefield,
+                    ..
+                } if *from != Some(ZoneType::Battlefield) => {
+                    let permanent = self.state.permanent_of(*object_id)?;
+                    let controller = self.state.permanents[permanent].as_ref()?.controller;
+                    Some(crate::flow::event::BattlefieldEntry {
+                        object: *object_id,
+                        from: *from,
+                        controller,
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        if entries.is_empty() {
+            return;
+        }
+        let waiting = self.state.pending_triggers.len();
+        let event = GameEvent::EnterBatch { entries };
+        self.check_triggers_for_event(&event, &sources, None);
+        self.presentation_triggers(&event, waiting);
     }
 
     /// “Whenever this deals damage” counts one hit across simultaneous recipients.
