@@ -737,6 +737,7 @@ fn abigale_poet_laureate() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::creature(),
                     targets: managym_state::ability::SpellTargetFilter::Any,
@@ -832,6 +833,7 @@ fn emeritus_of_conflict() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: Default::default(),
                     targets: managym_state::ability::SpellTargetFilter::Any,
@@ -1001,6 +1003,7 @@ fn biblioplex_tomekeeper() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::Prepare {
                         what: ObjectSelector::Target(TargetSpec::creature()),

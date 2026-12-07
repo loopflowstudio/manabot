@@ -672,6 +672,7 @@ enum CastAim {
 impl CastAim {
     fn for_trigger(trigger: &TriggerCondition) -> Option<Self> {
         let TriggerCondition::Casts {
+            owner: _,
             who: Actor::You,
             predicate,
             nth: None,
@@ -788,7 +789,7 @@ impl CastWindow {
         };
         // The prop is one unrestricted cast, with no matching target or
         // earlier cast required.
-        matches!(event.as_ref(), TriggerCondition::Casts {
+        matches!(event.as_ref(), TriggerCondition::Casts { owner: _,
             who: Actor::You, predicate, nth: None, targets,
         } if *predicate == CardPredicate::default() && targets.is_any())
         .then_some(window)
@@ -1611,6 +1612,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             needs.extend(CastAim::for_trigger(event).map(Need::TargetedCast));
             match event {
                 TriggerCondition::Casts {
+                    owner: _,
                     who,
                     predicate,
                     nth: None,
@@ -1732,6 +1734,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     needs.push(Need::CastChosenColor(*who));
                 }
                 TriggerCondition::Casts {
+                    owner: _,
                     who: Actor::You,
                     predicate,
                     nth: None,

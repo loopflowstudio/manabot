@@ -3196,6 +3196,7 @@ fn madame_hydra() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::subtype("Villain"),
                     nth: None,
@@ -3386,6 +3387,7 @@ fn quake_agent_of_shield() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,
@@ -4993,6 +4995,7 @@ fn trigger(condition: TriggerCondition, effects: Vec<Effect>) -> Ability {
 
 fn casts_spell_targeting_your_creature() -> TriggerCondition {
     TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,

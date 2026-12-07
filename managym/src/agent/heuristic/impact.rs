@@ -1170,6 +1170,7 @@ fn observed_predicate_atoms(
         subtypes_any,
         colors_any,
         no_abilities,
+        has_flashback,
         even_mana_value,
         supertype,
         any_of: _,
@@ -1196,6 +1197,7 @@ fn observed_predicate_atoms(
         || !subtypes_any.is_empty()
         || !colors_any.is_empty()
         || *no_abilities
+        || *has_flashback
         || *no_counters
         || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);

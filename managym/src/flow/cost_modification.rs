@@ -284,7 +284,8 @@ impl Game {
         // CR 601.2h applies spending permissions after settling the total.
         let route_spending = self
             .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms.spending);
+            .and_then(|permission| permission.terms.spending)
+            .or(cast.spending);
         if board.static_kinds.spell_spending
             && self.has_functioning_static(Some(player), |source, ability| {
                 matches!(ability, StaticAbility::SpendAnyManaToCast(predicate)

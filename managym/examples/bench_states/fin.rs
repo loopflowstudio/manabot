@@ -396,7 +396,7 @@ fn offer(env: &mut Env, name: &str, ability: usize) -> Option<usize> {
 }
 
 /// The decision after activating ability `ability` of a permanent named `name`.
-fn activate(root: &Env, name: &str, ability: usize) -> Env {
+pub(super) fn activate(root: &Env, name: &str, ability: usize) -> Env {
     let mut env = root.fork().unwrap();
     let index = offer(&mut env, name, ability)
         .unwrap_or_else(|| panic!("{name} offers no ability {ability}"));
