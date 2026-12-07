@@ -304,6 +304,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "mana_taps",
         "opponent_memory",
         "search_beta_and_heuristic",
+        "search_exit",
         "search_filtering",
         "search_ladder",
         "search_sweep",
