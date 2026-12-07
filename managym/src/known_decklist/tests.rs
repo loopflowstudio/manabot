@@ -8,7 +8,8 @@ use crate::{
     cards::{deck_admission::deck_definition, world_pool},
     flow::{
         decision::{
-            CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain, SelectionOrigin,
+            CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain,
+            SelectionOrigin,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
