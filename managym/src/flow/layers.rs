@@ -2451,41 +2451,73 @@ struct LayerValueEnv<'a, 'live, 'seeds, I> {
     counts: Option<&'a ControlledCounts>,
 }
 
-impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
-    fn push_target_instructions(
-        &self,
-        plan: &SourcePlan,
-        layer: Layer,
-        target: PermanentId,
-        out: &mut Vec<Instruction>,
-    ) {
-        let resolve = |n| evaluate_value(self, n);
-        for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
-            if *part_layer != layer {
-                continue;
+/// Target-independent resolved parts of one `(SourcePlan, Layer)` pair,
+/// computed lazily on the first matching recipient. `None` marks a part whose
+/// `EffectValue` reads `ObjectSelector::Affected` and must be evaluated per
+/// target.
+enum PlanLayerParts {
+    Uninit,
+    Empty,
+    One(usize, Option<ResolvedValue>),
+    Many(Vec<(usize, Option<ResolvedValue>)>),
+}
+
+impl PlanLayerParts {
+    fn push_part(&mut self, part: usize, value: Option<ResolvedValue>) {
+        match self {
+            Self::Uninit | Self::Empty => *self = Self::One(part, value),
+            Self::One(first_part, first_value) => {
+                *self = Self::Many(vec![(*first_part, *first_value), (part, value)]);
             }
-            let value = match op {
-                Operation::Modify(Modification::Control) => ResolvedValue::Control(self.controller),
-                Operation::Control(player) => ResolvedValue::Control(*player),
-                Operation::Modify(Modification::SetBasePt { power, toughness }) => {
-                    ResolvedValue::SetBasePt {
-                        power: power.as_ref().map(resolve),
-                        toughness: toughness.as_ref().map(resolve),
-                    }
+            Self::Many(entries) => entries.push((part, value)),
+        }
+    }
+}
+
+fn operation_reads_affected(op: &Operation) -> bool {
+    match op {
+        Operation::Modify(Modification::SetBasePt { power, toughness }) => {
+            power.as_ref().is_some_and(|v| v.needs().affected)
+                || toughness.as_ref().is_some_and(|v| v.needs().affected)
+        }
+        Operation::Modify(Modification::ModifyPt { power, toughness }) => {
+            power.needs().affected || toughness.needs().affected
+        }
+        _ => false,
+    }
+}
+
+impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
+    fn resolve_operation(&self, op: &Operation) -> ResolvedValue {
+        let resolve = |n| evaluate_value(self, n);
+        match op {
+            Operation::Modify(Modification::Control) => ResolvedValue::Control(self.controller),
+            Operation::Control(player) => ResolvedValue::Control(*player),
+            Operation::Modify(Modification::SetBasePt { power, toughness }) => {
+                let p = power.as_ref().map(resolve);
+                let t = if toughness == power {
+                    p
+                } else {
+                    toughness.as_ref().map(resolve)
+                };
+                ResolvedValue::SetBasePt {
+                    power: p,
+                    toughness: t,
                 }
-                Operation::Modify(Modification::ModifyPt { power, toughness }) => {
-                    ResolvedValue::ModifyPt {
-                        power: resolve(power),
-                        toughness: resolve(toughness),
-                    }
+            }
+            Operation::Modify(Modification::ModifyPt { power, toughness }) => {
+                let p = resolve(power);
+                let t = if toughness == power {
+                    p
+                } else {
+                    resolve(toughness)
+                };
+                ResolvedValue::ModifyPt {
+                    power: p,
+                    toughness: t,
                 }
-                _ => ResolvedValue::None,
-            };
-            out.push(Instruction {
-                target,
-                part,
-                value,
-            });
+            }
+            _ => ResolvedValue::None,
         }
     }
 
@@ -2596,15 +2628,19 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 }
                 if bound.is_none() {
                     for (zone, owner) in clause.public_zone_seats(controller) {
+                        let mut predicates = clause.zone_predicates(zone, controller, owner);
+                        let Some(first) = predicates.next() else {
+                            continue;
+                        };
+                        let first_matcher = self.card_matcher(first);
+                        let rest: Vec<_> = predicates.map(|p| self.card_matcher(p)).collect();
                         for card in game.state.zone_cards(zone, owner) {
                             if eval.input.departed_zone(zone, card) {
                                 continue;
                             }
                             let object = game.state.object_of(card);
                             if !is_source(object)
-                                && clause
-                                    .zone_predicates(zone, controller, owner)
-                                    .any(|predicate| self.card_matcher(predicate)(object))
+                                && (first_matcher(object) || rest.iter().any(|m| m(object)))
                                 && super::value::matches_mana_value(exact, max, || {
                                     i32::from(game.object_mana_value(object))
                                 })
@@ -3070,15 +3106,56 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
             },
         };
-        let push_target = |controller, id, out: &mut Vec<Instruction>| {
-            let env = LayerValueEnv {
-                eval: self,
-                source: Some(source),
-                controller,
-                affected: Some(self.input.permanent(id).object),
-                counts,
+        let mut cached = PlanLayerParts::Uninit;
+        let mut push_target = |controller, id, out: &mut Vec<Instruction>| {
+            if matches!(cached, PlanLayerParts::Uninit) {
+                let mut resolved = PlanLayerParts::Empty;
+                let shared_env = LayerValueEnv {
+                    eval: self,
+                    source: Some(source),
+                    controller,
+                    affected: None,
+                    counts,
+                };
+                for (part, (part_layer, op)) in plan.parts.iter().enumerate() {
+                    if *part_layer != layer {
+                        continue;
+                    }
+                    let value = if operation_reads_affected(op) {
+                        None
+                    } else {
+                        Some(shared_env.resolve_operation(op))
+                    };
+                    resolved.push_part(part, value);
+                }
+                cached = resolved;
+            }
+            let emit = |part: usize, value: Option<ResolvedValue>, out: &mut Vec<Instruction>| {
+                let value = value.unwrap_or_else(|| {
+                    let env = LayerValueEnv {
+                        eval: self,
+                        source: Some(source),
+                        controller,
+                        affected: Some(self.input.permanent(id).object),
+                        counts,
+                    };
+                    env.resolve_operation(&plan.parts[part].1)
+                });
+                out.push(Instruction {
+                    target: id,
+                    part,
+                    value,
+                });
             };
-            env.push_target_instructions(plan, layer, id, out);
+            match &cached {
+                PlanLayerParts::Uninit | PlanLayerParts::Empty => {}
+                PlanLayerParts::One(part, value) => emit(*part, *value, out),
+                PlanLayerParts::Many(parts) => {
+                    for &(part, value) in parts {
+                        emit(part, value, out);
+                    }
+                }
+            }
         };
         if let Some(targets) = bound_targets {
             if targets.is_empty() {
@@ -4534,4 +4611,71 @@ fn effect_value_respects_layer_bindings() {
     assert_read_availability(&env, ValueNeeds::SOURCE.union(ValueNeeds::AFFECTED));
     assert_eq!(read_value(&env, &ObjectSelector::Affected.count()), Some(1));
     assert_eq!(read_value(&env, &ObjectSelector::Triggering.count()), None);
+}
+
+#[cfg(test)]
+#[test]
+fn hoisted_and_affected_pt_statics_preserve_per_target_characteristics() {
+    use crate::state::player::PlayerConfig;
+    use std::collections::BTreeMap;
+
+    let player = PlayerId(0);
+    let deck = BTreeMap::from([
+        ("Cid, Timeless Artificer".into(), 4),
+        ("Diligent Zookeeper".into(), 4),
+        ("Scorpion Sentinel".into(), 4),
+        ("Toxrill, the Corrosive".into(), 4),
+        ("Gray Ogre".into(), 4),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck.clone()),
+            PlayerConfig::new("p1", deck),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    game.scenario_clear_hand(player);
+
+    // 1 Cid on board + 2 Cids in graveyard => +3/+3 to Artifact creatures you control.
+    game.scenario_force_battlefield(player, "Cid, Timeless Artificer", true)
+        .unwrap();
+    let library_cids: Vec<_> = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, player)
+        .iter()
+        .copied()
+        .filter(|&object| game.state[object].name == "Cid, Timeless Artificer")
+        .take(2)
+        .collect();
+    assert_eq!(library_cids.len(), 2);
+    for object in library_cids {
+        game.state.place_object(object, player, ZoneType::Graveyard);
+    }
+    // Diligent Zookeeper reads `ObjectSelector::Affected` (distinct creature types).
+    game.scenario_force_battlefield(player, "Diligent Zookeeper", true)
+        .unwrap();
+
+    let sentinel_a = game
+        .scenario_force_battlefield(player, "Scorpion Sentinel", true)
+        .unwrap();
+    let sentinel_b = game
+        .scenario_force_battlefield(player, "Scorpion Sentinel", true)
+        .unwrap();
+    let toxrill = game
+        .scenario_force_battlefield(player, "Toxrill, the Corrosive", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+
+    // Scorpion Sentinel (1/4 Robot Scorpion, 2 types): +3/+3 (Cid) + +2/+2 (Zookeeper) = 6/9.
+    assert_eq!(game.characteristics(sentinel_a).pt(), (6, 9));
+    assert_eq!(game.characteristics(sentinel_b).pt(), (6, 9));
+    // Toxrill (7/7 Slug Horror, 2 types): +0/+0 (Cid) + +2/+2 (Zookeeper) = 9/9.
+    assert_eq!(game.characteristics(toxrill).pt(), (9, 9));
+    // Gray Ogre (2/2 Ogre, 1 type): +0/+0 (Cid) + +1/+1 (Zookeeper) = 3/3.
+    assert_eq!(game.characteristics(ogre).pt(), (3, 3));
 }
