@@ -26,7 +26,7 @@ pub(super) use profile::BoardArithmeticProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
     borrow::{Borrow, Cow},
-    cell::RefCell,
+    cell::{LazyCell, RefCell},
     collections::VecDeque,
     num::NonZeroUsize,
     sync::Arc,
@@ -64,6 +64,7 @@ use crate::{
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
         permanent::{CounterKind, EntryChoice},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -3997,9 +3998,13 @@ impl Game {
         let limits = self.activation_limits(player);
         let triggers = self.mana_triggers();
         let board = self.layer_board();
+        let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
         self.iter_battlefield_permanents(player)
             .filter_map(|permanent| {
                 let raw = board.get(permanent)?;
+                let multiplier = LazyCell::new(|| {
+                    self.matching_tap_multiplier(permanent, &board, multipliers.iter().copied())
+                });
                 let characteristics = self.finalized_view(&board, player, permanent, raw);
                 let source = self.state.permanents[permanent].as_ref().unwrap();
                 // A source that lost its abilities offers no zero-mana tap.
@@ -4016,7 +4021,11 @@ impl Game {
                     && self.activations_prohibited(permanent);
                 let (fixed, fixed_choice) =
                     if can_tap && !prohibited && !characteristics.mana_abilities.is_empty() {
-                        self.fixed_tap_payment(player, permanent, &characteristics, &triggers)
+                        Self::fixed_tap_payment(
+                            &characteristics,
+                            *multiplier,
+                            &self.tap_bonuses(&triggers, player, permanent),
+                        )
                     } else {
                         (None, None)
                     };
@@ -4044,7 +4053,7 @@ impl Game {
                         if tap_source {
                             let bonuses = self.tap_bonuses(&triggers, player, permanent);
                             automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
-                            let factor = self.tap_multiplier(player, permanent);
+                            let factor = *multiplier;
                             outputs = outputs.iter().map(|output| output.times(factor)).collect();
                             outputs = production_alternatives(outputs, &bonuses);
                         }
@@ -6440,21 +6449,18 @@ impl Game {
     /// A tap's deterministic output or, if a bonus opens a choice, the
     /// activation the search must include in a witness.
     fn fixed_tap_payment(
-        &self,
-        player: PlayerId,
-        permanent: PermanentId,
         view: &Characteristics,
-        triggers: &[ManaTrigger],
+        multiplier: u8,
+        bonuses: &[TriggeredManaOutput],
     ) -> (Option<Mana>, Option<ManaActivation>) {
-        let bonuses = self.tap_bonuses(triggers, player, permanent);
-        let output = fixed_output(view).times(self.tap_multiplier(player, permanent));
+        let output = fixed_output(view).times(multiplier);
         if bonuses.is_empty() {
             return (Some(output), None);
         }
         let has_choice = bonuses
             .iter()
             .any(|bonus| bonus.alternatives(&output).len() > 1);
-        let mut outputs = production_alternatives(vec![output], &bonuses);
+        let mut outputs = production_alternatives(vec![output], bonuses);
         if !has_choice {
             return (outputs.pop(), None);
         }
@@ -6585,27 +6591,51 @@ impl Game {
     /// `permanent` for mana meets (CR 614.1): Nyxbloom Ancient's triple,
     /// compounding across copies. Bonus mana added afterward is never scaled.
     pub(crate) fn tap_multiplier(&self, producer: PlayerId, permanent: PermanentId) -> u8 {
-        if !self.with_layer_board(|board| board.arithmetic.mana_multipliers) {
-            return 1;
-        }
-        self.functioning_replacements(None)
-            .filter_map(|(_, controller, _, effect)| match effect {
+        self.with_layer_board(|board| {
+            self.matching_tap_multiplier(permanent, board, self.tap_multipliers(producer, board))
+        })
+    }
+
+    /// Replacements that apply to this producer, before matching the tapped permanent.
+    fn tap_multipliers(
+        &self,
+        producer: PlayerId,
+        board: &LayerBoard,
+    ) -> impl Iterator<Item = (&CardPredicate, u8)> {
+        board
+            .arithmetic
+            .mana_multipliers
+            .then(|| self.functioning_replacements(None))
+            .into_iter()
+            .flatten()
+            .filter_map(move |(_, controller, _, effect)| match effect {
                 ReplacementEffect::MultiplyTappedMana {
                     who,
                     predicate,
                     multiplier,
-                } if who.includes(controller, producer)
-                    && self.permanent_matches_predicate(
-                        permanent,
-                        predicate,
-                        Asker::SourceNotKept,
-                    ) =>
-                {
-                    Some(*multiplier)
-                }
+                } if who.includes(controller, producer) => Some((predicate, *multiplier)),
                 _ => None,
             })
-            .fold(1u8, |total, multiplier| total.saturating_mul(multiplier))
+    }
+
+    fn matching_tap_multiplier<'a>(
+        &self,
+        permanent: PermanentId,
+        board: &LayerBoard,
+        multipliers: impl Iterator<Item = (&'a CardPredicate, u8)>,
+    ) -> u8 {
+        multipliers
+            .filter(|(predicate, _)| {
+                self.permanent_matches_predicate_on_board(
+                    permanent,
+                    predicate,
+                    Asker::SourceNotKept,
+                    board,
+                )
+            })
+            .fold(1u8, |total, (_, multiplier)| {
+                total.saturating_mul(multiplier)
+            })
     }
 
     /// The triggered mana abilities that `producer` tapping a permanent
@@ -7340,15 +7370,22 @@ impl Game {
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
         let mut total = Mana::default();
         let triggers = self.mana_triggers();
-        for (permanent_id, view) in self.layer_views(self.iter_battlefield_permanents(player)) {
+        let board = self.layer_board();
+        let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
+        for permanent_id in self.iter_battlefield_permanents(player) {
+            let Some(view) = board.get(permanent_id) else {
+                continue;
+            };
             if view.mana_abilities.is_empty()
                 || !self.permanent_can_pay_tap_cost(permanent_id)
                 || self.activations_prohibited(permanent_id)
             {
                 continue;
             }
-            if let (Some(mana), _) = self.fixed_tap_payment(player, permanent_id, &view, &triggers)
-            {
+            let multiplier =
+                self.matching_tap_multiplier(permanent_id, &board, multipliers.iter().copied());
+            let bonuses = self.tap_bonuses(&triggers, player, permanent_id);
+            if let (Some(mana), _) = Self::fixed_tap_payment(view, multiplier, &bonuses) {
                 total.add(&mana);
             }
         }

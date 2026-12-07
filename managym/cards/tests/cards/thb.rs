@@ -164,6 +164,35 @@ fn nyxbloom_ancient_only_triples_its_controllers_mana() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
 
+/// A Forest can pay {2}{R} with Chromatic Lantern's grant while its
+/// controller has Nyxbloom. Removing that Nyxbloom in a fork leaves only
+/// the opponent's replacement, so the same Forest produces one mana.
+#[test]
+fn nyxbloom_payment_offer_follows_the_replacement_in_each_game() {
+    use crate::support::game::{five_color_unfunded_setup, move_card, move_to_hand};
+    use crate::support::inspect::{can_cast, card_of};
+    use managym::state::{game_object::PlayerId, mana::Mana, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Chromatic Lantern", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Nyxbloom Ancient");
+    let nyxbloom = s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let source = card_of(&s, nyxbloom);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    assert!(can_cast(&s, ogre));
+
+    let mut fork = s.clone();
+    move_card(&mut fork, source, ZoneType::Graveyard);
+    fork.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&fork, ogre));
+    assert_eq!(fork.game().producible_mana(PlayerId(0)), Mana::parse("G"));
+    assert_eq!(s.game().producible_mana(PlayerId(0)), Mana::parse("GGG"));
+}
+
 /// CR 614.1: two Nyxbloom Ancients multiply, so one Forest taps for nine.
 #[test]
 fn two_nyxbloom_ancients_multiply_a_tap_ninefold() {
