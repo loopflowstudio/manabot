@@ -241,28 +241,37 @@ fn mimic_vat() -> CardDefinition {
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![
-            Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
-            Effect::If {
-                condition: Condition::compare(
-                    ObjectSelector::CreatedThisWay.count(),
-                    CompareOp::Gt,
-                    0,
-                ),
-                then: vec![
-                    Effect::ApplyContinuous {
-                        affected: ObjectSelector::CreatedThisWay,
-                        modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        duration: EffectDuration::Indefinite,
-                    },
-                    Effect::at_next_end_step(
-                        ObjectSelector::CreatedThisWay,
-                        vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+        effects: vec![Effect::select_cards(
+            ObjectSelector::ExiledWithSource,
+            CardPredicate::default(),
+            1,
+            1.into(),
+            vec![
+                Effect::create_token_copies(ObjectSelector::Selected, 1),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::CreatedThisWay.count(),
+                        CompareOp::Gt,
+                        0,
                     ),
-                ],
-                otherwise: vec![],
-            },
-        ],
+                    then: vec![
+                        Effect::ApplyContinuous {
+                            affected: ObjectSelector::CreatedThisWay,
+                            modification: Modification::AddKeywords(Keywords::of(&[
+                                Keyword::Haste,
+                            ])),
+                            duration: EffectDuration::Indefinite,
+                        },
+                        Effect::at_next_end_step(
+                            ObjectSelector::CreatedThisWay,
+                            vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+                        ),
+                    ],
+                    otherwise: vec![],
+                },
+            ],
+            vec![],
+        )],
         ..Default::default()
     };
     CardDefinition {

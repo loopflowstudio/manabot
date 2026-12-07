@@ -3,7 +3,47 @@ use crate::support::game::{five_color_setup, five_color_unfunded_setup, move_car
 use crate::support::inspect::{can_cast, owned_card, permanent_of, tapped};
 use crate::support::play::{cast_card, cast_owned, resolve_top, settle};
 use managym::agent::action::ActionSpaceKind;
+use managym::state::game_object::Target;
 use managym::state::zone::ZoneType;
+
+#[test]
+fn altar_s_reap_and_fling_each_sacrifice_one_creature_before_opponent_priority() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{card_of, offered_cards, top_spell, zone_of},
+        play::{select_card, target_opponent},
+    };
+    use managym::state::game_object::PlayerId;
+
+    for (name, pool) in [("Altar's Reap", "1B"), ("Fling", "1R")] {
+        let mut s = five_color_unfunded_setup(&[name, "Gray Ogre", "Hill Giant"]);
+        let spell = move_to_hand(&mut s, name);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, spell));
+
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let [ogre, giant] = [card_of(&s, ogre), card_of(&s, giant)];
+        cast_card(&mut s, spell);
+        if name == "Fling" {
+            target_opponent(&mut s);
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let mut offered = offered_cards(&s);
+        offered.sort();
+        let mut expected = [ogre, giant];
+        expected.sort();
+        assert_eq!(offered, expected);
+        select_card(&mut s, ogre);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.pass_priority();
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Battlefield));
+        assert_eq!(top_spell(&s).spent.total(), 2);
+    }
+}
 
 #[test]
 fn cr_616_1f_essence_of_the_wild_copies_before_sentinel_enters_tapped() {
@@ -498,6 +538,75 @@ fn essence_of_the_wild_copies_ignore_counters_and_a_second_essence() {
     );
 }
 
+#[test]
+fn essence_of_the_wild_copies_ignore_modifiers_and_battlefield_state() {
+    use crate::support::{
+        game::{set_counters, until_end_of_turn},
+        inspect::card_of,
+        play::{cast, play_and_settle, spend_colorless},
+    };
+    use managym::state::{
+        effect::Modification, game_object::Target, mana::Color, permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Runeclaw Bear",
+        "Pacifism",
+        "Goldvein Pick",
+    ]);
+    let origin = s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(origin)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let pick = s.force_permanent_on_battlefield(0, "Goldvein Pick");
+    s.game_mut().state.permanents[pick]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        card_of(&s, origin),
+    ));
+    set_counters(&mut s, origin, CounterKind::MinusOneMinusOne, 1);
+    until_end_of_turn(
+        &mut s,
+        origin,
+        Modification::SetColors([Color::Blue].into()),
+    );
+    s.game_mut().state.permanents[origin]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(tapped(&s, origin));
+    assert_eq!(
+        s.game().characteristics(origin).colors,
+        [Color::Blue].into()
+    );
+
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let copy = permanent_of(&s, bear).unwrap();
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(view.colors, [Color::Green].into());
+    assert!(!tapped(&s, copy));
+    let donor = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        card_of(&s, origin),
+    ));
+    for name in ["Pacifism", "Goldvein Pick"] {
+        let [attachment] = s.battlefield_permanents_named(0, name)[..] else {
+            panic!("expected attached {name}");
+        };
+        assert_eq!(
+            s.game().state.permanents[attachment]
+                .as_ref()
+                .unwrap()
+                .attached_to,
+            donor
+        );
+    }
+}
+
 /// Altar's Reap sacrifices a creature as an additional cost and draws two
 /// cards; with no creature to sacrifice it cannot be cast.
 #[test]
@@ -536,7 +645,7 @@ fn altars_reap_sacrifices_a_creature_to_draw_two() {
 /// creatures -1/-1, so a 2/1 dies.
 #[test]
 fn heartless_summoning_discounts_creatures_and_shrinks_them() {
-    use crate::support::{game::move_to_hand, play::play_and_settle};
+    use crate::support::{game::move_to_hand, inspect::zone_of};
     let mut s = five_color_unfunded_setup(&["Heartless Summoning", "Gray Ogre", "Savannah Lions"]);
     s.set_player_mana_pool(0, "R");
     let ogre = move_to_hand(&mut s, "Gray Ogre");
@@ -548,12 +657,14 @@ fn heartless_summoning_discounts_creatures_and_shrinks_them() {
     settle(&mut s);
     let ogre = permanent_of(&s, ogre).unwrap();
     assert_eq!(s.game().characteristics(ogre).pt(), (1, 1));
+    let lions = move_to_hand(&mut s, "Savannah Lions");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, lions), "the white pip cannot be reduced");
     s.set_player_mana_pool(0, "W");
-    let lions = play_and_settle(&mut s, "Savannah Lions");
-    assert_eq!(
-        crate::support::inspect::zone_of(&s, lions),
-        Some(ZoneType::Graveyard)
-    );
+    cast_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
 }
 
 /// Delver of Secrets flips at upkeep when the revealed top card is an instant
@@ -562,19 +673,38 @@ fn heartless_summoning_discounts_creatures_and_shrinks_them() {
 fn delver_of_secrets_flips_only_on_an_instant_or_sorcery() {
     use crate::support::{
         game::pin_top,
-        inspect::offered_cards,
-        play::{pass_until, select_card},
+        inspect::{library_top, offered_cards},
+        play::{choose, pass_until, select_card},
     };
-    for (top, flips) in [("Giant Growth", true), ("Gray Ogre", false)] {
+    use managym::{agent::action::Action, flow::event::GameEvent};
+    for (top, reveal, flips) in [
+        ("Giant Growth", true, true),
+        ("Gray Ogre", true, false),
+        ("Giant Growth", false, false),
+    ] {
         let mut s = five_color_setup(&["Delver of Secrets", top]);
         let delver = s.force_permanent_on_battlefield(0, "Delver of Secrets");
         let tops = pin_top(&mut s, &[top]);
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        assert_eq!(offered_cards(&s).len(), 1);
-        select_card(&mut s, tops[0]);
+        assert_eq!(offered_cards(&s), tops);
+        let definition = s.game().state[tops[0]].definition_id;
+        s.drain_events();
+        if reveal {
+            select_card(&mut s, tops[0]);
+        } else {
+            choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        }
         settle(&mut s);
+        assert_eq!(library_top(&s, 0), tops[0]);
+        assert_eq!(
+            s.drain_events().iter().any(|event| matches!(
+                event, GameEvent::CardRevealed { definition: shown, .. } if *shown == definition
+            )),
+            reveal,
+            "{top}"
+        );
         let face = s.game().characteristics(delver);
         if flips {
             assert_eq!(face.name, "Insectile Aberration");
@@ -583,4 +713,192 @@ fn delver_of_secrets_flips_only_on_an_instant_or_sorcery() {
             assert_eq!(face.name, "Delver of Secrets");
         }
     }
+}
+
+#[test]
+fn blasphemous_act_keeps_its_discount_after_mana_payment_sacrifices_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{activate, choose_mode, pay_rest, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Blasphemous Act",
+        "Bolg's Company",
+        "Swab Goblin",
+        "Gray Ogre",
+    ]);
+    let company = s.force_permanent_on_battlefield(0, "Bolg's Company");
+    let goblin = s.force_permanent_on_battlefield(0, "Swab Goblin");
+    let sacrificed = card_of(&s, goblin);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let act = move_to_hand(&mut s, "Blasphemous Act");
+    clear_summoning_sickness(&mut s, company);
+    s.set_player_mana_pool(0, "4");
+
+    cast_card(&mut s, act);
+    activate(&mut s, company, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        select_card(&mut s, sacrificed);
+    }
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, 0);
+    }
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).spent.total(), 6);
+}
+
+#[test]
+fn blasphemous_act_never_discounts_the_red_pip() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_unfunded_setup(&["Blasphemous Act"]);
+    let act = move_to_hand(&mut s, "Blasphemous Act");
+    for _ in 0..9 {
+        s.game_mut()
+            .create_token(
+                "token.goblin_1_1_r",
+                managym::state::game_object::PlayerId(1),
+            )
+            .unwrap();
+    }
+    for (pool, expected) in [("9", false), ("R", true)] {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, act), expected);
+    }
+}
+
+#[test]
+fn essence_of_the_wild_suppresses_entry_text_but_not_external_replacements() {
+    use crate::support::{inspect::counters, play::play_and_settle};
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Authority of the Consuls",
+        "Wall of Omens",
+        "Mossborn Hydra",
+    ]);
+    s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+    let before = s.zone_size(0, ZoneType::Hand);
+    let wall = play_and_settle(&mut s, "Wall of Omens");
+    s.assert_zone_size(0, ZoneType::Hand, before);
+    let wall = permanent_of(&s, wall).unwrap();
+    assert_eq!(s.game().characteristics(wall).name, "Essence of the Wild");
+    assert!(tapped(&s, wall));
+
+    let hydra = play_and_settle(&mut s, "Mossborn Hydra");
+    let hydra = permanent_of(&s, hydra).unwrap();
+    assert_eq!(s.game().characteristics(hydra).name, "Essence of the Wild");
+    assert_eq!(counters(&s, hydra), 0);
+}
+
+#[test]
+fn essence_of_the_wild_passes_along_copiable_ability_exceptions() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast, choose_mode, play_and_settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "Essence of the Wild",
+        "Unstable Shapeshifter",
+        "Runeclaw Bear",
+    ]);
+    let shifter = s.force_permanent_on_battlefield(0, "Unstable Shapeshifter");
+    move_from_library(&mut s, 1, "Essence of the Wild", ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    settle(&mut s);
+    let view = s.game().characteristics(shifter);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.triggered_abilities.len(), 1);
+
+    let mut compete = s.clone();
+    compete.force_permanent_on_battlefield(0, "Essence of the Wild");
+    let bear = cast(&mut compete, "Runeclaw Bear");
+    spend_colorless(&mut compete);
+    resolve_top(&mut compete);
+    assert_eq!(compete.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(compete.action_space().actions.len(), 2);
+    let mut last_ability_counts = [0, 1].map(|first| {
+        let mut branch = compete.clone();
+        choose_mode(&mut branch, first);
+        let copy = permanent_of(&branch, bear).unwrap();
+        let view = branch.game().characteristics(copy);
+        assert_eq!(view.name, "Essence of the Wild");
+        view.triggered_abilities.len()
+    });
+    last_ability_counts.sort_unstable();
+    assert_eq!(last_ability_counts, [0, 1]);
+
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let copy = permanent_of(&s, bear).unwrap();
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.triggered_abilities.len(), 1);
+}
+
+#[test]
+fn olivia_makes_a_lethally_damaged_creature_a_vampire_before_it_dies() {
+    use crate::support::play::{activate, pay_rest};
+    let mut s =
+        five_color_unfunded_setup(&["Olivia Voldaren", "Kalastria Highborn", "Savannah Lions"]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    s.force_permanent_on_battlefield(0, "Kalastria Highborn");
+    let lion = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let card = crate::support::inspect::card_of(&s, lion);
+    s.set_player_mana_pool(0, "1R");
+    activate(&mut s, olivia, 0);
+    assert!(s.choose_target(Target::Permanent(lion)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(ZoneType::Graveyard)
+    );
+    // Kalastria only triggers on a dying Vampire you control.
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn olivia_cannot_steal_a_vampire_if_control_of_her_is_lost_before_resolution() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent,
+        play::{activate, pay_rest},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Olivia Voldaren",
+        "Vampire Spawn",
+        "Act of Treason",
+        "High Fae Trickster",
+    ]);
+    let olivia = s.force_permanent_on_battlefield(0, "Olivia Voldaren");
+    let vampire = s.force_permanent_on_battlefield(1, "Vampire Spawn");
+    s.force_permanent_on_battlefield(1, "High Fae Trickster");
+    let theft = force_new_card_in_hand(&mut s, 1, "Act of Treason");
+    s.set_player_mana_pool(0, "3BB");
+    activate(&mut s, olivia, 1);
+    assert!(s.choose_target(Target::Permanent(vampire)));
+    pay_rest(&mut s);
+
+    let mut control = s.clone();
+    resolve_top(&mut control);
+    assert_eq!(permanent(&control, vampire).controller, PlayerId(0));
+
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2R");
+    cast_card(&mut s, theft);
+    assert!(s.choose_target(Target::Permanent(olivia)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, olivia).controller, PlayerId(1));
+    assert_eq!(permanent(&s, vampire).controller, PlayerId(1));
 }

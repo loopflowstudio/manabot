@@ -15,6 +15,34 @@ use managym::{
 };
 
 #[test]
+fn lotus_cobra_landfall_gives_opponent_priority_before_producing_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{choose_mode, play_land},
+    };
+    use managym::state::{
+        mana::{Color, Mana},
+        stack_object::StackObject,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Lotus Cobra"]);
+    s.force_permanent_on_battlefield(0, "Lotus Cobra");
+    play_land(&mut s, "Forest");
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(_)]
+    ));
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    s.pass_priority();
+    choose_mode(&mut s, Color::Blue as usize);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
 fn landfall_creates_resources_and_counters() {
     let mut s = five_color_setup(&[
         "Sazh's Chocobo",
@@ -143,7 +171,7 @@ fn beastmaster_ascension_triggers_once_for_each_attacker() {
 
 #[test]
 fn valakut_deals_three_when_a_sixth_mountain_enters() {
-    use crate::support::play::{choose, enter_and_settle};
+    use crate::support::play::choose;
     use managym::{
         agent::action::Action,
         state::game_object::{PlayerId, Target},
@@ -180,9 +208,24 @@ fn valakut_deals_three_when_a_sixth_mountain_enters() {
                 s.pass_priority();
             }
         }
-        let _ = enter_and_settle;
         s.assert_life(1, if others == 5 { 17 } else { 20 });
     }
+    let (mut s, _, others) = valakut_trigger_waiting();
+    move_card(&mut s, others[0], ZoneType::Hand);
+    settle_valakut(&mut s);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn valakut_chooses_its_target_before_asking_to_deal_damage() {
+    use crate::support::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    let (mut s, _, _) = valakut_trigger_waiting();
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle_valakut(&mut s);
+    s.assert_life(1, 20);
 }
 
 /// Resolve Valakut triggers aimed at player 1, accepting each "you may".
@@ -413,8 +456,6 @@ fn bloodchief_ascension_counts_life_lost_this_turn_at_each_end_step() {
     };
     for (strike, expected) in [(false, 0), (true, 1)] {
         let mut s = five_color_setup(&["Bloodchief Ascension", "Lightning Strike"]);
-        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
-        s.game_mut().scenario_refresh_priority().unwrap();
         if strike {
             cast(&mut s, "Lightning Strike");
             assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -422,7 +463,13 @@ fn bloodchief_ascension_counts_life_lost_this_turn_at_each_end_step() {
             settle_choosing(&mut s, true);
             assert_eq!(s.game().state.turn.history[1].life_lost, 3);
         }
-        s.advance_to_step(StepKind::End);
+        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+        s.advance_to_active_step(0, StepKind::End);
+        if strike {
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+        } else {
+            assert!(s.game().state.stack_objects.is_empty());
+        }
         settle_choosing(&mut s, true);
         assert_eq!(
             counters_of(&s, ascension, CounterKind::Quest),
@@ -942,4 +989,82 @@ fn rite_of_replication_pending_copy_names_cadet_in_either_order() {
 #[test]
 fn rite_of_replication_copies_values_and_replays_entry() {
     crate::support::cards::check_creature_token_copy("Rite of Replication", false);
+}
+
+#[test]
+fn bloodchief_ascension_sees_life_lost_even_when_the_opponent_gained_more() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters_of,
+        play::{cast, cast_card},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Bloodchief Ascension",
+        "Lightning Bolt",
+        "Moment of Triumph",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+    s.advance_to_active_step(1, StepKind::Main);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(1, "WW");
+    for _ in 0..2 {
+        let spell = force_new_card_in_hand(&mut s, 1, "Moment of Triumph");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_choosing(&mut s, true);
+    }
+    s.set_player_mana_pool(0, "R");
+    s.pass_priority();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle_choosing(&mut s, true);
+    s.assert_life(1, 21);
+    s.advance_to_active_step(1, StepKind::End);
+    settle_choosing(&mut s, true);
+    assert_eq!(counters_of(&s, ascension, CounterKind::Quest), 1);
+}
+
+#[test]
+fn bloodchief_ascension_does_not_look_back_when_it_dies_with_an_opposing_card() {
+    use crate::support::{
+        game::{move_to_hand, set_counters},
+        inspect::{card_of, zone_of},
+        play::{cast_card, spend_colorless},
+    };
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    };
+    for destroy_ascension in [false, true] {
+        let mut s = five_color_setup(&["Bloodchief Ascension", "Gray Ogre", "Day of Judgment"]);
+        let ascension = s.force_permanent_on_battlefield(0, "Bloodchief Ascension");
+        set_counters(&mut s, ascension, CounterKind::Quest, 3);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        let wrath = move_to_hand(&mut s, "Day of Judgment");
+        if destroy_ascension {
+            s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+                ObjectClause::permanent(CardPredicate::nonland()),
+            ))];
+        }
+        cast_card(&mut s, wrath);
+        spend_colorless(&mut s);
+        settle_choosing(&mut s, true);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        s.assert_life(0, if destroy_ascension { 20 } else { 22 });
+        s.assert_life(1, if destroy_ascension { 20 } else { 18 });
+    }
 }
