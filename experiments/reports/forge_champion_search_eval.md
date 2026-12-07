@@ -51,7 +51,8 @@ no opaque-stack skips. The rebuilt arm searched 2,629 decisions and skipped
 but the intervals do not distinguish a reconstruction penalty on search lift.
 
 Etude confirmed delivery and the L4 was deleted on December 7 UTC. The
-launcher still reports an estimated charge, not the settled RunPod bill.
+settled launcher charge for the new Foundations runs was $0.95, including
+the failed Forge search and its recovery.
 
 ## TLA and random-pool schedule
 
