@@ -74,10 +74,14 @@ fixed.
   USD 0.00. Allocation, depth, tree latency, and fresh confirmation are
   pending. The hosted ceiling is USD 18.25, reserving room for the beta
   screen under the USD 20 study cap.
-- The next allocation run uses the mini-heart controller with rented
-  RunPod GPU workers. On December 7 the controller showed USD 1.68
-  committed. The two eight-shard Blackwell packs reserve up to USD 16.80
-  together, subject to a fresh quote and the USD 20 study cap.
+- On December 7 the mini-heart controller showed USD 1.68 committed
+  against the USD 20 study cap and parsed all 16 allocation requests from revision
+  `dcc5e4d57d`. The source archive retained the 0.7.0 worker lock, and
+  the controller preserved the exact placement of all 12 completed beta
+  shards by run and attempt. RunPod reported no available machines for
+  either eight-shard Blackwell pack or a six-shard L40S fallback. Both
+  Blackwell packs have a combined cap of USD 16.80. The preflight ended
+  with zero submissions and zero new spend.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
