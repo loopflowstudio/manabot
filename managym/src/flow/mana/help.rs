@@ -79,7 +79,7 @@ impl Game {
         let (cost, _) = payment.mana();
         let permissions = payment.mana_permissions();
         let cost = permissions.help.cost_after_arrivals(cost, arrivals);
-        self.cost_obligations(player, &cost, permissions, payment.life(), coupled)
+        self.cost_obligations(player, &cost, permissions, payment.life_cost(), coupled)
     }
 
     /// The cards the payment's chosen sacrifices and discards will put into
@@ -114,7 +114,7 @@ impl Game {
         player: PlayerId,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
         coupled: bool,
     ) -> Vec<Obligation> {
         // Cards the announced payment's chosen discards and sacrifices will
@@ -167,7 +167,7 @@ impl Game {
         player: PlayerId,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
     ) -> Vec<Obligation> {
         let cost = self.cost_after_delve(player, cost, permissions.help);
         let waterbend = permissions.waterbend.min(cost.generic());
@@ -208,7 +208,7 @@ impl Game {
         pool: &Mana,
         cost: &ManaCost,
         permissions: CostPermissionContext,
-        life: u32,
+        life: LifeCost,
         sacrifice: Option<(&[PermanentId], usize)>,
         graveyard: Option<GraveyardExile>,
     ) -> bool {

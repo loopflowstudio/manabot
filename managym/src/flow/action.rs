@@ -448,6 +448,7 @@ impl Game {
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
@@ -603,9 +604,7 @@ impl Game {
             _ => None,
         };
         if let Some(cost) = current {
-            return LifePayment::candidates(cost)
-                .into_iter()
-                .find(|payment| payment.mode() == mode)
+            return LifePayment::for_mode(cost, mode)
                 .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
         }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
@@ -1097,9 +1096,11 @@ impl Game {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if manifest_turn_up_cost(&self.state[permanent.object])
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-            {
+            if manifest_turn_up_cost(&self.state[permanent.object]).is_some_and(|cost| {
+                self.can_pay_mana_cost(player, cost)
+                    || self.offers_life_for_mana(player, cost)
+                        && self.can_pay_with_mana_abilities(player, cost, None)
+            }) {
                 actions.push(Action::TurnFaceUp {
                     player,
                     object: permanent.object,
@@ -1623,6 +1624,7 @@ impl Game {
                 vec![self.state[*tapped].id],
             ),
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)

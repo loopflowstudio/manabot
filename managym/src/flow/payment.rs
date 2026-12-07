@@ -176,6 +176,8 @@ pub enum CostComponent {
     /// "Pay N life" (CR 119.4): an ability's life cost, or a spell's life
     /// paid rather than its other cost.
     Life(u32),
+    /// Two life for a pip under a static payment permission.
+    LifeForMana(CostPip),
     /// "Get N [kind] counters" (CR 122.1): the paying player gets them,
     /// through counter replacements, as the payment is accepted. Resolving
     /// payments only (ward).
@@ -502,6 +504,14 @@ impl CostPip {
         b * (b + 1) / 2 + a
     }
 
+    fn life_permission(self) -> u8 {
+        match self {
+            Self::Fixed { color } => color.bit(),
+            Self::Hybrid { hybrid } => hybrid[0].bit() | hybrid[1].bit(),
+            Self::Phyrexian { .. } | Self::PhyrexianAny {} => 0,
+        }
+    }
+
     pub(crate) fn symbol(self) -> String {
         match self {
             Self::Fixed {
@@ -523,26 +533,58 @@ pub(crate) struct LifePayment {
 impl LifePayment {
     pub const LIFE: u32 = 2;
 
-    pub(crate) fn candidates(cost: &ManaCost) -> Vec<Self> {
-        if !cost.has_phyrexian() {
+    pub(crate) fn candidates(cost: &ManaCost, colors: u8) -> Vec<Self> {
+        if !Self::available(cost, colors) {
             return Vec::new();
         }
+        let mut seen = 0u64;
         Color::COLORS
             .into_iter()
             .filter(|color| cost.phyrexian[*color as usize] > 0)
             .map(|phyrexian| CostPip::Phyrexian { phyrexian })
             .chain((cost.phyrexian_any > 0).then_some(CostPip::PhyrexianAny {}))
+            .chain(
+                Color::COLORS
+                    .into_iter()
+                    .filter(|color| cost.cost[*color as usize] > 0)
+                    .map(|color| CostPip::Fixed { color }),
+            )
+            .chain(cost.hybrid.iter().map(|&hybrid| CostPip::Hybrid { hybrid }))
+            .filter(|pip| pip.life_permission() == 0 || pip.life_permission() & colors != 0)
             .map(|pip| Self { pip })
+            .filter(|payment| {
+                let bit = 1u64 << payment.mode();
+                let first = seen & bit == 0;
+                seen |= bit;
+                first
+            })
             .collect()
+    }
+
+    pub(crate) fn for_mode(cost: &ManaCost, mode: usize) -> Option<Self> {
+        Self::candidates(cost, 0b1_1111)
+            .into_iter()
+            .find(|payment| payment.mode() == mode)
+    }
+
+    pub(crate) fn available(cost: &ManaCost, colors: u8) -> bool {
+        cost.has_phyrexian()
+            || colors != 0
+                && (Color::COLORS
+                    .into_iter()
+                    .any(|color| colors & color.bit() != 0 && cost.cost[color as usize] != 0)
+                    || cost
+                        .hybrid
+                        .iter()
+                        .any(|&[a, b]| colors & (a.bit() | b.bit()) != 0))
     }
 
     pub(crate) fn mode(self) -> usize {
         match self.pip {
             CostPip::Phyrexian { phyrexian } => phyrexian as usize,
             CostPip::PhyrexianAny { .. } => 5,
-            CostPip::Fixed { .. } | CostPip::Hybrid { .. } => {
-                unreachable!("only Phyrexian pips can be paid with life")
-            }
+            CostPip::Fixed { color } => 6 + color as usize,
+            CostPip::Hybrid { hybrid } => 13 + CostPip::hybrid_mode(hybrid),
         }
     }
 
@@ -558,7 +600,66 @@ impl LifePayment {
             unreachable!("life substitution requires an owed mana cost");
         };
         *cost = self.pip.remaining(cost);
-        owed.push(CostComponent::Life(Self::LIFE));
+        owed.push(if self.pip.life_permission() == 0 {
+            CostComponent::Life(Self::LIFE)
+        } else {
+            CostComponent::LifeForMana(self.pip)
+        });
+    }
+}
+
+/// Deferred life and the alternative colors that can authorize each substitution.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) struct LifeCost {
+    pub(super) amount: u32,
+    pub(super) permissions: u32,
+}
+
+impl From<u32> for LifeCost {
+    fn from(amount: u32) -> Self {
+        Self {
+            amount,
+            permissions: 0,
+        }
+    }
+}
+
+impl LifeCost {
+    pub(super) fn permits(self, colors: u8) -> bool {
+        let mut pending = self.permissions;
+        while pending != 0 {
+            let accepted = pending.trailing_zeros() as u8;
+            if accepted & colors == 0 {
+                return false;
+            }
+            pending &= pending - 1;
+        }
+        true
+    }
+
+    pub(super) fn substitute(self, payment: LifePayment) -> Self {
+        let colors = payment.pip.life_permission();
+        Self {
+            amount: self.amount.saturating_add(LifePayment::LIFE),
+            permissions: self.permissions | if colors == 0 { 0 } else { 1 << colors },
+        }
+    }
+
+    pub(super) fn plus(self, other: Self) -> Self {
+        Self {
+            amount: self.amount.saturating_add(other.amount),
+            permissions: self.permissions | other.permissions,
+        }
+    }
+
+    fn owed(components: impl Iterator<Item = impl Borrow<CostComponent>>) -> Self {
+        components.fold(Self::default(), |life, component| {
+            match *component.borrow() {
+                CostComponent::Life(amount) => life.plus(amount.into()),
+                CostComponent::LifeForMana(pip) => life.substitute(LifePayment { pip }),
+                _ => life,
+            }
+        })
     }
 }
 
@@ -698,13 +799,11 @@ impl<A> Payment<A> {
 
     /// The life this payment takes as it completes.
     pub fn life(&self) -> u32 {
-        self.owed
-            .iter()
-            .map(|component| match component {
-                CostComponent::Life(life) => *life,
-                _ => 0,
-            })
-            .sum()
+        self.life_cost().amount
+    }
+
+    pub(super) fn life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter())
     }
 
     /// Whether completing this payment pays `source_cost` (a `Source`
@@ -879,13 +978,11 @@ impl PaymentProgress {
     }
 
     pub(super) fn tail_life(&self) -> u32 {
-        self.owed
-            .iter()
-            .skip(1)
-            .fold(0u32, |life, component| match component {
-                CostComponent::Life(amount) => life.saturating_add(*amount),
-                _ => life,
-            })
+        self.tail_life_cost().amount
+    }
+
+    pub(super) fn tail_life_cost(&self) -> LifeCost {
+        LifeCost::owed(self.owed.iter().skip(1))
     }
 
     pub(crate) fn decision(self) -> Decision {
@@ -1179,6 +1276,10 @@ impl Game {
                 CostPermissionContext::from_help(*help),
             ),
             CostComponent::Life(life) => self.can_pay_life(player, *life),
+            CostComponent::LifeForMana(pip) => {
+                self.can_pay_life(player, LifePayment::LIFE)
+                    && self.life_payment_colors(player) & pip.life_permission() != 0
+            }
             CostComponent::GetCounters(..) => true,
             CostComponent::AnyOf(branches) => branches.iter().any(|branch| {
                 branch
@@ -1322,8 +1423,10 @@ impl Game {
         payment.owed.remove(0);
         payment.committed = true;
         while !payment.can_decline() {
-            let Some(&CostComponent::Life(life)) = payment.owed.first() else {
-                break;
+            let life = match payment.owed.first() {
+                Some(CostComponent::Life(life)) => *life,
+                Some(CostComponent::LifeForMana(_)) => LifePayment::LIFE,
+                _ => break,
             };
             payment.owed.remove(0);
             self.pay_life_cost(payment.player, life, &mut payment.receipt);
@@ -1952,7 +2055,7 @@ impl Game {
         let chooses = !paying || payment.waterbends();
         let waterbent = paying
             && payment.waterbends()
-            && !payment.mana().0.has_phyrexian()
+            && !self.offers_life_for_mana(player, payment.mana().0)
             && !payment.help().keyworded()
             && payment.mana().1 == 0
             && !self.offers_extra_payment_taps(player)
@@ -2293,6 +2396,7 @@ impl Game {
                 return Err(AgentError("choose what the tapped permanent pays".into()));
             }
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)

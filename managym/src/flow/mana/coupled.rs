@@ -23,7 +23,7 @@ pub(super) struct CoupledPayment<'a> {
 pub(super) struct HelpedCost {
     pub(super) cost: ManaCost,
     pub(super) permissions: CostPermissionContext,
-    pub(super) life: u32,
+    pub(super) life: LifeCost,
 }
 
 impl HelpedCost {
@@ -162,9 +162,9 @@ impl<'a> CoupledPayment<'a> {
         if policy != SourcePolicy::All
             || helped.permissions.help.delve.is_none()
             || helped.cost.generic() != 0
-            || helped.cost.has_phyrexian()
+            || LifePayment::available(&helped.cost, model.life_colors)
             || helped.permissions.help.convoke
-            || helped.life != 0
+            || helped.life.amount != 0
             || self.ordered_taps
             || self.graveyard.is_some()
             || self.game.state.suspended_decision.is_some()
@@ -891,7 +891,10 @@ impl CoupledSearch<'_, '_> {
                             .life_budget(player)
                             .can_pay(activation.life_cost.saturating_add(LifePayment::LIFE))
                     {
-                        for payment in LifePayment::candidates(&activation.mana_cost) {
+                        for payment in LifePayment::candidates(
+                            &activation.mana_cost,
+                            game.life_payment_colors(player),
+                        ) {
                             if let Some(path) = self.after(
                                 fork_for_payment(&game),
                                 obligations,
@@ -998,9 +1001,9 @@ impl CoupledSearch<'_, '_> {
                         && helped.cost.generic() > 0
                         || profile.stateful_tap()
                             && (helped.permissions.help.convoke || helped.permissions.waterbend > 0)
-                        || helped.life > 0 && life_mutates
+                        || helped.life.amount > 0 && life_mutates
                 }
-                Obligation::PayLife(amount) => *amount > 0 && life_mutates,
+                Obligation::PayLife(cost) => cost.amount > 0 && life_mutates,
                 _ => false,
             });
         let production_allowed = funding
@@ -1070,7 +1073,7 @@ impl CoupledSearch<'_, '_> {
             .then(|| PaymentModel::life_substitution_cost(obligations))
             .flatten()
         {
-            for payment in model.life_payments(cost, life, |_| true) {
+            for payment in model.life_payments(cost, life.amount, |_| true) {
                 if let Some(path) = self.after(
                     fork_for_payment(&game),
                     obligations,
@@ -1101,8 +1104,11 @@ impl CoupledSearch<'_, '_> {
             Obligation::Pay { .. } => unreachable!("native search receives unsplit help"),
             Obligation::Choose(_) => unreachable!("the native activation owns its cost choices"),
             Obligation::PayLife(amount) => {
-                game.life_budget(player).pay(*amount)?;
-                game.change_life(player, -(*amount as i32));
+                if !amount.permits(model.life_colors) {
+                    return None;
+                }
+                game.life_budget(player).pay(amount.amount)?;
+                game.change_life(player, -(amount.amount as i32));
                 self.visit(game, tail, None)
             }
             Obligation::Output { .. } => unreachable!("the native activation owns its output"),
@@ -1181,7 +1187,8 @@ impl CoupledSearch<'_, '_> {
             pure.cached_plan(pool, concrete, self.policy)
         };
         if self.mode != SearchMode::Witness && self.policy == SourcePolicy::All {
-            if let Some(demand) = Demand::new(model.life, &concrete, self.policy) {
+            if let Some(demand) = Demand::new(model.life, &concrete, self.policy, model.life_colors)
+            {
                 let payable = demand.without_taps(&pool).or_else(|| {
                     let projected =
                         model
@@ -1418,6 +1425,9 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
         return None;
     };
     if game.state.permanents[*permanent].is_none()
+        || !activation
+            .life_payment_cost()
+            .permits(game.life_payment_colors(*player))
         || !game.life_budget(*player).can_pay(activation.life_cost)
         || game
             .upfront_tap_payers(*player, *permanent, activation)

@@ -570,7 +570,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Source(How::Tapped),
         // Announced payment renders its own projection and joins.
         ; omit ExileFromHand, TapPays, RemoveSourceCounters, Loyalty,
-            ExileGrantor, TapGrantor,
+            ExileGrantor, TapGrantor, LifeForMana,
     );
     witnesses!(out, PaymentCost;
         Mana(ManaCost::parse("{1}{B/P}")),

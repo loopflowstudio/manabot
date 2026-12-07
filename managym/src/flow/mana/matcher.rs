@@ -700,6 +700,7 @@ impl<'a> Demand<'a> {
         mut life: LifeBudget,
         obligations: &'a [Obligation],
         policy: SourcePolicy,
+        life_colors: u8,
     ) -> Option<Self> {
         // AutomaticPrefix restricts only the prefix before the first Spend.
         // A fixed-only projection would miss later activations on saved callers.
@@ -709,6 +710,7 @@ impl<'a> Demand<'a> {
         {
             return None;
         }
+        let life_allowed = policy == SourcePolicy::All;
         let mut outputs: Option<&[Mana]> = None;
         let has_output = obligations
             .iter()
@@ -744,14 +746,14 @@ impl<'a> Demand<'a> {
                     ManaTypeSet::of(color),
                     help,
                     cost.cost[color as usize],
-                    false,
+                    life_allowed && color != Color::Colorless && life_colors & color.bit() != 0,
                 );
                 if phyrexian && color != Color::Colorless {
                     push(
                         ManaTypeSet::of(color),
                         help,
                         cost.phyrexian[color as usize],
-                        policy == SourcePolicy::All,
+                        life_allowed,
                     );
                 }
             }
@@ -769,10 +771,15 @@ impl<'a> Demand<'a> {
                 ManaTypeSet::ANY,
                 Taps::None,
                 cost.phyrexian_any,
-                policy == SourcePolicy::All,
+                life_allowed,
             );
             for &pair in &cost.hybrid {
-                push(ManaTypeSet::hybrid(pair), Taps::None, 1, false);
+                push(
+                    ManaTypeSet::hybrid(pair),
+                    Taps::None,
+                    1,
+                    life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
+                );
             }
             let amount = pips[start..].iter().map(|pip| pip.count).sum::<u32>();
             total += amount;
@@ -795,17 +802,21 @@ impl<'a> Demand<'a> {
                     },
                     has_output && outputs.is_none(),
                 )?,
-                Obligation::PayLife(amount) => match life.pay(*amount) {
-                    Some(remaining) => life = remaining,
-                    None => life_payable = false,
-                },
+                Obligation::PayLife(cost) => {
+                    life_payable &= cost.permits(life_colors);
+                    match life.pay(cost.amount) {
+                        Some(remaining) => life = remaining,
+                        None => life_payable = false,
+                    }
+                }
                 Obligation::Output {
                     choices,
                     life_cost,
                     life_delta,
                 } if outputs.is_none() && !choices.is_empty() => {
                     outputs = Some(choices);
-                    match life.activate(*life_cost, *life_delta) {
+                    life_payable &= life_cost.permits(life_colors);
+                    match life.activate(life_cost.amount, *life_delta) {
                         Some(remaining) => life = remaining,
                         None => life_payable = false,
                     }

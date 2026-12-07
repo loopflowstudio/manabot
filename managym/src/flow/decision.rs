@@ -63,6 +63,8 @@ pub struct ManaUpfrontActivation {
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    life_permissions: u32,
     pub(crate) source_departure: Option<How>,
     /// "Sacrifice [another] [predicate]": permanents chosen before the fee
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
@@ -85,6 +87,7 @@ impl ManaUpfrontActivation {
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
+            life_permissions: 0,
             source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
             chosen: PaymentReceipt::default(),
@@ -100,9 +103,16 @@ impl ManaUpfrontActivation {
 
     pub(super) fn substitute_life(&mut self, payment: super::payment::LifePayment) {
         self.mana_cost = payment.pip.remaining(&self.mana_cost);
-        self.life_cost = self
-            .life_cost
-            .saturating_add(super::payment::LifePayment::LIFE);
+        let life = self.life_payment_cost().substitute(payment);
+        self.life_cost = life.amount;
+        self.life_permissions = life.permissions;
+    }
+
+    pub(super) fn life_payment_cost(&self) -> super::payment::LifeCost {
+        super::payment::LifeCost {
+            amount: self.life_cost,
+            permissions: self.life_permissions,
+        }
     }
 }
 
@@ -2908,7 +2918,7 @@ impl Game {
                         );
                         if self.automatic_mana_payment(player)
                             && payment.can_decline()
-                            && !cost.has_phyrexian()
+                            && !self.offers_life_for_mana(player, cost)
                         {
                             tail_payable
                                 && self.payable_with_help(
@@ -3935,7 +3945,7 @@ impl Game {
                 };
                 if self.automatic_mana_payment(payment.player)
                     && payment.can_decline()
-                    && !cost.has_phyrexian()
+                    && !self.offers_life_for_mana(payment.player, &cost)
                 {
                     payment.committed = true;
                     *self.state.suspended_decision_mut() = Some(suspended);
@@ -6628,6 +6638,38 @@ mod payment_tests {
             assert!(game.execute_decision_action(&life).is_err());
             assert_eq!(game.state.deterministic_hash(), hash);
         }
+    }
+
+    #[test]
+    fn krrik_can_pay_for_black_mana_during_resolution() {
+        let player = PlayerId(0);
+        let name = "K'rrik, Son of Yawgmoth";
+        let mut game = payment_game_with_deck(
+            PaymentCost::Mana(ManaCost::parse("{B}")),
+            BTreeMap::from([("Swamp".into(), 39), (name.into(), 1)]),
+        );
+        game.scenario_force_battlefield(player, name, true).unwrap();
+        game.scenario_force_battlefield(player, "Swamp", true)
+            .unwrap();
+        game.mana_payment[0] = crate::state::player::ManaPayment::Auto;
+        game.tick().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        assert!(actions.contains(&Action::Decline { player }));
+        assert!(actions.contains(&Action::PayCost { player }));
+        let life = actions
+            .iter()
+            .find(|a| matches!(a, Action::ChooseMode { .. }))
+            .unwrap();
+        assert_eq!(
+            game.action_description(life).as_deref(),
+            Some("Pay 2 life for {B}")
+        );
+        crate::scene::project(&game).unwrap().admit().unwrap();
+
+        let before = game.state.zones.size(ZoneType::Hand, player);
+        apply_payment_action(&mut game, |a| matches!(a, Action::ChooseMode { .. }));
+        assert_eq!(game.state.players[0].life, 18);
+        assert_eq!(game.state.zones.size(ZoneType::Hand, player), before + 5);
     }
 
     #[test]

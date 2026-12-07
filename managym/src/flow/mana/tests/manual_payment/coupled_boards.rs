@@ -1877,7 +1877,7 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         PAYER,
         &cost,
         CostPermissionContext::from_help(help),
-        0,
+        0.into(),
         true,
     );
     for (reservation, payer) in [

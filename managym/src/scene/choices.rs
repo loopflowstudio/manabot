@@ -93,10 +93,7 @@ fn life_payment(cost: &ManaCost, action: &Action) -> Result<Program, SceneReadEr
     let Action::ChooseMode { mode, .. } = action else {
         return Err(unsupported(action));
     };
-    let paid = LifePayment::candidates(cost)
-        .into_iter()
-        .find(|payment| payment.mode() == *mode)
-        .ok_or_else(|| unsupported(action))?;
+    let paid = LifePayment::for_mode(cost, *mode).ok_or_else(|| unsupported(action))?;
     let mut text = program(&PaymentCost::Life(LifePayment::LIFE))?;
     append_term(&mut text, pips(&cost.less(&paid.pip.remaining(cost)))?);
     Ok(text)
@@ -129,6 +126,7 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
                 Ok(PaymentCost::DiscardMatching(predicate.clone()))
             }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+            CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -1932,6 +1930,7 @@ impl<'game> Projection<'game> {
                         return self.component_offers(component, actions);
                     }
                     CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)

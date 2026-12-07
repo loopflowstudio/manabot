@@ -498,6 +498,7 @@ fn forests(count: usize) -> PaymentModel<'static> {
     PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             (0..count)
@@ -515,7 +516,7 @@ fn pay(text: &str) -> Obligation {
 #[test]
 fn phyrexian_matcher_reserves_life_for_other_fees() {
     let mut model = forests(1);
-    let costs = Obligation::mana_and_life(&ManaCost::parse("{1}{U/P}{B/P}"), 1);
+    let costs = Obligation::mana_and_life(&ManaCost::parse("{1}{U/P}{B/P}"), 1.into());
     let payable = |model: &PaymentModel, policy| {
         model.payable(PaymentQuery::new(&Mana::default(), &costs).with_policy(policy))
     };
@@ -575,6 +576,7 @@ fn payment_shared_outputs_keep_cached_witness_after_source_change() {
     let mut model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: Some(&cache),
         sources: Arc::new(vec![modal_source(0, &["U", "R"], "")]),
         life: life_budget(20),
@@ -604,6 +606,7 @@ fn pinned_chosen_tap_cannot_also_produce_mana() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
         life: life_budget(3),
@@ -634,6 +637,7 @@ fn payment_cache_keeps_exact_mutations() {
         cache: Some(&cache),
         scan: None,
         coupled: None,
+        life_colors: 0,
         sources: Arc::new(vec![source(0, Some("U"), vec![]), source(1, None, vec![])]),
         life: life_budget(3),
     };
@@ -657,7 +661,7 @@ fn payment_cache_keeps_exact_mutations() {
                 vec![pay("1")],
                 vec![Obligation::Output {
                     choices: vec![Mana::parse("U")].into(),
-                    life_cost: 1,
+                    life_cost: 1.into(),
                     life_delta: 0,
                 }],
             ] {
@@ -742,6 +746,7 @@ fn direct_payment_matches_the_search_on_fixed_sources() {
         let mut model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(
                 (0..rng.gen_range(0..7))
@@ -828,7 +833,7 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
         .is_none());
     let output = Obligation::Output {
         choices: vec![Mana::parse("U")].into(),
-        life_cost: 0,
+        life_cost: 0.into(),
         life_delta: 0,
     };
     assert!(model
@@ -873,7 +878,7 @@ fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
     let empty = Mana::default();
     let payable = |board: &[ManaSource], price, reserved| {
         let owed = [pay(price)];
-        let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All).unwrap();
+        let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All, 0).unwrap();
         SupplyIndex::projected_payable(
             board
                 .iter()
@@ -943,7 +948,7 @@ fn payment_query_prices_pending_output_after_its_fee() {
     };
     let output = Obligation::Output {
         choices: vec![Mana::parse("G"), Mana::parse("R")].into(),
-        life_cost: 0,
+        life_cost: 0.into(),
         life_delta: 0,
     };
     let pool = Mana::parse("RU");
@@ -1110,6 +1115,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             source(0, Some("G"), Vec::new()),
@@ -1134,6 +1140,7 @@ fn independent_payment_skips_irrelevant_taps_and_keeps_waterbend_taps_it_needs()
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![creature, source(1, Some("U"), Vec::new())]),
         life: life_budget(20),
@@ -1412,6 +1419,7 @@ fn payment_bound_does_not_search_subsets_of_alternative_taps() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(sources),
         life: life_budget(20),
@@ -1462,6 +1470,7 @@ fn payment_bound_keeps_non_tapping_production_after_a_tap() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![ManaSource {
             permanent: PermanentId(0),
@@ -1497,6 +1506,7 @@ fn payment_bound_counts_restricted_mana_for_each_pending_purpose() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(Vec::new()),
         life: life_budget(20),
@@ -1525,6 +1535,7 @@ fn payment_bound_counts_spend_effect_and_combat_classes() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(Vec::new()),
         life: life_budget(20),
@@ -1599,6 +1610,7 @@ fn payment_bound_allows_restricted_mana_to_fund_a_filter() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![source(0, None, vec![filter])]),
         life: life_budget(20),
@@ -1677,6 +1689,7 @@ fn limited_mana_uses_preserve_grouped_witnesses() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             (0..3)
@@ -1788,7 +1801,7 @@ fn forced_payment_transitions_keep_complete_witnesses() {
         pay(""),
         Obligation::Output {
             choices: vec![Mana::parse("U")].into(),
-            life_cost: 2,
+            life_cost: 2.into(),
             life_delta: 0,
         },
         pay("1U"),
@@ -1816,6 +1829,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
             let model = PaymentModel {
                 scan: None,
                 coupled: None,
+                life_colors: 0,
                 cache: None,
                 sources: Arc::new(vec![
                     modal_source(0, &[output], fee),
@@ -1830,7 +1844,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
                         if saved {
                             obligations.push(Obligation::Output {
                                 choices: vec![Mana::parse("G")].into(),
-                                life_cost: 1,
+                                life_cost: 1.into(),
                                 life_delta: 0,
                             });
                         }
@@ -1846,6 +1860,7 @@ fn payment_net_bound_counts_filter_fees_and_saved_outputs() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![modal_source(0, &["UU"], "2")]),
         life: life_budget(3),
@@ -1866,6 +1881,7 @@ fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             modal_source(0, &["U", "R"], ""),
@@ -1910,6 +1926,7 @@ fn free_taps_preserve_the_full_payment_witness() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             modal_source(0, &["G", "U", "R"], ""),
@@ -2131,6 +2148,7 @@ fn payment_color_bound_matches_the_search_without_it() {
         let model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(
                 kinds
@@ -2165,7 +2183,7 @@ fn payment_color_bound_matches_the_search_without_it() {
                             1,
                             Obligation::Output {
                                 choices: vec![Mana::parse("U"), Mana::parse("R")].into(),
-                                life_cost: 0,
+                                life_cost: 0.into(),
                                 life_delta: 0,
                             },
                         );
@@ -2284,6 +2302,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(
             TYPES
@@ -2348,6 +2367,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         let model = PaymentModel {
             scan: None,
             coupled: None,
+            life_colors: 0,
             cache: None,
             sources: Arc::new(sources),
             life: life_budget(20),
@@ -2399,6 +2419,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
     let rider_model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(std::mem::take(&mut rider_sources)),
         life: life_budget(20),
@@ -2454,6 +2475,7 @@ fn feasibility_projection_collapses_mixed_expiry_and_spend_effects_with_witness_
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new((0..4).map(|i| source(i, None, vec![prism()])).collect()),
         life: life_budget(20),
@@ -2788,6 +2810,7 @@ fn witness_sibling_pruning_matches_identity_search_on_duplicate_filters() {
     let model = PaymentModel {
         scan: None,
         coupled: None,
+        life_colors: 0,
         cache: None,
         sources: Arc::new(vec![
             source(0, None, vec![filter.clone()]),

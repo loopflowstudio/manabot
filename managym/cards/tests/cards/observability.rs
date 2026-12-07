@@ -2363,6 +2363,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
+        StaticAbility::PayLifeForMana { .. } => witnessed("StaticAbility::PayLifeForMana", Seen::Actions("black mana can be paid with life"), "K'rrik, Son of Yawgmoth", "c19", "krrik_substitutes_life_for_black_spell_pips"),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
@@ -2677,6 +2678,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: None,
         },
         StaticAbility::SpendAnyManaToCast(creature()),
+        StaticAbility::PayLifeForMana {
+            color: Color::Black,
+        },
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {
             named: "Humble Merchant".into(),

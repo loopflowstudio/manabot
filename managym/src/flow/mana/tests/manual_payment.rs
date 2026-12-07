@@ -1804,14 +1804,8 @@ fn mana_counter_cost_preserves_enclosing_payment() {
                 ),
                 "{obligations:?}"
             );
-            assert_eq!(
-                &obligations[3..],
-                if resolving {
-                    &[Obligation::PayLife(2)][..]
-                } else {
-                    &[]
-                },
-            );
+            let life = [Obligation::PayLife(2.into())];
+            assert_eq!(&obligations[3..], if resolving { &life[..] } else { &[] });
             step_action(game, Action::ChooseMode { player, mode: 0 }).unwrap();
         }
 
@@ -1864,7 +1858,10 @@ fn declinable_ward_with_life_allows_floating_mana() {
         .unwrap()
         .actions
         .contains(&Action::PayCost { player }));
-    assert_eq!(game.saved_obligations(player), [Obligation::PayLife(2)]);
+    assert_eq!(
+        game.saved_obligations(player),
+        [Obligation::PayLife(2.into())]
+    );
 
     step_action(
         &mut game,

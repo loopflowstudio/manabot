@@ -43,8 +43,8 @@ use crate::{
         game::{ActivationSource, Game, PendingChoice},
         knowledge::Announcement,
         payment::{
-            CostComponent, CostPermissionContext, CostPip, GraveyardExile, Help, LifePayment,
-            Operation, Payment, RetainedHelpTaps,
+            CostComponent, CostPermissionContext, CostPip, GraveyardExile, Help, LifeCost,
+            LifePayment, Operation, Payment, RetainedHelpTaps,
         },
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::{Asker, Characteristics, LayerBoard},
@@ -721,10 +721,10 @@ enum Obligation<C = ManaChoices> {
         // Alternatives and candidate sets are immutable query payloads. Branches
         // and memo keys share them while keeping their own progress and pool.
         choices: C,
-        life_cost: u32,
+        life_cost: LifeCost,
         life_delta: i32,
     },
-    PayLife(u32),
+    PayLife(LifeCost),
     /// Distinct permanents a cost taps (untapped ones) or sacrifices.
     Choose(ChosenObjects),
 }
@@ -738,14 +738,14 @@ impl Obligation {
         }
     }
 
-    fn mana_and_life(cost: &ManaCost, life: u32) -> Vec<Self> {
+    fn mana_and_life(cost: &ManaCost, life: LifeCost) -> Vec<Self> {
         let mut obligations = vec![Self::mana(cost.clone())];
         obligations.extend(Self::life(life));
         obligations
     }
 
-    fn life(amount: u32) -> Option<Self> {
-        (amount > 0).then_some(Self::PayLife(amount))
+    fn life(cost: LifeCost) -> Option<Self> {
+        (cost.amount > 0).then_some(Self::PayLife(cost))
     }
 }
 
@@ -936,7 +936,7 @@ impl ManaActivation {
         obligations.push(Obligation::mana(self.cost.clone()));
         obligations.push(Obligation::Output {
             choices: self.outputs.clone(),
-            life_cost: self.life_cost,
+            life_cost: self.life_cost.into(),
             life_delta: self.life_delta,
         });
         obligations
@@ -1800,6 +1800,7 @@ impl PaymentCache {
 struct CachedPayment {
     sources: Arc<Vec<ManaSource>>,
     life: LifeBudget,
+    life_colors: u8,
     pool: Mana,
     obligations: Vec<Obligation>,
     policy: SourcePolicy,
@@ -1812,6 +1813,7 @@ struct PaymentModel<'a> {
     cache: Option<&'a RefCell<PaymentCache>>,
     sources: Arc<Vec<ManaSource>>,
     life: LifeBudget,
+    life_colors: u8,
     coupled: Option<CoupledPayment<'a>>,
 }
 
@@ -1969,7 +1971,7 @@ impl PaymentModel<'_> {
                     Obligation::Helped(helped) => &helped.cost,
                     _ => return false,
                 };
-                cost.has_phyrexian()
+                LifePayment::available(cost, self.life_colors)
             })
     }
 
@@ -1982,22 +1984,22 @@ impl PaymentModel<'_> {
         let affordable = self
             .life
             .can_pay(life_owed.saturating_add(LifePayment::LIFE));
-        LifePayment::candidates(cost)
+        LifePayment::candidates(cost, self.life_colors)
             .into_iter()
             .filter(move |&choice| affordable && completes(choice))
     }
 
-    fn life_substitution_cost(obligations: &[Obligation]) -> Option<(&ManaCost, u32)> {
+    fn life_substitution_cost(obligations: &[Obligation]) -> Option<(&ManaCost, LifeCost)> {
         let (first, tail) = obligations.split_first()?;
         match first {
             Obligation::Pay { cost, .. } => {
-                let mut life = 0u32;
+                let mut life = LifeCost::default();
                 for owed in tail {
                     match owed {
                         Obligation::Pay { .. } => {}
-                        Obligation::PayLife(amount) => life = life.saturating_add(*amount),
+                        Obligation::PayLife(cost) => life = life.plus(*cost),
                         Obligation::Output { life_cost, .. } => {
-                            life = life.saturating_add(*life_cost);
+                            life = life.plus(*life_cost);
                             break;
                         }
                         _ => break,
@@ -2017,7 +2019,7 @@ impl PaymentModel<'_> {
         let cost = match &mut next[0] {
             Obligation::Pay { cost, .. } => cost,
             Obligation::Helped(helped) => {
-                helped.life = helped.life.saturating_add(LifePayment::LIFE);
+                helped.life = helped.life.substitute(payment);
                 &mut helped.cost
             }
             _ => unreachable!("life substitution requires an owed mana cost"),
@@ -2028,7 +2030,10 @@ impl PaymentModel<'_> {
                 .iter()
                 .take_while(|owed| matches!(owed, Obligation::Pay { .. }))
                 .count();
-            next.insert(end, Obligation::PayLife(LifePayment::LIFE));
+            next.insert(
+                end,
+                Obligation::PayLife(LifeCost::default().substitute(payment)),
+            );
         }
         next
     }
@@ -2378,7 +2383,10 @@ impl PaymentModel<'_> {
                 return self.witness(next, policy, visited);
             }
             Obligation::PayLife(amount) => {
-                let life = state.life.pay(*amount)?;
+                if !amount.permits(self.life_colors) {
+                    return None;
+                }
+                let life = state.life.pay(amount.amount)?;
                 let mut next = state;
                 next.obligations.remove(0);
                 next.life = life;
@@ -2389,7 +2397,10 @@ impl PaymentModel<'_> {
                 life_cost,
                 life_delta,
             } if choices.len() == 1 => {
-                let life = state.life.activate(*life_cost, *life_delta)?;
+                if !life_cost.permits(self.life_colors) {
+                    return None;
+                }
+                let life = state.life.activate(life_cost.amount, *life_delta)?;
                 let mut next = state;
                 let Obligation::Output { choices, .. } = next.obligations.remove(0) else {
                     unreachable!()
@@ -2451,7 +2462,10 @@ impl PaymentModel<'_> {
                 life_cost,
                 life_delta,
             } => {
-                let life = state.life.activate(*life_cost, *life_delta)?;
+                if !life_cost.permits(self.life_colors) {
+                    return None;
+                }
+                let life = state.life.activate(life_cost.amount, *life_delta)?;
                 for (mode, output) in choices.iter().enumerate() {
                     let mut pool = state.pool.clone();
                     pool.add(output);
@@ -2474,12 +2488,14 @@ impl PaymentModel<'_> {
             Obligation::Pay { cost, taps } => {
                 if life_pips
                     && state.prefix.is_none()
-                    && cost.has_phyrexian()
+                    && LifePayment::available(cost, self.life_colors)
                     && Self::life_substitution_cost(&state.obligations).is_some_and(|(_, life)| {
-                        state.life.can_pay(life.saturating_add(LifePayment::LIFE))
+                        state
+                            .life
+                            .can_pay(life.amount.saturating_add(LifePayment::LIFE))
                     })
                 {
-                    for payment in LifePayment::candidates(cost) {
+                    for payment in LifePayment::candidates(cost, self.life_colors) {
                         let mut next = (*state).clone();
                         next.obligations = Self::substitute_life(&state.obligations, payment);
                         if let Some(mut path) = self.witness(next, policy, visited) {
@@ -3044,6 +3060,7 @@ impl PaymentModel<'_> {
             .rev()
             .find(|entry| {
                 entry.life == self.life
+                    && entry.life_colors == self.life_colors
                     && entry.policy == policy
                     && entry.pool == pool
                     && entry.obligations == obligations
@@ -3068,6 +3085,7 @@ impl PaymentModel<'_> {
         cache.entries.push_back(Arc::new(CachedPayment {
             sources: self.sources.clone(),
             life: self.life,
+            life_colors: self.life_colors,
             pool,
             obligations,
             policy,
@@ -3100,7 +3118,7 @@ impl PaymentModel<'_> {
         if self.has_life_pips(obligations, policy) {
             return None;
         }
-        let demand = Demand::new(self.life, obligations, policy)?;
+        let demand = Demand::new(self.life, obligations, policy, self.life_colors)?;
         if let Some(payable) = demand.without_taps(pool) {
             return Some(payable.then(|| vec![PaymentStep::Spend]));
         }
@@ -3157,29 +3175,31 @@ impl PaymentModel<'_> {
                         && !ability.facts.exhaust_closes_reuse
                         && !ability.facts.unverified_suffix
                 })) {
-            Demand::new(self.life, &obligations, query.policy).and_then(|demand| {
-                if query.counted.is_none() {
-                    if let Some(answer) = demand.without_taps(query.pool) {
-                        return Some(answer);
+            Demand::new(self.life, &obligations, query.policy, self.life_colors).and_then(
+                |demand| {
+                    if query.counted.is_none() {
+                        if let Some(answer) = demand.without_taps(query.pool) {
+                            return Some(answer);
+                        }
                     }
-                }
-                if self
-                    .unmodified_scan()
-                    .and_then(|scan| scan.tap_ceiling)
-                    .is_some_and(|ceiling| demand.exceeds_taps(query.pool, ceiling))
-                {
-                    return Some(false);
-                }
-                let [first, second] = query
-                    .reservations
-                    .map(|r| r.filter(|r| r.tap).map(|r| r.permanent));
-                let pinned = activated
-                    .filter(|(_, _, ability)| ability.tap_source)
-                    .map(|(_, source, _)| source.permanent);
-                self.with_supply(query.policy, |index| {
-                    index.payable(query.pool, &demand, [first, second, pinned], query.counted)
-                })
-            })
+                    if self
+                        .unmodified_scan()
+                        .and_then(|scan| scan.tap_ceiling)
+                        .is_some_and(|ceiling| demand.exceeds_taps(query.pool, ceiling))
+                    {
+                        return Some(false);
+                    }
+                    let [first, second] = query
+                        .reservations
+                        .map(|r| r.filter(|r| r.tap).map(|r| r.permanent));
+                    let pinned = activated
+                        .filter(|(_, _, ability)| ability.tap_source)
+                        .map(|(_, source, _)| source.permanent);
+                    self.with_supply(query.policy, |index| {
+                        index.payable(query.pool, &demand, [first, second, pinned], query.counted)
+                    })
+                },
+            )
         } else {
             None
         };
@@ -3195,7 +3215,7 @@ impl PaymentModel<'_> {
         // Share one matching per supply class. Unknown answers still run
         // the exact query for each offered identity.
         let matched = (self.coupled.is_none() && query.reservations.iter().all(Option::is_none))
-            .then(|| Demand::new(self.life, query.obligations, query.policy))
+            .then(|| Demand::new(self.life, query.obligations, query.policy, self.life_colors))
             .flatten()
             .map(|demand| {
                 self.with_supply(query.policy, |index| {
@@ -3339,7 +3359,11 @@ impl PaymentModel<'_> {
             // can sum their usable mana, even beside a generic help split.
             // On a mixed board that sum proves only YES.
             let mana = match obligations.split_last() {
-                Some((Obligation::PayLife(amount), mana)) if model.life.can_pay(*amount) => mana,
+                Some((Obligation::PayLife(cost), mana))
+                    if cost.permits(model.life_colors) && model.life.can_pay(cost.amount) =>
+                {
+                    mana
+                }
                 _ => obligations,
             };
             if let Some(direct) = model.direct_shape(mana, query.policy) {
@@ -3871,6 +3895,7 @@ impl Game {
             cache: Some(&self.payment_cache),
             sources: scan.sources.clone(),
             life: self.life_budget(player),
+            life_colors: self.life_payment_colors(player),
             coupled: None,
         }
     }
@@ -3935,6 +3960,9 @@ impl Game {
         }
         let model = self.payment_model(player, None);
         let pool = self.pooled_mana(player);
+        let life_pips = LifePayment::available(cost, model.life_colors);
+        let obligations =
+            life_pips.then(|| Obligation::mana_and_life(cost, self.payment_life_owed(player)));
         let independent = model.coupled.is_none() && self.state.suspended_decision.is_none();
         let mut taps: Vec<_> = selected
             .iter()
@@ -3944,8 +3972,12 @@ impl Game {
             taps.push(id);
             let payable = self.any_teamwork_taps(player, owed - power, &taps, &mut |taps| {
                 let on_board = || {
-                    self.with_teamwork_tapped(taps)
-                        .can_pay_mana_cost(player, cost)
+                    let board = self.with_teamwork_tapped(taps);
+                    if life_pips {
+                        board.can_pay_with_mana_abilities(player, cost, None)
+                    } else {
+                        board.can_pay_mana_cost(player, cost)
+                    }
                 };
                 if !independent {
                     return on_board();
@@ -3954,7 +3986,11 @@ impl Game {
                 for &tap in taps {
                     remaining.reserve(SourceReservation::tap(tap));
                 }
-                let payable = self.automatic_payability(&remaining, &pool, player, cost).1;
+                let payable = if let Some(owed) = &obligations {
+                    remaining.payable(PaymentQuery::new(&pool, owed))
+                } else {
+                    self.automatic_payability(&remaining, &pool, player, cost).1
+                };
                 debug_assert_eq!(
                     payable,
                     on_board(),
@@ -4217,7 +4253,10 @@ impl Game {
                         exhaust_closes_reuse: ability.restrictions.exhaust && limits.reuse_exhaust,
                         counters: remove_counters.is_some() || ability.add_counters().is_some(),
                         life: life_cost > 0
-                            || ability.mana_cost.has_phyrexian()
+                            || LifePayment::available(
+                                &ability.mana_cost,
+                                board.play_rules[player.0].pay_life_for_mana,
+                            )
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some() || ability.sacrifice().is_some(),
                         rule_source,
@@ -4330,7 +4369,7 @@ impl Game {
         player: PlayerId,
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
         help: Help,
-    ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], u32)> {
+    ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
         let graveyard = match self.paying() {
             Some((_, payment, _)) => payment
                 .paying_mana()
@@ -4340,7 +4379,7 @@ impl Game {
         };
         let model = self.payment_model_with_help(player, None, help, graveyard);
         if let Some((_, payment, _)) = self.paying() {
-            return Some((model, [None; 2], payment.life()));
+            return Some((model, [None; 2], payment.life_cost()));
         }
         let Operation::Activation {
             source, ability, ..
@@ -4369,10 +4408,18 @@ impl Game {
         } else {
             None
         };
-        Some((model, [source, grantor], ability.life_cost()))
+        Some((model, [source, grantor], ability.life_cost().into()))
     }
 
-    fn payment_life_owed(&self, player: PlayerId) -> u32 {
+    pub(super) fn life_payment_colors(&self, player: PlayerId) -> u8 {
+        self.with_layer_board(|board| board.play_rules[player.0].pay_life_for_mana)
+    }
+
+    pub(crate) fn offers_life_for_mana(&self, player: PlayerId, cost: &ManaCost) -> bool {
+        LifePayment::available(cost, self.life_payment_colors(player))
+    }
+
+    fn payment_life_owed(&self, player: PlayerId) -> LifeCost {
         if let Some(SuspendedResolution {
             decision: Decision::Payment(progress),
             ..
@@ -4381,13 +4428,17 @@ impl Game {
             if progress.player == player
                 && matches!(progress.current(), Some(CostComponent::Mana { .. }))
             {
-                return progress.tail_life();
+                return progress.tail_life_cost();
             }
         }
-        self.paying().map_or(
-            0,
-            |(payer, payment, _)| if payer == player { payment.life() } else { 0 },
-        )
+        self.paying()
+            .map_or(LifeCost::default(), |(payer, payment, _)| {
+                if payer == player {
+                    payment.life_cost()
+                } else {
+                    LifeCost::default()
+                }
+            })
     }
 
     fn payment_obligations(&self, player: PlayerId) -> Vec<Obligation> {
@@ -4435,10 +4486,10 @@ impl Game {
                     match completion.as_ref() {
                         SpendCompletion::Upfront(_) => spending_upfront = true,
                         SpendCompletion::Announced(payment) => {
-                            result.extend(Obligation::life(payment.life()))
+                            result.extend(Obligation::life(payment.life_cost()))
                         }
                         SpendCompletion::Resolution(progress) => {
-                            result.extend(Obligation::life(progress.tail_life()))
+                            result.extend(Obligation::life(progress.tail_life_cost()))
                         }
                         SpendCompletion::Foretell(_) => {}
                     }
@@ -4487,7 +4538,7 @@ impl Game {
                     }
                     result.push(Obligation::Output {
                         choices: outputs.into(),
-                        life_cost: activation.life_cost,
+                        life_cost: activation.life_payment_cost(),
                         life_delta,
                     });
                 }
@@ -4501,7 +4552,7 @@ impl Game {
                                 player,
                                 cost,
                                 permissions,
-                                progress.tail_life(),
+                                progress.tail_life_cost(),
                                 coupled,
                             ));
                         } else {
@@ -4513,7 +4564,7 @@ impl Game {
                                     Taps::None
                                 },
                             });
-                            result.extend(Obligation::life(progress.tail_life()));
+                            result.extend(Obligation::life(progress.tail_life_cost()));
                         }
                     }
                 }
@@ -5118,14 +5169,14 @@ impl Game {
         cost: &ManaCost,
         permissions: CostPermissionContext,
     ) -> Vec<LifePayment> {
-        let life = payment.tail_life();
+        let life = payment.tail_life_cost();
         model
-            .life_payments(cost, life, |choice| {
+            .life_payments(cost, life.amount, |choice| {
                 let owed = self.cost_obligations(
                     payment.player,
                     &choice.pip.remaining(cost),
                     permissions,
-                    life.saturating_add(LifePayment::LIFE),
+                    life.substitute(choice),
                     model.coupled.is_some(),
                 );
                 model.payable(PaymentQuery::new(pool, &owed))
@@ -5176,7 +5227,7 @@ impl Game {
         options: TapOptions,
     ) -> PaymentTaps<'a> {
         let obligations = || {
-            let optional = if cost.has_phyrexian() {
+            let optional = if LifePayment::available(cost, model.life_colors) {
                 match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
                     Some(Decision::Payment(payment)) if payment.can_decline() => Some(payment),
                     _ => None,
@@ -5189,10 +5240,10 @@ impl Game {
                     player,
                     cost,
                     CostPermissionContext::for_receipt(help, cost, &payment.receipt),
-                    payment.tail_life(),
+                    payment.tail_life_cost(),
                     model.coupled.is_some(),
                 )
-            } else if help.keyworded() || cost.has_phyrexian() {
+            } else if help.keyworded() || LifePayment::available(cost, model.life_colors) {
                 self.payment_obligations_for(player, model)
             } else {
                 let mut obligations = vec![Obligation::mana(cost.clone())];
@@ -5510,7 +5561,7 @@ impl Game {
                 // has no spending choice, unless the payer can float more or
                 // use a non-mana way of paying.
                 if *help == Help::default()
-                    && !cost.has_phyrexian()
+                    && !self.offers_life_for_mana(player, cost)
                     && !self.offers_extra_payment_taps(player)
                 {
                     let pool = self.pooled_mana(player);
@@ -5563,16 +5614,6 @@ impl Game {
         sacrifice: Option<PermanentId>,
     ) -> bool {
         let life = self.payment_life_owed(player);
-        self.can_pay_mana_and_life(player, cost, sacrifice, life)
-    }
-
-    pub(super) fn can_pay_mana_and_life(
-        &self,
-        player: PlayerId,
-        cost: &ManaCost,
-        sacrifice: Option<PermanentId>,
-        life: u32,
-    ) -> bool {
         let obligations = Obligation::mana_and_life(cost, life);
         self.payment_model(player, sacrifice)
             .payable(PaymentQuery::new(&self.pooled_mana(player), &obligations))
@@ -6193,7 +6234,7 @@ impl Game {
                     0,
                     Obligation::Output {
                         choices: after.into(),
-                        life_cost: 0,
+                        life_cost: 0.into(),
                         life_delta: 0,
                     },
                 );
@@ -6421,7 +6462,7 @@ impl Game {
         else {
             return Vec::new();
         };
-        if !activation.mana_cost.has_phyrexian() {
+        if !LifePayment::available(&activation.mana_cost, model.life_colors) {
             return Vec::new();
         }
         let pool = self.pooled_mana(player);
@@ -6487,7 +6528,7 @@ impl Game {
         // or PayCost instead of committing the automatic prefix.
         if activation.mana_cost.mana_value > 0 {
             if self.has_mana_floats(player)
-                || activation.mana_cost.has_phyrexian()
+                || self.offers_life_for_mana(player, &activation.mana_cost)
                     && !self
                         .upfront_life_payments(player, &self.payment_model(player, None))
                         .is_empty()
@@ -7306,7 +7347,7 @@ impl Game {
         if let Decision::Payment(payment) = &caller.decision {
             if payment.can_decline() {
                 // The caller is testing payment of this optional mana cost.
-                obligations.extend(Obligation::life(payment.tail_life()));
+                obligations.extend(Obligation::life(payment.tail_life_cost()));
                 return obligations;
             }
         }
