@@ -904,3 +904,89 @@ Both gate logs and host details are in the run's `receipts.tar.gz`
 (SHA-256 `c253bc1e9fc291d269df43449630de7f23afa76fe5ba50444b44b9adcd116b20`).
 Etude reported about USD 0.15 for the rental and confirmed deletion of
 `bench-rp-pro6000-5ea7fbdb6d14` at 00:31 UTC.
+
+#### Follow-up on Blackwell
+
+The follow-up keeps the `0.002` legal log-probability bound and uses the
+existing `0.01` BF16 critic tolerance when eager and compiled kernels differ.
+The eager same-kernel check is unchanged. It logs each scorer against the same
+float32 reference and compares compiled collection to the eager learner before
+and after fused Adam. Checkpoints still reopen with the eager model.
+
+The first follow-up (`aa43142d45a6`, launch `bfd5fcb8f649`, attempt
+`ab1fe7ff212e`) stopped before profiling or parity. The pinned Etude 0.5.1
+worker rejected `etude train --source`. The receipt SHA-256 is
+`6c5d9b8857f66a8687b600d163a257cfa2b471e4002af9320fe2f4d8c8fdb205`.
+Etude estimated USD 0.19 for the machine and confirmed deletion. The corrected
+launch uses `ETUDE_TRACK_DIR`. A two-stream CPU smoke on the same TLA corpus
+wrote a preparation profile, the timed row, the per-tensor hashes, and the
+completed-game ledger before renting again.
+
+The corrected `scene_collection_probe_cells/matched@40902` ran snapshot
+`9b68ecdcd97a` on one RTX PRO 6000 Blackwell (`21cbb40a6a91`,
+`GPU-7dfe769e-24ab-5ad2-dc14-14e4d4f3eb5a`, Torch `2.15.0+cu132`, launch
+`d5b9467429db`, attempt `3129beb3073d`). It kept the frozen TLA corpus and
+256 streams. Nine three-update cells sealed timing and terminal digests. The
+37.5-minute harness timeout interrupted the tenth cell, the second v11
+control, before it sealed. The first v11 control still recompiled during
+collection and learning. Use its two post-u1 readings as a short observed
+range, not a settled baseline. The full receipt SHA-256 is
+`000520e58ba4275ab4bbc5d3efde8cae263724e8d18d2a755341e5744539eb9e`.
+
+Both Scene widths passed before and after fused Adam and reopened their
+checkpoints. In the fixed-input comparison the maximum legal log-probability
+error was `0.00008142` for p2 and `0.00006115` for p6. Maximum critic error
+was `0.002363` and `0.002353`, respectively. Against the real eager learner,
+compiled collection differed by at most `0.001964` on the p2 critic and
+`0.002353` on p6. The original p6 cutoff missed ordinary kernel roundoff.
+On that same cold input, the p6 critic was **closer** to float32 when
+compiled (`0.001021` vs eager `0.002156`). Across all fixture cache and
+regrouping cases, the compiled critic's maximum float32 distance was
+`0.002348` for p2 and `0.002300` for p6. Each full-workload compiled Scene cell
+captured six graphs with no graph breaks or recompile-limit hits.
+
+Rates below are ratios of sums over updates 2–3 in each sealed process, in
+milliseconds per environment decision. The timed cells used the original host
+preparer. Update 1 is excluded to show the later rate, not to assert steady
+state. Both Scene timings have two processes per mode.
+
+| Scorer | Active | Collection | Collection model | Collection preparation | Learning |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v11 w384l8 compiled (one cell) | 0.746 | 0.359 | 0.156 | 0.047 | 0.387 |
+| Scene w384l8 p2 eager | 0.797 | 0.634 | 0.272 | 0.180 | 0.163 |
+| Scene w384l8 p2 compiled | **0.646** | 0.476 | 0.097 | 0.182 | 0.170 |
+| Scene w384l8 p6 eager | 1.195 | 0.979 | 0.570 | 0.194 | 0.215 |
+| Scene w384l8 p6 compiled | **0.814** | 0.589 | 0.204 | 0.190 | 0.226 |
+
+Board compilation cut the collection model rate by 64% at both program depths
+and active time per decision by **19% at p2 and 32% at p6**. The first compiled
+u1 cost 2.368 ms/decision at p2 and 1.572 at p6, versus 0.872 and 1.087 in the
+first eager cells. The repeated compiled u1s cost 1.204 and 1.404. This favors
+long-running collection, even though startup still matters. The two v11
+post-u1 rates were 0.600 and 0.897. Against the faster of those two, compiled
+p2 is 1.08× and p6 is 1.36×. These are solo timings. They do not establish
+that the 1.15× target holds against settled or packed v11, especially at p6.
+
+Raw, EMA, and Adam tensor hashes and terminal game-ledger hashes differed
+between eager and compiled cells. They also differed between the two eager
+repeats of each shape and between compiled repeats. Both modes produced
+772–775 recorded games per cell, with no resource-limit game. The matched
+runs establish speed and bounded fixed-input numerical error, not bitwise
+training equivalence or equal playing strength. Default CUDA BF16 Scene
+collection to the compiled board scorer. Learners, CPU/MPS, and CUDA float32
+remain eager. `MANABOT_TORCH_COMPILE=0` and `eager_forward()` still select
+an eager comparison.
+
+The untimed p6 preparation trace recorded 58,413 decisions over 828 forwards.
+Within the instrumented 23.8 seconds, `prepare_nodes` accounted for 17.2
+seconds including callees, with 2.81 seconds in `ProgramRanges.native_reference`
+and 0.95 seconds in `pack_nodes` outside that call. Converting native columns
+to Python integers in bulk before program and word lookups produced 37
+identical arrays per captured batch at eight sizes from 2 to 234 rows. The
+interleaved host replay was **10–19% cheaper** in every bucket, including
+33.41 vs 37.50 ms at 234 rows. Promote that preparation change independently.
+The comparison excludes transfer and does not measure the combined training
+rate after enabling both defaults.
+
+Etude confirmed the last machine was deleted at 01:44 UTC and estimated
+USD 1.79 for it, about USD 2.13 across the three probes.
