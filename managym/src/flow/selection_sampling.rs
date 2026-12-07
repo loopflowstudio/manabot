@@ -1661,11 +1661,11 @@ impl Game {
             Decision::CastDuringResolution {
                 offer:
                     CastOffer {
-                        cards: OfferedCards::LibraryTop(object),
+                        cards: OfferedCards::Library(objects),
                         ..
                     },
                 ..
-            } => rebind(std::iter::once(object), &rebinding.objects),
+            } => rebind(objects.iter_mut(), &rebinding.objects),
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
             }

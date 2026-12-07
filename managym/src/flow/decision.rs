@@ -791,9 +791,9 @@ pub enum OfferedCards {
     Exiled(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// Exact appearances in a graveyard or in exile.
     Objects(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
-    /// The top card of the deciding player's library, which they have looked
-    /// at and which stays there if not cast.
-    LibraryTop(ObjectId),
+    /// Cards of the deciding player's library they have looked at (the top
+    /// card, or the top several); each stays there if not cast.
+    Library(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// Cards the deciding player owns exiled with the exact linked `source`
     /// (CR 607).
     ExiledWith(crate::state::ability::LinkedAbilitySource),
@@ -1479,11 +1479,11 @@ impl Decision {
                 player,
                 offer:
                     CastOffer {
-                        cards: OfferedCards::LibraryTop(object),
+                        cards: OfferedCards::Library(objects),
                         ..
                     },
                 ..
-            } => Some((*player, std::slice::from_ref(object))),
+            } => Some((*player, objects)),
             Self::ChoosePaymentX { .. }
             | Self::NameCard { .. }
             | Self::SearchNamed { .. }
@@ -5007,11 +5007,10 @@ impl Game {
                 .exiled_with(*source)
                 .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
                 .collect(),
-            OfferedCards::LibraryTop(object) => self
-                .library_top_card(player)
-                .map(|card| self.state.object_of(card))
-                .filter(|top| top == object)
-                .into_iter()
+            OfferedCards::Library(objects) => objects
+                .iter()
+                .copied()
+                .filter(|object| self.state.zones.contains(*object, ZoneType::Library, player))
                 .collect(),
         };
 
@@ -5369,6 +5368,11 @@ impl Game {
             }
             Leftover::Bottom(mut objects) => {
                 objects.retain_mut(|object| {
+                    // Looked-at library cards are already home; they only
+                    // join the random placement.
+                    if self.state.zones.zone_of(*object) == Some(ZoneType::Library) {
+                        return true;
+                    }
                     if self.state.zones.zone_of(*object) != Some(ZoneType::Exile) {
                         return false;
                     }

@@ -1957,7 +1957,11 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 match cards {
                     OfferedCards::Zone(_) => {}
-                    OfferedCards::LibraryTop(object) => self.mark_object(*object),
+                    OfferedCards::Library(objects) => {
+                        for &object in objects {
+                            self.mark_object(object);
+                        }
+                    }
                     OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
                     // Cards with somewhere to go afterwards stay marked while
                     // their decision is current; others fold alike copies.

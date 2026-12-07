@@ -2877,6 +2877,9 @@ pub enum CastFrom {
     ExiledWithSource,
     /// The top card of your library, which you look at; it stays if not cast.
     LibraryTop,
+    /// The top `count` cards of your library, which you look at; each not
+    /// cast goes on the bottom in a random order.
+    LookLibraryTop(Box<EffectValue>),
     /// The top card of each player's library, exiled.
     EachLibraryTop,
     /// Cards exiled from the top of your library until a nonland card is

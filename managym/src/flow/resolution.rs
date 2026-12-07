@@ -4765,7 +4765,28 @@ impl Game {
                     .last()?;
                 // Even declining this offer leaves evidence about the next draw.
                 self.state.library_order_pins_mut(player).insert(object);
-                OfferedCards::LibraryTop(object)
+                OfferedCards::Library(vec![object])
+            }
+            CastFrom::LookLibraryTop(count) => {
+                let count = usize::try_from(self.effect_value(count, frame)).unwrap_or(0);
+                let looked: Vec<ObjectId> = self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .iter()
+                    .rev()
+                    .take(count)
+                    .copied()
+                    .collect();
+                if looked.is_empty() {
+                    return None;
+                }
+                // Even declining this offer leaves evidence about those cards.
+                self.state
+                    .library_order_pins_mut(player)
+                    .extend(looked.iter().copied());
+                leftover = Leftover::Bottom(looked.clone());
+                OfferedCards::Library(looked)
             }
             CastFrom::EachLibraryTop => {
                 let mut objects = Vec::new();

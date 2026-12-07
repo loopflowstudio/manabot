@@ -277,8 +277,8 @@ impl<'game> Projection<'game> {
                     ZoneType::Exile
                 }
             }
-            OfferedCards::LibraryTop(object) => {
-                self.inspected_cards(node, std::slice::from_ref(object))?;
+            OfferedCards::Library(objects) => {
+                self.inspected_cards(node, objects)?;
                 ZoneType::Library
             }
             OfferedCards::ExiledWith(source) => {

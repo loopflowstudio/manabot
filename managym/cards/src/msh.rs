@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom, CastWindow,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom, CastManaValue, CastWindow,
         CompareOp, Condition, CopyTargets, Effect, EffectValue, EntryCounters, Except, LibraryEnd,
         Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
         SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition,
@@ -5627,7 +5627,6 @@ fn the_vision() -> CardDefinition {
 }
 
 fn cosmic_cube() -> CardDefinition {
-    let bottom = || Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
     let attackers = CardPredicate {
         attacking: true,
         ..CardPredicate::creature()
@@ -5635,13 +5634,12 @@ fn cosmic_cube() -> CardDefinition {
     let greatest_power = ObjectSelector::each_you_control(attackers)
         .property(ObjectProperty::Power, Aggregate::Max)
         .non_negative();
-    // The chosen card is exiled only so it can be cast (CR 608.2g); if it is
-    // not cast it returns to the bottom with the rest.
-    let mut window = CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered)).free();
-    window.if_none_cast = vec![Effect::put_in_library(
-        ObjectSelector::Remembered,
-        LibraryEnd::BottomRandom,
-    )];
+    // The six cards stay in the library, looked at privately; the ones not
+    // cast go on the bottom in a random order (CR 608.2g).
+    let mut window = CastWindow::new(CastFrom::LookLibraryTop(Box::new(6.into()))).free();
+    window.mana_value = Some(CastManaValue::TotalAtMost(EffectValue::from(
+        greatest_power,
+    )));
     CardDefinition {
         key: "msh.cosmic_cube",
         scryfall_id: "d1cf1ead-fe91-4328-89ab-6d0bc9ff6cbe",
@@ -5652,23 +5650,7 @@ fn cosmic_cube() -> CardDefinition {
             statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
             abilities: vec![trigger(
                 TriggerCondition::attacks(TriggerSubject::you_control(CardPredicate::creature()), Per::Batch),
-                vec![Effect::SelectCards {
-                    from: ObjectSelector::LibraryTop(Box::new(6.into())),
-                    predicate: CardPredicate::nonland(),
-                    max_mana_value: Some(Box::new(greatest_power)),
-                    min: 0,
-                    max: 1.into(),
-                    may: true,
-                    distinct_names: false,
-                    random: false,
-                    effects: vec![
-                        bottom(),
-                        Effect::move_to(ObjectSelector::Selected, ZoneType::Exile),
-                        Effect::Remember { what: ObjectSelector::Moved },
-                        Effect::MayCast(window),
-                    ],
-                    if_declined: vec![bottom()],
-                }],
+                vec![Effect::MayCast(window)],
             )],
             text_box: "Ward {2}\nWhenever you attack, look at the top six cards of your library. You may cast a spell from among them with mana value less than or equal to the greatest power among attacking creatures you control without paying its mana cost. Put the rest on the bottom of your library in a random order.".into(),
             ..Default::default()

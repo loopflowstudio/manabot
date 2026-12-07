@@ -7978,9 +7978,7 @@ fn cosmic_cube_offers_only_cards_within_the_greatest_attacking_power() {
         &mut s,
         |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
     );
-    // The chosen card is exiled to be cast, and the cast is offered.
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
-    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    // The card is cast straight from the library, never passing through exile.
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Stack));
     let bottom: Vec<_> = library(&s, 0).into_iter().take(5).collect();
     assert_eq!(bottom.len(), 5);
