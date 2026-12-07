@@ -15,10 +15,12 @@ from typing import Any
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Player
+from etude.records import ArtifactRef
 import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EvalTarget,
     clear_backend_cache,
@@ -50,6 +52,17 @@ from manabot.sim.registration import (
 )
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
+
+
+def local_checkpoint_ref(path: Path) -> CheckpointRef:
+    """Bind a local policy to its bytes, just like a stored checkpoint."""
+    path = path.resolve()
+    return CheckpointRef(
+        address=path.as_uri(),
+        artifact=ArtifactRef(
+            uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -337,14 +350,25 @@ class Sampler:
         )
 
     def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
+        return self.choose_native(env._engine, obs, seed, v11_space=env.obs_space)
+
+    def choose_native(
+        self,
+        engine: managym.Env,
+        obs: managym.Observation,
+        seed: int,
+        *,
+        v11_space: ObservationSpace | None = None,
+    ) -> int:
+        """Read a native decision without allocating a second match or encoder."""
         space = self.space
         rows = (
             space.decision_rows(
-                env._engine, obs, blank_decision_memory=self.blank_decision_memory
+                engine, obs, blank_decision_memory=self.blank_decision_memory
             )
             if isinstance(space, SceneSpace)
             else v11_decision_rows(
-                env.obs_space or space,
+                v11_space or space,
                 obs,
                 blank_decision_memory=self.blank_decision_memory,
             )

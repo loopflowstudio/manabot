@@ -1,0 +1,84 @@
+"""Exercise a real checkpoint decision and a paired native control fixture."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from manabot.eval.forge.decks import smoke_fdn_deck
+from manabot.eval.forge.protocol import Decision, GameRequest
+from manabot.eval.forge.run import main
+from manabot.eval.forge.seats import checkpoint_seat
+from manabot.eval.forge.translate import DecisionMetrics, translate
+from managym import GameSetup
+from managym._managym import _build_external_position
+
+
+def test_control_keeps_combat_batches_without_launching_forge(tmp_path, monkeypatch):
+    def no_worker(_log):
+        pytest.fail("a native control must not launch the Forge worker")
+
+    monkeypatch.setattr("manabot.eval.forge.run.forge_worker", no_worker)
+    path = tmp_path / "control.json"
+    main(["--control", "--pairs", "1", "--seed", "42", "--out", str(path)])
+    receipt = json.loads(path.read_text())
+    assert receipt["matched_terminal_deals"] == 2
+    assert receipt["rebuilt_minus_live_win_rate"] == 0
+    assert receipt["action_agreement"] == 1
+    decisions = receipt["decisions"]
+    assert 0 < decisions["projected"] < decisions["candidate"]
+    assert decisions["combat_batches"] > 0
+    assert any("ChooseTarget" in reason for reason in decisions["live_only"])
+    assert not any("Declare" in reason for reason in decisions["live_only"])
+    assert decisions["changed_inputs"]["recent_events"] > 0
+    assert "opening" not in receipt["legs"][0]
+    assert not path.with_suffix(".forge.log").exists()
+
+
+def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkeypatch):
+    import torch
+
+    from manabot.backends.torch.checkpoint import save_checkpoint
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.env.observation import ObservationSpace
+    from manabot.infra.config import ModelConfig, ObservationConfig
+    from manabot.infra.identity import file_sha256
+    from managym import PlayerConfig
+
+    torch.set_num_threads(1)
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    space = ObservationSpace(
+        ObservationConfig(mana_payment="manual", mana_floats="usable")
+    )
+    model = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    deck = smoke_fdn_deck()
+    players = [PlayerConfig(str(i), {c.name: c.count for c in deck}) for i in (0, 1)]
+    path = tmp_path / "policy.safetensors"
+    save_checkpoint(model, space, path, player_configs=GameSetup(players))
+    seat = checkpoint_seat(path, deterministic=True, decklists="closed")
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck))
+    assert seat.setup(request, 1, control=False).mana_payment == ("auto", "manual")
+    assert seat.setup(request, 1, control=False).mana_floats == ("off", "usable")
+    setup = seat.setup(request, 0, control=False)
+
+    fixture = (
+        Path(__file__).resolve().parents[2]
+        / "managym/tests/fixtures/forge_positions.json"
+    )
+    prompt = Decision.model_validate(json.loads(fixture.read_text())["opening"])
+    env, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    obs = env.decision_observation()
+    assert obs.decklists_closed
+
+    choose = seat.open_game()
+    reply = translate(
+        prompt, setup, lambda e, o: choose(e, o, 123), DecisionMetrics(), seed=42
+    )
+    picked = obs.action_space.actions[choose(env, obs, 456)]
+    assert reply.action == ("keep" if picked.mode_index == 0 else "mulligan")
+    assert seat.receipt()["checkpoint_sha256"] == file_sha256(path)
+    assert seat.receipt()["sampling"] == "deterministic"
+
+    different = request.model_copy(update={"decks": (deck[1:], deck)})
+    with pytest.raises(ValueError, match="outside checkpoint's exact setup roster"):
+        seat.setup(different, 0, control=False)

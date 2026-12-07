@@ -1320,8 +1320,8 @@ self-heal on the next decision instead of desyncing the match. This bridge is an
 internal evaluation harness outside `PUBLIC_MODULES` and Etude's tournament
 schema.
 
-The heuristic smoke is implemented. Checkpoint seats, held-out deck loading,
-PIMC, and the reconstruction-control runner described below are pending.
+The `smoke-fdn` suite supports both seats and the native reconstruction control.
+Held-out deck loading and PIMC are pending.
 
 First-time setup requires JDK 17 (`java`/`javac`, e.g. `brew install openjdk@17`
 or `JAVA_HOME`) and network access to download and SHA-256-verify the pinned
@@ -1368,17 +1368,16 @@ bridge, but they are too few to compare playing strength.
 }
 ```
 
-To evaluate a checkpoint on overlapping held-out Foundations (FDN) trophy decks,
-fetch the FDN corpus first (needs R2 credentials), then pass `--seat checkpoint`
-and `--checkpoint`:
+To smoke-test a local checkpoint, pass `--seat checkpoint` and `--checkpoint`.
+The runner admits the decks against the checkpoint's world binding and records
+the file's SHA-256, backend device, precision, and sampling mode.
 
 ```sh
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg540/pools-v1/corpus.json
 uv run python -m manabot.eval.forge.run \
   --seat checkpoint \
   --checkpoint .runs/tla_fdn_champion/00000800-raw.safetensors \
-  --deck-suite fdn-trophies \
-  --pairs 50 \
+  --deck-suite smoke-fdn \
+  --pairs 2 \
   --seed 42 \
   --out .runs/forge-fdn-checkpoint.json
 ```
@@ -1386,12 +1385,13 @@ uv run python -m manabot.eval.forge.run \
 | Option | Meaning |
 | --- | --- |
 | `--seat` | `heuristic` (`managym` `native-v4`) or `checkpoint`. |
-| `--checkpoint` | Local `.safetensors` checkpoint path (required with `--seat checkpoint`). Loaded through `manabot.eval.agent_loader` / `manabot.eval.agents` using the checkpoint's `mana_payment` and `decklists` settings. Samples with seeded NumPy PCG64 by default (matching standing FDN evals); pass `--deterministic` for greedy argmax. |
-| `--deck-suite` | `smoke-fdn` (checked-in offline evergreen/FDN deck pair) or `fdn-trophies` (held-out FDN trophy pools filtered to decks whose cards are supported by both `managym` and Forge `2.0.16`). Both seats play identical decks per pair, swapping seat 0 and seat 1. |
+| `--checkpoint` | Local `.safetensors` policy (required with `--seat checkpoint`). Uses its saved `mana_payment` and `mana_floats`. Samples with seeded NumPy PCG64 by default (matching standing FDN evals). Pass `--deterministic` for greedy argmax. |
+| `--decklists` | Deck disclosure for both seats. Defaults to `closed`, matching the champion run. Portable policy files do not necessarily record disclosure. Use `open` only to measure an open-decklist matchup. |
+| `--deck-suite` | `smoke-fdn`, an offline Foundations deck played by both seats. `fdn-trophies` is planned for the held-out pilot. |
 | `--pairs` | Swapped-seat pairs to play (two games per pair: `(Manabot, ForgeAI)` and `(ForgeAI, Manabot)`). |
 | `--seed` | Base RNG seed for Forge and the Manabot seat. |
 | `--forge-mc` | Forge AI Monte Carlo setting: `off` (default heuristic AI, matching Forge `SimulateMatch`), `on`, or `max`. |
-| `--search-worlds` | Optional PIMC rollout world count via `manabot.eval.search_seat` (default `0`, off). Requires open decklists (`--decklists open`). |
+| PIMC search (planned) | Optional search via `manabot.eval.search_seat`, requiring open decklists and executable continuations. |
 | `--control` | Run the `managym`-only reconstruction control instead of launching Forge (see below). |
 | `--out` | Output path for the JSON summary report. |
 
@@ -1399,24 +1399,30 @@ uv run python -m manabot.eval.forge.run \
 
 Forge win rates alone cannot separate policy strength from bridge loss. Run the
 same seat with `--control` to play inside `managym` against `native-v4` twice on
-identical deals — once on the live `Game`, and once choosing every action from a
-fresh per-decision reconstruction
-(`Game::from_external_position(ExternalPosition::from_game(game, viewer))`):
+identical deals within each seat, once on the live `Game` and once using
+`Game::from_external_position(ExternalPosition::from_game(game, viewer))` at
+each supported prompt. The control rebuilds once for each full combat
+declaration, then maps choices by creature and target rather than queue order.
 
 ```sh
 uv run python -m manabot.eval.forge.run \
   --control \
   --seat checkpoint \
   --checkpoint .runs/tla_fdn_champion/00000800-raw.safetensors \
-  --deck-suite fdn-trophies \
-  --pairs 50 \
+  --deck-suite smoke-fdn \
+  --pairs 1 \
   --seed 42 \
   --out .runs/forge-fdn-control.json
 ```
 
-The control needs no JVM or Forge cache and reports the live-vs-reconstructed
-win-rate gap alongside per-decision action agreement. Read every Forge win rate
-beside its reconstruction-control gap.
+The control needs no JVM or Forge cache. It reports the win-rate gap over deals
+that finish in both arms, and action and legal-menu agreement on the rebuilt
+arm's positions. Both policies use the same sampling seed at a comparison.
+Unavailable or unmatched choices use the live policy on that decision and
+are counted in `decisions.live_only`, including standalone payment or targeting
+continuations without a Forge prompt. `action_agreement` counts unmatched
+choices as disagreements when a projection exists. It excludes positions that
+could not be projected, so read it alongside `decisions.live_only`.
 
 ### Fidelity metrics and limits
 

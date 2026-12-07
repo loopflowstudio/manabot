@@ -1,11 +1,10 @@
-"""Play swapped-seat Forge fixtures and retain the fidelity of each leg."""
+"""Play swapped-seat Forge fixtures or measure the same seat without a JVM."""
 
 import argparse
 from collections import Counter
 from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
-from functools import partial
 import json
 from pathlib import Path
 import random
@@ -14,12 +13,13 @@ from time import perf_counter
 import numpy as np
 
 from manabot.eval.forge.bridge import forge_worker
+from manabot.eval.forge.control import play_control
 from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import Decision, GameRequest, Reply, Result, SeatId
-from manabot.eval.forge.seats import heuristic_seat
+from manabot.eval.forge.seats import EvaluationSeat, checkpoint_seat
 from manabot.eval.forge.translate import Agreement, DecisionMetrics, translate
 from manabot.eval.results import bootstrap_mean_interval, wilson_interval
-from managym import GameSetup, PlayerConfig
+from managym import Env, Observation
 
 _SCORE = {"win": 1.0, "loss": 0.0, "draw": 0.5}
 
@@ -114,12 +114,10 @@ def summarize(legs: Sequence[Leg], elapsed: float) -> dict:
     }
 
 
-def play_smoke(request: GameRequest, pairs: int, log_path: Path) -> dict:
-    players = [
-        PlayerConfig(str(i), {card.name: card.count for card in deck})
-        for i, deck in enumerate(request.decks)
-    ]
-    setup = GameSetup(players, decklists="closed", mana_payment=("auto", "auto"))
+def play_forge(
+    request: GameRequest, pairs: int, log_path: Path, policy: EvaluationSeat
+) -> dict:
+    setups = tuple(policy.setup(request, seat, control=False) for seat in (0, 1))
     started = perf_counter()
     legs: list[Leg] = []
     with ExitStack() as worker:
@@ -128,12 +126,17 @@ def play_smoke(request: GameRequest, pairs: int, log_path: Path) -> dict:
             seed = request.seed + pair
             for seat in (0, 1):
                 metrics = DecisionMetrics()
-                choose = heuristic_seat()
-                rng = random.Random(seed)
-                decide = partial(translate, setup=setup, choose=choose, metrics=metrics)
+                choose_native = policy.open_game()
+                rng = random.Random(seed % 2**64)
+                samples = random.Random(f"policy:{seed}")
+
+                def choose(env: Env, obs: Observation) -> int:
+                    return choose_native(env, obs, samples.getrandbits(64))
 
                 def respond(prompt: Decision) -> Reply:
-                    return decide(prompt, seed=rng.getrandbits(64))
+                    return translate(
+                        prompt, setups[seat], choose, metrics, seed=rng.getrandbits(64)
+                    )
 
                 result = play(
                     request.model_copy(update={"seed": seed, "seat": seat}), respond
@@ -148,7 +151,13 @@ def play_smoke(request: GameRequest, pairs: int, log_path: Path) -> dict:
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seat", choices=["heuristic"], default="heuristic")
+    parser.add_argument(
+        "--seat", choices=["heuristic", "checkpoint"], default="heuristic"
+    )
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--deterministic", action="store_true")
+    parser.add_argument("--decklists", choices=["closed", "open"], default="closed")
+    parser.add_argument("--control", action="store_true")
     parser.add_argument("--deck-suite", choices=["smoke-fdn"], default="smoke-fdn")
     parser.add_argument("--pairs", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
@@ -157,17 +166,36 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.pairs < 1 or not -(2**63) <= args.seed <= 2**63 - args.pairs:
         parser.error("provide positive --pairs and a signed 64-bit seed for every pair")
+    if (args.seat == "checkpoint") != (args.checkpoint is not None):
+        parser.error("--seat checkpoint and --checkpoint PATH must be used together")
+    if args.deterministic and args.checkpoint is None:
+        parser.error("--deterministic requires a checkpoint")
+    if args.control and args.forge_mc != "off":
+        parser.error("--forge-mc does not apply to --control")
+    policy = (
+        checkpoint_seat(
+            args.checkpoint, deterministic=args.deterministic, decklists=args.decklists
+        )
+        if args.checkpoint
+        else EvaluationSeat(decklists=args.decklists)
+    )
     deck = smoke_fdn_deck()
     request = GameRequest(
         seed=args.seed, seat=0, decks=(deck, deck), forge_mc=args.forge_mc
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    report = play_smoke(request, args.pairs, args.out.with_suffix(".forge.log"))
+    report = (
+        play_control(request, args.pairs, policy)
+        if args.control
+        else play_forge(request, args.pairs, args.out.with_suffix(".forge.log"), policy)
+    )
     report.update(
+        **policy.receipt(),
         seat=args.seat,
         deck_suite=args.deck_suite,
         seed=args.seed,
-        forge_mc=args.forge_mc,
+        forge_mc=None if args.control else args.forge_mc,
+        control=args.control,
     )
     output = json.dumps(report, indent=2) + "\n"
     args.out.write_text(output)
