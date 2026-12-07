@@ -5,11 +5,11 @@ behind Manabot. Rust, with PyO3 bindings consumed by `manabot` (the agent).
 Install the `managym` distribution for `import managym` without the training
 stack. `manabot` depends on the exact same version and keeps `manabot.managym`
 as a compatibility alias. Rust sources stay in this directory. Start with the
-[Python installation example](https://github.com/loopflowstudio/manabot/blob/main/docs/engine-python.md).
+[Python installation example](https://github.com/manabot-community/manabot/blob/main/docs/engine-python.md).
 Both `Env` and `VectorEnv` accept `player_policies=("agent", "heuristic")`:
 each native seat can use an external agent, random play or the built-in
 heuristic, without installing `manabot`. See
-[per-seat players](https://github.com/loopflowstudio/manabot/blob/main/docs/engine.md#per-seat-players).
+[per-seat players](https://github.com/manabot-community/manabot/blob/main/docs/engine.md#per-seat-players).
 
 ## Recording, statistics and diagnostics
 
@@ -39,7 +39,7 @@ can enable/read/drain counters directly on the Env.
 All of it works without manabot, Torch or Etude. Records and statistics hold
 hidden information: keep them private; Academy shows each viewer only what
 that seat could see. See the
-[engine guide](https://github.com/loopflowstudio/manabot/blob/main/docs/engine-python.md#record-games)
+[engine guide](https://github.com/manabot-community/manabot/blob/main/docs/engine-python.md#record-games)
 for options, costs, interrupted games and replay.
 
 Decision memory is also opt-in: construct `Env` or `VectorEnv` with
@@ -75,9 +75,9 @@ same command, and `uv run --no-project managym academy --help` lists the port,
 host and storage options. Cards show their Scryfall art with no extra step: the
 server fetches each image the first time it is shown and keeps it in
 `~/.cache/managym/card-art`; `ACADEMY_CARD_ART=off` turns that off
-([card art](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#card-art)).
+([card art](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#card-art)).
 Installing `manabot` in the same environment adds trained opponents.
-The [Academy guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#running-academy)
+The [Academy guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#running-academy)
 covers playing, replays, trained bots and launch troubleshooting.
 
 ### Start a game with your chosen decks
@@ -106,14 +106,14 @@ per line, with optional `Main` and `Sideboard` headings. Click **Check decklists
 fix any reported issues, and select **Start**. Imported decks use the
 development format and supported cards. Registered policies check the complete
 setup, including imported lists, against their own admission requirements. See the
-[play guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#play-a-game).
+[play guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#play-a-game).
 
 When a game finishes, **Rematch**, **Swap sides** and **Deal new decks** (for
 deck pools) carry forward the setup of the game just played. Closing the tab or
 restarting the server never ends an unfinished game: opening `/` or pressing
 **Resume** in **History** rebuilds it from its stored record at the pending
 decision. See
-[rematch, swap sides and resuming](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#rematch-swap-sides-and-resuming).
+[rematch, swap sides and resuming](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#rematch-swap-sides-and-resuming).
 
 ### Play against your own policy
 
@@ -139,7 +139,7 @@ custom model architectures, implement `managym.policy.Policy`
 `managym.bots` entry-point group. From Python, pass a live policy directly to
 `managym.academy.launch.serve(policies={"my-bot": policy})` or
 `managym.academy.launch.play(opponent=policy)`. See
-[independent Python policies](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#independent-python-policies)
+[independent Python policies](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#independent-python-policies)
 for the full contract.
 
 ### Watch a recorded game
@@ -171,7 +171,7 @@ saved game from **History**, finished or unfinished.
 Evaluation command traces (`traces/<cell-id>.commands.jsonl.gz`) and exported
 training games written by earlier releases still open; those two are verified
 by manabot, installed at the same release version. The
-[replay guide](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#open-a-replay-directly)
+[replay guide](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#open-a-replay-directly)
 covers selection and troubleshooting.
 
 ### Launch from Python
@@ -191,7 +191,7 @@ with serve(port=0) as academy:
 `serve` opens no browser; call `academy.open()` to open the bare table.
 `game.url` and replay URLs open in any browser that can reach the server.
 Failures raise `AcademyLaunchError` with a `code`. See
-[Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
+[Launch from Python](https://github.com/manabot-community/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
 `managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
@@ -2515,3 +2515,13 @@ Command the Stage checks the immediately preceding turn at each upkeep.
 Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
 history survives turn changes and starts fresh if Ruric Thar leaves the
 battlefield and returns.
+
+## Licence
+
+`managym` is licensed under the [MIT licence](../LICENSE) for project-authored
+software.
+
+Manabot is unofficial Fan Content permitted under the Wizards of the Coast
+[Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
+Not approved or endorsed by Wizards. Portions of the materials used are
+property of Wizards of the Coast. ©Wizards of the Coast LLC.
