@@ -89,6 +89,33 @@ def test_preserves_protected_etude_and_open_and_tracked_files(tmp_path: Path) ->
     assert all(d.action != "error" for d in real)
 
 
+def test_open_path_check_preserves_aliased_paths_with_one_parent_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "cache"
+    for name in ("held-file", "held-tree/output.bin", "held-tree-copy/output.bin"):
+        _touch_old(cache / name, 48 * 3600)
+    alias = tmp_path / "alias"
+    alias.symlink_to(cache)
+    candidates = [
+        dc.Candidate(alias / name, "etude-cache", 0)
+        for name in ("held-file", "held-tree", "held-tree-copy")
+    ]
+    open_paths = {alias / "held-file", cache.resolve() / "held-tree/output.bin"}
+    original_resolve = Path.resolve
+    resolutions = []
+
+    def record_resolution(path: Path) -> Path:
+        resolutions.append(path)
+        return original_resolve(path)
+
+    monkeypatch.setattr(Path, "resolve", record_resolution)
+    decisions = dc.evaluate_and_clean(candidates, dry_run=True, open_paths=open_paths)
+
+    assert [decision.action for decision in decisions] == ["keep", "keep", "dry_run"]
+    assert resolutions == [alias]
+
+
 @pytest.fixture
 def git_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"

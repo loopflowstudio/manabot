@@ -71,14 +71,6 @@ def format_bytes(size: int) -> str:
     return f"{size} B"
 
 
-def _within(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
-
-
 def _dir_size_bytes(path: Path) -> int:
     if path.is_symlink():
         return 0
@@ -170,17 +162,32 @@ def collect_open_paths(
     return paths, None
 
 
-def _is_held_open(candidate: Path, open_paths: Set[Path]) -> bool:
-    try:
-        resolved = candidate.resolve()
-    except OSError:
-        resolved = candidate
-    for open_path in open_paths:
-        if open_path == candidate or open_path == resolved:
-            return True
-        if _within(open_path, candidate) or _within(open_path, resolved):
-            return True
-    return False
+def _index_open_paths(open_paths: Set[Path]) -> Set[Path]:
+    indexed: Set[Path] = set()
+    for path in open_paths:
+        indexed.add(path)
+        for parent in path.parents:
+            if parent in indexed:
+                break
+            indexed.add(parent)
+    return indexed
+
+
+def _is_held_open(
+    candidate: Path, indexed_open_paths: Set[Path], resolved_parents: dict[Path, Path]
+) -> bool:
+    if candidate in indexed_open_paths:
+        return True
+
+    # The caller rules out symlink candidates. Siblings can share their
+    # parent's resolved path when lsof reports the canonical spelling.
+    parent = candidate.parent
+    if parent not in resolved_parents:
+        try:
+            resolved_parents[parent] = parent.resolve()
+        except OSError:
+            return False
+    return resolved_parents[parent] / candidate.name in indexed_open_paths
 
 
 def _git_is_ignored_and_untracked(checkout: Path, target: Path) -> bool:
@@ -333,6 +340,8 @@ def evaluate_and_clean(
     now: Optional[float] = None,
 ) -> list[Decision]:
     ts = time.time() if now is None else now
+    indexed_open_paths = _index_open_paths(open_paths) if open_paths else set()
+    resolved_parents: dict[Path, Path] = {}
     decisions: list[Decision] = []
     for cand in candidates:
         if cand.path.is_symlink() or not cand.path.exists():
@@ -347,7 +356,9 @@ def evaluate_and_clean(
                 Decision(cand, "keep", "not gitignored or has tracked files", 0)
             )
             continue
-        if open_paths is not None and _is_held_open(cand.path, open_paths):
+        if indexed_open_paths and _is_held_open(
+            cand.path, indexed_open_paths, resolved_parents
+        ):
             decisions.append(Decision(cand, "keep", "held open by live process", 0))
             continue
         newest = _newest_mtime(cand.path)
