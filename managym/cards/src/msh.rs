@@ -5,6 +5,7 @@ use managym_state::{
         Effect, EffectValue, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, WhenKicked, Whose,
+        AttackedKind, SpellTargetFilter, SpellTargetQuantifier, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -113,6 +114,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(basic_check_lands())
     .chain(utility_lands_and_vehicles())
     .chain(cost_cards())
+    .chain(events_cards())
     .collect()
 }
 
@@ -4989,5 +4991,644 @@ fn visions_of_villainy() -> CardDefinition {
             1,
         ))
         .into()];
+    card
+}
+
+/// Event- and history-driven creatures and equipment (counters, second draws,
+/// spells that target, entering and attacking triggers).
+fn events_cards() -> Vec<CardDefinition> {
+    vec![
+        ant_man_colony_commander(),
+        ares_god_of_war(),
+        atlantean_cavalry(),
+        attuma_atlantean_warlord(),
+        captain_america_wings_of_freedom(),
+        captain_mar_vell_space_born(),
+        colleen_wing_street_samurai(),
+        crossbones_malicious_mercenary(),
+        doctor_doom(),
+        hawkeyes_bow(),
+        hydra_assault_robot(),
+        knight_of_wundagore(),
+        misty_knight_hero_for_hire(),
+        mockingbird_ace_agent(),
+        moon_girl_and_devil_dinosaur(),
+        night_nurse_healer_of_heroes(),
+        roxxon_brutes(),
+        thor_odinson(),
+        tigra_feline_fury(),
+        war_machine_legacy_of_iron(),
+        whiplash_vengeful_engineer(),
+    ]
+}
+
+fn plus_one(on: ObjectSelector) -> Effect {
+    Effect::put_counters(on, CounterKind::PlusOnePlusOne, 1)
+}
+
+fn trigger(condition: TriggerCondition, effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition,
+        intervening_if: None,
+        program: effects.into(),
+    }
+}
+
+fn casts_spell_targeting_your_creature() -> TriggerCondition {
+    TriggerCondition::Casts {
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+        nth: None,
+        targets: SpellTargetFilter::Matches {
+            quantifier: SpellTargetQuantifier::Any,
+            player: None,
+            permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
+        },
+    }
+}
+
+fn ant_man_colony_commander() -> CardDefinition {
+    let target = TargetSpec::creature();
+    legendary_creature(
+        "msh.ant_man_colony_commander",
+        "26faf2db-ad86-462f-b61f-c1893c9aebbf",
+        "Ant-Man, Colony Commander",
+        "{1}{G}{U}",
+        &["Human", "Rogue", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                trigger(
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                        if_paid: vec![Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::TargetClause {
+                                requirement: TargetRequirement::one(target.clone()),
+                                effects: vec![plus_one(ObjectSelector::Target(target))],
+                            }]
+                            .into(),
+                        }],
+                        if_declined: Vec::new(),
+                    }],
+                ),
+                trigger(
+                    TriggerCondition::OnceEachTurn {
+                        condition: Box::new(TriggerCondition::PutsCountersOn {
+                            who: Actor::You,
+                            kind: Some(CounterKind::PlusOnePlusOne),
+                            subject: TriggerSubject::any(CardPredicate::creature()),
+                            per: Per::Object,
+                        }),
+                    },
+                    vec![Effect::create_tokens("token.insect_1_1_g", 1)],
+                ),
+            ],
+            text_box: "Whenever Ant-Man attacks, you may pay {1}. When you do, put a +1/+1 counter on target creature.\nWhenever you put a +1/+1 counter on a creature, create a 1/1 green Insect creature token. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ares_god_of_war() -> CardDefinition {
+    legendary_creature(
+        "msh.ares_god_of_war",
+        "3e121d65-d341-40b9-bebc-1e7d1b83905c",
+        "Ares, God of War",
+        "{1}{B}{R}",
+        &["God", "Warrior", "Villain"],
+        (4, 3),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                unless: None,
+                kind: Restriction::AttacksEachCombat,
+            })],
+            abilities: vec![trigger(
+                TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                })),
+                vec![Effect::return_to_hand(ObjectSelector::Triggering)],
+            )],
+            text_box: "Ares attacks each combat if able.\nWhenever an attacking creature you control dies, return that card to its owner's hand.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn atlantean_cavalry() -> CardDefinition {
+    creature_card(
+        "msh.atlantean_cavalry",
+        "1319bf54-8705-4cc4-8d08-40f05fd09837",
+        "Atlantean Cavalry",
+        "{2}{U}",
+        &["Merfolk", "Soldier"],
+        (3, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::on_second_draw(vec![plus_one(ObjectSelector::This)])],
+            text_box: "Vigilance\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn attuma_atlantean_warlord() -> CardDefinition {
+    let merfolk = CardPredicate::subtype("Merfolk");
+    legendary_creature(
+        "msh.attuma_atlantean_warlord",
+        "c3d5add1-0d0e-414b-a964-8da326472d35",
+        "Attuma, Atlantean Warlord",
+        "{2}{U}{U}",
+        &["Merfolk", "Warrior", "Villain"],
+        (3, 4),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: Box::new(merfolk.clone()),
+                    another: true,
+                },
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            abilities: vec![trigger(
+                TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(merfolk),
+                    per: Per::Batch,
+                    attackers: AttackSize::Any,
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: AttackedKind::Player,
+                    nth: None,
+                },
+                vec![Effect::draw_cards(1.into())],
+            )],
+            text_box: "Other Merfolk you control get +1/+1.\nWhenever one or more Merfolk you control attack a player, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn captain_america_wings_of_freedom() -> CardDefinition {
+    let toughness = ObjectSelector::This.property(ObjectProperty::Toughness, Aggregate::Sum);
+    legendary_creature(
+        "msh.captain_america_wings_of_freedom",
+        "c87ca9ce-5034-4137-99cc-c2b28f298912",
+        "Captain America, Wings of Freedom",
+        "{2}{W}",
+        &["Human", "Soldier", "Hero"],
+        (3, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::FirstStrike]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{1}")))],
+            abilities: vec![trigger(
+                TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_other_you_control(hero()),
+                    Modification::ModifyPt {
+                        power: toughness.clone(),
+                        toughness,
+                    },
+                )],
+            )],
+            text_box: "Flying, first strike, ward {1}\nWhenever Captain America attacks, each other Hero you control gets +X/+X until end of turn, where X is Captain America's toughness.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn captain_mar_vell_space_born() -> CardDefinition {
+    legendary_creature(
+        "msh.captain_mar_vell_space_born",
+        "27924c2f-756c-42af-9830-18a5a2735137",
+        "Captain Mar-Vell, Space-Born",
+        "{4}{W}",
+        &["Kree", "Soldier", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            statics: vec![StaticAbility::CastSpellsAsThoughFlash {
+                predicate: CardPredicate::default(),
+                condition: Some(Condition::this_turn_at_least(
+                    PlayerSelector::EachOpponent,
+                    TurnCount::SpellsCast,
+                    1,
+                )),
+            }],
+            text_box: "Flying, vigilance\nCosmic Awareness — As long as an opponent has cast a spell this turn, you may cast spells as though they had flash.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn colleen_wing_street_samurai() -> CardDefinition {
+    legendary_creature(
+        "msh.colleen_wing_street_samurai",
+        "8bffc505-608e-4a5b-9ed9-2321e4cab484",
+        "Colleen Wing, Street Samurai",
+        "{1}{W}",
+        &["Human", "Samurai", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                casts_spell_targeting_your_creature(),
+                vec![plus_one(ObjectSelector::This), Effect::Scry { count: 1 }],
+            )],
+            text_box: "Whenever you cast a spell that targets a creature you control, put a +1/+1 counter on Colleen Wing. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn crossbones_malicious_mercenary() -> CardDefinition {
+    legendary_creature(
+        "msh.crossbones_malicious_mercenary",
+        "1576148a-2371-49ba-8eef-0bc2ec3dcaf3",
+        "Crossbones, Malicious Mercenary",
+        "{3}{B}",
+        &["Human", "Mercenary", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![trigger(
+                TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::another_you_control(villain()),
+                        per: Per::Object,
+                    }),
+                },
+                vec![
+                    plus_one(ObjectSelector::This),
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 2.into(),
+                        by: Some(ObjectSelector::This),
+                    },
+                ],
+            )],
+            text_box: "Deathtouch\nWhenever another Villain you control enters, put a +1/+1 counter on Crossbones. He deals 2 damage to each opponent. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn doctor_doom() -> CardDefinition {
+    let artifact_creature = CardPredicate {
+        card_types_any: vec![CardType::Artifact],
+        ..CardPredicate::creature()
+    };
+    legendary_creature(
+        "msh.doctor_doom",
+        "be8177e1-b0b4-4c8f-90b9-034313c7b271",
+        "Doctor Doom",
+        "{4}{B}{B}",
+        &["Human", "Scientist", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::AnyOf(vec![
+                    Condition::at_least(ObjectSelector::each_you_control(artifact_creature).count(), 1),
+                    Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Plan")).count(),
+                        1,
+                    ),
+                ])),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible]))],
+            )],
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.doombot", 2)]),
+                trigger(
+                    TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    vec![
+                        Effect::draw_cards(1.into()),
+                        Effect::LoseLife { player: PlayerSelector::You, amount: 1.into() },
+                    ],
+                ),
+            ],
+            text_box: "When Doctor Doom enters, create two 3/3 colorless Robot Villain artifact creature tokens named Doombot.\nAs long as you control an artifact creature or a Plan, Doctor Doom has indestructible.\nAt the beginning of your end step, you draw a card and lose 1 life.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hawkeyes_bow() -> CardDefinition {
+    equipment_card(
+        "msh.hawkeyes_bow",
+        "485be72b-d784-4886-bb3a-48cff8f781c6",
+        "Hawkeye's Bow",
+        "{R}",
+        "{1}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+                ],
+            )],
+            abilities: vec![trigger(
+                TriggerCondition::BecomesTapped {
+                    subject: TriggerSubject::Attached,
+                    toward: None,
+                    per: Per::Object,
+                },
+                vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                    by: Some(ObjectSelector::Triggering),
+                }],
+            )],
+            text_box: "Equipped creature gets +1/+0 and has reach.\nWhenever equipped creature becomes tapped, it deals 1 damage to each opponent.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hydra_assault_robot() -> CardDefinition {
+    let target = TargetSpec::opponent();
+    let mut card = creature_card(
+        "msh.hydra_assault_robot",
+        "e3b23fff-7d3b-4341-b556-82136f8c113b",
+        "HYDRA Assault Robot",
+        "{1}{R}",
+        &["Robot", "Villain"],
+        (1, 3),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::another_you_control(CardPredicate {
+                        any_of: vec![villain(), artifact()],
+                        ..Default::default()
+                    }),
+                    per: Per::Object,
+                },
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::Target(Box::new(target)),
+                        amount: 1.into(),
+                        by: Some(ObjectSelector::This),
+                    }],
+                }],
+            )],
+            text_box: "Whenever another Villain and/or artifact you control enters, this creature deals 1 damage to target opponent.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn knight_of_wundagore() -> CardDefinition {
+    creature_card(
+        "msh.knight_of_wundagore",
+        "f3003766-9383-44e0-8b51-35ccbed137ed",
+        "Knight of Wundagore",
+        "{1}{G}",
+        &["Cat", "Knight", "Villain"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![trigger(
+                TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::PutsCountersOn {
+                        who: Actor::You,
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        subject: TriggerSubject::another(CardPredicate::creature()),
+                        per: Per::Object,
+                    }),
+                },
+                vec![plus_one(ObjectSelector::This)],
+            )],
+            text_box: "Trample\nWhenever you put a +1/+1 counter on another creature, put a +1/+1 counter on this creature. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn misty_knight_hero_for_hire() -> CardDefinition {
+    legendary_creature(
+        "msh.misty_knight_hero_for_hire",
+        "6b963642-a103-44a0-9eb7-9c3fdde181b7",
+        "Misty Knight, Hero for Hire",
+        "{1}{R}",
+        &["Human", "Detective", "Hero"],
+        (3, 1),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Discard],
+                effects: vec![Effect::draw_cards(EffectValue::this_turn_count(
+                    PlayerSelector::You,
+                    TurnCount::CardsDiscarded,
+                ))],
+                ..Default::default()
+            }],
+            text_box: "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn mockingbird_ace_agent() -> CardDefinition {
+    legendary_creature(
+        "msh.mockingbird_ace_agent",
+        "0f5701ac-ec30-4fb1-bd71-4bac4693c075",
+        "Mockingbird, Ace Agent",
+        "{3}{W}",
+        &["Human", "Spy", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            abilities: vec![trigger(
+                casts_spell_targeting_your_creature(),
+                vec![plus_one(ObjectSelector::This)],
+            )],
+            text_box: "Double strike\nWhenever you cast a spell that targets a creature you control, put a +1/+1 counter on Mockingbird.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn moon_girl_and_devil_dinosaur() -> CardDefinition {
+    legendary_creature(
+        "msh.moon_girl_and_devil_dinosaur",
+        "8c6a6d11-45cb-4def-a04b-51b91e1747db",
+        "Moon Girl and Devil Dinosaur",
+        "{1}{G}{U}",
+        &["Human", "Dinosaur", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::on_second_draw(vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::SetBasePt { power: Some(6.into()), toughness: Some(6.into()) },
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    ),
+                ]),
+                trigger(
+                    TriggerCondition::OnceEachTurn {
+                        condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::you_control(artifact()),
+                            per: Per::Object,
+                        }),
+                    },
+                    vec![Effect::draw_cards(1.into())],
+                ),
+            ],
+            text_box: "Whenever you draw your second card each turn, until end of turn, Moon Girl and Devil Dinosaur's base power and toughness become 6/6 and they gain trample.\nWhenever an artifact you control enters, draw a card. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn night_nurse_healer_of_heroes() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate {
+        put_into_graveyard_this_turn: true,
+        ..CardPredicate::permanent()
+    });
+    legendary_creature(
+        "msh.night_nurse_healer_of_heroes",
+        "3199907b-9f24-4554-942a-8ab5a7701717",
+        "Night Nurse, Healer of Heroes",
+        "{1}{W}",
+        &["Human", "Doctor", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Lifelink]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target.clone()),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(target))],
+            }])],
+            text_box: "Flash\nLifelink\nWhen Night Nurse enters, choose target permanent card in your graveyard that was put there from anywhere this turn. Return it to your hand.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn roxxon_brutes() -> CardDefinition {
+    let target = TargetSpec::creature();
+    creature_card(
+        "msh.roxxon_brutes",
+        "66550490-74e1-4bf1-8741-1266dfab3a03",
+        "Roxxon Brutes",
+        "{4}{B}",
+        &["Human", "Berserker", "Villain"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::on_second_draw(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target.clone()),
+                effects: vec![plus_one(ObjectSelector::Target(target))],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::basic_land(),
+            )],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever you draw your second card each turn, put a +1/+1 counter on target creature.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thor_odinson() -> CardDefinition {
+    legendary_creature(
+        "msh.thor_odinson",
+        "0e06f730-ae30-4ef2-88b1-073e02afdb25",
+        "Thor Odinson",
+        "{3}{R}{W}",
+        &["God", "Warrior", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::prowess(), Ability::prowess()],
+            text_box: "Flying, vigilance, prowess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn tigra_feline_fury() -> CardDefinition {
+    legendary_creature(
+        "msh.tigra_feline_fury",
+        "73c11aea-4fa4-438d-b886-2fafa60c82f9",
+        "Tigra, Feline Fury",
+        "{1}{G}",
+        &["Cat", "Human", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Trample]),
+            abilities: vec![Ability::when_you_gain_life(plus_one(ObjectSelector::This))],
+            text_box: "Flash\nTrample\nWhenever you gain life, put a +1/+1 counter on Tigra.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn war_machine_legacy_of_iron() -> CardDefinition {
+    let spec = TargetSpec::creature_you_control();
+    let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let mut card = legendary_creature(
+        "msh.war_machine_legacy_of_iron",
+        "433a7d97-9c0b-4f5c-85ad-b55342c02d22",
+        "War Machine, Legacy of Iron",
+        "{2}{R/W}",
+        &["Human", "Hero"],
+        (1, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![trigger(
+                TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                vec![Effect::another_target(spec, move |spec| {
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(spec),
+                        Modification::ModifyPt { power: power.clone(), toughness: 0.into() },
+                    )]
+                })],
+            )],
+            text_box: "Flying\nAt the beginning of combat on your turn, another target creature you control gets +X/+0 until end of turn, where X is War Machine's power.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn whiplash_vengeful_engineer() -> CardDefinition {
+    let equipment = CardPredicate::subtype("Equipment");
+    let mut card = legendary_creature(
+        "msh.whiplash_vengeful_engineer",
+        "6f6e6767-4d20-469c-9f4b-7286b8cc1979",
+        "Whiplash, Vengeful Engineer",
+        "{B}",
+        &["Human", "Artificer", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: Some(Condition::SourceMatches(CardPredicate {
+                    equipped: true,
+                    ..Default::default()
+                })),
+                program: vec![Effect::DrainLife {
+                    amount: ObjectSelector::AttachedTo(Box::new(ObjectSelector::This))
+                        .matching(equipment)
+                        .count(),
+                }]
+                .into(),
+            }],
+            text_box: "Whiplash enters tapped.\nWhenever Whiplash attacks, if he's equipped, each opponent loses X life and you gain X life, where X is the number of Equipment attached to him.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.replacement_effects = vec![ReplacementEffect::enters_tapped()];
     card
 }

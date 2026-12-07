@@ -5991,3 +5991,35 @@ fn kingpins_enforcers_sacrifices_itself_to_draw() {
     assert!(s.game().state.permanents[enf].is_none());
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
 }
+
+/// Atlantean Cavalry counts a second draw made before it entered only when
+/// the draw is the turn's second, and puts one counter on itself.
+#[test]
+fn atlantean_cavalry_grows_on_the_second_draw_each_turn() {
+    let mut s = five_color_unfunded_setup(&["Atlantean Cavalry"]);
+    let cavalry = s.force_permanent_on_battlefield(0, "Atlantean Cavalry");
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(pt(&s, cavalry), (3, 2));
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    s.advance_until(
+        |s| s.game().state.stack_objects.len() == 1,
+        "expected the second-draw trigger".into(),
+    );
+    settle(&mut s);
+    assert_eq!(pt(&s, cavalry), (4, 3));
+}
+
+/// Doctor Doom makes two Doombots, which are artifact creatures, so he is
+/// indestructible until they are gone.
+#[test]
+fn doctor_doom_enters_with_two_doombots_and_is_indestructible() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Doctor Doom"]);
+    let object = enter_and_settle(&mut s, "Doctor Doom");
+    settle(&mut s);
+    let doom = s.game().state.permanent_of(object).unwrap();
+    assert_eq!(s.battlefield_permanents_named(0, "Doombot").len(), 2);
+    assert!(keywords(&s, doom).has(Keyword::Indestructible));
+}
