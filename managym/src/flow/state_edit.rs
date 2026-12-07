@@ -139,8 +139,8 @@ pub enum GameStateEdit {
     MoveCard {
         player: usize,
         name: String,
-        to: CardDestination,
         zone: Option<SourceZone>,
+        to: CardDestination,
     },
 }
 
