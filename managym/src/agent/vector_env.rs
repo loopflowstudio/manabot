@@ -848,6 +848,17 @@ impl VectorEnv {
         players: &[Option<usize>],
         write: impl Fn(usize, &Observation) -> Result<(), ObservationWriteError> + Sync,
     ) -> Result<Vec<ObservationRead>, ObservationWriteError> {
+        self.read_player_slots(players, |slot, env, player| {
+            write(slot, &env.observation_for_player(player)?)
+        })
+    }
+
+    #[cfg(feature = "python")]
+    pub fn read_player_slots(
+        &mut self,
+        players: &[Option<usize>],
+        write: impl Fn(usize, &Env, usize) -> Result<(), ObservationWriteError> + Sync,
+    ) -> Result<Vec<ObservationRead>, ObservationWriteError> {
         let reads = self.observation_reads(players)?;
         let ranges = self.slot_ranges();
         let chunks = ranges
@@ -857,7 +868,7 @@ impl VectorEnv {
         map_chunks(chunks, |(chunk, envs)| {
             for (slot, env) in ranges.slots(chunk).zip(envs) {
                 if let Some(player) = players[slot] {
-                    write(slot, &env.observation_for_player(player)?)?;
+                    write(slot, env, player)?;
                 }
             }
             Ok::<_, ObservationWriteError>(())

@@ -89,13 +89,12 @@ impl PackedWriters {
     fn append(
         &self,
         slot: usize,
-        obs: &Observation,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
     ) -> Result<(), ObservationWriteError> {
         self.chunks[self.ranges.owner(slot)]
             .lock()
             .unwrap()
-            .append(slot, obs, config)
+            .append(slot, encode)
     }
 
     fn finish(self) -> Result<PackedWrites, ObservationWriteError> {
@@ -133,10 +132,9 @@ impl PackedWrites {
     fn append(
         &mut self,
         slot: usize,
-        obs: &Observation,
-        config: &ObservationEncoderConfig,
+        encode: impl FnOnce(&mut PackedRows) -> Result<(), ObservationWriteError>,
     ) -> Result<(), ObservationWriteError> {
-        self.rows.append(obs, config)?;
+        encode(&mut self.rows)?;
         self.slots.push(slot);
         Ok(())
     }
@@ -423,7 +421,7 @@ impl PyVectorEnv {
                     &actions,
                     None,
                     |slot, obs, reward, done, cut| {
-                        writer.append(slot, obs, &config)?;
+                        writer.append(slot, |rows| Ok(rows.append(obs, &config)?))?;
                         Ok::<_, ObservationWriteError>((reward, done, cut))
                     },
                 )?;
@@ -543,8 +541,10 @@ impl PyVectorEnv {
         let inner = &mut self.inner;
         let (reads, writes) = py
             .allow_threads(move || {
-                let reads = inner.read_observations_for_players(&players, |slot, obs| {
-                    writer.append(slot, obs, &config)
+                let reads = inner.read_player_slots(&players, |slot, env, player| {
+                    writer.append(slot, |rows| {
+                        env.append_observation_for_player(player, rows, &config)
+                    })
                 })?;
                 Ok((reads, writer.finish()?))
             })
@@ -1015,7 +1015,8 @@ impl PyVectorEnv {
                     |pending, result, obs| {
                         if let (Some(rows), Some(obs)) = (&mut pending.rows, obs) {
                             let started = Instant::now();
-                            let encoded = rows.append(result.slot, obs, &config);
+                            let encoded =
+                                rows.append(result.slot, |rows| Ok(rows.append(obs, &config)?));
                             encoding += started.elapsed().as_nanos() as u64;
                             encoded?;
                         }
@@ -1441,7 +1442,7 @@ impl SendWriteBuffers<'_> {
     ) -> Result<(), ObservationWriteError> {
         if let Some(rows) = self.rows {
             let started = Instant::now();
-            let encoded = rows.append(env_index, observation, config);
+            let encoded = rows.append(env_index, |rows| Ok(rows.append(observation, config)?));
             self.encoding_nanos
                 .fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
             encoded?;

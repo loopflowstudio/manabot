@@ -6,8 +6,11 @@
 //! benchmarks that inspect a column.
 
 use super::{
-    observation::Observation,
-    observation_encoder::{encode_rows, ObservationEncodeError, ObservationEncoderConfig},
+    observation::{visit_decklist, Observation},
+    observation_encoder::{
+        encode_rows, encode_with_decklists, DecklistRows, ObservationEncodeError,
+        ObservationEncoderConfig,
+    },
     observation_layout::{ArrayLayout, PackedField, Storage},
 };
 use std::collections::BTreeMap;
@@ -294,6 +297,39 @@ impl PackedRows {
         Ok(first)
     }
 
+    /// Pack a fixed viewer directly from the live game. Its decklist counts
+    /// accumulate by definition in their final row shape.
+    pub fn append_game(
+        &mut self,
+        game: &crate::flow::game::Game,
+        viewer: crate::state::game_object::PlayerId,
+        config: &ObservationEncoderConfig,
+    ) -> Result<(), super::vector_env::ObservationWriteError> {
+        if viewer.0 >= game.state.players.len() {
+            return Err(super::action::AgentError(format!(
+                "player index {} is out of bounds",
+                viewer.0
+            ))
+            .into());
+        }
+        let visible = game.visible_objects(viewer);
+        let obs = Observation::project_board(
+            &visible,
+            &[],
+            Observation::viewer_has_actions(game, viewer),
+        )?;
+        self.append_with(|out| {
+            encode_with_decklists(&obs, config, out, |player| {
+                let mut deck = DecklistRows::new();
+                visit_decklist(&visible, player, |column, definition, count| {
+                    deck.entry(definition).or_default()[column as usize] = count;
+                });
+                deck
+            })
+        })?;
+        Ok(())
+    }
+
     /// Append a complete game in seat order, including offsets for empty seats.
     /// Roll back partial records before an isolated writer continues on a sibling.
     pub fn append(
@@ -301,7 +337,14 @@ impl PackedRows {
         obs: &Observation,
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationEncodeError> {
-        let result = encode_rows(obs, config, self).and_then(|()| {
+        self.append_with(|out| encode_rows(obs, config, out))
+    }
+
+    fn append_with(
+        &mut self,
+        encode: impl FnOnce(&mut Self) -> Result<(), ObservationEncodeError>,
+    ) -> Result<(), ObservationEncodeError> {
+        let result = encode(self).and_then(|()| {
             for table in self.tables.values() {
                 table
                     .counts

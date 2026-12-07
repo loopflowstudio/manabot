@@ -1827,6 +1827,19 @@ impl Env {
         self.project_player_observation(player_index, &[])
     }
 
+    #[cfg(any(feature = "python", feature = "benchmark"))]
+    pub fn append_observation_for_player(
+        &self,
+        player: usize,
+        rows: &mut super::observation_rows::PackedRows,
+        config: &super::observation_encoder::ObservationEncoderConfig,
+    ) -> Result<(), super::vector_env::ObservationWriteError> {
+        let game = self.game.as_ref().ok_or_else(|| {
+            AgentError("env.observation_for_player called before reset".to_string())
+        })?;
+        rows.append_game(game, PlayerId(player), config)
+    }
+
     /// Fixed-player policy view of the most recent live transition.
     #[doc(hidden)]
     pub fn observation_for_player_with_events(

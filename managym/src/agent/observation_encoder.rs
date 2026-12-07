@@ -292,6 +292,31 @@ pub fn encode_rows(
     config: &ObservationEncoderConfig,
     out: &mut impl RowWriter,
 ) -> Result<(), ObservationEncodeError> {
+    encode_with_decklists(obs, config, out, |player| {
+        let maps = [
+            &player.main_counts,
+            &player.unseen_counts,
+            &player.sideboard_counts,
+            &player.remaining_sideboard_counts,
+        ];
+        let mut rows = DecklistRows::new();
+        for (column, counts) in maps.into_iter().enumerate() {
+            for (&definition, &count) in counts.iter().flatten() {
+                rows.entry(definition).or_default()[column] = count;
+            }
+        }
+        rows
+    })
+}
+
+pub(super) type DecklistRows = BTreeMap<u32, [u32; 4]>;
+
+pub(super) fn encode_with_decklists(
+    obs: &Observation,
+    config: &ObservationEncoderConfig,
+    out: &mut impl RowWriter,
+    decklist_rows: impl Fn(&PlayerData) -> DecklistRows,
+) -> Result<(), ObservationEncodeError> {
     let layout = &config.layout;
     let limits = layout.limits;
     if obs.historical() {
@@ -529,8 +554,11 @@ pub fn encode_rows(
         }
         let deck = decklist_rows(player);
         check_capacity("decklist definitions", deck.len(), limits.cards_per_player)?;
-        for (i, row) in deck.iter().enumerate() {
-            out.write(Table::Decklists, seat, i, row)?;
+        for (i, (definition, counts)) in deck.into_iter().enumerate() {
+            let mut row = [Cell::ZERO; DECKLIST_DIM];
+            row[decklist::DEFINITION] = Integer(i64::from(definition) + 1);
+            row[decklist::MAIN..].copy_from_slice(&counts.map(|count| Integer(i64::from(count))));
+            out.write(Table::Decklists, seat, i, &row)?;
         }
     }
     for (slot, object) in obs.stack_objects.iter().enumerate() {
@@ -681,31 +709,6 @@ pub fn unrepresentable_state(obs: &Observation) -> Option<String> {
         .map(RestrictedManaData::restriction)
         .find(|restriction| !representable(restriction))
         .map(|restriction| format!("mana restricted to {}", restriction.describe()))
-}
-
-/// One row per definition in the union of a known player's main deck and
-/// sideboard, sorted by definition id; none for a closed decklist. Unseen
-/// counts are a subset of the main deck's definitions plus retrieved
-/// sideboard copies, so the union covers every count map.
-fn decklist_rows(player: &PlayerData) -> Vec<[Cell; DECKLIST_DIM]> {
-    let maps = [
-        &player.main_counts,
-        &player.unseen_counts,
-        &player.sideboard_counts,
-        &player.remaining_sideboard_counts,
-    ];
-    let mut rows: std::collections::BTreeMap<u32, [Cell; DECKLIST_DIM]> = Default::default();
-    for (column, counts) in maps.into_iter().enumerate() {
-        for (definition, count) in counts.iter().flatten() {
-            let row = rows.entry(*definition).or_insert_with(|| {
-                let mut row = [Cell::ZERO; DECKLIST_DIM];
-                row[decklist::DEFINITION] = Integer(i64::from(*definition) + 1);
-                row
-            });
-            row[column + decklist::MAIN] = Integer(*count as i64);
-        }
-    }
-    rows.into_values().collect()
 }
 
 fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]) {

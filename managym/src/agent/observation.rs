@@ -1301,6 +1301,110 @@ impl crate::flow::game::PendingChoice {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum DecklistColumn {
+    Main,
+    Unseen,
+    Sideboard,
+    Remaining,
+}
+
+/// Visit each positive (column, definition, count). Known empty decklists
+/// remain distinguishable from hidden ones in the scalar projection.
+pub(super) fn visit_decklist(
+    visible: &VisibleObjects<'_>,
+    data: &PlayerData,
+    mut visit: impl FnMut(DecklistColumn, u32, u32),
+) -> bool {
+    let game = visible.game;
+    let player = PlayerId(data.player_index as usize);
+    if !game.decklist_known(player, visible.viewer) {
+        return false;
+    }
+    let p = &game.state.players[player.0];
+    // V16 roster counts use the current row's face for in-game cards.
+    let roster_definition = |card| {
+        let (face, _) = game.state.source_base(game.state.object_of(card));
+        face.catalog_id()
+            .unwrap_or(game.state.cards[card].definition)
+            .0
+    };
+    count_definitions(p.deck.iter().copied().map(roster_definition), |id, n| {
+        visit(DecklistColumn::Main, id, n)
+    });
+    count_definitions(
+        p.sideboard.iter().copied().map(roster_definition),
+        |id, n| visit(DecklistColumn::Sideboard, id, n),
+    );
+    count_definitions(
+        game.remaining_sideboard(player).map(roster_definition),
+        |id, n| visit(DecklistColumn::Remaining, id, n),
+    );
+
+    let unseen = visible.unseen_objects(player);
+    let mut known_positions = BTreeMap::<u32, u32>::new();
+    for (&position, &definition) in &data.known_library {
+        let object = game
+            .library_from_top(player)
+            .nth(position as usize)
+            .expect("known library position");
+        // An active inspection may already have removed this exact copy.
+        if unseen.contains(&object) {
+            *known_positions.entry(definition).or_default() += 1;
+        }
+    }
+    count_definitions(
+        unseen.iter().map(|object| {
+            let (printing, _) = game.state[*object].retained_base();
+            printing.0
+        }),
+        |id, n| {
+            let in_hand = if player == visible.viewer {
+                0
+            } else {
+                data.known_hand.get(&id).copied().unwrap_or(0)
+            };
+            let hidden = n
+                .saturating_sub(in_hand)
+                .saturating_sub(known_positions.get(&id).copied().unwrap_or(0));
+            if hidden != 0 {
+                visit(DecklistColumn::Unseen, id, hidden);
+            }
+        },
+    );
+    true
+}
+
+/// Copies of each definition id among `objects`.
+fn count_definitions(definitions: impl IntoIterator<Item = u32>, mut visit: impl FnMut(u32, u32)) {
+    let mut stack = [0u32; 64];
+    let mut len = 0usize;
+    let mut spill: Vec<u32> = Vec::new();
+    for def in definitions {
+        if spill.is_empty() {
+            if len < stack.len() {
+                stack[len] = def;
+                len += 1;
+            } else {
+                spill.reserve(128);
+                spill.extend_from_slice(&stack);
+                spill.push(def);
+            }
+        } else {
+            spill.push(def);
+        }
+    }
+    let slice: &mut [u32] = if spill.is_empty() {
+        &mut stack[..len]
+    } else {
+        &mut spill
+    };
+    slice.sort_unstable();
+    for run in slice.chunk_by(|a, b| a == b) {
+        visit(run[0], run.len() as u32);
+    }
+}
+
 impl Observation {
     pub fn new<'a, I>(game: &Game, recent_events: I) -> Self
     where
@@ -1340,8 +1444,12 @@ impl Observation {
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
-        let expose_actions = game.action_space().and_then(|space| space.player) == Some(viewer);
-        Self::try_build(game, viewer, recent_events, expose_actions)
+        Self::try_build(
+            game,
+            viewer,
+            recent_events,
+            Self::viewer_has_actions(game, viewer),
+        )
     }
 
     /// Common knowledge in native seat order. The public group read supplies
@@ -1440,6 +1548,36 @@ impl Observation {
     where
         I: IntoIterator<Item = &'a GameEvent>,
     {
+        let visible = game.visible_objects(agent_player);
+        let mut obs = Self::project_board(&visible, recent_events, expose_actions)?;
+        for data in [&mut obs.agent, &mut obs.opponent] {
+            let mut counts: [BTreeMap<u32, u32>; 4] = Default::default();
+            if visit_decklist(&visible, data, |column, definition, count| {
+                counts[column as usize].insert(definition, count);
+            }) {
+                let [main, unseen, sideboard, remaining] = counts.map(Some);
+                data.main_counts = main;
+                data.unseen_counts = unseen;
+                data.sideboard_counts = sideboard;
+                data.remaining_sideboard_counts = remaining;
+            }
+        }
+        Ok(obs)
+    }
+
+    pub(super) fn viewer_has_actions(game: &Game, viewer: PlayerId) -> bool {
+        game.action_space().and_then(|space| space.player) == Some(viewer)
+    }
+
+    /// Project the board and decision. Each destination adds the viewer's decklist
+    /// counts in its own representation using the same visibility ledger.
+    pub(super) fn project_board<'a>(
+        visible: &VisibleObjects<'_>,
+        recent_events: impl IntoIterator<Item = &'a GameEvent>,
+        expose_actions: bool,
+    ) -> Result<Self, AgentError> {
+        let game = visible.game;
+        let agent_player = visible.viewer;
         let opponent_player = PlayerId((agent_player.0 + 1) % 2);
 
         let game_over = game.is_game_over();
@@ -1449,7 +1587,6 @@ impl Observation {
 
         let turn = Self::turn_data(game, agent_player);
 
-        let visible = game.visible_objects(agent_player);
         let action_space = game
             .action_space()
             .map(|space| ActionSpaceData {
@@ -1458,7 +1595,7 @@ impl Observation {
                     space
                         .actions
                         .iter()
-                        .map(|action| Self::action_option(&visible, action))
+                        .map(|action| Self::action_option(visible, action))
                         .collect()
                 } else {
                     Vec::new()
@@ -1475,8 +1612,8 @@ impl Observation {
                 focus: Vec::new(),
             });
 
-        let agent = Self::player_data(game, agent_player, agent_player, Some(&visible));
-        let opponent = Self::player_data(game, opponent_player, agent_player, Some(&visible));
+        let agent = Self::player_data(game, agent_player, agent_player, Some(visible));
+        let opponent = Self::player_data(game, opponent_player, agent_player, Some(visible));
 
         let mut obs = Self {
             shared_effects: Some(super::shared_effects::project(game)),
@@ -1502,84 +1639,10 @@ impl Observation {
                 .collect(),
         };
 
-        obs.populate_cards(game, &visible);
+        obs.populate_cards(game, visible);
         obs.populate_permanents(game, agent_player, Some(agent_player));
         obs.populate_stack_objects(game, Some(agent_player));
         Ok(obs)
-    }
-
-    /// Copies of each definition id among `objects`.
-    fn definition_counts(definitions: impl IntoIterator<Item = u32>) -> BTreeMap<u32, u32> {
-        let mut stack = [0u32; 64];
-        let mut len = 0usize;
-        let mut spill: Vec<u32> = Vec::new();
-        for def in definitions {
-            if spill.is_empty() {
-                if len < stack.len() {
-                    stack[len] = def;
-                    len += 1;
-                } else {
-                    spill.reserve(128);
-                    spill.extend_from_slice(&stack);
-                    spill.push(def);
-                }
-            } else {
-                spill.push(def);
-            }
-        }
-        let slice: &mut [u32] = if spill.is_empty() {
-            &mut stack[..len]
-        } else {
-            &mut spill
-        };
-        slice.sort_unstable();
-        let mut counts = BTreeMap::new();
-        for run in slice.chunk_by(|a, b| a == b) {
-            counts.insert(run[0], run.len() as u32);
-        }
-        counts
-    }
-
-    /// Counts by printing across the owner's cards still hidden from this viewer.
-    fn unseen_counts(
-        game: &Game,
-        player: PlayerId,
-        visible: &VisibleObjects<'_>,
-    ) -> BTreeMap<u32, u32> {
-        let viewer = visible.viewer;
-        let unseen = visible.unseen_objects(player);
-        let mut counts = Self::definition_counts(unseen.iter().map(|object| {
-            let (printing, _) = game.state[*object].retained_base();
-            printing.0
-        }));
-        if player != viewer {
-            for (definition, known) in &game.state.players[player.0].known_hand {
-                if let Some(count) = counts.get_mut(&definition.0) {
-                    *count = count.saturating_sub(*known);
-                    if *count == 0 {
-                        counts.remove(&definition.0);
-                    }
-                }
-            }
-        }
-        for (position, definition) in game.library_facts(player, viewer) {
-            let object = game
-                .library_from_top(player)
-                .nth(position)
-                .expect("known library position");
-            // Active inspections already remove their exact objects from the
-            // unseen pool; do not subtract a second same-definition copy.
-            if !unseen.contains(&object) {
-                continue;
-            }
-            if let Some(count) = counts.get_mut(&definition.0) {
-                *count = count.saturating_sub(1);
-                if *count == 0 {
-                    counts.remove(&definition.0);
-                }
-            }
-        }
-        counts
     }
 
     fn player_data(
@@ -1598,44 +1661,20 @@ impl Observation {
                 .size(Self::zone_from_index(zone_index), player) as i32;
         }
 
-        // V16 roster counts used the current row's face for in-game cards.
-        // Preserve that viewer projection separately from immutable Card identity.
-        let (main_counts, unseen_counts, sideboard_counts, remaining_sideboard_counts) =
-            if let Some(visible) =
-                visible.filter(|objects| game.decklist_known(player, objects.viewer))
-            {
-                let roster_definition = |card| {
-                    let (face, _) = game.state.source_base(game.state.object_of(card));
-                    face.catalog_id()
-                        .unwrap_or(game.state.cards[card].definition)
-                        .0
-                };
-                let outside = game.remaining_sideboard(player);
-                (
-                    Some(Self::definition_counts(
-                        p.deck.iter().copied().map(roster_definition),
-                    )),
-                    Some(Self::unseen_counts(game, player, visible)),
-                    Some(Self::definition_counts(
-                        p.sideboard.iter().copied().map(roster_definition),
-                    )),
-                    Some(Self::definition_counts(outside.map(roster_definition))),
-                )
-            } else if viewer.is_none() && game.state.disclosure.is_open() {
-                let printing = |card| game.state.cards[card].definition.0;
-                (
-                    Some(Self::definition_counts(
-                        p.deck.iter().copied().map(printing),
-                    )),
-                    None,
-                    Some(Self::definition_counts(
-                        p.sideboard.iter().copied().map(printing),
-                    )),
-                    None,
-                )
-            } else {
-                (None, None, None, None)
-            };
+        let public_counts = |cards: &[crate::state::game_object::CardId]| {
+            (viewer.is_none() && game.state.disclosure.is_open()).then(|| {
+                let mut counts = BTreeMap::new();
+                count_definitions(
+                    cards
+                        .iter()
+                        .map(|&card| game.state.cards[card].definition.0),
+                    |id, n| {
+                        counts.insert(id, n);
+                    },
+                );
+                counts
+            })
+        };
 
         let pool = p.mana_pool.mana();
         // Individual class counts are u8; public totals may exceed one class's
@@ -1653,10 +1692,10 @@ impl Observation {
             }
         }
         PlayerData {
-            main_counts,
-            unseen_counts,
-            sideboard_counts,
-            remaining_sideboard_counts,
+            main_counts: public_counts(&p.deck),
+            unseen_counts: None,
+            sideboard_counts: public_counts(&p.sideboard),
+            remaining_sideboard_counts: None,
             player_index: p.index as i32,
             id: p.id.0 as i32,
             is_agent: player == agent,

@@ -3341,18 +3341,16 @@ fn run(
                     }
                 }
                 "observe" => {
-                    let observation = env.observation_for_player(actor).unwrap();
-                    buffer
-                        .get_mut()
-                        .unwrap()
-                        .append(&observation, &config)
+                    let rows = buffer.get_mut().unwrap();
+                    env.append_observation_for_player(actor, rows, &config)
                         .unwrap();
-                    black_box(&buffer);
+                    let count = |table: &str| *rows.tables[table].offsets.last().unwrap() as usize;
+                    black_box(&rows);
                     Output::Observation {
-                        cards: observation.agent_cards.len() + observation.opponent_cards.len(),
-                        permanents: observation.agent_permanents.len()
-                            + observation.opponent_permanents.len(),
-                        actions: observation.action_space.actions.len(),
+                        cards: count("agent_cards") + count("opponent_cards")
+                            - obs.agent_sideboard.len(),
+                        permanents: count("agent_permanents") + count("opponent_permanents"),
+                        actions: count("actions"),
                     }
                 }
                 "clone" => {
