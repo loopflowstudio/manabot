@@ -6873,3 +6873,67 @@ fn shang_chi_mana_pays_creature_abilities_only_and_unlocks_sick_mana_dorks() {
     assert!(!offers_ability(&mut s, staff, 0), "not Equipment's equip");
     assert!(!castable(&mut s, ogre), "not a creature spell");
 }
+
+/// Doc Samson's +1 applies only when you put the counters: an opponent's
+/// Wakandan Royal Guard gives your Hero two counters, yours gives three.
+#[test]
+fn doc_samson_ignores_counters_an_opponent_puts_on_your_permanents() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::state::permanent::CounterKind;
+    for mine in [true, false] {
+        let mut s = five_color_unfunded_setup(&[
+            "Doc Samson, Super Psychiatrist",
+            "Shang-Chi, Master of Kung Fu",
+            "Wakandan Royal Guard",
+        ]);
+        s.force_permanent_on_battlefield(0, "Doc Samson, Super Psychiatrist");
+        let hero = s.force_permanent_on_battlefield(0, "Shang-Chi, Master of Kung Fu");
+        clear_summoning_sickness(&mut s, hero);
+        let player = if mine { 0 } else { 1 };
+        if !mine {
+            s.advance_to_active_step(1, StepKind::Main);
+        }
+        let guard = force_new_card_in_hand(&mut s, player, "Wakandan Royal Guard");
+        s.set_player_mana_pool(player, "4G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, guard);
+        crate::support::play::pay_rest(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(hero)));
+        settle(&mut s);
+        assert_eq!(
+            counter_count(&s, hero, CounterKind::PlusOnePlusOne),
+            if mine { 3 } else { 2 },
+            "mine={mine}"
+        );
+    }
+}
+
+/// Doc Samson's {T} adds mana equal to his current power: 3 base, 4 with a
+/// +1/+1 counter.
+#[test]
+fn doc_samson_taps_for_mana_equal_to_his_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        play::activate,
+    };
+    use managym::state::permanent::CounterKind;
+    for (counters, expected) in [(0, 3), (1, 4)] {
+        let mut s = five_color_unfunded_setup(&["Doc Samson, Super Psychiatrist"]);
+        s.allow_priority_floats();
+        let doc = s.force_permanent_on_battlefield(0, "Doc Samson, Super Psychiatrist");
+        clear_summoning_sickness(&mut s, doc);
+        if counters > 0 {
+            set_counters(&mut s, doc, CounterKind::PlusOnePlusOne, counters);
+        }
+        activate(&mut s, doc, 0);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(&mut s, Color::Green as usize);
+        }
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            expected,
+            "counters={counters}"
+        );
+    }
+}
