@@ -410,10 +410,19 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
 fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     use managym::state::{ability::Per, game_object::PlayerId};
 
-    let mut s = response_priority_setup(&["Helpful Hunter", "Impact Tremors"]);
+    let mut s = response_priority_setup(&["Helpful Hunter", "Impact Tremors", "Rampaging Baloths"]);
     let tremors = s.force_permanent_on_battlefield(0, "Impact Tremors");
     let observer = card_of(&s, tremors);
+    let baloths = s.force_permanent_on_battlefield(0, "Rampaging Baloths");
+    let landfall = card_of(&s, baloths);
     let hunter = move_to_hand(&mut s, "Helpful Hunter");
+    s.game_mut().state[hunter]
+        .statics
+        .push(StaticAbility::continuous(
+            StaticScope::This,
+            None,
+            vec![Modification::AddTypes(vec![CardType::Land])],
+        ));
     // The Hunter's printed slot and its once-per-turn slot both see its entry.
     inject_ability(
         &mut s,
@@ -431,7 +440,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     );
     let entrant = s.game_mut().move_object(hunter, ZoneType::Battlefield);
     let pending = &s.game().state.pending_triggers;
-    let mut expected = [(entrant, 0), (entrant, 1), (observer, 0)];
+    let mut expected = [(entrant, 0), (entrant, 1), (observer, 0), (landfall, 0)];
     expected.sort();
     assert_eq!(
         pending
@@ -461,7 +470,10 @@ fn cr_603_6b_land_uses_type_granted_by_simultaneous_entrant() {
         &mut s,
         watcher,
         TriggerCondition::EntersTheBattlefield {
-            subject: TriggerSubject::any(CardPredicate::subtype("Forest")),
+            subject: TriggerSubject::any(CardPredicate {
+                card_type: Some(CardType::Land),
+                ..CardPredicate::subtype("Forest")
+            }),
             per: managym::state::ability::Per::Object,
         },
     );

@@ -30,7 +30,7 @@ use crate::{
             TriggerProgram, TriggerRule, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
-        card::{CardDefId, PrintedCharacteristics},
+        card::{CardDefId, CardType, PrintedCharacteristics},
         effect::{EffectDuration, Modification},
         game_object::{
             AbilitySource, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target,
@@ -258,6 +258,7 @@ impl EventKinds {
     const STATE_TRIGGER: Self = Self(1 << 63);
     const ENTERS: Self = Self(1 << 62);
     const SELF_ENTERS: Self = Self(1 << 61);
+    const LAND_ENTERS: Self = Self(1 << 60);
 
     fn of(kind: EventKind) -> Self {
         Self(1 << kind as u64)
@@ -2972,6 +2973,11 @@ impl Game {
                         per: Per::Object,
                     } => match subject {
                         TriggerSubject::This => EventKinds::SELF_ENTERS,
+                        TriggerSubject::Matching { predicate, .. }
+                            if predicate.card_type == Some(CardType::Land) =>
+                        {
+                            EventKinds::LAND_ENTERS
+                        }
                         _ => EventKinds::ENTERS,
                     },
                     _ => condition_event_kinds(condition),
@@ -2986,7 +2992,17 @@ impl Game {
 
     fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
         let index = self.trigger_index();
-        let observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+        let mut observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+        // A simultaneous entrant can change this permanent's type. If the
+        // appearance has already moved on, leave matching to the trigger.
+        if index.kinds.intersects(EventKinds::LAND_ENTERS)
+            && self
+                .state
+                .permanent_of(object)
+                .is_none_or(|id| self.with_layer_view(id, |view| view.is_land()))
+        {
+            observers = observers | EventKinds::LAND_ENTERS;
+        }
         let mut sources: Vec<_> = index
             .sources(observers)
             .map(|entry| entry.snapshot(self))
