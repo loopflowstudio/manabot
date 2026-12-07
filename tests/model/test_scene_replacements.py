@@ -11,7 +11,7 @@ from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _Scene, _scene as observe
-from managym.experience_projection import definition_names
+from managym.experience_projection import definition_names, serialize_observation
 from tests.fixtures.scene_nodes import (
     about,
     answer,
@@ -172,9 +172,24 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     env = priority_root(
         ("Fleeting Flight",), ("Plains", "Gray Ogre"), opponent=("Fog Bank",)
     )
+    actor = env.current_agent_index()
+    assert actor is not None
     choose(env, "Fleeting Flight")
     choose(env, "Fog Bank")
     resolve(env)
+    projection = serialize_observation(
+        env.observation_for_player(1 - actor), include_details=True
+    )
+    (blocker,) = projection["agent"]["battlefield"]
+    (shield,) = (
+        effect
+        for effect in blocker["effects"]
+        if effect["modification"] == "ModifyDamage"
+    )
+    assert (
+        shield["description"] == "Prevent all combat damage that would be dealt to this"
+    )
+    assert (shield["source"], shield["duration"]) == ("Fleeting Flight", "EndOfTurn")
     # Leave main, begin combat, attack, block and enter the damage step.
     resolve(env)
     resolve(env)
