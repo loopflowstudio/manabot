@@ -615,8 +615,8 @@ mod tests {
             program: vec![Effect::gain_life(1)].into(),
         }];
         game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::You),
-            recipient: DamageRecipient::any(Actor::AnyPlayer),
+            source: DamageSource::controlled_by(Actor::You),
+            recipient: DamageRecipient::any(),
             combat: None,
             transform: DamageTransform::Double,
         }];

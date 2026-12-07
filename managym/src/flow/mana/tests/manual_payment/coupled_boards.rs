@@ -288,8 +288,8 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
     ]
     .into_iter()
     .map(|transform| ReplacementEffect::ModifyDamage {
-        source: DamageSource::this(),
-        recipient: DamageRecipient::any(Actor::Opponent),
+        source: DamageSource::This,
+        recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
         combat: Some(false),
         transform,
     })
@@ -1976,8 +1976,8 @@ fn coupled_damage_prevention_is_needed_before_sacrifice() {
     let citadel = put(&mut game, "Tarnished Citadel");
     let object = game.permanent_object(protection).unwrap();
     game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(Actor::AnyPlayer),
-        recipient: DamageRecipient::any(Actor::You),
+        source: DamageSource::any(),
+        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
         combat: Some(false),
         transform: DamageTransform::PreventAll,
     }];

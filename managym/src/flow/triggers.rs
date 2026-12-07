@@ -3959,11 +3959,7 @@ impl Game {
         }
     }
 
-    /// Whether the object that dealt damage is `subject`, as it is or last
-    /// was: a live permanent, a departed one's last known information, or a
-    /// spell on or off the stack. Its controller is
-    /// [`Game::source_controller`]'s, so a stolen spell's damage is its
-    /// controller's.
+    /// Whether the object that dealt damage matches the triggering subject.
     fn subject_matches_damage_source(
         &self,
         subject: &TriggerSubject,
@@ -3988,35 +3984,13 @@ impl Game {
                 another,
             } => {
                 !(*another && damage_source == source_object)
-                    && self
-                        .source_controller(damage_source)
-                        .is_some_and(|controller| {
-                            whose.matches(source_controller, controller, || {
-                                self.object_lki(damage_source)
-                                    .map(|lki| lki.owner)
-                                    .or_else(|| {
-                                        self.state
-                                            .objects
-                                            .provenance(damage_source)
-                                            .map(|(_, owner, _)| owner)
-                                    })
-                            })
-                        })
-                    && if let Some(permanent) = self.state.permanent_of(damage_source) {
-                        self.permanent_matches_predicate(
-                            permanent,
-                            predicate,
-                            Asker::Source(source_object),
-                        )
-                    } else if let Some(lki) = self.object_lki(damage_source) {
-                        self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
-                    } else {
-                        self.spell_matches_predicate(
-                            damage_source,
-                            predicate,
-                            Asker::Source(source_object),
-                        )
-                    }
+                    && self.damage_source_in_scope(
+                        *whose,
+                        Some(predicate),
+                        source_controller,
+                        source_object,
+                        Some(damage_source),
+                    )
             }
             TriggerSubject::Attached
             | TriggerSubject::Remembered
