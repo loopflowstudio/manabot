@@ -67,6 +67,7 @@ def prepare(destination: Path, site: Path) -> None:
     (engine / "pyproject.toml").write_text(metadata)
     (engine / "managym/pyproject.toml").unlink()
     shutil.copy2(engine / "managym/README.md", engine / "README.md")
+    shutil.copy2(destination / "LICENSE", engine / "LICENSE")
     shutil.copytree(destination / "content", engine / "content")
     source = {
         "commit": subprocess.check_output(

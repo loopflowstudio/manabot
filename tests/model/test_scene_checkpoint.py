@@ -11,25 +11,28 @@ from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.config import ObservationConfig
+from manabot.infra.identity import canonical_sha256
 from manabot.policy.checkpoint import (
     UnsupportedPolicy,
     read_metadata,
     read_safetensors,
     write_safetensors,
 )
+from manabot.scene.checkpoint import SceneVocabulary, scene_architecture, training_input
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
 
 
-def test_scene_layouts_share_printed_programs() -> None:
+def test_scene_layouts_share_card_rules() -> None:
     base = ScenePolicy(16, 2, depth=1, card_frames=False)
     frames = ScenePolicy(16, 2, depth=1, card_frames=True)
     assert base.vocabulary.columns != frames.vocabulary.columns
     assert base.vocabulary.catalog is frames.vocabulary.catalog
     assert (
-        base.vocabulary.catalog.bound_printed is frames.vocabulary.catalog.bound_printed
+        base.vocabulary.catalog.bound_card_rules
+        is frames.vocabulary.catalog.bound_card_rules
     )
 
 
@@ -71,7 +74,18 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     assert "program_encoder" not in meta["architecture"]
     assert meta["hypers"]["agent_hypers"]["card_frames"] is card_frames
     assert "cards" not in meta["writer_catalog"]
-    assert "cards.weight" not in read_safetensors(path)[0]
+    arrays, metadata = read_safetensors(path)
+    assert "cards.weight" not in arrays
+    assert "printed_norm.weight" in arrays
+    assert training_input(policy.config, policy.vocabulary) == canonical_sha256(
+        {
+            "architecture": scene_architecture(policy.config),
+            "vocabulary": SceneVocabulary.from_vocabulary(
+                policy.vocabulary
+            ).model_dump(),
+            "printed": policy.vocabulary.catalog.card_bank,
+        }
+    )
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
     restored, restored_space = BACKEND.load_policy(path)
     assert isinstance(restored, ScenePolicy)
@@ -81,7 +95,6 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
 
     torch.testing.assert_close(scores(restored), expected, atol=0, rtol=0)
 
-    arrays, metadata = read_safetensors(path)
     legacy = json.loads(metadata["hypers"])
     del legacy["agent_hypers"]["card_frames"]
     del legacy["agent_hypers"]["encoder"]
