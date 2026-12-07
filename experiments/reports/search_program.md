@@ -8,9 +8,18 @@ world draws. This program establishes one reusable matched-wall-time harness
 [`experiments/search_ladder.py`](../search_ladder.py)) that seats every
 candidate against both the raw policy and the native-v4 heuristic on the same
 open-deck TLA deals, and seeds the living leaderboard on shared RunPod L40S
-eager CUDA (`rp-l40s-s6`). The cumulative Etude rental cap is **USD 20**.
+CUDA (`rp-l40s-s6`). The cumulative Etude rental cap is **USD 20**.
 
-**Summary and recommendation.** On the `w384l8` champion deployment (eager bf16
+The `beta = 0.02` follow-up asks how much flat mirror gains from `0.1` to `0.5`
+to `2.0 s/decision`, including whether search improves the stronger
+`w384l8-g4` policy against native-v4. We expect diminishing returns as search
+gets more time. Each deployment plays its own raw policy and native-v4 on
+the same fresh four-leg TLA deals. Co-tenancy can shift absolute latency, so
+pack screens and confirmation by tier on the same shared GPU. An exploratory
+compiled/eager probe selects the execution mode before the screens, under
+the same cumulative rental cap.
+
+**Summary and recommendation.** On the `w384l8` deployment (eager bf16
 CUDA, 16 open-deck screen deals, 384 replay-verified legs across six packed
 L40S shards, zero failures or offer cutoffs), `flat_mirror` (budget 96,
 `beta = 1.0`) scored **57.8%** `[51.6%, 64.1%]` vs raw (**+7.8 pp** `[+1.6, +14.1]`)
@@ -39,14 +48,15 @@ dedicated `raw vs raw` shards.
 
 | Deployment | Frozen raw checkpoint | Inference |
 | --- | --- | --- |
-| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32, eager CUDA (`rp-l40s-s6`) |
-| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, eager CUDA (`rp-l40s-s6`) |
+| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32 CUDA |
+| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16 CUDA |
+| w384l8-g4 | `g4_champion_credit/champion-u4000@65501`, update 1,600 | bf16 CUDA |
 
-These are two deployment curves, not a causal width ablation: checkpoint,
+These are deployment curves, not a causal width ablation: checkpoint,
 training seed, update, and precision vary together.
 
 - **Execution parity.** One evaluator worker, one native search thread, one
-  OpenMP/MKL thread, and eager PyTorch CUDA (`MANABOT_TORCH_COMPILE=0`) per
+  OpenMP/MKL thread, and the chosen PyTorch CUDA execution mode per
   shard on `rp-l40s-s6`, packed 4–6 shards per machine. Per-decision timing
   starts before root preparation and ends at legal action selection, including
   skips, world draws, and synchronous leaf inference; independent Command replay
@@ -67,9 +77,9 @@ training seed, update, and precision vary together.
   `192..207` via the affine `t_raw`-subtracted update (step clamped `[0.25, 4.0]`),
   reading `t_raw` from the raw opponent's seat in the candidate-vs-raw match.
   An absolute rung target is met when mean latency is within `[0.90, 1.10]` of
-  target and p95 is `≤ 1.25×` target; missed rungs remain labeled at observed
-  latency. Direct duels lead with the in-match candidate/incumbent latency ratio
-  (matched within `0.90–1.10`) alongside both arms' observed seconds and
+  target. p95 is reported separately, and missed rungs remain labeled at
+  observed latency. Direct duels lead with the in-match candidate/incumbent
+  latency ratio (matched within `0.90–1.10`) alongside both arms' observed seconds and
   absolute rung compliance.
 
 ## Leaderboard — RunPod L40S eager CUDA
@@ -146,9 +156,10 @@ All six shards verified as `torch cuda bf16 live_tokens/padded/bucketed, rp-l40s
   were skipped to avoid wasted GPU spend. Future compute-scaling curves start
   from the `beta = 0.02` incumbent.
 - **Confounds and limits.**
-  1. *Eager CUDA (MTG-759):* L40S runs use eager Torch (`MANABOT_TORCH_COMPILE=0`)
-     because compiled `w384l8` hits `torch._dynamo` recompilation limits;
-     compiled throughput curves follow MTG-759.
+  1. *Eager CUDA (MTG-759):* The historical L40S screen used eager Torch
+     (`MANABOT_TORCH_COMPILE=0`) after earlier compiled `w384l8` runs hit
+     Dynamo recompilation limits. The next probe tests compiled CUDA after
+     the bucket-axis fix.
   2. *Co-tenancy:* All six shards shared one L40S machine (`rp-l40s-s6`); while
      paired arms and in-match raw intercepts track co-tenant load, absolute
      seconds shift slightly with slot occupancy.

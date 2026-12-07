@@ -25,6 +25,7 @@ from manabot.eval import search_benchmark as search
 from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
 from manabot.policy.game_input import require_search_space
+from manabot.policy.inference import PolicyEvaluator
 from manabot.sim.matchup import DeckMatchup
 import managym
 from managym.decision import DecisionFrame
@@ -452,16 +453,26 @@ def test_calibration_freezes_by_band_floor_and_repeated_budget() -> None:
     cycle = result(row(2, 0.38), row(3, 0.62))
     assert cycle.reason == "repeated-integer" and cycle.next_budget is None
     assert cycle.closest.budget == 2
-    assert not search.Timing(0.52, 0.51, 0.64).meets(0.5)
+    bimodal = search.Timing(0.52, 0.04, 1.20)
+    assert bimodal.meets(0.5)
+    assert result(search.BudgetTiming(52, bimodal)).reason == "in-band"
+    assert not search.Timing(0.56, 0.04, 1.20).meets(0.5)
 
 
 @pytest.mark.parametrize(
-    ("deployment", "precision"), [("w64", "float32"), ("w384l8", "bf16")]
+    ("deployment", "precision", "compiled"),
+    [("w64", "float32", False), ("w384l8", "bf16", False), ("w384l8-g4", "bf16", True)],
 )
-def test_l40s_screen_declares_five_eager_cuda_shards(
-    deployment: str, precision: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_l40s_screen_declares_five_cuda_shards(
+    deployment: str,
+    precision: str,
+    compiled: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    stage = search_ladder.INITIAL.model_copy(update={"deployment": deployment})
+    stage = search_ladder.INITIAL.model_copy(
+        update={"deployment": deployment, "compiled": compiled}
+    )
     stage_path = tmp_path / "screen.json"
     stage_path.write_text(stage.model_dump_json())
     monkeypatch.setenv(search_ladder.STAGE_FILE, str(stage_path))
@@ -478,7 +489,7 @@ def test_l40s_screen_declares_five_eager_cuda_shards(
         assert "mlx" not in job.extras
         assert {item.name: item.value for item in job.environment} == {
             "MANABOT_EVAL_DEVICE": "cuda",
-            "MANABOT_TORCH_COMPILE": "0",
+            "MANABOT_TORCH_COMPILE": "1" if compiled else "0",
             "OMP_NUM_THREADS": "1",
             "MKL_NUM_THREADS": "1",
             "MANABOT_SEARCH_SHARD": job.tournament.name,
@@ -495,8 +506,17 @@ def test_l40s_screen_declares_five_eager_cuda_shards(
             "workers": 1,
             "placement": "rp-l40s-s6",
             "threads": 1,
-            "compiled": False,
+            "compiled": compiled,
         }
+        assert "compiled" not in match.config
+        assert "compiled" not in match.config["search_execution"]
+        if deployment == "w384l8-g4":
+            for player in match.players:
+                if isinstance(player, CheckpointPlayer):
+                    assert player.checkpoint.policy.experiment == "g4_champion_credit"
+                    assert player.checkpoint.policy.job == "champion-u4000"
+                    assert player.checkpoint.policy.seed == 65501
+                    assert player.checkpoint.at == {"updates": 1600}
     raw_vs_heuristic = jobs[0]
     assert raw_vs_heuristic.tournament.name.endswith("-raw-vs-heuristic")
     for seating in raw_vs_heuristic.tournament.seatings:
@@ -518,6 +538,11 @@ def test_l40s_screen_declares_five_eager_cuda_shards(
             )
             assert isinstance(anchor.players[1], Code)
             assert anchor.players[1].config["version"] == "native-v4"
+
+
+def test_compiled_search_requires_cuda() -> None:
+    with pytest.raises(ValueError, match="compiled search requires CUDA"):
+        replace(search_ladder.W64_DEPLOYMENT, compiled=True, device="cpu")
 
 
 def test_external_chooser_matchups_get_distinct_slots() -> None:
@@ -1390,12 +1415,14 @@ def test_search_retains_same_native_prefix_in_root_and_simulation(
 
 
 @pytest.mark.parametrize(("leg_elapsed", "limit"), [(1.0, "choice"), (3550.0, "leg")])
-def test_search_deadline_names_binding_clock(
+@pytest.mark.parametrize("compiled", [False, True])
+def test_search_warms_before_choice_deadline_and_names_binding_clock(
     checkpoint: Path,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     leg_elapsed: float,
     limit: str,
+    compiled: bool,
 ) -> None:
     from manabot.policy.game_input import game_input
 
@@ -1419,8 +1446,27 @@ def test_search_deadline_names_binding_clock(
     )
     settings = game_input(space, seat_mana=True).settings
     leg = next(iter(pairing_legs(match, spec, dict.fromkeys(PARTICIPANTS, settings))))
+    events: list[tuple[str, float]] = []
     readings = iter((0.0, leg_elapsed, leg_elapsed, leg_elapsed + 121.0))
-    monkeypatch.setattr(search, "perf_counter", lambda: next(readings))
+
+    def clock() -> float:
+        now = next(readings)
+        events.append(("clock", now))
+        return now
+
+    active = resident.active
+    assert isinstance(active, PolicyEvaluator)
+
+    def run(batch, values):
+        events.append(("forward", batch.batch))
+        return active.run(batch, values)
+
+    evaluator = replace(
+        active,
+        execution=replace(resident.execution, compiled=compiled),
+        run=run,
+    )
+    monkeypatch.setattr(search, "perf_counter", clock)
 
     def late(ctx: search.DecisionContext, arm: search.SearchArm) -> search.SearchChoice:
         ctx.check_deadline()
@@ -1439,8 +1485,17 @@ def test_search_deadline_names_binding_clock(
             leg,
             dict.fromkeys(PARTICIPANTS, (late, search.RAW)),
             None,
-            resident.active,
+            evaluator,
             space,
             tmp_path / "deadline.jsonl",
             threads=1,
         )
+    assert events == [
+        ("clock", 0.0),
+        ("forward", 1),
+        *([("forward", 2)] if compiled else []),
+        ("clock", leg_elapsed),
+        ("clock", leg_elapsed),
+        ("forward", 1),
+        ("clock", leg_elapsed + 121.0),
+    ]

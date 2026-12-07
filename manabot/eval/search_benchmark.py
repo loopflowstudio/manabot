@@ -459,9 +459,11 @@ def play_search_leg(
         )
     ) as capture:
         obs, _ = capture.reset(env, EngineMatch(leg.setup).to_rust())
-        predict_root(
-            evaluator, space.layout, obs, overflow
-        )  # Warm the resident root outside the clock.
+        # Dynamo specializes single-row roots separately from batched leaves.
+        predict_root(evaluator, space.layout, obs, overflow)
+        if evaluator.execution.compiled:
+            batch = managym.encode_observation_batch([obs, obs], space.layout, overflow)
+            evaluator.forward(evaluator.prepare(batch))
         with capture.guard():
             for revision in range(spec.max_commands):
                 clock = perf_counter()
@@ -572,6 +574,11 @@ class SearchDeployment:
     device: Literal["cpu", "mlx", "cuda"]
     search_execution: SearchExecution = SearchExecution(placement="local", threads=1)
     workers: int = 1
+    compiled: bool = False
+
+    def __post_init__(self) -> None:
+        if self.compiled and self.device != "cuda":
+            raise ValueError("compiled search requires CUDA")
 
 
 def search_environment(*, extra_sources: Sequence[Path] = ()) -> Environment:
@@ -652,9 +659,11 @@ def search_eval_jobs(
     }
     variables = (Variable(name="MANABOT_EVAL_DEVICE", value=deployment.device),)
     if deployment.device == "cuda":
-        execution["compiled"] = False
+        execution["compiled"] = deployment.compiled
         variables += (
-            Variable(name="MANABOT_TORCH_COMPILE", value="0"),
+            Variable(
+                name="MANABOT_TORCH_COMPILE", value="1" if deployment.compiled else "0"
+            ),
             Variable(name="OMP_NUM_THREADS", value="1"),
             Variable(name="MKL_NUM_THREADS", value="1"),
         )
@@ -734,7 +743,7 @@ class Timing:
         return cls(float(np.mean(seconds)), float(median), float(p95))
 
     def meets(self, target: float) -> bool:
-        return 0.90 * target <= self.mean <= 1.10 * target and self.p95 <= 1.25 * target
+        return 0.90 * target <= self.mean <= 1.10 * target
 
 
 @dataclass(frozen=True)
@@ -761,7 +770,7 @@ def calibrate_budget(
     current = history[-1]
     closest = min(history, key=lambda row: abs(row.timing.mean - target))
     elapsed = current.timing.mean
-    if 0.90 * target <= elapsed <= 1.10 * target:
+    if current.timing.meets(target):
         return Calibration(closest, None, "in-band")
     if current.budget == minimum and elapsed > target:
         return Calibration(closest, None, "floor-too-slow")

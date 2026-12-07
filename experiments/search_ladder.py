@@ -102,8 +102,27 @@ W384_DEPLOYMENT = SearchDeployment(
     "cuda",
     search_execution=L40S,
 )
+CHAMPION_DEPLOYMENT = SearchDeployment(
+    "w384l8-g4",
+    CheckpointRef(
+        experiment="g4_champion_credit",
+        job="champion-u4000",
+        seed=65501,
+        name="out/policies/00001600-raw.safetensors",
+        at={"updates": 1600},
+        artifact=ArtifactRef(
+            uri="r2://manabot/jobs/g4_champion_credit/champion-u4000@65501/out/policies/00001600-raw.safetensors",
+            sha256="71c317f6796c133c38cc3b9107aa528200661f24fd9af5060ba53478ae9cdbba",
+            size_bytes=121280178,
+        ),
+    ),
+    "bf16",
+    "cuda",
+    search_execution=L40S,
+)
 DEPLOYMENTS = {
-    deployment.name: deployment for deployment in (W64_DEPLOYMENT, W384_DEPLOYMENT)
+    deployment.name: deployment
+    for deployment in (W64_DEPLOYMENT, W384_DEPLOYMENT, CHAMPION_DEPLOYMENT)
 }
 
 
@@ -163,6 +182,7 @@ class Stage(StrictModel):
     panel: Literal["screen", "confirm"] = "screen"
     pass_id: str = Field(default="initial", pattern=r"^[a-z0-9-]+$")
     workers: int = Field(default=1, gt=0)
+    compiled: bool = False
     search_execution: SearchExecution = L40S
     deals: int | None = Field(default=None, gt=0)
     positions: tuple[int, ...] | None = Field(default=None, min_length=1)
@@ -214,6 +234,7 @@ def jobs_for(stage: Stage) -> list[EvalJob]:
         DEPLOYMENTS[stage.deployment],
         workers=stage.workers,
         search_execution=stage.search_execution,
+        compiled=stage.compiled,
     )
     positions = stage_positions(stage)
     if len({comparison.name for comparison in stage.comparisons}) != len(
