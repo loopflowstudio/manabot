@@ -1,5 +1,6 @@
 """The Torch worker reopens Scene weights on the same native decisions."""
 
+from dataclasses import replace
 import json
 from pathlib import Path
 
@@ -18,8 +19,8 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.scene.checkpoint import SceneVocabulary, scene_architecture, training_input
-from manabot.scene.config import SceneConfig
+from manabot.scene.checkpoint import SceneVocabulary, training_input
+from manabot.scene.config import Backbone, SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
@@ -77,15 +78,6 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     arrays, metadata = read_safetensors(path)
     assert "cards.weight" not in arrays
     assert "printed_norm.weight" in arrays
-    assert training_input(policy.config, policy.vocabulary) == canonical_sha256(
-        {
-            "architecture": scene_architecture(policy.config),
-            "vocabulary": SceneVocabulary.from_vocabulary(
-                policy.vocabulary
-            ).model_dump(),
-            "printed": policy.vocabulary.catalog.card_bank,
-        }
-    )
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
     restored, restored_space = BACKEND.load_policy(path)
     assert isinstance(restored, ScenePolicy)
@@ -98,9 +90,21 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     legacy = json.loads(metadata["hypers"])
     del legacy["agent_hypers"]["card_frames"]
     del legacy["agent_hypers"]["encoder"]
-    metadata["hypers"] = json.dumps(legacy)
     architecture = dict(meta["architecture"])
+    for key in ("program_depth", "mlp_mult", "backbone"):
+        del architecture[key]
+        del legacy["agent_hypers"][key]
+    assert training_input(policy.config, policy.vocabulary) == canonical_sha256(
+        {
+            "architecture": architecture,
+            "vocabulary": SceneVocabulary.from_vocabulary(
+                policy.vocabulary
+            ).model_dump(),
+            "printed": policy.vocabulary.catalog.card_bank,
+        }
+    )
     del architecture["card_frames"]
+    metadata["hypers"] = json.dumps(legacy)
     metadata["architecture"] = json.dumps(architecture)
     catalog = json.loads(metadata["writer_catalog"])
     catalog["words"].reverse()
@@ -201,3 +205,71 @@ def test_scene_transformer_checkpoint_requires_rotary_architecture(
 
     with pytest.raises(ValueError, match="even head width"):
         ScenePolicy(12, 4, encoder="transformer")
+
+
+@torch.no_grad()
+@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
+def test_scene_custom_transformer_checkpoint(
+    tmp_path: Path, backbone: Backbone
+) -> None:
+    config = SceneConfig(32, 4, 2, program_depth=4, mlp_mult=3, backbone=backbone)
+    policy = create_scene_policy(SceneSpace(), config).eval()
+    assert policy.config == config
+    assert len(policy.transformer) == 4
+    assert len(policy.blocks) == 2
+    if config.uses_swiglu:
+        assert policy.blocks[0].mlp.w_gate.weight.shape == (64, 32)
+        assert isinstance(policy.program_norm, torch.nn.RMSNorm)
+        assert policy.program_norm.eps == 1e-5
+    else:
+        assert policy.blocks[0].mlp[0].weight.shape == (96, 32)
+        assert isinstance(policy.program_norm, torch.nn.LayerNorm)
+    for stack in (policy.transformer, policy.blocks):
+        for block in stack:
+            down = block.mlp.w_down if config.uses_swiglu else block.mlp[-1]
+            for projection in (block.output, down):
+                weight = projection.weight
+                expected = torch.eye(config.width) / (2 * len(stack))
+                torch.testing.assert_close(
+                    weight @ weight.T, expected, atol=1e-6, rtol=1e-5
+                )
+    assert policy.blocks[0].forward_message.weight.count_nonzero() == 0
+    assert policy.blocks[0].reverse_message.weight.count_nonzero() == 0
+    torch.testing.assert_close(policy.value[-1].weight.norm(), torch.tensor(0.01))
+    assert training_input(config, policy.vocabulary) != training_input(
+        replace(config, program_depth=2), policy.vocabulary
+    )
+    implicit_mult = training_input(replace(config, mlp_mult=None), policy.vocabulary)
+    assert implicit_mult == training_input(
+        replace(config, mlp_mult=config.heads), policy.vocabulary
+    )
+    assert implicit_mult != training_input(config, policy.vocabulary)
+
+    path = tmp_path / "custom.safetensors"
+    BACKEND.save_policy(policy, policy.observation_space, path, player_configs=None)
+    arrays, metadata = read_safetensors(path)
+    architecture = json.loads(metadata["architecture"])
+    assert architecture["actor"] == ("silu" if config.uses_swiglu else "relu")
+    assert architecture["critic"] == f"count_weighted_{architecture['actor']}"
+    restored, _ = BACKEND.load_policy(path)
+    assert restored.config == config
+    torch.testing.assert_close(
+        restored.state_dict(), policy.state_dict(), atol=0, rtol=0
+    )
+
+    # The allocation writer recorded program depth and MLP width before backbone.
+    if not config.uses_swiglu:
+        del architecture["backbone"]
+        metadata["architecture"] = json.dumps(architecture)
+        write_safetensors(path, arrays, metadata)
+        with pytest.raises(ValueError, match="differs on backbone"):
+            BACKEND.load_policy(path)
+        hypers = json.loads(metadata["hypers"])
+        del hypers["agent_hypers"]["backbone"]
+        metadata["hypers"] = json.dumps(hypers)
+        write_safetensors(path, arrays, metadata)
+        restored, _ = BACKEND.load_policy(path)
+        assert restored.config == config
+        torch.testing.assert_close(
+            restored.state_dict(), policy.state_dict(), atol=0, rtol=0
+        )

@@ -7,6 +7,7 @@ offered edges and the critic reads the board, viewer, and turn.
 
 from collections.abc import Sequence
 from contextlib import nullcontext
+from math import sqrt
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -24,7 +25,7 @@ from manabot.backends.torch.policy import ProjectionLayer, layer_init
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
-from manabot.scene.config import DEFAULT_ENCODER, Encoder, SceneConfig
+from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
     PreparedScene,
@@ -133,19 +134,47 @@ def apply_rope(q: Tensor, k: Tensor, cos: Tensor, sin: Tensor) -> tuple[Tensor, 
     return rotate(q), rotate(k)
 
 
+def _trunk_norm(config: SceneConfig) -> nn.Module:
+    if config.uses_swiglu:
+        return nn.RMSNorm(config.width, eps=1e-5)
+    return nn.LayerNorm(config.width)
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, width: int, hidden: int, output_gain: float) -> None:
+        super().__init__()
+        self.w_gate = layer_init(nn.Linear(width, hidden, bias=False))
+        self.w_up = layer_init(nn.Linear(width, hidden, bias=False))
+        self.w_down = layer_init(nn.Linear(hidden, width, bias=False), gain=output_gain)
+
+    def forward(self, tokens: Tensor) -> Tensor:
+        return self.w_down(F.silu(self.w_gate(tokens)) * self.w_up(tokens))
+
+
+def _feedforward(config: SceneConfig, hidden: int, output_gain: float) -> nn.Module:
+    width = config.width
+    if config.uses_swiglu:
+        return SwiGLU(width, hidden, output_gain)
+    return nn.Sequential(
+        layer_init(nn.Linear(width, hidden)),
+        nn.ReLU(),
+        layer_init(nn.Linear(hidden, width), gain=output_gain),
+    )
+
+
 class SceneAttention(nn.Module):
     """Attention projections shared by both blocks, with checkpoint keys at block scope."""
 
-    def __init__(self, width: int, heads: int) -> None:
+    def __init__(self, config: SceneConfig, output_gain: float) -> None:
         super().__init__()
-        self.heads = heads
-        self.attention_norm = nn.LayerNorm(width)
+        width = config.width
+        self.heads = config.heads
+        self.attention_norm = _trunk_norm(config)
         self.qkv = nn.Linear(width, 3 * width)
-        self.output = nn.Linear(width, width)
+        self.output = layer_init(nn.Linear(width, width), gain=output_gain)
         # Match MultiheadAttention's initialization for the packed Q/K/V map.
         nn.init.xavier_uniform_(self.qkv.weight)
         nn.init.zeros_(self.qkv.bias)
-        nn.init.zeros_(self.output.bias)
 
     def project_qkv(self, tokens: Tensor) -> tuple[Tensor, Tensor, Tensor]:
         q, k, v = (
@@ -160,14 +189,11 @@ class SceneAttention(nn.Module):
 class ProgramBlock(SceneAttention):
     """Contextualize each program with pre-norm attention and feed-forward layers."""
 
-    def __init__(self, width: int, heads: int) -> None:
-        super().__init__(width, heads)
-        self.mlp_norm = nn.LayerNorm(width)
-        self.mlp = nn.Sequential(
-            layer_init(nn.Linear(width, 2 * width)),
-            nn.ReLU(),
-            layer_init(nn.Linear(2 * width, width)),
-        )
+    def __init__(self, config: SceneConfig) -> None:
+        output_gain = 1 / sqrt(2 * config.program_depth)
+        super().__init__(config, output_gain)
+        self.mlp_norm = _trunk_norm(config)
+        self.mlp = _feedforward(config, config.program_feedforward_dim, output_gain)
 
     def forward(
         self,
@@ -187,8 +213,9 @@ class ProgramBlock(SceneAttention):
 class SceneBlock(SceneAttention):
     def __init__(self, config: SceneConfig) -> None:
         width = config.width
-        super().__init__(width, config.heads)
-        self.message_norm = nn.LayerNorm(width)
+        output_gain = 1 / sqrt(2 * config.depth)
+        super().__init__(config, output_gain)
+        self.message_norm = _trunk_norm(config)
         self.source = nn.Linear(width, width, bias=False)
         self.target = nn.Linear(width, width, bias=False)
         self.binding = nn.Linear(width, width)
@@ -196,12 +223,8 @@ class SceneBlock(SceneAttention):
         self.reverse_message = nn.Linear(width, width, bias=False)
         nn.init.zeros_(self.forward_message.weight)
         nn.init.zeros_(self.reverse_message.weight)
-        self.mlp_norm = nn.LayerNorm(width)
-        self.mlp = nn.Sequential(
-            layer_init(nn.Linear(width, config.feedforward_dim)),
-            nn.ReLU(),
-            layer_init(nn.Linear(config.feedforward_dim, width)),
-        )
+        self.mlp_norm = _trunk_norm(config)
+        self.mlp = _feedforward(config, config.feedforward_dim, output_gain)
 
     def forward(
         self,
@@ -237,15 +260,27 @@ class ScenePolicy(nn.Module):
         heads: int | None = None,
         *,
         depth: int = 8,
-        encoder: Encoder = DEFAULT_ENCODER,
-        card_frames: bool = False,
+        encoder: Encoder = SceneConfig.encoder,
+        card_frames: bool = SceneConfig.card_frames,
+        program_depth: int = SceneConfig.program_depth,
+        mlp_mult: int | None = SceneConfig.mlp_mult,
+        backbone: Backbone = SceneConfig.backbone,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
+        self.config = SceneConfig(
+            width,
+            heads,
+            depth,
+            encoder=encoder,
+            card_frames=card_frames,
+            program_depth=program_depth,
+            mlp_mult=mlp_mult,
+            backbone=backbone,
+        )
         self.observation_space = space or SceneSpace(card_frames=card_frames)
         if self.observation_space.card_frames != card_frames:
             raise ValueError("Scene space and policy have different card frame layouts")
@@ -258,10 +293,12 @@ class ScenePolicy(nn.Module):
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
         )
         self.transformer = nn.ModuleList(
-            ProgramBlock(width, heads)
-            for _ in range(2 if encoder == "transformer" else 0)
+            ProgramBlock(self.config)
+            for _ in range(program_depth if encoder == "transformer" else 0)
         )
-        self.program_norm = nn.LayerNorm(width) if encoder == "transformer" else None
+        self.program_norm = (
+            _trunk_norm(self.config) if encoder == "transformer" else None
+        )
         if self.program_norm is not None:
             head_width = width // heads
             self.register_buffer(
@@ -282,17 +319,19 @@ class ScenePolicy(nn.Module):
         self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
         self.blocks = nn.ModuleList(SceneBlock(self.config) for _ in range(depth))
-        self.norm = nn.LayerNorm(width)
+        self.norm = _trunk_norm(self.config)
+        activation = nn.SiLU if self.config.uses_swiglu else nn.ReLU
         self.score = nn.Sequential(
             layer_init(nn.Linear(4 * width, width)),
-            nn.ReLU(),
+            activation(),
             layer_init(nn.Linear(width, 1), gain=0.01),
         )
         self.value_node = layer_init(nn.Linear(width, width))
+        self.value_node_activation = activation()
         self.value = nn.Sequential(
             layer_init(nn.Linear(3 * width, width)),
-            nn.ReLU(),
-            layer_init(nn.Linear(width, 1)),
+            activation(),
+            layer_init(nn.Linear(width, 1), gain=0.01),
         )
 
     @property
@@ -592,7 +631,7 @@ class ScenePolicy(nn.Module):
         )
         # Apply the nonlinearity per occurrence before multiplying by its
         # equivalence-class size. Both reductions accumulate in fp32.
-        live = self.value_node(encoded.nodes).relu().float()
+        live = self.value_node_activation(self.value_node(encoded.nodes)).float()
         count = scene.node_count.float()
         games = scene.viewer_players.shape[0]
         totals = count.new_zeros(games).index_add(0, scene.node_games, count)

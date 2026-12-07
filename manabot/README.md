@@ -1461,10 +1461,10 @@ layout by the saved columns alone; checkpoints that omit `program_depth`,
 the historical values (`2`, `None`, `"layernorm_relu"`), while half-present
 mismatches raise `ValueError`. `training_input` omits those pinned historical
 values (`program_depth=2`, `mlp_mult=None` or `== heads`,
-`backbone="layernorm_relu"`) so existing Scene configs keep identical hashes
-and compile cache keys. Transformer checkpoints additionally record
-`"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
-transformer checkpoints without that field are refused on load as
+`backbone="layernorm_relu"`) so existing Scene configs keep identical input
+hashes. The compile cache also hashes the policy source. Transformer checkpoints
+additionally record `"program_encoder": "rope_qk_norm"` in the architecture
+receipt. Earlier Transformer checkpoints without that field are refused on load as
 `UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
 their existing receipt unchanged. The loader also reports the writing revision
 for unsupported layouts. Training saves also bind the printed-content digest.

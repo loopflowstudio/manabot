@@ -9,7 +9,7 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
-from manabot.scene.config import Encoder
+from manabot.scene.config import Backbone, Encoder
 from manabot.scene.input import prepare
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
@@ -96,11 +96,19 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
 
 @pytest.mark.parametrize("source", ["battlefield", "sideboard"])
 @pytest.mark.parametrize("card_frames", [False, True])
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.parametrize(
+    ("encoder", "backbone"),
+    [
+        ("gru", "layernorm_relu"),
+        ("transformer", "layernorm_relu"),
+        ("transformer", "rmsnorm_swiglu"),
+    ],
+)
 def test_native_stacks_expand_to_same_logits_value_and_gradients(
     source: str,
     card_frames: bool,
     encoder: Encoder,
+    backbone: Backbone,
 ) -> None:
     if source == "battlefield":
         env = priority_root(
@@ -168,7 +176,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     # float64: a ReLU input within float32 rounding of its kink would split the
     # two gradients however the catalog's size shifts the initial weights.
     policy = (
-        ScenePolicy(32, 4, depth=2, encoder=encoder, card_frames=card_frames)
+        ScenePolicy(
+            32, 4, depth=2, encoder=encoder, card_frames=card_frames, backbone=backbone
+        )
         .eval()
         .double()
     )
