@@ -1196,6 +1196,19 @@ monocolored hybrid symbol or a matching colored reduction, the caster fixes
 the half before pricing and only sees choices that leave a payable completion.
 Printed mana value and colors follow the card.
 
+Monocolored Phyrexian mana pips (`{W/P}`..`{G/P}`, CR 107.4f) and
+`StaticAbility::PayLifeForMana { color }` (such as K'rrik, Son of Yawgmoth)
+share one payment-time life substitution path across spells, activated
+abilities, mana abilities, resolution payments and attack taxes. `CostPip`
+names a pip paid without mana and is shared by `TapPayment` (a creature of
+color `C` may convoke `{C/P}`) and `LifePayment` (`Action::ChooseMode`,
+offering at most one `"Pay 2 life for {B/P}"` / `"{B}"` / `"{B/R}"` per
+distinct life-payable pip kind). Choosing a `LifePayment` removes that single
+pip from the owed `ManaCost` and appends 2 to the payment's deferred life
+obligation without closing the mana-ability window; life is deducted at
+payment completion onto `PaymentReceipt.life` (never `SpentMana`). Paying
+life requires at least 2 life and a life total that can change.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -1239,11 +1252,15 @@ announcement before costs. A previously used exhaust mana ability cannot
 fund the activation that closes this permission.
 
 The automatic payer pays only the mana component, and pays it with mana:
-which creatures crew, saddle or station, every other object a cost takes, and
-each convoke or improvise tap or delve exile when mana alone cannot pay, is
-the player's choice under either `mana_payment` setting. With lands for the
-whole cost it asks nothing. Waterbend taps are the exception and are still
-made for the player.
+which creatures crew, saddle or station, every other object a cost takes,
+each convoke or improvise tap or delve exile when mana alone cannot pay, and
+any mana-versus-life choice for a Phyrexian pip or `PayLifeForMana`
+substitution, is the player's choice under either `mana_payment` setting.
+With lands for the whole cost and no life-payment offer, it asks nothing; when
+a life offer is present, the automatic payer stops so the player chooses
+between paying 2 life for a pip or paying the remainder with mana (`PayCost`),
+and skips automatically only when paying life is the sole legal action.
+Waterbend taps are the exception and are still made for the player.
 Spending is a native unit/class decision whenever receipts or remaining pools
 differ, including generic colors, restrictions, riders and combat expiry. Each
 offer can complete every saved payment. Partial spending, nested activation
@@ -1950,7 +1967,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 - **When a manual payment skips.** A pending mana payment completes
   automatically when no non-simple mana ability, help action (convoke,
-  improvise, delve, waterbend) or extra float tap is available, automatic
+  improvise, delve, waterbend), life-payment offer (Phyrexian pip or
+  `PayLifeForMana`) or extra float tap is available, automatic
   payment can fund the cost, no choice source floats unspent mana, spent-color
   counts cannot differ (converge spells keep the prompt when a source can
   contribute more than one color), useful modes on each source share one spend
@@ -1973,8 +1991,22 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   counted taps, once-per-turn limits, non-mana side effects, or triggered mana
   bonuses that open a color choice on either a choice ability or a fixed-output
   tap), extra taps under
-  `mana_floats="usable"` or `"all"`, and costs needing help taps keep the
-  payment open.
+  `mana_floats="usable"` or `"all"`, costs needing help taps, and
+  life-for-mana payment choices (Phyrexian pips and `PayLifeForMana`) keep the
+  payment open. Life-for-mana choices stop under `mana_payment="auto"` as well:
+  casting K'rrik, Son of Yawgmoth (`{4}{B/P}{B/P}{B/P}`) with four Plains,
+  three Swamps and 20 life under automatic payment offers:
+
+  ```text
+  0  ChooseMode  Pay 2 life for {B/P}
+  1  PayCost     Pay the cost
+  ```
+
+  Picking `PayCost` taps four Plains and three Swamps and loses 0 life; picking
+  `Pay 2 life for {B/P}` once and then `PayCost` taps four Plains and two
+  Swamps and loses 2 life. With only four Plains and 20 life (no black mana),
+  paying 2 life is forced for all three pips and completes with 6 life and four
+  Plains without prompting under `skip_trivial`.
 - **Actions and wording.** When a payment stops, each class of
   [indistinguishable](#indistinguishable-objects) useful permanents gets one
   offer (its other copies travel in `InteractionOffer.aliases` on Academy
@@ -2156,9 +2188,9 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `state` | Meaning |
 | --- | --- |
 | `exact` | `sources` is the plan, in tapping order; empty when the cost is zero or the pool covers it. `pool_after_production` is always present. `pool_after_spending` is present only when every unit spend is forced. |
-| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
+| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that life, taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
 | `unavailable` | Automatic payment cannot fund the cost; only activated mana abilities could. |
-| `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend and activating a mana ability (whether it has a color choice or its own fee). |
+| `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend, paying 2 life for a pip, and activating a mana ability (whether it has a color choice or its own fee). |
 
 The preview reads the cost as the payment owes it (`Payment.owed`). While a
 sacrifice, discard, exile or forage is still the payer's to choose, the state
@@ -2172,11 +2204,11 @@ chosen sacrifice or return-to-hand permanent leaves as the payment completes, so
 until then its phrase is "Gray Ogre, sacrificed when the payment completes" or
 "Gray Ogre, returned to its owner's hand when the payment completes". A
 waterbend paid as an
-effect resolves lists its taps the same way. A cost with convoke, improvise or delve previews its
-mana route like any other: automatic payment pays mana with mana and never
-picks a creature, artifact or card. When mana alone cannot pay, the state is
-`needs_choice` ("Mana alone cannot pay this cost. Choose what to tap or
-exile.") until the payer's own taps and exiles leave a remainder mana covers.
+effect resolves lists its taps the same way. A cost with Phyrexian pips, `PayLifeForMana` substitution, convoke, improvise
+or delve previews its mana route like any other: automatic payment pays mana
+with mana and never spends life or picks a creature, artifact or card. When
+mana alone cannot pay, the state is `needs_choice` until the payer's own life
+payments, taps or exiles leave a remainder mana covers.
 
 A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending

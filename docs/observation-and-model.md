@@ -950,7 +950,8 @@ and 7 {1} of the waterbend part (the column holds selector + 1). Only payable
 modes are offered, and the choice's focus is the permanent just tapped.
 
 The same `mode` column carries every indexed choice: a mode of a modal spell,
-a mana-spend option, a replacement order and a value of X. Columns 23
+a mana-spend option, a life-for-mana pip choice, a replacement order and a
+value of X. Columns 23
 and 24 say when the index is a number. `has_x` is 1 on an offer that chooses a
 value for X (for a spell, an activation or a payment, or a replicate count)
 or an amount of combat damage an attacker assigns to a blocker, and `x` is
