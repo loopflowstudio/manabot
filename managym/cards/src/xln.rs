@@ -290,7 +290,7 @@ fn captain_lannery_storm() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Creature]),
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Orc".into(), "Pirate".into()],
+            subtypes: vec!["Human".into(), "Pirate".into()],
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Haste]),

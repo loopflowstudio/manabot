@@ -306,7 +306,7 @@ fn loran_of_the_third_path() -> CardDefinition {
     use managym_state::ability::{Ability, PlayerSelector, TargetRequirement, TargetSpec, TriggerSubject};
     use managym_state::card::{ActivatedAbilityDefinition, Keyword, Keywords};
     use managym_state::payment::How;
-    let text_box = "Vigilance\nWhen Loran of the Third Path enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.";
+    let text_box = "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card.";
     let target = TargetSpec::permanent(CardPredicate {
         card_types_any: vec![CardType::Artifact, CardType::Enchantment],
         ..Default::default()

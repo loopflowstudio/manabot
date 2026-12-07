@@ -290,7 +290,7 @@ fn veteran_motorist() -> CardDefinition {
 
 fn smugglers_copter() -> CardDefinition {
     use managym_state::ability::{Condition, EffectValue, Per};
-    let text_box = "Flying\nWhenever Smuggler's Copter attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    let text_box = "Flying\nWhenever this Vehicle attacks or blocks, you may draw a card. If you do, discard a card.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
     CardDefinition {
         key: "kld.smugglers_copter",
         scryfall_id: "7832abb5-5107-4603-904e-491b221bd3e3",

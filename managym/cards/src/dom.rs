@@ -433,7 +433,7 @@ fn danitha_capashen_paragon() -> CardDefinition {
 
 fn traxos_scourge_of_kroog() -> CardDefinition {
     use managym_state::{ability::TriggerCondition, card::ReplacementEffect};
-    let text_box = "Trample\nTraxos, Scourge of Kroog enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)";
+    let text_box = "Trample\nTraxos enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)";
     let historic = CardPredicate {
         any_of: vec![
             CardPredicate::card_type(CardType::Artifact),
@@ -453,9 +453,9 @@ fn traxos_scourge_of_kroog() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}")),
             types: CardTypes::new([CardType::Artifact, CardType::Creature]),
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Construct".into()],
-            power: Some(4),
-            toughness: Some(4),
+            subtypes: vec!["Dragon".into(), "Construct".into()],
+            power: Some(7),
+            toughness: Some(7),
             keywords: Keywords::of(&[Keyword::Trample]),
             replacement_effects: vec![ReplacementEffect::enters_tapped()],
             statics: vec![StaticAbility::Restriction(StaticRestriction {

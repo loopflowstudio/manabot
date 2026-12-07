@@ -531,14 +531,41 @@ fn ajanis_pridemate_dies_before_its_simultaneous_lifegain_trigger_resolves() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
+/// Pass priority until the trigger's two-way "you may search" choice.
+fn reach_search_choice(s: &mut Scenario) {
+    use managym::agent::action::Action;
+    for _ in 0..30 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count()
+            == 2
+        {
+            return;
+        }
+        let index = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    panic!("no search choice offered");
+}
+
 /// Primeval Titan's entry search takes up to two lands (nonbasics included),
 /// which enter tapped.
 #[test]
 fn primeval_titan_fetches_two_lands_tapped_on_entry() {
     use crate::support::{inspect::offered_cards_with_aliases, play::select_card};
     use managym::agent::action::Action;
+    use crate::support::play::choose_mode;
     let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
     cast(&mut s, "Primeval Titan");
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
     let before = s.battlefield_permanents_named(0, "Forest").len()
         + s.battlefield_permanents_named(0, "Plains").len();
     for _ in 0..2 {
@@ -568,4 +595,37 @@ fn primeval_titan_fetches_two_lands_tapped_on_entry() {
         .collect();
     assert_eq!(lands.len(), before + 2);
     assert!(lands.iter().rev().take(2).all(|l| tapped(&s, *l)));
+}
+
+/// "You may search": declining leaves the battlefield and library order
+/// alone, with no shuffle.
+#[test]
+fn primeval_titan_may_decline_its_search_without_shuffling() {
+    use crate::support::play::choose_mode;
+    let mut s = five_color_setup(&["Primeval Titan", "Forest", "Plains"]);
+    cast(&mut s, "Primeval Titan");
+    let lands_before = s.battlefield_permanents_named(0, "Forest").len()
+        + s.battlefield_permanents_named(0, "Plains").len();
+    reach_search_choice(&mut s);
+    let library = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len()
+            + s.battlefield_permanents_named(0, "Plains").len(),
+        lands_before
+    );
+    assert_eq!(
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec(),
+        library
+    );
 }

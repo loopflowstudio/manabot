@@ -111,7 +111,7 @@ fn sram_senior_edificer() -> CardDefinition {
         scryfall_id: "1b323e2c-59dd-4d70-9a48-b10f807bb818",
         printed: PrintedCharacteristics {
             name: "Sram, Senior Edificer".into(),
-            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Creature]),
             supertypes: vec!["Legendary".into()],
             subtypes: vec!["Dwarf".into(), "Advisor".into()],
