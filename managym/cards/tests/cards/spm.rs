@@ -1396,7 +1396,7 @@ fn silk_makes_a_citizen_for_each_creature_spell_cast() {
     assert_eq!(s.battlefield_permanents_named(0, "Human Citizen Token").len(), 1);
 }
 
-/// Scorpion's Sting gives -3/-3 until end of turn: it kills a 3/3 Gray Ogre.
+/// Scorpion's Sting gives -3/-3 until end of turn: it kills a 2/2 Gray Ogre.
 #[test]
 fn scorpions_sting_kills_a_gray_ogre() {
     use crate::support::{
