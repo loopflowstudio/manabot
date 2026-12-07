@@ -30,21 +30,53 @@ Roots with five or more retained offers accounted for 3.9% to 5.7% of pooled
 search time across the five betas. Carry the fixed allocation comparisons
 forward and leave successive halving out of this sweep.
 
-## Allocation and horizons on TLA
+## Allocation and horizons
 
-On 16 TLA deals, 32 worlds at depth 12 and end-of-turn each scored 64.1%
-against sampled u1868. End-of-turn used 0.174 s mean and 0.725 s p95 per
-decision, versus 0.169 s and 0.456 s for depth 12. The cutoff spent 2.75 plies
-per searched early root and 11.69 per late root. Full-turn-cycle used 7.24
-and 23.54 plies, respectively, and scored 59.4% with 0.370 s mean and
-1.341 s p95. The mean plies in midgame were 8.70 for end-of-turn and 21.11
-for full-turn-cycle.
+Carry **end-of-turn at β = 0.05 and 32 worlds per retained offer** into fresh
+confirmation. It beat sampled u1868 in 84 of 128 games, five more wins than
+fixed depth 12 on the same 32 deals, with nearly equal mean decision time.
+The gain came from FDN, and the pooled paired interval still spans zero.
+Depth 24 scored highest, with three more wins than end-of-turn and 1.80× its
+mean decision time. End-of-turn still raised p95 latency by 56% over depth 12,
+which matters for an interactive preset.
 
-At depth 24, the score rose to 67.2% with 1.80× the depth-12 mean latency.
-Against sampled u1868 on matched deals, end-of-turn was 3.1 percentage
-points behind depth 24 [−15.6, +9.4] and full-turn-cycle was 7.8 points
-behind [−20.3, +3.2]. Direct games between the horizon arms and the fixed
-depths are pending, as is the FDN screen.
+All arms use β = 0.05 and play sampled u1868 on 16 deals per set. Intervals
+bootstrap whole deals. These are screen results.
+
+| Arm | TLA | FDN | Pooled win rate [95% CI] | Paired lift vs depth 12 [95% CI], pp | Mean / p95 decision s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32 worlds, depth 12 | 64.1% | 59.4% | 61.7% [56.2, 67.2] | — | 0.179 / 0.479 |
+| 96 total rollouts, depth 12 | 62.5% | 57.8% | 60.2% [55.5, 64.8] | −1.6 [−6.2, +3.1] | 0.194 / 0.516 |
+| 128 worlds, depth 12 | 67.2% | 59.4% | 63.3% [57.8, 68.8] | +1.6 [−4.7, +7.8] | 0.366 / 1.107 |
+| 32 worlds, depth 6 | 56.2% | 57.8% | 57.0% [51.6, 63.3] | −4.7 [−11.7, +2.3] | 0.112 / 0.273 |
+| 32 worlds, depth 24 | 67.2% | 68.8% | 68.0% [61.7, 73.4] | +6.2 [−0.8, +13.3] | 0.329 / 0.915 |
+| 32 worlds, end-of-turn | 64.1% | 67.2% | 65.6% [60.9, 70.3] | +3.9 [−3.1, +10.9] | 0.183 / 0.748 |
+| 32 worlds, full-turn-cycle | 59.4% | 67.2% | 63.3% [57.0, 69.5] | +1.6 [−7.0, +10.2] | 0.390 / 1.424 |
+| Mirror tree, 1,536 Commands | 59.4% | 59.4% | 59.4% [51.6, 66.4] | −2.3 [−10.9, +6.2] | 0.325 / 0.964 |
+
+Against the common sampled-policy opponent, end-of-turn was 2.3 pp behind
+depth 24 [−9.4, +4.7] and full-turn-cycle was 4.7 pp behind [−11.7, +2.3].
+The direct duels against depths 12 and 24 are pending. The tree calibration
+ran at 1.81× mean and 2.01× p95 latency relative to depth 12. Raising the
+world count from 32 to 128 cost 2.04× mean latency for two more wins.
+
+Both turn cutoffs used more plies late than early.
+At fixed depth 12, early roots averaged 12 plies in both sets and late roots
+averaged 11.04 on TLA and 11.31 on FDN.
+
+| Set | Cutoff | Early plies | Mid plies | Late plies | Mean / p95 decision s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| TLA | End-of-turn | 2.75 | 8.70 | 11.69 | 0.174 / 0.725 |
+| FDN | End-of-turn | 3.18 | 7.86 | 9.47 | 0.193 / 0.780 |
+| TLA | Full-turn-cycle | 7.24 | 21.11 | 23.54 | 0.370 / 1.341 |
+| FDN | Full-turn-cycle | 8.10 | 18.50 | 20.74 | 0.412 / 1.541 |
+
+At end-of-turn, the independent halves agreed on 94.5% of searched TLA
+roots and 96.1% of searched FDN roots, up from 85.4% and 85.5% at depth 12.
+End-of-turn spent 14.7% and 14.3% of decision time on late main sequencing.
+Late combat averaged +0.042 and +0.038 in held-out signed value lift per
+eligible root at 6.8% and 9.3% of decision time. The selective gates will test
+whether those buckets translate into live wins.
 
 ## Study design
 
@@ -119,6 +151,10 @@ allow up to USD 8.40 on Blackwell within the USD 20 study cap.
   `rp-pro6000-s8-d4bb18e1cd0e` from `bd91470caa`, with an identical scoring
   tree and worker lock. The 0.7.0 reader resolved placement for all eight FDN
   run and attempt pairs.
+- FDN also delivered 512/512 replay-verified legs with zero failures or
+  truncations. Etude confirmed rental release and reported an estimated
+  USD 1.86 for the finished pack. After both releases, Etude showed USD 5.46
+  estimated for the study to date, with zero reserved of the USD 20 cap.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
