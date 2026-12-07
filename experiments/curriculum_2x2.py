@@ -27,7 +27,7 @@ from etude.eval.records import (
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report
-from etude.run import RunListing
+from etude.run import RunListing, run_key
 from etude.storage import storage_from_uri
 from etude.train.tracking import track
 import numpy as np
@@ -458,6 +458,8 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
         schedule: dict[tuple[str, str], tuple[Comparison, int]] = {}
         for member in members:
             folder = listing.storage.uri(member)
+            declaration = listing.declaration(f"{member}/")
+            run = member if declaration is None else run_key(declaration)
             held = TournamentRun.model_validate_json(
                 listing.storage.get(f"{member}/tournament.json")
             )
@@ -503,7 +505,7 @@ def read_scores(source: Path | str, runs: Sequence[str]) -> StudyScores:
                     raise ValueError(
                         f"{folder} changes the scoring environment for {deal.population}"
                     )
-                schedule[member, match.key] = (
+                schedule[run, match.key] = (
                     Comparison(deal.population, left, right),
                     index,
                 )
