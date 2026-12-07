@@ -1392,16 +1392,21 @@ impl Game {
         let object = self.state.entry_object(prior_object);
         let owner = object.owner;
         let definition = object.definition_id;
+        let public_source = old_zone.is_some_and(|zone| {
+            zone.is_public()
+                && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
+        });
+        let shown_printing = if old_zone == Some(ZoneType::Battlefield) && object.is_face_down() {
+            object.retained_base().0.catalog_id()
+        } else {
+            public_source.then_some(definition)
+        };
         if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
         {
             self.state
                 .turn_history_mut(owner)
                 .cards_from_library_to_graveyard += 1;
         }
-        let public_source = old_zone.is_some_and(|zone| {
-            zone.is_public()
-                && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
-        });
         let known_top = self.forget_zone_departure(prior_object, old_zone, to_zone, &entry);
         let holder = match (to_zone, entry.controller) {
             (ZoneType::Battlefield, Some(controller)) => controller,
@@ -1480,17 +1485,22 @@ impl Game {
             }
         }
         let entered_definition = self.state[object_id].definition_id;
+        // A copied or transformed source can restore a different printing.
+        let public_printing = shown_printing.filter(|&shown| shown == entered_definition);
         if to_zone == ZoneType::Library {
             self.state.library_order_pins_mut(owner).insert(object_id);
-            // A copied or transformed source can restore a different printing.
-            // Never carry its old visible definition into the hidden zone.
-            let same_definition = entered_definition == definition;
-            let public = (public_source && same_definition).then_some(entered_definition);
-            let own = ((public_source || old_zone == Some(ZoneType::Hand)) && same_definition)
-                .then_some(entered_definition);
-            self.state.known_library_mut(owner).insert_top(public, own);
+            let own = public_printing.or_else(|| {
+                (old_zone == Some(ZoneType::Hand) && entered_definition == definition)
+                    .then_some(entered_definition)
+            });
+            self.state
+                .known_library_mut(owner)
+                .insert_top(public_printing, own);
         }
-        if to_zone == ZoneType::Hand && known_top == Some(entered_definition) {
+        if to_zone == ZoneType::Hand
+            && (known_top == Some(entered_definition)
+                || (public_printing.is_some() && self.state[object_id].is_card()))
+        {
             *self
                 .state
                 .known_hand_mut(owner)
@@ -1955,8 +1965,7 @@ impl Game {
             zone_spell_objects.sort_unstable();
             stack_spell_objects.sort_unstable();
             assert_eq!(
-                zone_spell_objects,
-                stack_spell_objects,
+                zone_spell_objects, stack_spell_objects,
                 "stack/zone spell mismatch: zone={zone_spell_objects:?}, stack={stack_spell_objects:?}"
             );
         }

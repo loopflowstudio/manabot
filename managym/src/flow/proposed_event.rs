@@ -1718,19 +1718,36 @@ impl Game {
         // proposals were made, so leave-the-battlefield abilities and last
         // known information are read now, before any member commits, as the
         // permanents all were before the event (CR 603.10a).
-        let departing: Vec<Option<ObjectLki>> = batch
+        let mut revealed_departures = Vec::new();
+        let departing: Vec<_> = batch
             .events
             .iter()
             .map(|pending| match &pending.event {
                 ProposedEvent::ZoneMove {
                     object_id,
                     from: Some(ZoneType::Battlefield),
-                    ..
-                } => self.snapshot_departing_permanent(*object_id),
-                _ => None,
+                    to,
+                    entry,
+                } => {
+                    let lki = self.snapshot_departing_permanent(*object_id);
+                    // CR 708.9: reveal the physical card when the arrival
+                    // itself won't show it. Replacements fixed the destination.
+                    let reveals = !pending.prevented
+                        && (!to.is_public() || entry.is_face_down())
+                        && lki.is_some()
+                        && self.state[*object_id].is_face_down()
+                        && self.proposal_is_current(&pending.event);
+                    if reveals {
+                        revealed_departures.push(*object_id);
+                    }
+                    (lki, reveals)
+                }
+                _ => (None, false),
             })
             .collect();
-        let sources = if departing.iter().any(Option::is_some) {
+        // Count simultaneous reveals together before any card goes hidden.
+        self.remember_revealed_decklists(&revealed_departures);
+        let sources = if departing.iter().any(|(lki, _)| lki.is_some()) {
             self.snapshot_trigger_sources()
         } else {
             Vec::new()
@@ -1825,7 +1842,7 @@ impl Game {
                 }
             }
         }
-        for (pending, departing_lki) in batch.events.iter().zip(departing) {
+        for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
             // The prevented damage is now zero and commits nothing; the
             // counters it removes instead come off with the batch.
@@ -1899,29 +1916,30 @@ impl Game {
                 ) if self.presentation.is_some() => self.object_event_ref(*object_id),
                 _ => None,
             };
-            let known_hand_entry = match (&batch.binding, event) {
-                (
-                    EventBinding::Moved { reveal: true, .. },
-                    ProposedEvent::ZoneMove {
-                        object_id,
-                        from: from @ (Some(ZoneType::Library | ZoneType::Graveyard) | None),
-                        to: ZoneType::Hand,
-                        ..
-                    },
-                ) => {
-                    let card = self.state.entry_object(*object_id);
-                    let (owner, definition) = (card.owner, card.definition_id);
-                    // Graveyard cards and revealed outside-game cards are
-                    // already public, as is a library card at a revealed
-                    // position or one the instruction still reveals (CR
-                    // 701.20a). Another library card must be revealed before
-                    // its move into the hand.
+            let mut known_hand_entry = None;
+            if let ProposedEvent::ZoneMove {
+                object_id,
+                from,
+                to,
+                entry,
+            } = event
+            {
+                let card = self.state.entry_object(*object_id);
+                let owner = card.owner;
+                let definition = card.definition_id;
+                let mut reveal = reveals_departure;
+                if matches!(batch.binding, EventBinding::Moved { reveal: true, .. })
+                    && *to == ZoneType::Hand
+                    && matches!(from, Some(ZoneType::Library) | None)
+                {
+                    // Outside-game cards are revealed by their caller. A
+                    // library card may still be revealed (CR 701.20a).
                     if *from == Some(ZoneType::Library)
                         && !self.library_position_is_public(*object_id)
                         && !self.was_revealed_in_library(owner, *object_id)
                     {
                         self.remember_decklist(owner, &[*object_id]);
-                        self.emit(GameEvent::CardRevealed { owner, definition });
+                        reveal = true;
                     }
                     // A known library top can also update this count during the move.
                     let count = self.state.players[owner.0]
@@ -1930,23 +1948,13 @@ impl Game {
                         .copied()
                         .unwrap_or(0)
                         + 1;
-                    Some((owner, definition, count))
+                    known_hand_entry = Some((owner, definition, count));
                 }
-                _ => None,
-            };
-            if let ProposedEvent::ZoneMove {
-                object_id,
-                from,
-                to,
-                entry,
-            } = event
-            {
-                if let Some(reveal) = entry.shuffle_library {
-                    let card = self.state.entry_object(*object_id);
-                    let (owner, definition) = (card.owner, card.definition_id);
-                    let revealed_in_library =
-                        reveal && *from == Some(ZoneType::Library) && *to == ZoneType::Library;
-                    if reveal {
+                if let Some(reveal_before_shuffle) = entry.shuffle_library {
+                    let revealed_in_library = reveal_before_shuffle
+                        && *from == Some(ZoneType::Library)
+                        && *to == ZoneType::Library;
+                    if reveal_before_shuffle && !reveals_departure {
                         let revealed: Vec<_> = shuffles
                             .iter()
                             .filter(|(seat, _)| *seat == owner)
@@ -1954,15 +1962,20 @@ impl Game {
                             .chain(std::iter::once(*object_id))
                             .collect();
                         self.remember_decklist(owner, &revealed);
-                        self.emit(GameEvent::CardRevealed { owner, definition });
                     }
+                    reveal |= reveal_before_shuffle;
                     shuffles.push((owner, revealed_in_library.then_some(*object_id)));
                 } else if shuffle_moved {
                     // The shuffle survives a replacement that sends the object
                     // to a different zone (CR 701.24c).
-                    let owner = self.state.entry_object(*object_id).owner;
                     if !shuffles.iter().any(|(seat, _)| *seat == owner) {
                         shuffles.push((owner, None));
+                    }
+                }
+                if reveal {
+                    let card = self.state.entry_object(*object_id);
+                    if let Some(definition) = card.retained_base().0.catalog_id() {
+                        self.emit(GameEvent::CardRevealed { owner, definition });
                     }
                 }
             }
