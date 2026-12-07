@@ -76,6 +76,10 @@ name = "bench_search"
 test = true
 
 [[example]]
+name = "bench_heuristic"
+test = true
+
+[[example]]
 name = "bench_layers"
 required-features = ["benchmark"]
 test = true
