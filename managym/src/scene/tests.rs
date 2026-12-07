@@ -8,8 +8,9 @@ use crate::{
     },
     flow::{cast_permission::PlayRoute, event::GameEvent, proposed_event::EventCause},
     state::{
-        ability::{Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec},
-        card::{CardDefId, CardTypes, Keyword, Keywords},
+        ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
+        card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
+        effect::EffectDuration,
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -38,7 +39,9 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 
 fn priority_fixture(names: &[&str]) -> Game {
     let mut deck = BTreeMap::from([("Island".to_owned(), 40)]);
-    deck.extend(names.iter().map(|name| ((*name).to_owned(), 1)));
+    for &name in names {
+        *deck.entry(name.to_owned()).or_default() += 1;
+    }
     let mut setup = GameSetup::from(vec![
         PlayerConfig::new("active", deck.clone()),
         PlayerConfig::new("opponent", deck),
@@ -56,13 +59,11 @@ fn priority_fixture(names: &[&str]) -> Game {
 }
 
 fn step_offer(game: &mut Game, matches: impl Fn(&Action) -> bool) {
-    let slot = game
-        .action_space()
-        .unwrap()
-        .actions
+    let actions = &game.action_space().unwrap().actions;
+    let slot = actions
         .iter()
         .position(matches)
-        .unwrap();
+        .unwrap_or_else(|| panic!("expected offer in {actions:?}"));
     game.step(slot).unwrap();
 }
 
@@ -2006,6 +2007,258 @@ fn a_counter_put_this_turn_is_a_scene_program_on_the_permanent() {
         !has_put(&game),
         "a counter from a prior turn leaves no program"
     );
+}
+
+#[test]
+fn day_and_night_are_turn_programs_with_the_priority_ask() {
+    let mut game = priority_fixture(&[]);
+    game.scenario_refresh_priority().unwrap();
+    let neither = project(&game).unwrap().admit().unwrap();
+    assert_eq!(neither.ask.holder, neither.turn);
+    assert_eq!(neither.nodes[neither.turn].programs, [ask_text(&neither)]);
+    for state in [DayNight::Day, DayNight::Night] {
+        game.set_day_night(state);
+        let scene = project(&game).unwrap().admit().unwrap();
+        assert_eq!(scene.ask.holder, scene.turn);
+        assert_eq!(ask_text(&scene), ask_text(&neither));
+        assert_eq!(
+            scene.nodes[scene.turn].programs[0],
+            program(&state).unwrap()
+        );
+        assert_eq!(
+            scene.nodes[scene.turn].data,
+            neither.nodes[neither.turn].data
+        );
+        assert!(offers(&scene).all(|edge| edge.span.as_ref() == Some(&scene.ask.span)));
+    }
+}
+
+#[test]
+fn power_up_counts_both_wonder_man_activations_and_tracks_entry_separately() {
+    let actor = PlayerId(0);
+    let quicksilver = "Quicksilver, Brash Blur";
+    let wonder = "Wonder Man, Hollywood Hero";
+    let mut game = priority_fixture(&[quicksilver, wonder]);
+    game.scenario_force_battlefield(actor, wonder, true)
+        .unwrap();
+    let quick = game
+        .scenario_force_battlefield(actor, quicksilver, true)
+        .unwrap();
+    game.state.permanents[quick].as_mut().unwrap().entry_turn = game.state.turn.turn_number;
+    game.scenario_refresh_priority().unwrap();
+    let definition = default_content_pack().definition_id(quicksilver).unwrap();
+    for count in 0..=2 {
+        let observation = Observation::for_player(&game, actor);
+        let permanent = observation
+            .agent_permanents
+            .iter()
+            .find(|p| p.registry_key == definition.0 as i32)
+            .unwrap();
+        assert_eq!(permanent.power_up_activations, count);
+        if count < 2 {
+            assert!(permanent.used_abilities.is_empty());
+        }
+        let json = observation.to_json();
+        assert_eq!(json.contains("\"power_up_activations\""), count > 0);
+        let restored: Observation = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored.agent_permanents, observation.agent_permanents);
+
+        let scene = project(&game).unwrap().admit().unwrap();
+        let node = scene
+            .nodes
+            .iter()
+            .find(|node| node.definition == Some(definition.0))
+            .unwrap();
+        assert!(node
+            .programs
+            .contains(&vec![TextTerm::EnteredThisTurn.word()]));
+        let activation_program = node
+            .programs
+            .iter()
+            .find(|words| words[0] == TextTerm::PowerUpActivations.word());
+        assert_eq!(
+            activation_program,
+            (count > 0)
+                .then(|| vec![
+                    TextTerm::PowerUpActivations.word(),
+                    (TokenKind::Integer as u16, count as i32),
+                ])
+                .as_ref()
+        );
+
+        if count < 2 {
+            game.state.players[actor.0]
+                .mana_pool
+                .add(&Mana::parse("4R"), None);
+            game.scenario_refresh_priority().unwrap();
+            step_offer(&mut game, |action| {
+                matches!(action,
+                Action::ActivateAbility { permanent, .. } if *permanent == quick)
+            });
+            while !game.state.stack_objects.is_empty() {
+                step_offer(&mut game, |action| {
+                    matches!(action, Action::PassPriority { .. })
+                });
+            }
+        }
+    }
+    let entry_turn = game.state.turn.turn_number;
+    while game.state.turn.turn_number == entry_turn {
+        step_offer(&mut game, |action| {
+            matches!(
+                action,
+                Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+            )
+        });
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    let node = scene
+        .nodes
+        .iter()
+        .find(|node| node.definition == Some(definition.0))
+        .unwrap();
+    assert!(!node
+        .programs
+        .contains(&vec![TextTerm::EnteredThisTurn.word()]));
+    assert!(node.programs.contains(&vec![
+        TextTerm::PowerUpActivations.word(),
+        (TokenKind::Integer as u16, 2),
+    ]));
+}
+
+#[test]
+fn harnessed_and_min_blockers_effects_bind_to_their_exact_permanent() {
+    let actor = PlayerId(0);
+    let ogre = "Gray Ogre";
+    let robot = "Relentless X-ATM092";
+    let mut game = priority_fixture(&[ogre, ogre, robot]);
+    let harnessed = game.scenario_force_battlefield(actor, ogre, true).unwrap();
+    game.scenario_force_battlefield(actor, ogre, true).unwrap();
+    game.scenario_force_battlefield(actor, robot, true).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let pack = default_content_pack();
+    let ogre_id = pack.definition_id(ogre).unwrap().0;
+    let robot_id = pack.definition_id(robot).unwrap();
+    let ogres = |scene: &Scene| {
+        scene
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(row, node)| {
+                (node.definition == Some(ogre_id)
+                    && matches!(&node.data, NodeData::Object(data)
+                if data.zone == ZoneType::Battlefield as i32 + 1))
+                .then_some((row, node.count))
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = project(&game).unwrap().admit().unwrap();
+    assert!(matches!(ogres(&before).as_slice(), [(_, 2.0)]));
+
+    let target = game.permanent_object(harnessed).unwrap();
+    game.apply_continuous(
+        None,
+        actor,
+        [Affected::Object(target)],
+        Modification::Harnessed,
+        EffectDuration::Indefinite,
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(matches!(ogres(&scene).as_slice(), [(_, 1.0), (_, 1.0)]));
+
+    game.apply_continuous(
+        None,
+        actor,
+        [Affected::Object(target)],
+        Modification::Restriction(Restriction::MinBlockers(4)),
+        EffectDuration::EndOfTurn,
+    );
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let harness = effect_target(&scene, variant("Modification::Harnessed"));
+    let minimum = effect_target(&scene, variant("Restriction::MinBlockers"));
+    assert_eq!(harness.target, minimum.target);
+    assert!(ogres(&scene).iter().any(|&(row, _)| row == harness.target));
+    assert!(scene.nodes[minimum.source].programs[0].contains(&(TokenKind::Integer as u16, 4)));
+    let robot = scene
+        .nodes
+        .iter()
+        .find(|node| node.definition == Some(robot_id.0))
+        .unwrap();
+    let printed = definition_tokens_unchecked(
+        pack.definition(CardDefId(robot.definition.unwrap()))
+            .unwrap(),
+        pack,
+    )
+    .unwrap();
+    assert!(printed.windows(2).any(|words| words
+        == [
+            variant("Restriction::MinBlockers"),
+            (TokenKind::Integer as u16, 3),
+        ]));
+    let observation = Observation::for_player(&game, actor);
+    assert!(observation
+        .agent_permanents
+        .iter()
+        .any(|p| p.registry_key == robot_id.0 as i32));
+    assert!(observation
+        .shared_effects
+        .unwrap()
+        .iter()
+        .any(
+            |effect| effect.effect.modification == "MinBlockers" && effect.effect.amount == Some(4)
+        ));
+}
+
+#[test]
+fn next_creature_flash_and_power_up_bar_bind_to_the_player() {
+    let actor = PlayerId(0);
+    let warning = "Scout's Warning";
+    let mut game = priority_fixture(&[warning]);
+    let card = hand_card(&mut game, actor, warning);
+    game.state.players[actor.0]
+        .mana_pool
+        .add(&Mana::parse("W"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == card),
+    );
+    while !game.state.stack_objects.is_empty() {
+        step_offer(&mut game, |action| {
+            matches!(action, Action::PassPriority { .. })
+        });
+    }
+    game.apply_continuous(
+        None,
+        actor,
+        [Affected::Player(actor)],
+        Modification::CantActivatePowerUp,
+        EffectDuration::EndOfTurn,
+    );
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let flash = effect_target(&scene, variant("Modification::NextCreatureCastFlash"));
+    let bar = effect_target(&scene, variant("Modification::CantActivatePowerUp"));
+    assert_eq!(flash.target, bar.target);
+    assert!(
+        matches!(&scene.nodes[flash.target].data, NodeData::Player(player) if player.is_viewer == 1)
+    );
+}
+
+fn effect_target(scene: &Scene, marker: Word) -> &Edge {
+    scene
+        .edges
+        .iter()
+        .find(|edge| {
+            edge.kind == EdgeKind::Affects.word()
+                && matches!(scene.nodes[edge.source].data, NodeData::Effect(_))
+                && scene.nodes[edge.source]
+                    .programs
+                    .iter()
+                    .any(|program| program.contains(&marker))
+        })
+        .expect("the continuous effect attaches to its subject")
 }
 
 #[test]

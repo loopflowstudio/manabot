@@ -2,6 +2,7 @@
 //! name slots in that decision, and node indexes name occurrences in this view.
 mod choices;
 mod combat;
+mod coverage;
 mod delayed;
 mod execution;
 mod instructions;
@@ -30,7 +31,9 @@ use nodes::{Node, NodeData};
 use self::instructions::Instructions;
 use crate::{
     agent::{
-        action::Action, continuation::VisibleReference, observation::CastPermissionData,
+        action::Action,
+        continuation::VisibleReference,
+        observation::{CastPermissionData, Observation, TurnData},
         play_grant::PlayGrantTerms,
     },
     cards::{
@@ -579,6 +582,18 @@ impl Projection<'_> {
                 put.extend(program(&kind)?);
                 self.nodes[node].programs.push(put);
             }
+            if perm.entered_this_turn(game.state.turn.turn_number) {
+                self.nodes[node]
+                    .programs
+                    .push(vec![TextTerm::EnteredThisTurn.word()]);
+            }
+            let activations = view.power_up_activations(perm);
+            if activations > 0 {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::PowerUpActivations.word(),
+                    (TokenKind::Integer as u16, activations as i32),
+                ]);
+            }
             // The layer view starts from the showing face, including the public
             // nameless face of a concealed permanent.
             let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
@@ -1048,20 +1063,21 @@ pub(crate) fn project_with_offer_limit(
     view.board(&space.actions)?;
     view.exile_permissions()?;
     view.delayed_triggers()?;
-    let turn = &game.state.turn;
+    let TurnData {
+        creature_died_this_turn: _, // Dies-this-turn history is a Scene gap.
+        day_night,
+        turn_number,
+        phase,
+        step,
+        active_player_id: _,    // Player.active identifies the turn owner.
+        agent_player_id: _,     // Player.is_viewer identifies the chooser.
+        last_turn_player_id: _, // Previous turn ownership is a Scene gap.
+    } = Observation::turn_data(game, viewer);
     let playing = game.state.opening().is_none();
     let turn = Turn {
-        turn: turn.turn_number as i32,
-        phase: if playing {
-            turn.current_phase_kind() as i32 + 1
-        } else {
-            0
-        },
-        step: if playing {
-            game.visible_step() as i32 + 1
-        } else {
-            0
-        },
+        turn: turn_number as i32,
+        phase: if playing { phase as i32 + 1 } else { 0 },
+        step: if playing { step as i32 + 1 } else { 0 },
         step_after_passes: if space.kind == crate::agent::action::ActionSpaceKind::Priority
             && game.state.stack_objects.is_empty()
         {
@@ -1071,7 +1087,11 @@ pub(crate) fn project_with_offer_limit(
         },
         remaining: 0,
     };
-    view.turn = view.node(NodeData::Turn(turn), None, Vec::new());
+    let day_night = day_night
+        .map(|state| program(&state))
+        .transpose()?
+        .unwrap_or_default();
+    view.turn = view.node(NodeData::Turn(turn), None, day_night);
     view.decision(space.kind, actions)?;
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);

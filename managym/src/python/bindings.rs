@@ -1993,6 +1993,16 @@ impl PyPermanent {
     fn set_exhausted_abilities(&mut self, value: i32) {
         self.data.exhausted_abilities = value;
     }
+
+    #[getter]
+    fn power_up_activations(&self) -> u32 {
+        self.data.power_up_activations
+    }
+
+    #[setter]
+    fn set_power_up_activations(&mut self, value: u32) {
+        self.data.power_up_activations = value;
+    }
     #[getter]
     fn loyalty_activated_this_turn(&self) -> bool {
         self.data.loyalty_activated_this_turn

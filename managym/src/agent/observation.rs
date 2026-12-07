@@ -1354,7 +1354,7 @@ impl Observation {
         }
     }
 
-    fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
+    pub(crate) fn turn_data(game: &Game, agent_player: PlayerId) -> TurnData {
         TurnData {
             creature_died_this_turn: game.state.turn.creature_died_this_turn(),
             day_night: game.state.turn.day_night,
@@ -1861,6 +1861,7 @@ impl Observation {
             dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
             exhausted_abilities: characteristics.exhausted_abilities(permanent),
+            power_up_activations: characteristics.power_up_activations(permanent),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game

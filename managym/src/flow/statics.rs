@@ -359,6 +359,19 @@ impl Characteristics {
             .count() as i32
     }
 
+    /// Spent activations that are currently power-up abilities, including repeats.
+    pub(crate) fn power_up_activations(&self, permanent: &Permanent) -> u32 {
+        permanent
+            .spent_abilities
+            .iter()
+            .filter(|index| {
+                self.activated_abilities
+                    .get(**index)
+                    .is_some_and(|ability| ability.restrictions.power_up)
+            })
+            .count() as u32
+    }
+
     /// Printed or granted land.
     #[inline]
     pub fn is_land(&self) -> bool {
