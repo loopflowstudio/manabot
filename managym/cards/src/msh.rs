@@ -5658,7 +5658,7 @@ fn cosmic_cube() -> CardDefinition {
 
 fn doom_reigns_supreme() -> CardDefinition {
     let opponent = TargetSpec::opponent();
-    let mut window = CastWindow::new(CastFrom::Exiled(ObjectSelector::Remembered)).free();
+    let mut window = CastWindow::new(CastFrom::Objects(ObjectSelector::Remembered)).free();
     window.max_casts = Some(2);
     plan_enchantment(
         "msh.doom_reigns_supreme",

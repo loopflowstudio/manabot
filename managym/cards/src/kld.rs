@@ -234,7 +234,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                                 player: managym_state::ability::PlayerSelector::EachOpponent,
                                 amount: 2.into(),
                             }],
-                            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+                            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
                         }),
                     ],
                 ),

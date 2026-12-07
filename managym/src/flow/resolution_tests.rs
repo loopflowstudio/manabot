@@ -16,7 +16,10 @@ use crate::{
     agent::action::Action,
     cards::content_pack::default_content_pack,
     decision::Command,
-    flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
+    flow::{
+        cast_permission::FaceDownViewer, event::GameEvent, game::Game, statics::Asker,
+        turn::StepKind,
+    },
     state::{
         ability::{
             AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
@@ -7393,7 +7396,7 @@ fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_tu
     use crate::flow::cast_permission::{FaceDownExile, PlayGrant};
     let owner = game.state[exiled].owner;
     game.state.cast_permissions.face_down.push(FaceDownExile {
-        viewer: Some(owner),
+        viewer: Some(FaceDownViewer::Player(owner)),
         ..FaceDownExile::new(exiled)
     });
     game.state.cast_permissions.grants.push(PlayGrant {
@@ -7714,7 +7717,7 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         .unwrap()
         .arrival
         .into_id();
-    root.let_look_at_face_down(exiled, owner, None);
+    root.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
     root.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,
@@ -8068,7 +8071,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         .unwrap()
         .arrival
         .into_id();
-    game.let_look_at_face_down(exiled, owner, None);
+    game.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,

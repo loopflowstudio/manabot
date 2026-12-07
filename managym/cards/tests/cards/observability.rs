@@ -1235,6 +1235,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayLookAtWhileExiled {
             what: ObjectSelector::Moved,
+            viewer: managym::state::ability::ExileViewer::You,
             condition: None,
         },
         Effect::OptionalPayment {
@@ -1322,7 +1323,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayCast(CastWindow {
             if_none_cast: vec![Effect::gain_life(1)],
-            ..CastWindow::new(CastFrom::Exiled(ObjectSelector::Moved))
+            ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
         }),
         Effect::MayCast(
             CastWindow {
@@ -1354,7 +1355,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::MayCast(CastWindow::new(CastFrom::LibraryTop).free()),
         Effect::MayCast(CastWindow {
             predicate: CardPredicate::subtype("Ally"),
-            ..CastWindow::new(CastFrom::ExiledWithSource)
+            ..CastWindow::new(CastFrom::ExiledWithSource { owner: Actor::You })
         }),
         Effect::create_tokens("token.clue", value()),
         Effect::gain_life(value()),

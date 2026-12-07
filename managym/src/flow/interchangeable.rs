@@ -18,7 +18,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     flow::{
-        cast_permission::{CastPermissions, PlayGrant, PlayRoute},
+        cast_permission::{CastPermissions, FaceDownExile, FaceDownViewer, PlayGrant, PlayRoute},
         combat::{AttackTarget, CombatState},
         decision::{
             AfterNaming, CastOffer, Decision, EffectFrame, FrameCompletion, Leftover,
@@ -589,8 +589,17 @@ impl<'a> ReferenceCensus<'a> {
             spent_types,
             face_down,
         } = perms;
-        for record in face_down {
-            self.mark_object(record.object);
+        for FaceDownExile {
+            object,
+            viewer,
+            condition: _,
+        } in face_down
+        {
+            self.mark_object(*object);
+            match viewer {
+                Some(FaceDownViewer::Source { source, viewers: _ }) => self.mark_object(*source),
+                Some(FaceDownViewer::Player(_)) | None => {}
+            }
         }
         for grant in grants {
             let PlayGrant {
@@ -1962,17 +1971,17 @@ impl<'a> ReferenceCensus<'a> {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::ExiledWith(source) => self.mark_linked_ability_source(*source),
+                    OfferedCards::ExiledWith { source, owner: _ } => {
+                        self.mark_linked_ability_source(*source)
+                    }
                     // Cards with somewhere to go afterwards stay marked while
                     // their decision is current; others fold alike copies.
-                    OfferedCards::Exiled(objects) | OfferedCards::Objects(objects)
-                        if !is_current || !leftover.is_stay() =>
-                    {
+                    OfferedCards::Objects(objects) if !is_current || !leftover.is_stay() => {
                         for &object in objects {
                             self.mark_object(object);
                         }
                     }
-                    OfferedCards::Exiled(_) | OfferedCards::Objects(_) => {}
+                    OfferedCards::Objects(_) => {}
                 }
                 if let Leftover::Bottom(exiled) = leftover {
                     for &item in exiled {

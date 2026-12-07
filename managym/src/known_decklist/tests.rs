@@ -7,6 +7,7 @@ use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
     flow::{
+        cast_permission::FaceDownViewer,
         decision::{
             CastOffer, Decision, EffectFrame, Leftover, OfferedCards, SelectionDomain,
             SelectionOrigin,
@@ -468,7 +469,7 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
         .into_id();
     game.let_look_at_face_down(
         exiled,
-        VIEWER,
+        FaceDownViewer::Player(VIEWER),
         Some(Condition::at_least(
             EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
             20,
@@ -916,7 +917,7 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
         .unwrap()
         .arrival
         .into_id();
-    game.let_look_at_face_down(exiled, OWNER, None);
+    game.let_look_at_face_down(exiled, FaceDownViewer::Player(OWNER), None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         OWNER,

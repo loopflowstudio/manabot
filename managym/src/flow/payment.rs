@@ -690,18 +690,15 @@ impl<A> Payment<A> {
         (cost, help, &mut self.receipt)
     }
 
-    /// How many more permanents the current cost of several sacrifices
-    /// still needs (Falkenrath Forebear's "Sacrifice two Blood tokens");
-    /// `None` for any other cost, including a single sacrifice.
-    pub fn sacrifices_remaining(&self) -> Option<usize> {
-        match self.owed.first() {
-            Some(CostComponent::Sacrifice(cost, toward))
-                if cost.count + self.receipt.contributed(How::Sacrificed, *toward).count() > 1 =>
-            {
-                Some(cost.count)
-            }
-            _ => None,
-        }
+    /// The current multi-permanent sacrifice or return cost and how many
+    /// more permanents it needs, including after the first selection.
+    pub(crate) fn reserved_remaining(&self) -> Option<(How, usize)> {
+        let (how, toward, count) = match self.owed.first()? {
+            CostComponent::Sacrifice(cost, toward) => (How::Sacrificed, *toward, cost.count),
+            CostComponent::ReturnToHand(cost) => (How::Returned, Toward::Printed, cost.count),
+            _ => return None,
+        };
+        (count + self.receipt.contributed(how, toward).count() > 1).then_some((how, count))
     }
 
     /// Owe `extra` mana as well (a sacrifice cost's "or pay" branch).
@@ -1009,7 +1006,7 @@ impl Game {
     }
 
     /// Record one legal object payment and return whether this completes
-    /// the component. Sacrifices are reserved until the whole cost is paid.
+    /// the component. Sacrifices and returns are reserved until the whole cost is paid.
     pub(crate) fn pay_cost_object(
         &mut self,
         player: PlayerId,

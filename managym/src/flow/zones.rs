@@ -9,7 +9,7 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        cast_permission::FaceDownExile,
+        cast_permission::{FaceDownExile, FaceDownViewer},
         decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
@@ -1815,13 +1815,22 @@ impl Game {
         if let Some(combat) = &mut self.state.combat {
             combat.remove_defender(object_id);
         }
-        let permanent = self.state.permanents[permanent_id].as_mut().unwrap();
+        let state = &mut *self.state;
+        let permanent = state.permanents[permanent_id].as_mut().unwrap();
         permanent.control_differs_from_entry = controller != permanent.entry_controller();
         let from = permanent.controller;
         permanent.controller = controller;
         permanent.summoning_sick = true;
-        self.state
-            .place_object(object_id, controller, ZoneType::Battlefield);
+        state.place_object(object_id, controller, ZoneType::Battlefield);
+        for record in &mut state.cast_permissions.face_down {
+            if let Some(FaceDownViewer::Source { source, viewers }) = &mut record.viewer {
+                if *source == object_id
+                    && state.zones.zone_of(record.object) == Some(ZoneType::Exile)
+                {
+                    viewers.insert(controller);
+                }
+            }
+        }
         self.remove_permanent_from_combat(permanent_id);
         self.presentation_control_changed(object_id, controller, returned, rule);
         self.emit(GameEvent::ControlChanged {
