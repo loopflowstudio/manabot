@@ -2745,6 +2745,10 @@ pub struct Modes {
     pub up_to: Option<EffectValue>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unchosen: bool,
+    /// "Choose one that hasn't been chosen this turn" (CR 700.2): the same
+    /// record as `unchosen`, forgotten at end of turn.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unchosen_this_turn: bool,
     /// What a kicked cast (teamwork) does to the choice of bullets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub when_kicked: Option<WhenKicked>,

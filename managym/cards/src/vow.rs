@@ -4188,6 +4188,7 @@ fn henrika_domnathi() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -5165,6 +5166,7 @@ fn sawblade_slinger() -> CardDefinition {
                 min: 0,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -6114,6 +6116,7 @@ fn dreamshackle_geist() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -7122,6 +7125,7 @@ fn hullbreaker_horror() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -7286,6 +7290,7 @@ fn cemetery_desecrator() -> CardDefinition {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -8682,6 +8687,7 @@ fn glorious_sunrise() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

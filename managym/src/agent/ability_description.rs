@@ -170,9 +170,11 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
         min,
         up_to,
         unchosen,
+        unchosen_this_turn,
         when_kicked,
         costs,
     } = rule;
+    let unchosen = *unchosen || *unchosen_this_turn;
     if let (Some(WhenKicked::Instead), [unkicked, kicked]) = (when_kicked, modes.as_slice()) {
         return format!(
             "{}. If this spell was cast using teamwork, instead {}",
@@ -191,13 +193,14 @@ fn modes_description(triggering: TriggerText, rule: &Modes) -> String {
     };
     format!(
         "Choose {} — {}{kicked_rider}",
-        match (min, up_to, unchosen) {
+        match (min, up_to, &unchosen) {
             (min, Some(EffectValue::Fixed(max)), _) if *min > 0 && *min == *max as usize => {
                 format!("{min}")
             }
             (min, Some(value), _) if *min > 0 =>
                 format!("{min} to {}", value_description(triggering, value)),
             (_, Some(value), _) => format!("up to {}", value_description(triggering, value)),
+            (_, None, true) if *unchosen_this_turn => "one that hasn't been chosen this turn".into(),
             (_, None, true) => "one that hasn't been chosen".into(),
             (_, None, false) => "one".into(),
         },

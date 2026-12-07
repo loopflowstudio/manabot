@@ -2,7 +2,7 @@
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition,
-        CopyTargets, Effect, EffectValue, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty,
+        CopyTargets, Effect, EffectValue, Except, LibraryEnd, Modes, TriggerProgram, ObjectClause, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         WhenKicked, Whose,
@@ -4974,6 +4974,9 @@ fn events_cards() -> Vec<CardDefinition> {
         justice_vance_astrovik(),
         kid_loki(),
         loki_god_of_mischief(),
+        the_vision(),
+        the_ruinous_wrecking_crew(),
+        heroic_feast(),
         red_guardian_super_soldier(),
         captain_america_living_legend(),
         avengers_assemble(),
@@ -5469,6 +5472,114 @@ fn loki_god_of_mischief() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn the_vision() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.the_vision",
+        "2961cf20-33c8-4e66-9d0f-6daca8ea7880",
+        "The Vision",
+        "{4}",
+        &["Robot", "Hero"],
+        (2, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: TriggerProgram::Modes(Modes {
+                    unchosen_this_turn: true,
+                    modes: vec![
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::This,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                        )],
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::This,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        )],
+                        vec![Effect::draw_cards(1.into())],
+                    ],
+                    ..Default::default()
+                }),
+            }],
+            text_box: "Flying, vigilance\nWhenever you cast a noncreature spell, choose one that hasn't been chosen this turn —\n• Solar Beam — The Vision gains double strike until end of turn.\n• Density Control — The Vision gains indestructible until end of turn.\n• Technopathy — Draw a card.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn the_ruinous_wrecking_crew() -> CardDefinition {
+    let token = TargetSpec::permanent(CardPredicate::token());
+    legendary_creature(
+        "msh.the_ruinous_wrecking_crew",
+        "4d8c8ceb-84cd-46d2-9230-ab6ca4569334",
+        "The Ruinous Wrecking Crew",
+        "{X}{B}{R}",
+        &["Human", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: EffectValue::X,
+                condition: None,
+            }],
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                up_to: Some(EffectValue::X),
+                modes: vec![
+                    vec![Effect::discard(), Effect::draw_cards(1.into())],
+                    vec![on_target(
+                        TargetSpec::opponent(),
+                        vec![Effect::LoseLife {
+                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                            amount: 2.into(),
+                        }],
+                    )],
+                    vec![on_target(
+                        token.clone(),
+                        vec![Effect::destroy(ObjectSelector::Target(token))],
+                    )],
+                    vec![Effect::each_player_sacrifices(CardPredicate::creature(), 1, Vec::new())],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "The Ruinous Wrecking Crew enters with X +1/+1 counters on it.\nWhen The Ruinous Wrecking Crew enters, choose up to X —\n• Discard a card, then draw a card.\n• Target opponent loses 2 life.\n• Destroy target token.\n• Each player sacrifices a creature of their choice.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn heroic_feast() -> CardDefinition {
+    let creatures = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.heroic_feast",
+        scryfall_id: "32d05c3d-cf03-492e-a956-2e77c36e36c4",
+        printed: PrintedCharacteristics {
+            name: "Heroic Feast".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.food", 1)]),
+                trigger(
+                    TriggerCondition::GainsLife { who: Actor::You, nth: None },
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            min: 0,
+                            max_x: true,
+                            ..TargetRequirement::one(creatures.clone())
+                        },
+                        effects: vec![plus_one(ObjectSelector::Targets(creatures))],
+                    }],
+                ),
+            ],
+            text_box: "When this enchantment enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you gain life, choose up to that many target creatures you control. Put a +1/+1 counter on each of them.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn captain_america_living_legend() -> CardDefinition {

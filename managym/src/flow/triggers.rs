@@ -729,11 +729,11 @@ impl Game {
     fn trigger_mode_selection(&self, trigger: &PendingTrigger, rule: &Modes) -> ModeSelection {
         let chosen_before = trigger
             .source_ref()
-            .filter(|_| rule.unchosen)
+            .filter(|_| rule.unchosen || rule.unchosen_this_turn)
             .and_then(|object| self.lookup_current_permanent(object).ok())
             .map(|id| self.chosen_modes(id))
             .unwrap_or_default();
-        self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
+        self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, trigger.x, |index| {
             !chosen_before.contains(&index)
                 && self.trigger_mode_targets_available(
                     trigger,
@@ -758,7 +758,14 @@ impl Game {
         {
             return Err(AgentError("illegal trigger mode".into()));
         }
-        let source = trigger.source_ref().filter(|_| rule.unchosen);
+        let source = trigger
+            .source_ref()
+            .filter(|_| rule.unchosen || rule.unchosen_this_turn);
+        let duration = if rule.unchosen_this_turn {
+            EffectDuration::EndOfTurn
+        } else {
+            EffectDuration::Indefinite
+        };
         let placing = self.placing_trigger_mut().expect("validated trigger");
         placing.chosen_modes.push(mode);
         if let Some(permanent) =
@@ -771,7 +778,7 @@ impl Game {
                 Modification::ModeChosen {
                     mode: u8::try_from(mode).unwrap_or(u8::MAX),
                 },
-                EffectDuration::Indefinite,
+                duration,
             );
         }
         Ok(())
@@ -1487,6 +1494,10 @@ impl Game {
                 ..ability.pending(self.next_trigger_id(), source)
             };
             match event {
+                // A life-gain trigger's "that much" is the life just gained.
+                GameEvent::LifeChanged { old, new, .. } if new > old => {
+                    trigger.x = new - old;
+                }
                 // A counters trigger's "that much" is the number just put.
                 GameEvent::CountersPut { count, .. } => {
                     trigger.x = i32::from(u8::try_from(*count).unwrap_or(u8::MAX));

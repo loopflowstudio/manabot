@@ -7523,3 +7523,94 @@ fn loki_ignores_a_spell_you_control_that_targets() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
 }
+
+fn modes_offered(s: &crate::support::game::Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_vision_offers_each_mode_once_per_turn() {
+    use crate::support::{game::five_color_setup, play::cast};
+    let mut s = five_color_setup(&["The Vision", "Dramatic Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "The Vision");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [0, 1, 2]);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand + 1, "Technopathy draws");
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [0, 1]);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    cast(&mut s, "Dramatic Reversal");
+    assert_eq!(modes_offered(&s), [1]);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let vision = crate::support::inspect::permanent_named(&s, "The Vision");
+    assert!(crate::support::inspect::keywords(&s, vision).has(managym::state::card::Keyword::Indestructible));
+    // Every mode is spent: a fourth noncreature spell asks for nothing.
+    cast(&mut s, "Dramatic Reversal");
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+}
+
+#[test]
+fn the_ruinous_wrecking_crew_chooses_up_to_x_modes() {
+    use crate::support::{game::five_color_setup, inspect::counters, play::cast};
+    for x in [0usize, 2] {
+        let mut s = five_color_setup(&["The Ruinous Wrecking Crew"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.game_mut().state.players[1].life = 20;
+        cast(&mut s, "The Ruinous Wrecking Crew");
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        let crew = crate::support::inspect::permanent_named(&s, "The Ruinous Wrecking Crew");
+        assert_eq!(counters(&s, crew), x as i32);
+        if x == 0 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal, "no modes at X = 0");
+            continue;
+        }
+        // No token exists, so "Destroy target token" is not offered.
+        assert_eq!(modes_offered(&s), [0, 1, 3]);
+        choose_mode(&mut s, 1);
+        assert_eq!(modes_offered(&s), [3]);
+        s.step_action(s.action_space().actions.iter().position(|a| matches!(a, Action::Decline { .. })).unwrap());
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 18);
+    }
+}
+
+#[test]
+fn heroic_feast_bounds_its_targets_by_life_gained() {
+    use crate::support::{game::five_color_setup, inspect::{counters, permanent_named}, play::{activate, cast}};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Heroic Feast", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Heroic Feast");
+    resolve_top(&mut s);
+    settle(&mut s);
+    let food = permanent_named(&s, "Food Token");
+    activate(&mut s, food, 0);
+    settle_with_targets(&mut s, &[Target::Permanent(first), Target::Permanent(second)]);
+    assert_eq!(counters(&s, first), 1);
+    assert_eq!(counters(&s, second), 1);
+}
+
+/// Answer each target prompt with the next wanted target, then settle.
+fn settle_with_targets(s: &mut crate::support::game::Scenario, wanted: &[managym::state::game_object::Target]) {
+    for target in wanted {
+        crate::support::play::pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(*target));
+    }
+    settle(s);
+}
