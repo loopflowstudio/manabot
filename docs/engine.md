@@ -2070,17 +2070,13 @@ Effect::GrantPlay {
   card. Only `PlayCost::Normal` allows another alternative cost, including
   cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
-- **Flash and land timing.** After Scout's Warning resolves, a player with a
-  land play remaining can play Dryad Arbor during their own turn outside a main
-  phase (such as the end step) or while a spell is on the stack. Playing it
-  remains a special action that does not use the stack, spends a land play, and
-  consumes the next-creature flash grant (`Modification::NextCreatureCastFlash`,
-  whether played at instant or sorcery timing). It still cannot be played on
-  another player's turn or once land plays for the turn are spent (CR 702.8a,
-  305.1–3, 116.2a). Printed `Keyword::Flash` on a land face and
-  `PlayTerms { play_lands: true, flash: true }` follow the same rule.
-  Cast-only flash statics (`StaticAbility::CastSpellsAsThoughFlash`, such as
-  High Fae Trickster) apply only to spells and never relax land timing
+- **Flash and land timing.** After Scout's Warning resolves, you can play
+  Dryad Arbor whenever you have priority on your turn and a land play left,
+  including in the end step or with a spell on the stack. At any timing, this
+  special action spends a land play and the flash grant without using the stack
+  (CR 702.8a, 305.1–3, 116.2a). Printed `Keyword::Flash` and
+  `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
+  timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
 - **Keywords.** Author flashback, disturb and foretell by name. Flashback and
   disturb expand to a static permission. Foretell is a hand special action

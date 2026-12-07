@@ -50,9 +50,7 @@ fn scout_s_warning_grants_flash_to_exactly_the_next_creature_card() {
     until_my_priority(&mut s);
     assert!(can_cast(&s, first) && can_cast(&s, second));
     assert!(!can_cast(&s, ring), "only creature cards gain flash");
-    assert!(!s.action_space().actions.iter().any(|action| matches!(
-        action, managym::agent::action::Action::PlayLand { object, .. } if *object == arbor
-    )));
+    assert!(!can_play_land(&s, arbor));
 
     cast_card(&mut s, first);
     settle(&mut s);

@@ -359,8 +359,8 @@ impl Game {
         // CR 305.1–3, 702.8a — Flash relaxes timing within the player's
         // own turn. Each play still uses the turn's land-play allowance.
         self.is_active_player(player)
-            && self.land_play_available(player)
             && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
+            && self.land_play_available(player)
     }
 
     /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
@@ -968,11 +968,9 @@ impl Game {
         let controller = (self.state[object].owner != player).then_some(player);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
-        let cast = CastChoices {
-            profile,
-            ..Default::default()
-        };
-        if cast.spell(&self.state[object]).types.is_creature() {
+        if crate::cards::content_pack::spell_face(&self.state[object], profile)
+            .is_some_and(|face| face.types.is_creature())
+        {
             self.end_next_creature_cast_flash(player);
         }
         if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
