@@ -1,5 +1,6 @@
 //! The control sees the same inputs as a Forge seat, not an engine clone.
 
+use super::ability_match::{projected_trigger_mode, ActivationCost};
 use super::*;
 use crate::{
     agent::action::ActionSpaceKind,
@@ -39,7 +40,9 @@ impl MenuOption {
             _kind: "card".into(),
             source: Some(Ref::card(object)),
             target: None,
-            _targets: Vec::new(),
+            _target_groups: Vec::new(),
+            ability: None,
+            _cast_route: None,
             name: Some(object.name.clone()),
         }
     }
@@ -63,7 +66,7 @@ impl ExternalDecision {
                     ("tuckCardsViaMulligan", count, count)
                 }
                 Stage::Enter => {
-                    return Err(invalid("opening battlefield entry has no Forge prompt"))
+                    return Err(invalid("opening battlefield entry has no Forge prompt"));
                 }
             }
         } else if let Some(resolution) = &game.state.suspended_decision {
@@ -95,7 +98,7 @@ impl ExternalDecision {
                 _ => {
                     return Err(invalid(
                         "no independent Forge counterpart for this resolution choice",
-                    ))
+                    ));
                 }
             }
         } else {
@@ -106,7 +109,7 @@ impl ExternalDecision {
                 _ => {
                     return Err(invalid(
                         "no independent Forge counterpart for this decision",
-                    ))
+                    ));
                 }
             }
         };
@@ -117,6 +120,7 @@ impl ExternalDecision {
             options,
             min,
             max,
+            trigger_confirmation: None,
         })
     }
 }
@@ -291,16 +295,63 @@ impl ExternalPosition {
                     StackObject::ActivatedAbility(_) => StackKind::Ability,
                     StackObject::TriggeredAbility(_) => StackKind::Trigger,
                 };
-                let source = game
-                    .state
-                    .object(item.source_object())
-                    .ok()
+                let source_object = game.state.object(item.source_object()).ok();
+                let source = source_object
                     .map(Ref::card)
                     .filter(|source| visible_objects.contains(&source.id));
-                let targets = item
-                    .targets()
+                let has_catalog_source = source_object
+                    .is_some_and(|object| object.definition_id == item.source_definition_id());
+                let modes = match item {
+                    StackObject::Spell(spell) => spell.chosen_modes.clone(),
+                    StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.clone(),
+                    _ => Vec::new(),
+                };
+                let occupied_groups = item
+                    .target_req_indices()
                     .iter()
-                    .filter_map(|target| {
+                    .max()
+                    .map_or(usize::from(!item.targets().is_empty()), |&index| index + 1);
+                let target_group_count = game
+                    .stack_target_requirements(item, None)
+                    .len()
+                    .max(occupied_groups);
+                let mut ability = match item {
+                    StackObject::Spell(_) => None,
+                    StackObject::ActivatedAbility(ability) => {
+                        let definition = default_content_pack()
+                            .definition(ability.source_definition_id)
+                            .and_then(|row| row.activated_abilities.get(ability.ability_index));
+                        Some(AbilityRef {
+                            kind,
+                            printed: has_catalog_source
+                                && definition.is_some()
+                                && !ability.program
+                                && ability.acquired.is_none()
+                                && ability.inherited_from.is_none(),
+                            trigger_mode: None,
+                            cost: definition.map(ActivationCost::from_definition),
+                            target_group_count,
+                        })
+                    }
+                    StackObject::TriggeredAbility(trigger) => Some(AbilityRef {
+                        kind,
+                        printed: has_catalog_source
+                            && !trigger.program
+                            && trigger.inline.is_none()
+                            && trigger.inherited_from.is_none()
+                            && trigger.acquired.is_none()
+                            && trigger.source_face.is_none(),
+                        trigger_mode: projected_trigger_mode(
+                            crate::flow::resolution::stacked_trigger_rule(trigger),
+                        )
+                        .map(str::to_owned),
+                        cost: None,
+                        target_group_count,
+                    }),
+                };
+                let mut target_groups = vec![Vec::new(); target_group_count];
+                for (slot, target) in item.targets().iter().enumerate() {
+                    let reference = (|| {
                         let reference = match *target {
                             Target::Player(player) => Ref::player(player),
                             Target::StackAbility(id) => Ref {
@@ -318,20 +369,26 @@ impl ExternalPosition {
                         };
                         (reference.kind != RefKind::Card || visible_objects.contains(&reference.id))
                             .then_some(reference)
-                    })
-                    .collect();
+                    })();
+                    if let Some(reference) = reference {
+                        if let Some(group) = target_groups.get_mut(item.target_clause(slot)) {
+                            group.push(reference);
+                        }
+                    } else if let Some(identity) = &mut ability {
+                        identity.printed = false;
+                    }
+                }
                 StackItem {
                     id: item.id().0,
                     kind,
                     controller: Some(item.controller().0),
                     source,
-                    targets,
-                    kicked: item.kicked(),
-                    x: u8::try_from(item.x()).ok(),
-                    chosen_mode_count: match item {
-                        StackObject::Spell(spell) => spell.chosen_modes.len(),
-                        StackObject::TriggeredAbility(trigger) => trigger.chosen_modes.len(),
-                        _ => 0,
+                    ability,
+                    announced: Announced {
+                        target_groups,
+                        kicked: item.kicked(),
+                        x: u8::try_from(item.x()).ok().filter(|&x| x != 0),
+                        modes,
                     },
                 }
             })
@@ -389,7 +446,9 @@ impl ExternalPosition {
             seats,
             cards,
             stack,
+            resolving: None,
             combat,
+            pending_triggers: Vec::new(),
         })
     }
 }

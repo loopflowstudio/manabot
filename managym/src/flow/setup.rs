@@ -216,6 +216,8 @@ impl Game {
             skip_trivial_count: 0,
             skipped_priority_passes: 0,
             card_capture: None,
+            #[cfg(any(test, feature = "python"))]
+            external_trigger_batch: None,
             committed_choices: None,
             statistics: None,
             ability_coverage: None,

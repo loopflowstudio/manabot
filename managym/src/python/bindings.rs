@@ -2955,7 +2955,11 @@ fn _build_external_position(
     decision: &Bound<'_, PyAny>,
     setup: Option<&Bound<'_, PyAny>>,
     seed: u64,
-) -> PyResult<(PyEnv, crate::flow::external_position::PositionPublicIds)> {
+) -> PyResult<(
+    PyEnv,
+    crate::flow::external_position::PositionPublicIds,
+    crate::flow::external_position::PositionLoss,
+)> {
     if let Ok(source) = decision.extract::<PyRef<'_, PyEnv>>() {
         if setup.is_some() {
             return Err(PyValueError::new_err(
@@ -2963,14 +2967,14 @@ fn _build_external_position(
             ));
         }
         let source = Arc::clone(&source.inner);
-        let (env, ids) = py.allow_threads(|| {
+        let (env, ids, loss) = py.allow_threads(|| {
             source
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
                 .reconstruct_external_decision(seed)
                 .map_err(map_agent_err)
         })?;
-        return Ok((PyEnv::from_live(env), ids));
+        return Ok((PyEnv::from_live(env), ids, loss));
     }
     let decision = decision.extract::<String>()?;
     if decision.len() > 4 * 1024 * 1024 {
@@ -2979,13 +2983,31 @@ fn _build_external_position(
     let setup = game_setup(
         setup.ok_or_else(|| PyValueError::new_err("a Forge decision needs a deck setup"))?,
     )?;
-    let (env, ids) = py.allow_threads(|| {
+    let (env, ids, loss) = py.allow_threads(|| {
         let decision = serde_json::from_str(&decision).map_err(|error| {
             PyAgentError::new_err(format!("invalid external decision: {error}"))
         })?;
         Env::from_external_position(decision, setup, seed).map_err(map_agent_err)
     })?;
-    Ok((PyEnv::from_live(env), ids))
+    Ok((PyEnv::from_live(env), ids, loss))
+}
+
+#[pyfunction]
+fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(usize, Vec<usize>, Vec<usize>)> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    crate::agent::env::external_announced(&env, stack_id).map_err(map_agent_err)
+}
+
+#[pyfunction]
+fn _external_placed_triggers(env: &PyEnv) -> PyResult<Option<Vec<(u32, u32)>>> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    Ok(crate::agent::env::external_placed_triggers(&env))
 }
 
 #[derive(Debug, Default)]
@@ -5347,6 +5369,14 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.setattr(
         "_build_external_position",
         wrap_pyfunction!(_build_external_position, m)?,
+    )?;
+    m.setattr(
+        "_external_announced",
+        wrap_pyfunction!(_external_announced, m)?,
+    )?;
+    m.setattr(
+        "_external_placed_triggers",
+        wrap_pyfunction!(_external_placed_triggers, m)?,
     )?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     m.setattr(
