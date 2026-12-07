@@ -1039,6 +1039,7 @@ impl Game {
             x: cast.x,
             chosen_modes: Vec::new(),
             spent: Default::default(),
+            extra_entry_counters: None,
         }));
         Some(arrival)
     }
@@ -1979,6 +1980,7 @@ impl Game {
             values: self.copiable_values(spell.object),
             spell: SpellOnStack {
                 spent: spell.spent.without_mana(),
+                extra_entry_counters: None,
                 ..spell
             },
         });

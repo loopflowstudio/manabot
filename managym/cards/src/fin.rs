@@ -1401,7 +1401,7 @@ fn kefka_court_mage() -> CardDefinition {
             effects: vec![
                 Effect::Discard {
                     what: ObjectSelector::Selected,
-                    count: 1,
+                    count: 1.into(),
                 },
                 Effect::draw_cards(
                     ObjectSelector::CardsThisWay
@@ -1549,7 +1549,9 @@ fn summon_brynhildr() -> CardDefinition {
                         until: PlayDuration::WhileInZone,
                         terms: Box::new(PlayTerms {
                             play_lands: true,
-                            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+                            condition: Some(Condition::PutCounterOnSourceThisTurn {
+                                kind: Some(CounterKind::Lore),
+                            }),
                             ..PlayTerms::default()
                         }),
                     },
@@ -6229,7 +6231,7 @@ fn sidequest_card_collection() -> CardDefinition {
                     Effect::draw_cards(3.into()),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ]),
                 Ability::Triggered {

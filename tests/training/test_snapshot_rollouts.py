@@ -127,8 +127,9 @@ def small_agent(
     space: ObservationSpace | None = None,
     *,
     kind: Literal["scalar", "categorical_wdl"] = "scalar",
-    hidden_dim: int = 8,
+    hidden_dim: int = 16,
 ) -> ActorCritic:
+    """Small ActorCritic for rollout tests; width 16 avoids all-dead ReLU value heads when catalog growth shifts RNG draws."""
     return ActorCritic(
         space if space is not None else ObservationSpace(),
         ModelConfig(attention_on=False, hidden_dim=hidden_dim, value_kind=kind),
@@ -857,9 +858,7 @@ def test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity() -> None
 
 
 def test_wdl_group_at_a_cut_averages_frozen_root_viewer_distributions() -> None:
-    # Wider hidden layer avoids all-dead ReLUs in the 2-layer value head when
-    # catalog growth shifts the RNG stream before value_head initialization.
-    agent = small_agent(kind="categorical_wdl", hidden_dim=16)
+    agent = small_agent(kind="categorical_wdl")
     _, long_tail = three_choices(agent)
     _, short_tail = three_choices(agent, horizon=1)
     batch = cut_siblings(agent)

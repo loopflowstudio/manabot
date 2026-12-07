@@ -132,6 +132,15 @@ static NOTHING: Paid = Paid {
 pub struct PaymentReceipt(Option<Arc<Paid>>);
 
 impl PaymentReceipt {
+    /// Nothing was spent.
+    pub const NONE: Self = Self(None);
+
+    /// A shared empty receipt for borrowers.
+    pub fn none() -> &'static Self {
+        static NONE: PaymentReceipt = PaymentReceipt::NONE;
+        &NONE
+    }
+
     fn paid(&self) -> &Paid {
         self.0.as_deref().unwrap_or(&NOTHING)
     }

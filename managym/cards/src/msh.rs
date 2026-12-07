@@ -2974,7 +2974,7 @@ fn hydra_infiltration() -> CardDefinition {
                         player: PlayerSelector::Target(Box::new(opponent.clone())),
                         effects: vec![Effect::Discard {
                             what: ObjectSelector::You,
-                            count: 2,
+                            count: 2.into(),
                         }],
                     }],
                 )]),

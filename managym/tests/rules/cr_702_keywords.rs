@@ -1143,7 +1143,7 @@ fn cr_702_11c_player_hexproof_checks_the_abilitys_controller() {
         s.game_mut().state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
             effects: vec![Effect::Discard {
                 what: ObjectSelector::Target(TargetSpec::player()),
-                count: 1,
+                count: 1.into(),
             }],
             ..Default::default()
         }];
