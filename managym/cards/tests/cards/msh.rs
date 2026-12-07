@@ -10651,6 +10651,19 @@ fn thor_exiles_a_graveyard_spell_for_play_and_burns_on_noncreature_casts() {
     assert_eq!(s.life(1), before - 4);
 }
 
+/// "Any target" includes Thor himself: his own cast trigger may name him.
+#[test]
+fn thor_may_target_himself_with_his_cast_trigger() {
+    use crate::support::{game::five_color_setup, play::cast_owned};
+    let mut s = five_color_setup(&["Thor, God of Thunder", "Lightning Bolt"]);
+    let thor = s.force_permanent_on_battlefield(0, "Thor, God of Thunder");
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(thor)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thor, God of Thunder"), vec![thor]);
+}
+
 /// The Mighty Thor blinks a permanent when attacking and draws when an
 /// Equipment enters.
 #[test]
