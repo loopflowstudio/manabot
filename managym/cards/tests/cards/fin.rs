@@ -15710,7 +15710,6 @@ fn traveling_chocobo_doubles_hideaway_into_two_exiled_cards() {
     move_card(&mut s, entered, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     for _ in 0..2 {
-        eprintln!("kind before: {:?}", s.action_space().kind);
         crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     }
