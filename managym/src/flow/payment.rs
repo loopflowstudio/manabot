@@ -1640,6 +1640,9 @@ impl Game {
             owed.push(CostComponent::ExileFromHand);
         }
         let card = cast.spell(&self.state[object]);
+        if cast.kicked && card.web_slinging().is_some() {
+            owed.push(CostComponent::ReturnToHand(web_slinging_return()));
+        }
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
@@ -3000,6 +3003,20 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         count: 1,
         predicate: CardPredicate {
             subtype: Some("Food".into()),
+            ..Default::default()
+        },
+        another: false,
+        attached_to_source: false,
+    }
+}
+
+/// What web-slinging returns: a tapped creature (CR 702.188a).
+pub(super) fn web_slinging_return() -> SacrificeCost {
+    SacrificeCost {
+        count: 1,
+        predicate: CardPredicate {
+            card_types_any: vec![CardType::Creature],
+            tapped: true,
             ..Default::default()
         },
         another: false,

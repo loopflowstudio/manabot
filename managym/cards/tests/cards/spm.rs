@@ -100,3 +100,35 @@ fn supportive_parents_cannot_double_count_creatures_across_sources() {
         .iter()
         .any(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell)));
 }
+
+/// Web-slinging (CR 702.188a) casts for its own mana and returns a tapped
+/// creature; without a tapped creature the alternative is not offered.
+#[test]
+fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, top_spell},
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Spider-Man, Web-Slinger", "Gray Ogre", "Spider-Sense"]);
+    s.force_permanent_on_battlefield(0, "Plains");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spider = force_new_card_in_hand(&mut s, 0, "Spider-Man, Web-Slinger");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spider), "one land and no tapped creature");
+
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider), "web-slinging for {{W}}");
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+
+    cast_card(&mut s, spider);
+    while s.action_space().kind != ActionSpaceKind::Priority
+        && top_spell(&s).spent.total() == 0
+    {
+        pay_rest(&mut s);
+    }
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}

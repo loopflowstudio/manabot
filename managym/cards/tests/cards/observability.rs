@@ -2576,6 +2576,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "fdn",
             "blasphemous_edict_costs_one_black_at_thirteen_creatures",
         ),
+        AdditionalCost::WebSlinging(_) => witnessed(
+            "AdditionalCost::WebSlinging",
+            Seen::Actions("web-slinging is a cast choice while a tapped creature can be returned; the returned creature is an action"),
+            "Spider-Man, Web-Slinger",
+            "spm",
+            "web_slinging_returns_a_tapped_creature_for_the_alternative_cost",
+        ),
         AdditionalCost::Cleave(_) => witnessed(
             "AdditionalCost::Cleave",
             Seen::Actions("a cleaved cast is its own offer with the cleaved spell profile, which announcement frames and stack rows also carry"),

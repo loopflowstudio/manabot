@@ -1,15 +1,18 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
-    ability::{Effect, PaymentCost},
+    ability::{
+        Effect, ObjectClause, ObjectSelector, PaymentCost, StackAbilityKind, TargetSpec,
+    },
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
+        PrintedCharacteristics,
     },
     mana::ManaCost,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![supportive_parents()]
+    vec![supportive_parents(), spider_man_web_slinger(), spider_sense()]
 }
 
 fn supportive_parents() -> CardDefinition {
@@ -28,6 +31,54 @@ fn supportive_parents() -> CardDefinition {
                 costs: vec![PaymentCost::tap(CardPredicate::creature(), 2)],
                 effects: vec![Effect::any_color_mana()],
                 ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_man_web_slinger() -> CardDefinition {
+    let text_box = "Web-slinging {W} (You may cast this spell for {W} if you also return a tapped creature you control to its owner's hand.)";
+    CardDefinition {
+        key: "spm.spider_man_web_slinger",
+        scryfall_id: "897418bc-df8c-4c97-b6bf-7c9133a8a577",
+        printed: PrintedCharacteristics {
+            name: "Spider-Man, Web-Slinger".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(3),
+            toughness: Some(3),
+            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{W}"))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_sense() -> CardDefinition {
+    let text_box = "Web-slinging {U} (You may cast this spell for {U} if you also return a tapped creature you control to its owner's hand.)\nCounter target instant spell, sorcery spell, or triggered ability.";
+    CardDefinition {
+        key: "spm.spider_sense",
+        scryfall_id: "4499a25b-f4a5-4f2c-9ebd-bc68c7840b39",
+        printed: PrintedCharacteristics {
+            name: "Spider-Sense".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{U}"))],
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec {
+                    objects: ObjectClause::spell_matching(CardPredicate {
+                        card_types_any: vec![CardType::Instant, CardType::Sorcery],
+                        ..Default::default()
+                    }),
+                    ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
+                }),
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

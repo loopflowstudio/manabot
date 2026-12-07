@@ -2591,6 +2591,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Web-slinging (CR 702.188a): "You may cast this spell by paying
+    /// [cost] and returning a tapped creature you control to its owner's
+    /// hand rather than paying its mana cost." Chosen like kicker, which
+    /// marks the spell kicked.
+    WebSlinging(ManaCost),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -3057,6 +3062,9 @@ pub enum CastOption<'a> {
     AlternativeMana(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// This mana and a returned tapped creature rather than the mana cost
+    /// (CR 702.188a).
+    WebSlinging(&'a ManaCost),
     /// Promise an opponent a gift (CR 702.174a).
     Gift(GiftKind),
     /// Tap creatures with total power N or more (CR 702.194a).
@@ -3073,7 +3081,7 @@ impl CastOption<'_> {
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana(_) | Self::ExileFromHand => {
+            Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
                 ("cast for its alternative cost", "alternative cost")
             }
         }
@@ -3155,6 +3163,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
+            | AdditionalCost::WebSlinging(_)
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
@@ -3181,6 +3190,8 @@ impl PrintedCharacteristics {
     pub fn cast_option(&self) -> Option<CastOption<'_>> {
         if self.exile_alternative().is_some() {
             Some(CastOption::ExileFromHand)
+        } else if let Some(cost) = self.web_slinging() {
+            Some(CastOption::WebSlinging(cost))
         } else if let Some((cost, _)) = self.alternative_mana() {
             Some(CastOption::AlternativeMana(cost))
         } else if let Some(cost) = self.flash_surcharge() {
@@ -3228,6 +3239,15 @@ impl PrintedCharacteristics {
     pub fn alternative_mana(&self) -> Option<(&ManaCost, &Condition)> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::AlternativeMana { cost, condition } => Some((cost, condition)),
+            _ => None,
+        })
+    }
+
+    /// The web-slinging cost (CR 702.188a), paid with a returned tapped
+    /// creature rather than the mana cost.
+    pub fn web_slinging(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::WebSlinging(cost) => Some(cost),
             _ => None,
         })
     }

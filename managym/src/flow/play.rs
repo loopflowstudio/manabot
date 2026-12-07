@@ -790,6 +790,8 @@ impl Game {
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
+        } else if let (true, Some(cost)) = (cast.kicked, spell.web_slinging()) {
+            Some(cost.clone())
         } else if let Some(permission) = permission {
             permission.mana_cost(spell)
         } else {
@@ -1677,6 +1679,7 @@ impl Game {
         }
         let card = cast.spell(&self.state[object]);
         card.exile_alternative().is_some()
+            || (card.web_slinging().is_some() && self.has_tapped_creature(player))
             || card
                 .alternative_mana()
                 .is_some_and(|(_, condition)| self.check_static_condition(condition, player))

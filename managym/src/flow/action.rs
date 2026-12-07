@@ -357,6 +357,10 @@ impl Game {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
+                        CastOption::WebSlinging(cost) => Some(format!(
+                            "Web-slinging: pay {} and return a tapped creature to hand",
+                            cost_description(cost)
+                        )),
                         CastOption::AlternativeMana(cost) => Some(format!(
                             "Pay {} instead of the mana cost",
                             cost_description(cost)

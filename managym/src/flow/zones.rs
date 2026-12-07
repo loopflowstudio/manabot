@@ -169,6 +169,16 @@ impl Game {
         }
     }
 
+    /// Whether `player` controls a tapped creature (web-slinging, CR 702.188a).
+    pub(crate) fn has_tapped_creature(&self, player: PlayerId) -> bool {
+        self.iter_battlefield_permanents(player).any(|id| {
+            self.permanent_is_battlefield_creature(id)
+                && self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|permanent| permanent.tapped)
+        })
+    }
+
     /// Tapped creatures the opponent of `player` controls.
     pub(crate) fn tapped_opponent_creatures(&self, player: PlayerId) -> Vec<PermanentId> {
         self.iter_battlefield_permanents(PlayerId(1 - player.0))
