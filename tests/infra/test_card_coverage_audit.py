@@ -116,7 +116,13 @@ def wave(tmp_path, inventory):
     )
     target_order.write_bytes(order)
     (wave / "review.jsonl").write_text(
-        json.dumps({"oracle_id": identity(1), "defects": ["MTG-42"]})
+        json.dumps(
+            {
+                "oracle_id": identity(1),
+                "cohort": "already admitted",
+                "defects": ["MTG-42"],
+            }
+        )
         + "\n"
         + json.dumps(
             {
@@ -469,6 +475,7 @@ def test_defects_and_standard_gaps_in_filtered_reports(render):
     result = render("fin", tasks=set())
     assert "| Standard | fin | 2 | 2 | 0 | 1 | 1 | 1 | 1 |" in result
     assert "stale_defect: Hero — MTG-42" in result
+    assert "admitted_review" not in result
     assert standard_problems(result) == STANDARD_GAPS
 
     assert standard_problems(render("fra", mode="missing")) == STANDARD_GAPS

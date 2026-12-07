@@ -1,0 +1,10 @@
+m19.aggressive_mammoth
+m19.diamond_mare
+m19.exclusion_mage
+m19.gigantosaurus
+m19.herald_of_faith
+m19.meteor_golem
+m19.mystic_archaeologist
+m19.skeleton_archer
+m19.viashino_pyromancer
+m19.vivien_reid

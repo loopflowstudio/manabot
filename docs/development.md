@@ -484,7 +484,7 @@ Rebuild and atomically install the native extension for the current catalog
 When cards, meld results, or printed tokens were added, refresh printing
 metadata (`reprints.tsv`, `boosters.tsv` for uncollated sets, and
 `oracle_ids.tsv`) and the line-per-printing Scryfall snapshot
-(`managym/tests/fixtures/scryfall_cards.jsonl`) before running the catalog,
+(`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) before running the catalog,
 Scryfall, and rulings checks:
 
 ```bash
@@ -493,12 +493,12 @@ uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
 ```
 
 (Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
-`/cards/collection`.) Line-per-card record files (`oracle_ids.tsv`,
-`reprints.tsv`, `boosters.tsv`, `scryfall_cards.jsonl`, `oracle_rulings.jsonl`,
-`mechanic_rulings.jsonl`, and `oracle_rulings_none.txt`) use `merge=union` in
-`.gitattributes`; offline readers accept any line order and reject duplicate
-keys. Adding unrelated cards leaves Academy fixtures, conformance receipts,
-tactics admissions, and `.lf/wave/coverage/review.jsonl` untouched.
+`/cards/collection`.) The Scryfall snapshot and rulings ledgers use per-set
+files. Local `lf sync` union-merges additions within a set. GitHub can require
+that sync when two PRs insert into the same gap. Readers accept any line order
+and reject duplicate keys. Adding unrelated cards leaves Academy fixtures,
+conformance receipts, tactics admissions, and `.lf/wave/coverage/review.jsonl`
+untouched.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
@@ -514,7 +514,7 @@ For an `admitted_untested` failure, see the [card coverage guide](../managym/car
 
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
-`managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
+`managym/tests/fixtures/mechanic_rulings/<set>.jsonl` (known rules bugs stay `tested`
 with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
 closing set, add its `(set, url, count)` row to `SETS` in
 `managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
@@ -658,8 +658,9 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
-| `managym/tests/fixtures/scryfall_cards.jsonl` | Rust, Python unit, semantic conformance |
+| `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
+| `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |

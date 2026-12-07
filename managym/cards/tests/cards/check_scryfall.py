@@ -38,6 +38,7 @@ BACK_FACE_LAYOUTS = {"transform", "modal_dfc"}
 TWO_FACES = BACK_FACE_LAYOUTS | {"adventure", "prepare", "double_faced_token"}
 UNSUPPORTED_LAYOUTS = {"split", "flip", "aftermath", "reversible_card"}
 PIPS = re.compile(r"\{([^{}]+)\}")
+SNAPSHOT = Path("managym/tests/fixtures/scryfall_cards")
 
 # Shared with the cards crate's unnamed_tokens_are_named_for_their_subtypes.
 NAMED_TOKENS = json.loads(
@@ -71,6 +72,28 @@ def printing_rows(rows: list[managym.PoolDefinition]) -> list[managym.PoolDefini
         and not row["fixture"]
         and row["kind"] in ("card", "token", "meld_result")
     ]
+
+
+def load_snapshot(directory: Path) -> dict[str, dict]:
+    cards = {}
+    for path in sorted(directory.glob("*.jsonl")):
+        with path.open(encoding="utf-8") as source:
+            for number, line in enumerate(source, 1):
+                try:
+                    card = json.loads(line)
+                    printing_id = card["id"]
+                    if not isinstance(printing_id, str) or not printing_id:
+                        raise ValueError("expected a printing ID")
+                    if card["set"] != path.stem:
+                        raise ValueError(
+                            f"printing {printing_id} belongs to {card['set']}"
+                        )
+                    if printing_id in cards:
+                        raise ValueError(f"duplicate printing ID {printing_id}")
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError(f"{path}:{number}: {error}") from error
+                cards[printing_id] = card
+    return cards
 
 
 def build_entries(

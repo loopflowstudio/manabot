@@ -22,8 +22,7 @@ else:
 
 PRINTINGS = Path("managym/cards/src")
 FIXTURES = Path("managym/tests/fixtures")
-LEDGER = FIXTURES / "oracle_rulings.jsonl"
-NONE = FIXTURES / "oracle_rulings_none.txt"
+LEDGER = FIXTURES / "oracle_rulings"
 BULK_URL = "https://api.scryfall.com/bulk-data/rulings"
 QUOTES = str.maketrans("’‘“”", "''\"\"")
 TICKETED_TEST = re.compile(
@@ -89,25 +88,30 @@ def ledger(root: Path):
     rows = {}
     classifications = {}
     fields = {"tested": "test", "out-of-scope": "reason", "needs": "needs"}
-    for line, row in json_rows(root / LEDGER):
-        try:
-            card, digest = row["card"], row["ruling_hash"]
-            status = row["status"]
-            detail = fields[status]
-            classification = {key: row[key] for key in ("status", "summary", detail)}
-            if detail == "needs" and not isinstance(row[detail], list):
-                raise ValueError("needs must be a list")
-            if (card, digest) in rows:
-                raise ValueError(f"duplicate ruling {card} {digest}")
-            prior = classifications.setdefault(digest, classification)
-            if prior != classification and not (
-                status == prior["status"] == "tested"
-                and row["summary"] == prior["summary"]
-            ):
-                raise ValueError(f"inconsistent classification for ruling {digest}")
-        except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"{LEDGER}:{line}: {error}") from error
-        rows[card, digest] = row
+    for path in sorted((root / LEDGER).glob("*.jsonl")):
+        for line, row in json_rows(path):
+            try:
+                card, digest = row["card"], row["ruling_hash"]
+                if not isinstance(card, str) or not card.startswith(f"{path.stem}."):
+                    raise ValueError(f"misplaced ruling for {card}")
+                status = row["status"]
+                detail = fields[status]
+                classification = {
+                    key: row[key] for key in ("status", "summary", detail)
+                }
+                if detail == "needs" and not isinstance(row[detail], list):
+                    raise ValueError("needs must be a list")
+                if (card, digest) in rows:
+                    raise ValueError(f"duplicate ruling {card} {digest}")
+                prior = classifications.setdefault(digest, classification)
+                if prior != classification and not (
+                    status == prior["status"] == "tested"
+                    and row["summary"] == prior["summary"]
+                ):
+                    raise ValueError(f"inconsistent classification for ruling {digest}")
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError(f"{path}:{line}: {error}") from error
+            rows[card, digest] = row
     return rows, classifications
 
 
@@ -159,7 +163,15 @@ def check(
     with_rulings = {card for card, _ in expected}
     expected_none = scope - with_rulings
     rows, classifications = ledger(root)
-    none = set((root / NONE).read_text(encoding="utf-8").splitlines())
+    none = set()
+    for shard in sorted((root / LEDGER).glob("*.none.txt")):
+        set_code = shard.name.removesuffix(".none.txt")
+        for line, card in enumerate(shard.read_text(encoding="utf-8").splitlines(), 1):
+            if not card.startswith(f"{set_code}."):
+                raise ValueError(f"{shard}:{line}: misplaced card {card}")
+            if card in none:
+                raise ValueError(f"{shard}:{line}: duplicate zero-ruling card {card}")
+            none.add(card)
     outside_scope = catalog.keys() - scope
     current_none = none - outside_scope
     stale = []

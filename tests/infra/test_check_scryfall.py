@@ -457,8 +457,8 @@ def test_refresh_projects_native_faces_and_leaves_snapshot_on_missing_printing(
 ) -> None:
     rows = [row()]
     monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
-    fixture = tmp_path / "scryfall_cards.json"
-    monkeypatch.setattr(refresh, "FIXTURE", fixture)
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    fixture = tmp_path / "set.jsonl"
     archive = tmp_path / "default-cards.jsonl.gz"
     main = face(colors=[], oracle_text="Flying")
     inset = {"name": "Inset", "type_line": "Sorcery — Adventure", "mana_cost": "{R}"}
@@ -475,7 +475,7 @@ def test_refresh_projects_native_faces_and_leaves_snapshot_on_missing_printing(
     argv = ["--bulk", str(archive)]
     assert refresh.main(argv) == 0
     before = fixture.read_text()
-    assert json.loads(before) == {PRINTING_ID: expected}
+    assert json.loads(before) == expected
     rows.append(row("set.missing", index=1, scryfall_id="missing"))
     assert refresh.main(argv) == 1
     assert fixture.read_text() == before
@@ -487,15 +487,30 @@ def test_live_refresh_fails_and_names_unfetched_printing(
 ) -> None:
     rows = [row(), row("set.missing", index=1, scryfall_id="missing")]
     monkeypatch.setattr(managym, "content_pool", lambda _: {"definitions": rows})
-    fixture = tmp_path / "scryfall_cards.json"
-    fixture.write_text('{"stale": {}}\n', encoding="utf-8")
-    monkeypatch.setattr(refresh, "FIXTURE", fixture)
+    monkeypatch.setattr(refresh, "SNAPSHOT", tmp_path)
+    fixture = tmp_path / "set.jsonl"
+    fixture.write_text('{"id":"stale","set":"set"}\n', encoding="utf-8")
     monkeypatch.setattr(
         refresh, "printings", lambda ids, bulk=None: {PRINTING_ID: printing(**face())}
     )
     assert refresh.main([]) == 1
-    assert fixture.read_text(encoding="utf-8") == '{"stale": {}}\n'
+    assert fixture.read_text(encoding="utf-8") == '{"id":"stale","set":"set"}\n'
     assert capsys.readouterr().err == "set.missing: missing Scryfall printing missing\n"
+
+
+def test_snapshot_accepts_unordered_rows_and_rejects_duplicate_printings(
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "set.jsonl"
+    first = {"set": "set", "id": "b"}
+    second = {"set": "set", "id": "a"}
+    contents = "".join(json.dumps(card) + "\n" for card in (first, second))
+    file.write_text(contents, encoding="utf-8")
+    assert check.load_snapshot(tmp_path) == {"a": second, "b": first}
+
+    file.write_text(contents + json.dumps(first | {"oracle_text": "Flying"}) + "\n")
+    with pytest.raises(ValueError, match=r"set\.jsonl:3: duplicate printing ID b"):
+        check.load_snapshot(tmp_path)
 
 
 def test_native_catalog_face_join_and_snapshot_agreement() -> None:
@@ -510,9 +525,7 @@ def test_native_catalog_face_join_and_snapshot_agreement() -> None:
     )
     assert {entry.row["kind"] for entry in entries} == {"card", "token", "meld_result"}
 
-    snapshot = json.loads(
-        (ROOT / "managym/tests/fixtures/scryfall_cards.json").read_text()
-    )
+    snapshot = check.load_snapshot(ROOT / check.SNAPSHOT)
     assert set(snapshot) == {entry.row["scryfall_id"] for entry in entries}
     assert check.EXCEPTIONS.keys() <= snapshot.keys(), "stale Scryfall exception IDs"
     issues = [

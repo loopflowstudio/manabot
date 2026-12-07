@@ -1737,8 +1737,8 @@ def test_oracle_identity_and_classification_select_the_offline_guard(
 ) -> None:
     paths = (
         "managym/cards/src/oracle_ids.tsv",
-        "managym/tests/fixtures/oracle_rulings.jsonl",
-        "managym/tests/fixtures/oracle_rulings_none.txt",
+        "managym/tests/fixtures/oracle_rulings/msh.jsonl",
+        "managym/tests/fixtures/oracle_rulings/msh.none.txt",
     )
     plan = verify_plan.build_plan(card_checkout, paths)
     (check,) = plan.rust
@@ -1746,6 +1746,15 @@ def test_oracle_identity_and_classification_select_the_offline_guard(
         "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)"
     )
     assert plan.gate_jobs == dict.fromkeys(paths, ("rust",))
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+def test_mechanic_rulings_shard_selects_its_offline_guard() -> None:
+    path = "managym/tests/fixtures/mechanic_rulings/msh.jsonl"
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.rust == (verify_plan.MECHANIC_LEDGER,)
+    assert plan.gate_jobs == {path: ("rust",)}
     assert plan.cargo_metadata is None
     assert plan.extension_command() is None
 
@@ -1770,7 +1779,7 @@ def test_printed_face_checks_select_focused_python_tests(
 
 
 def test_scryfall_snapshot_selects_both_offline_verifiers() -> None:
-    path = "managym/tests/fixtures/scryfall_cards.json"
+    path = "managym/tests/fixtures/scryfall_cards/msh.jsonl"
     plan = verify_plan.build_plan(ROOT, (path,))
     assert plan.python == ("tests/infra/test_check_scryfall.py",)
     assert plan.rust == (verify_plan.rust_binary("conformance_tests"),)

@@ -1,0 +1,1 @@
+{"card":"c19.dockside_extortionist","published_at":"2025-10-02","ruling_hash":"9217e9db4e09","status":"tested","test":"cards::c19::dockside_extortionist_makes_a_treasure_per_opponent_artifact_and_enchantment","summary":"An opposing permanent that is both an artifact and an enchantment contributes only one Treasure."}

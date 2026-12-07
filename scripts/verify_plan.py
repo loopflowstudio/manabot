@@ -294,9 +294,23 @@ ORACLE_LEDGER = RustCheck(
 )
 ORACLE_INPUTS = {
     "managym/cards/src/oracle_ids.tsv",
-    "managym/tests/fixtures/oracle_rulings.jsonl",
-    "managym/tests/fixtures/oracle_rulings_none.txt",
+    "managym/tests/fixtures/oracle_rulings",
     "managym/tests/rules/oracle_rulings_ledger.rs",
+}
+MECHANIC_LEDGER = RustCheck(
+    "managym",
+    ("--test", "rules_tests"),
+    "test(rules::mechanic_rulings_ledger::)",
+    {
+        "managym::rules_tests": (
+            "rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid",
+            "rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields",
+        )
+    },
+)
+MECHANIC_INPUTS = {
+    "managym/tests/fixtures/mechanic_rulings",
+    "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
@@ -455,7 +469,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
                 and path not in PYTHON_CHECKS
             )
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs and path not in ORACLE_INPUTS
+            if path not in ALLOCATION_TARGET.inputs
+            and ORACLE_INPUTS.isdisjoint(changed_inputs[path])
+            and MECHANIC_INPUTS.isdisjoint(changed_inputs[path])
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -478,11 +494,13 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path in PYTHON_CHECKS:
             python.update(PYTHON_CHECKS[path])
-        elif path == "managym/tests/fixtures/scryfall_cards.json":
+        elif file.parent == Path("managym/tests/fixtures/scryfall_cards"):
             rust.add(rust_binary("conformance_tests"))
             python.add(SCRYFALL_CHECK)
-        elif path in ORACLE_INPUTS:
+        elif not ORACLE_INPUTS.isdisjoint(changed_inputs[path]):
             rust.add(ORACLE_LEDGER)
+        elif not MECHANIC_INPUTS.isdisjoint(changed_inputs[path]):
+            rust.add(MECHANIC_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

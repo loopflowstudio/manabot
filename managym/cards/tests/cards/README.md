@@ -76,8 +76,8 @@ Local verification and CI require that test to pass in their nextest JUnit repor
   When renaming a `cards::<set>::<test>`, update its references in the
   [CR example](../../../tests/fixtures/cr_examples.jsonl),
   [external scenario](../../../tests/fixtures/external_scenarios.jsonl),
-  [Oracle rulings](../../../tests/fixtures/oracle_rulings.jsonl),
-  [release-note rulings](../../../tests/fixtures/mechanic_rulings.jsonl), and
+  [Oracle rulings](../../../tests/fixtures/oracle_rulings/),
+  [release-note rulings](../../../tests/fixtures/mechanic_rulings/), and
   [judge Q&A](../../../tests/fixtures/judge_qa.jsonl) ledgers. A witness may
   cover multiple cards that share the same Oracle ruling, and both rulings
   ledgers can reference the same witness. An ignored witness needs a bug Task
@@ -260,19 +260,16 @@ uv run python scripts/cards/coverage.py refresh \
 
 ## Scryfall printing check
 
-`managym/tests/fixtures/scryfall_cards.jsonl` stores one printing JSON object
+`managym/tests/fixtures/scryfall_cards/<set>.jsonl` stores one printing JSON object
 per line (identified by its Scryfall printing `id`) for each non-fixture card,
 meld result, and printed token. Each printing keeps its own faces, including
 transform and modal backs, Adventure, Omen, and Prepare insets, and double-faced
 tokens.
 
-Line-per-card record files (`scryfall_cards.jsonl`, `oracle_ids.tsv`,
-`reprints.tsv`, `boosters.tsv`, `oracle_rulings.jsonl`, `mechanic_rulings.jsonl`,
-and `oracle_rulings_none.txt`) use `merge=union` in `.gitattributes` so parallel
-card PRs inserting into the same key range merge without conflicts. Offline
-readers and guards accept any line order and reject duplicate keys; if two
-branches edit the same row, the guard names the duplicated key and rerunning
-the refresh script rewrites the file in canonical sorted order.
+The snapshot is split by printing set. Git applies `merge=union` to set
+files during local `lf sync`. GitHub can require that sync for concurrent
+additions to the same set file. Offline readers accept any line order and
+name duplicate printing IDs. Refresh writes each set in printing ID order.
 
 After changing the catalog, rebuild the native extension and refresh the
 snapshot. The default fetches printings from Scryfall in batches. Pass

@@ -487,7 +487,7 @@ engine or rules tests when `state/` or `src/` changes. CI runs the full suite.
 
 After registering cards, meld results, or printed tokens, run
 `uv run python scripts/refresh_card_fixture.py` to update the line-per-printing
-snapshot (`managym/tests/fixtures/scryfall_cards.jsonl`) used by the offline
+snapshot (`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) used by the offline
 catalog and Oracle text checks.
 [Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
 
@@ -725,8 +725,8 @@ The ledger records Wizards rulings attached to deck-entry cards in
 ledger or the zero-ruling list; VOW, FRA, HOB, FIN, TLA, TLE, and FDN also pin
 their deduplicated ruling counts in `CLOSED_SETS`, including reprints.
 Meld rulings appear on the component cards. General release-note rulings have
-their own ledger below. [Oracle rulings](tests/fixtures/oracle_rulings.jsonl) ·
-[Audited cards with zero rulings](tests/fixtures/oracle_rulings_none.txt) ·
+their own ledger below.
+[Oracle rulings and cards audited with zero rulings](tests/fixtures/oracle_rulings/) ·
 [Scryfall bulk data](https://scryfall.com/docs/api/bulk-data)
 
 When adding cards, rebuild the extension and refresh the printing tables.
@@ -755,17 +755,17 @@ hex digits of SHA-256 over the text after straightening curly quotation marks,
 collapsing whitespace to single spaces, and trimming. Keep the earliest
 publication date in `YYYY-MM-DD` form. Identical text across cards shares
 its summary and disposition, including the reason or missing slugs.
-Tested rows may name different witnesses. When a ruling restates an entry in
-`mechanic_rulings.jsonl`, give both ledgers the same disposition and reuse its
-witness when it covers the full ruling. For a card with zero rulings,
-add its definition key to `oracle_rulings_none.txt` (both files use
-`merge=union` in `.gitattributes`, so parallel card PRs inserting into the same
-key range merge cleanly).
+Tested rows may name different witnesses. When a ruling restates a release-note
+ruling, give both ledgers the same disposition and reuse its witness when it
+covers the full ruling. Write Oracle rulings to `oracle_rulings/<set>.jsonl`,
+using the set in the card's definition key. For a card with zero rulings, add
+its key to that set's `<set>.none.txt` in the same directory. Local `lf sync`
+union-merges additions to the same set file.
 
 To read all rulings for a card, select its definition key.
 
 ```bash
-jq 'select(.card == "vow.arm_the_cathars")' managym/tests/fixtures/oracle_rulings.jsonl
+jq 'select(.card == "vow.arm_the_cathars")' managym/tests/fixtures/oracle_rulings/vow.jsonl
 ```
 
 Run both checks from the repository root.
@@ -806,11 +806,11 @@ Each covered set has one row per mechanic ruling or prose rules update in
 Wizards' release notes, including rulings for returning mechanics. When adding
 a set, record its code, release-note URL and ruling count in the guard's
 `SETS` table. Write new rows in `(set, mechanic, n)` order, numbering rulings
-from 1 within each section (`mechanic_rulings.jsonl` uses `merge=union` in
-`.gitattributes`, and the offline guard accepts any line order while rejecting
-duplicate `(set, mechanic, n)` keys). Give each ruling its governing CR subrule
+from 1 within each section in `mechanic_rulings/<set>.jsonl`. Local `lf sync`
+union-merges additions. The offline guard accepts any line order and rejects
+duplicate `(set, mechanic, n)` keys. Give each ruling its governing CR subrule
 and a one-line paraphrase.
-[Mechanic rulings ledger](tests/fixtures/mechanic_rulings.jsonl) ·
+[Mechanic rulings ledgers](tests/fixtures/mechanic_rulings/) ·
 [Guard and release-note sources](tests/rules/mechanic_rulings_ledger.rs)
 
 Use the [CR example ledger's status fields](#comprehensive-rules-example-ledger).
@@ -839,7 +839,7 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 Inspect one section.
 
 ```bash
-jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings.jsonl
+jq 'select(.set=="vow" and .mechanic=="cleave")' managym/tests/fixtures/mechanic_rulings/vow.jsonl
 ```
 
 ### Judge rules Q&A ledger

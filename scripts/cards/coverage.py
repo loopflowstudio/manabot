@@ -408,11 +408,6 @@ def review_problems(
             and card.get("key", "").partition(".")[0] not in selected
         ):
             continue
-        if card and "cohort" in record:
-            problems.add(
-                f"admitted_review: {card['key']} ({card['registry_name']})"
-                " — planning judgment still present"
-            )
         if not record.get("defects"):
             continue
         name = card.get("registry_name") or next(
