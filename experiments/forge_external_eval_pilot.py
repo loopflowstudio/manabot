@@ -109,6 +109,6 @@ def training_jobs() -> list[TrainingJob[Pilot]]:
             ),
             max_hours=2.0,
             max_usd=Decimal("3.00"),
-            max_attempts=1,
+            max_attempts=2,
         )
     ]
