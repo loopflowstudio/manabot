@@ -119,6 +119,31 @@ fn cast_offer(game: &Game, spell: ObjectId) -> Option<usize> {
 }
 
 #[test]
+fn nyxbloom_still_multiplies_after_the_last_mana_trigger_leaves() {
+    let mut game = payment_game(
+        361,
+        [
+            ("Nyxbloom Ancient", 1),
+            ("Kinnan, Bonder Prodigy", 1),
+            ("Sol Ring", 1),
+            ("Forest", 37),
+        ],
+    );
+    game.keep_opening_hands();
+    put(&mut game, "Nyxbloom Ancient");
+    let ring = put(&mut game, "Sol Ring");
+    let kinnan = put(&mut game, "Kinnan, Bonder Prodigy");
+    let source = game.live_permanent(kinnan).object;
+    let triggers = game.mana_triggers();
+    assert_eq!(triggers.len(), 1);
+    assert_eq!(triggers[0].source, source);
+
+    game.move_object(source, ZoneType::Graveyard);
+    assert!(!game.with_layer_board(|board| board.arithmetic.triggered_mana_abilities));
+    assert_eq!(game.tap_multiplier(PAYER, ring), 3);
+}
+
+#[test]
 fn announced_counted_taps_cannot_spend_the_same_tap_as_mana() {
     let mut game = payment_game(363, [("Forest", 37), ("Mountain", 1), ("Gray Ogre", 2)]);
     game.keep_opening_hands();

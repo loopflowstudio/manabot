@@ -6480,7 +6480,7 @@ impl Game {
     /// controller, read from one board.
     fn mana_triggers(&self) -> Vec<ManaTrigger> {
         let mut triggers = self.with_layer_board(|board| {
-            if !board.arithmetic.triggers {
+            if !board.arithmetic.triggered_mana_abilities {
                 return Vec::new();
             }
             let mut triggers = Vec::new();
