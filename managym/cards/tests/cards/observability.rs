@@ -447,6 +447,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::EntersWithCounters",
             Seen::Via("its shared-effect row on the spell, with the counter program and amount"),
         ),
+        Modification::SpellCost(_) => (
+            "Modification::SpellCost",
+            Seen::Via("its shared-effect row"),
+        ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
             Seen::Via("its shared-effect row"),
@@ -576,6 +580,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::AdditionalLandPlay),
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
+        (
+            true,
+            Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(Default::default()),
+                1,
+            ))),
+        ),
         permanent(Modification::CantBeCountered),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),

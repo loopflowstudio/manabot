@@ -929,6 +929,7 @@ impl Game {
                         chosen_modes: Vec::new(),
                         spent: Default::default(),
                         extra_entry_counters: None,
+                        sneak_defender: None,
                     })
                 }
                 // There is no Forge effect program on the wire. Keep the

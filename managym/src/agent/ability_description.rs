@@ -3541,6 +3541,9 @@ fn continuous_description_in(
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
         Modification::CantBeCountered => format!("{subject} can't be countered{until}"),
+        Modification::SpellCost(_) => {
+            format!("spells {subject} cast cost a different amount{until}")
+        }
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",

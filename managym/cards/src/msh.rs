@@ -65,6 +65,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hour_of_defeat(),
         arc_reactor(),
         avengers_under_siege(),
+        armor_wars(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -3877,6 +3878,71 @@ fn yellowjacket_heartless_marauder() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn armor_wars() -> CardDefinition {
+    let artifacts = || CardPredicate::card_type(CardType::Artifact);
+    let opponent = TargetSpec::opponent();
+    CardDefinition {
+        key: "msh.armor_wars",
+        scryfall_id: "11a13397-1d31-4257-87c2-a757a751c601",
+        printed: PrintedCharacteristics {
+            name: "Armor Wars".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::choose_one(vec![
+                        vec![
+                            Effect::draw_cards(
+                                ObjectSelector::each_you_control(artifacts()).count(),
+                            ),
+                            // "If you do": a draw of zero cards gives opponents nothing.
+                            Effect::If {
+                                condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                                then: vec![Effect::DrawCards {
+                                    who: PlayerSelector::EachOpponent,
+                                    count: 1.into(),
+                                }],
+                                otherwise: vec![],
+                            },
+                        ],
+                        vec![],
+                    ])],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
+                            CostSubject::spells(artifacts()),
+                            1,
+                        ))),
+                    )],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![on_target(
+                        opponent.clone(),
+                        vec![Effect::DealDamageToPlayer {
+                            player: PlayerSelector::Target(Box::new(opponent)),
+                            amount: EffectValue::Property {
+                                of: Box::new(ObjectSelector::each_you_control(artifacts())),
+                                property: ObjectProperty::ManaValue,
+                                aggregate: Aggregate::Max,
+                            },
+                            by: Some(ObjectSelector::This),
+                        }],
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} You may draw a card for each artifact you control. If you do, each opponent draws a card.\nII \u{2014} Artifact spells you cast this turn cost {1} less to cast.\nIII \u{2014} This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn avengers_under_siege() -> CardDefinition {

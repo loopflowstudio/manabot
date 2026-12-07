@@ -10000,3 +10000,29 @@ fn elektra_sneak_does_not_attack_a_planeswalker_that_left() {
     let combat = s.game().state.combat.as_ref().unwrap();
     assert_eq!(combat.defender(on_field[0]), None, "not attacking");
 }
+
+/// Chapter II records the discount on the player: it outlasts the Saga, covers
+/// artifact spells only, and ends at cleanup. Chapter I's optional draw gives
+/// opponents a card only if you drew (CR 608.2d).
+#[test]
+fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{castable, enter_and_settle},
+    };
+    let mut s = five_color_setup(&["Armor Wars", "Sol Ring", "Gray Ogre"]);
+    let before = (hand(&s, 0).len(), hand(&s, 1).len());
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    enter_and_settle(&mut s, "Armor Wars");
+    assert_eq!(hand(&s, 0).len(), before.0 + 1, "one artifact, one card");
+    assert_eq!(hand(&s, 1).len(), before.1 + 1, "opponents draw only if you did");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, ring), "Sol Ring costs {{1}} less");
+    assert!(!castable(&mut s, ogre), "nonartifact spells stay full price");
+}

@@ -152,6 +152,9 @@ pub enum Modification<N = i32> {
     /// flash (Scout's Warning). Playing a creature card ends every such record,
     /// even at ordinary timing.
     NextCreatureCastFlash,
+    /// Rules effect on a player: spells they cast are priced by this
+    /// modification while the record lasts (CR 601.2f).
+    SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// The affected stack spell can't be countered.
     CantBeCountered,
     /// Rules effect on a player: they skip every combat phase of their next
@@ -321,6 +324,7 @@ impl<N> Modification<N> {
             },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
+            Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
