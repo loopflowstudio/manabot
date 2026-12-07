@@ -1338,6 +1338,14 @@ impl Mana {
         self.classes.as_deref().map_or(&[], Vec::as_slice)
     }
 
+    fn amounts_by_class(&self) -> impl Iterator<Item = (Option<&ManaClass>, &[u8; 6])> {
+        std::iter::once((None, &self.mana)).chain(
+            self.classes()
+                .iter()
+                .map(|(class, amounts)| (Some(class), amounts)),
+        )
+    }
+
     /// This mana without `unit`'s own kind (its class and color): the mana
     /// that could pay in its place with different consequences, whether a
     /// rider, a restriction or the color spent and the color left over.
@@ -1581,12 +1589,10 @@ impl Mana {
             return Vec::new();
         };
         let mut result = Vec::new();
-        for (class, amounts) in std::iter::once((None, &self.mana)).chain(
-            self.classes()
-                .iter()
-                .filter(|(class, _)| class.allows(&cost.purpose))
-                .map(|(class, amounts)| (Some(class), amounts)),
-        ) {
+        for (class, amounts) in self.amounts_by_class() {
+            if class.is_some_and(|class| !class.allows(&cost.purpose)) {
+                continue;
+            }
             for color in allowed.iter() {
                 if amounts[color] == 0 {
                     continue;
@@ -1737,14 +1743,21 @@ struct PooledUnit {
 
 impl PooledUnit {
     fn mana(&self) -> Mana {
-        let mut amounts = [0; 6];
-        amounts[self.color as usize] = 1;
-        match &self.class {
-            Some(class) => Mana::of_class(class.clone(), amounts),
-            None => Mana {
-                mana: amounts,
-                ..Mana::default()
-            },
+        let mut mana = Mana::default();
+        *self.slot(&mut mana) = 1;
+        mana
+    }
+
+    fn spent(&self, purpose: &SpendingContext) -> SpentMana {
+        SpentMana {
+            color: self.color,
+            source: self.origin,
+            effect: self
+                .class
+                .as_ref()
+                .and_then(|class| class.effect.as_ref())
+                .filter(|effect| effect.applies(purpose))
+                .cloned(),
         }
     }
 
@@ -1870,12 +1883,7 @@ impl ManaPool {
 
     /// Add `mana` produced by `origin` (`None` for mana no object produced).
     pub fn add(&mut self, mana: &Mana, origin: Option<ManaOrigin>) {
-        let ordinary = std::iter::once((None, &mana.mana));
-        let classed = mana
-            .classes()
-            .iter()
-            .map(|(class, amounts)| (Some(class), amounts));
-        for (class, amounts) in ordinary.chain(classed) {
+        for (class, amounts) in mana.amounts_by_class() {
             for (color, &count) in amounts.iter().enumerate() {
                 if count > 0 {
                     self.add_units(
@@ -1906,15 +1914,7 @@ impl ManaPool {
     pub fn spend(&mut self, unit: &Mana, purpose: &SpendingContext) -> Vec<SpentMana> {
         self.mana.spend(unit);
         let mut spent = Vec::new();
-        let ordinary = std::iter::once((None, &unit.mana));
-        let classed = unit
-            .classes()
-            .iter()
-            .map(|(class, amounts)| (Some(class), amounts));
-        for (class, amounts) in ordinary.chain(classed) {
-            let effect = class
-                .and_then(|class| class.effect.as_ref())
-                .filter(|effect| effect.applies(purpose));
+        for (class, amounts) in unit.amounts_by_class() {
             for (color, &amount) in amounts.iter().enumerate() {
                 let mut left = amount;
                 while left > 0 {
@@ -1928,14 +1928,10 @@ impl ManaPool {
                         .expect("a pooled unit has an origin entry");
                     let (pooled, count) = &self.units.runs[run];
                     let take = left.min(*count);
-                    spent.extend(
-                        std::iter::repeat_with(|| SpentMana {
-                            color: pooled.color,
-                            source: pooled.origin,
-                            effect: effect.cloned(),
-                        })
-                        .take(usize::from(take)),
-                    );
+                    spent.extend(std::iter::repeat_n(
+                        pooled.spent(purpose),
+                        usize::from(take),
+                    ));
                     self.units.remove(run, take);
                     left -= take;
                 }
@@ -1968,16 +1964,7 @@ impl ManaPool {
         let run = self.units.run_at(index);
         let pooled = &self.units.runs[run].0;
         self.mana.spend(&pooled.mana());
-        let spent = SpentMana {
-            color: pooled.color,
-            source: pooled.origin,
-            effect: pooled
-                .class
-                .as_ref()
-                .and_then(|class| class.effect.as_ref())
-                .filter(|effect| effect.applies(purpose))
-                .cloned(),
-        };
+        let spent = pooled.spent(purpose);
         self.units.remove(run, 1);
         self.check();
         spent

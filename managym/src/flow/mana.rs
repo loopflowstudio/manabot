@@ -6399,16 +6399,17 @@ impl Game {
     /// Produce the source's own mana, then resolve its bonuses on the tapped board.
     fn produce_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> Option<Box<Decision>> {
         let permanent = tap.permanent;
-        let activation = tap.activated_index;
-        let prescaled = tap.output.is_some();
-        let mut produced = tap
-            .output
-            .unwrap_or_else(|| fixed_output(&self.characteristics(permanent)));
+        // Read fixed abilities on the untapped board. A chosen mode already
+        // carries the replacement-adjusted output from the payment witness.
+        let (mut produced, ability_index) = match tap.activation {
+            Some((index, output)) => (output, Some(index)),
+            None => (fixed_output(&self.characteristics(permanent)), None),
+        };
         let source = self
             .permanent_object(permanent)
             .expect("an automatic mana source is on the battlefield");
         if self.ability_coverage.is_some() {
-            if let Some(index) = activation {
+            if let Some(index) = ability_index {
                 let key = self
                     .layer_view(permanent)
                     .activated_abilities
@@ -6427,8 +6428,7 @@ impl Game {
         self.emit_ability_activated(player, source);
         let origin = self.mana_origin(source);
         let tapped = self.tapped_for_mana(player, permanent);
-        // A witness's activation output already carries the multiplier.
-        if !prescaled {
+        if ability_index.is_none() {
             produced.scale(tapped.multiplier);
         }
         self.state
@@ -6853,7 +6853,7 @@ impl Game {
             });
             let index = positions[&permanent];
             let source = &model.sources[index];
-            let (output, activated_index) = match step {
+            let activation = match step {
                 PaymentStep::Activate(_, ability) => {
                     let (Some(PaymentStep::Spend), Some(PaymentStep::Output(mode))) =
                         (steps.next(), steps.next())
@@ -6864,16 +6864,15 @@ impl Game {
                         .abilities
                         .iter()
                         .find(|a| a.kind == ManaActivationKind::Activated(ability))?;
-                    (Some(activation.outputs[mode].clone()), Some(ability))
+                    Some((ability, activation.outputs[mode].clone()))
                 }
-                _ => (None, None),
+                _ => None,
             };
             taps.push((
                 index,
                 AutomaticTap {
                     permanent,
-                    output,
-                    activated_index,
+                    activation,
                 },
             ));
         }
@@ -6886,8 +6885,9 @@ impl Game {
             index: usize,
             tap: &'a AutomaticTap,
         ) -> &'a Mana {
-            tap.output
+            tap.activation
                 .as_ref()
+                .map(|(_, mana)| mana)
                 .unwrap_or_else(|| sources[index].fixed.as_ref().unwrap())
         }
         let mut produced = pool;
@@ -7534,11 +7534,10 @@ fn same_spend_effects(a: &Mana, b: &Mana) -> bool {
 }
 
 /// Fixed sources derive their output from their characteristics. A simple
-/// choice-output activation carries the specific printed mode the payer chose.
+/// choice-output activation carries its ability index and the chosen mana.
 struct AutomaticTap {
     permanent: PermanentId,
-    output: Option<Mana>,
-    activated_index: Option<usize>,
+    activation: Option<(usize, Mana)>,
 }
 
 fn automatic_bonus_choice() -> AgentError {
@@ -7549,8 +7548,7 @@ impl AutomaticTap {
     fn fixed(permanent: PermanentId) -> Self {
         Self {
             permanent,
-            output: None,
-            activated_index: None,
+            activation: None,
         }
     }
 }

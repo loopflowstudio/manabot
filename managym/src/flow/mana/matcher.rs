@@ -87,6 +87,7 @@ impl TapSupply {
     fn from_source<'a>(
         source: &ManaSource,
         abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
+        payment_pool: Option<&mut Cow<'_, Mana>>,
     ) -> Self {
         let mut supply = Self {
             convoke: source.convoke_colors,
@@ -94,22 +95,41 @@ impl TapSupply {
             waterbend: source.waterbend,
             ..Self::default()
         };
+        let abilities = abilities.filter(|ability| ability.tap_source);
+        let proving_payment = payment_pool.is_some();
         if let Some(fixed) = &source.fixed {
-            supply.include_output(fixed);
+            match (fixed.total(), payment_pool) {
+                (1, _) => supply.include_colors(fixed),
+                // Committing the bundle gives up every other use of this tap.
+                (2.., Some(pool)) => {
+                    pool.to_mut().add(fixed);
+                    return Self {
+                        incomplete: source.waterbend
+                            || source.keyword
+                            || !source.convoke_colors.is_empty()
+                            || abilities.clone().next().is_some(),
+                        ..Self::default()
+                    };
+                }
+                _ => supply.incomplete = true,
+            }
         }
         let mut filters = false;
-        let abilities = abilities.filter(|ability| ability.tap_source);
         for ability in abilities.clone() {
-            if fixed_fee_unit_tap(ability) {
-                if ability.cost.mana_value == 0 {
-                    for output in ability.outputs.iter() {
-                        supply.include_output(output);
-                    }
-                } else {
-                    filters = true;
-                }
-            } else {
+            if !fixed_fee_tap(ability) {
                 supply.incomplete = true;
+                continue;
+            }
+            let single_unit = ability.outputs.iter().all(|out| out.total() == 1);
+            supply.incomplete |= !single_unit;
+            if ability.cost.mana_value > 0 {
+                filters = true;
+            } else if single_unit || proving_payment {
+                // One unit of any free mode suffices for a proof. An ordered
+                // witness can only use modes it can execute as single units.
+                for output in ability.outputs.iter() {
+                    supply.include_colors(output);
+                }
             }
         }
         supply.restricted.sort_unstable();
@@ -117,7 +137,7 @@ impl TapSupply {
         if filters && !supply.incomplete {
             // Taking the free alternative leaves the fee unspent and offers
             // the same unit from the same tap, without a later output stage.
-            supply.incomplete = abilities.filter(|a| fixed_fee_unit_tap(a)).any(|a| {
+            supply.incomplete = abilities.filter(|a| a.cost.mana_value > 0).any(|a| {
                 a.outputs.iter().any(|output| {
                     let unit = Unit::from_output(output).unwrap();
                     !supply.ordinary.contains(unit.color)
@@ -128,53 +148,15 @@ impl TapSupply {
         supply
     }
 
-    /// An affordability proof can commit a fixed bundle in full, giving up
-    /// every other use of its tap. It can also promise one unit from any free
-    /// mode. Neither choice prescribes the taps in a real payment.
-    fn for_payment<'a>(
-        source: &ManaSource,
-        abilities: impl Iterator<Item = &'a ManaActivation> + Clone,
-        pool: &mut Cow<'_, Mana>,
-    ) -> Self {
-        if let Some(fixed) = source.fixed.as_ref().filter(|out| out.total() > 1) {
-            pool.to_mut().add(fixed);
-            return Self {
-                incomplete: source.waterbend
-                    || source.keyword
-                    || !source.convoke_colors.is_empty()
-                    || abilities.clone().any(|a| a.tap_source),
-                ..Self::default()
-            };
-        }
-        let mut supply = Self::from_source(source, abilities.clone());
-        if supply.incomplete {
-            for ability in abilities.filter(|a| a.cost.mana_value == 0 && fixed_fee_tap(a)) {
-                for (color, restriction, _) in ability.outputs.iter().flat_map(pooled_units) {
-                    supply.include_unit(Unit {
-                        color,
-                        restriction: restriction.cloned(),
-                    });
-                }
+    fn include_colors(&mut self, output: &Mana) {
+        for (color, restriction, _) in pooled_units(output) {
+            match restriction {
+                None => self.ordinary.insert(ManaTypeSet::bit(color)),
+                Some(_) => self.restricted.push(Unit {
+                    color,
+                    restriction: restriction.cloned(),
+                }),
             }
-            supply.restricted.sort_unstable();
-            supply.restricted.dedup();
-        }
-        supply
-    }
-
-    fn include_unit(&mut self, unit: Unit) {
-        if unit.restriction.is_none() {
-            self.ordinary.insert(ManaTypeSet::bit(unit.color));
-        } else {
-            self.restricted.push(unit);
-        }
-    }
-
-    fn include_output(&mut self, output: &Mana) {
-        if let Some(unit) = Unit::from_output(output) {
-            self.include_unit(unit);
-        } else {
-            self.incomplete = true;
         }
     }
 
@@ -278,7 +260,7 @@ impl SupplyIndex {
     where
         A: Iterator<Item = &'a ManaActivation> + Clone,
     {
-        Self::build(sources, TapSupply::from_source)
+        Self::build(sources, None)
     }
 
     /// This projection has no reserved or counted tap candidates. Fold fixed
@@ -292,15 +274,13 @@ impl SupplyIndex {
         A: Iterator<Item = &'a ManaActivation> + Clone,
     {
         let mut pool = Cow::Borrowed(pool);
-        let index = Self::build(sources, |source, abilities| {
-            TapSupply::for_payment(source, abilities, &mut pool)
-        });
+        let index = Self::build(sources, Some(&mut pool));
         index.payable(&pool, demand, [None; 3], None)
     }
 
     fn build<'a, A>(
         sources: impl Iterator<Item = (&'a ManaSource, bool, A)>,
-        mut tap_supply: impl FnMut(&ManaSource, A) -> TapSupply,
+        mut payment_pool: Option<&mut Cow<'_, Mana>>,
     ) -> Self
     where
         A: Iterator<Item = &'a ManaActivation> + Clone,
@@ -326,7 +306,7 @@ impl SupplyIndex {
             if !keep_tap || !source.untapped {
                 continue;
             }
-            let supply = tap_supply(source, abilities);
+            let supply = TapSupply::from_source(source, abilities, payment_pool.as_deref_mut());
             let next = groups.len();
             let (class, count) = groups.entry(supply).or_insert((next, 0));
             *count += 1;
