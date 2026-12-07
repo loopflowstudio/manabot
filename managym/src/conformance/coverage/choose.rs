@@ -66,12 +66,15 @@ struct ChoiceContext<'a> {
     combat: bool,
     defending: bool,
     attack_with_host: bool,
+    sacrifice_host: bool,
     on_board: Option<(PermanentId, ObjectId)>,
     graveyard_source: Option<ObjectId>,
     host: Option<PermanentId>,
     crew_partner: Option<(PermanentId, ObjectId)>,
     crew_attack: bool,
     paying_crew: Option<PermanentId>,
+    paying_sacrifice: bool,
+    sacrificing_for: Option<PermanentId>,
     large_board: bool,
     entry_source: Option<ObjectId>,
 }
@@ -98,12 +101,15 @@ impl<'a> ChoiceContext<'a> {
             combat: false,
             defending: false,
             attack_with_host: false,
+            sacrifice_host: false,
             on_board: None,
             graveyard_source: None,
             host: None,
             crew_partner: None,
             crew_attack: false,
             paying_crew: None,
+            paying_sacrifice: false,
+            sacrificing_for: None,
             large_board: false,
             entry_source: None,
         };
@@ -116,46 +122,37 @@ impl<'a> ChoiceContext<'a> {
             ActionSpaceKind::DeclareAttacker | ActionSpaceKind::DeclareBlocker
         );
         ctx.attack_with_host = followup.is_some() && ctx.has_need(Need::AttackWithHost);
+        ctx.sacrifice_host = followup.is_some() && ctx.has_need(Need::SacrificeHost);
         ctx.combat = combat_decision && (ctx.attack_with_host || ctx.has_need(Need::Combat));
         ctx.defending = followup.is_some() && combat_decision && ctx.has_need(Need::Defend);
-        if ctx.player && followup.is_some() {
-            ctx.paying_crew = game.paying().and_then(|(_, payment, component)| {
-                match (&payment.operation, component) {
-                    (
-                        Operation::Activation {
-                            source: ActivationSource::Permanent(vehicle),
-                            ..
-                        },
-                        CostComponent::TapPower {
-                            toward: Toward::Crew,
-                            ..
-                        },
-                    ) => Some(*vehicle),
-                    _ => None,
+        if let Some((_, payment, cost)) = game.paying() {
+            let source = match payment.operation {
+                Operation::Activation {
+                    source: ActivationSource::Permanent(source),
+                    ..
+                } if ctx.player && followup.is_some() => Some(source),
+                _ => None,
+            };
+            match cost {
+                CostComponent::TapPower {
+                    toward: Toward::Crew,
+                    ..
+                } => ctx.paying_crew = source,
+                CostComponent::Sacrifice(..) => {
+                    ctx.paying_sacrifice = true;
+                    ctx.sacrificing_for = source;
                 }
-            });
+                _ => {}
+            }
         }
         if (ctx.priority && (ctx.player || followup.is_some()))
             || ctx.combat
             || ctx.defending
             || (ctx.choose_target && followup.is_some())
             || ctx.paying_crew.is_some()
-            || (ctx.player
-                && followup.is_some()
-                && space.kind == ActionSpaceKind::LookAndSelect
-                && game.paying().is_some_and(|(_, payment, component)| {
-                    matches!(
-                        (&payment.operation, component),
-                        (
-                            Operation::Activation {
-                                source: ActivationSource::Permanent(_),
-                                ..
-                            },
-                            CostComponent::Sacrifice(..)
-                        )
-                    )
-                })
-                && ctx.has_need(Need::SacrificeHost))
+            || (space.kind == ActionSpaceKind::LookAndSelect
+                && ctx.sacrificing_for.is_some()
+                && ctx.sacrifice_host)
         {
             let own_board = game.battlefield_permanents(PlayerId(0));
             ctx.on_board = own_board.iter().find_map(|&permanent| {
@@ -295,6 +292,7 @@ impl<'a> ChoiceContext<'a> {
     fn combat_source(&self) -> Option<PermanentId> {
         self.host.or(self.on_board.map(|(permanent, _)| permanent))
     }
+
     fn enters_for_source(&self, object: ObjectId, via_spell: bool) -> bool {
         self.entry_source.is_some_and(|source| {
             self.active_needs().any(|need| {
@@ -438,24 +436,18 @@ impl Offers {
     }
 }
 
-struct Host<'a> {
-    outlet: Option<&'a Need>,
+struct Host {
     exercise_host: bool,
     targeting_host: bool,
     can_sacrifice_host: bool,
     host_to_pay: Option<PermanentId>,
 }
 
-impl<'a> Host<'a> {
-    fn from_ctx(ctx: &ChoiceContext<'a>) -> Self {
+impl Host {
+    fn from_ctx(ctx: &ChoiceContext<'_>) -> Self {
         let game = ctx.game;
-        let outlet = ctx.followup.and_then(|_| {
-            ctx.active_needs()
-                .find(|need| **need == Need::SacrificeHost)
-        });
-        let exercise_host = ctx.attack_with_host || outlet.is_some();
-        let mut host = Self {
-            outlet,
+        let exercise_host = ctx.attack_with_host || ctx.sacrifice_host;
+        Self {
             exercise_host,
             targeting_host: ctx.player
                 && ctx.choose_target
@@ -463,31 +455,29 @@ impl<'a> Host<'a> {
                 && matches!(&game.pending_choice, Some(PendingChoice::ChooseTargets { targeting, .. })
                     if ctx.is_card(targeting.object)
                         && targeting.cast.spell(&game.state[targeting.object]).has_subtype("Aura")),
-            can_sacrifice_host: outlet.is_some()
+            can_sacrifice_host: ctx.sacrifice_host
                 && ctx.host.is_some_and(|host| {
                     game.state.permanents[host]
                         .as_ref()
                         .is_some_and(|row| row.controller == PlayerId(0))
                 }),
-            host_to_pay: None,
-        };
-        host.host_to_pay = ctx.host.filter(|_| {
-            outlet.is_some()
-                && ctx.player
-                && game.paying().is_some_and(|(_, payment, component)| {
-                    matches!((&payment.operation, component), (Operation::Activation {
-                        source: ActivationSource::Permanent(outlet), ..
-                    }, CostComponent::Sacrifice(..)) if host.sacrifice_outlet(ctx, *outlet))
-                })
-        });
-        host
+            host_to_pay: ctx.host.filter(|_| {
+                ctx.sacrifice_host
+                    && ctx
+                        .sacrificing_for
+                        .is_some_and(|permanent| Self::sacrifice_outlet(ctx, permanent))
+            }),
+        }
     }
 
-    fn sacrifice_outlet(&self, ctx: &ChoiceContext<'_>, permanent: PermanentId) -> bool {
-        self.outlet.is_some_and(|need| {
-            ctx.game.permanent_object(permanent).is_some_and(|object| {
-                ctx.matches_prop(need, PlayerId(0), ZoneType::Battlefield, object)
-            })
+    fn sacrifice_outlet(ctx: &ChoiceContext<'_>, permanent: PermanentId) -> bool {
+        ctx.game.permanent_object(permanent).is_some_and(|object| {
+            ctx.matches_prop(
+                &Need::SacrificeHost,
+                PlayerId(0),
+                ZoneType::Battlefield,
+                object,
+            )
         })
     }
 }
@@ -726,7 +716,6 @@ impl Walker {
 struct Deaths {
     wants_fodder: bool,
     wants_creature_deaths: bool,
-    paying_sacrifice: bool,
     sacrifice_source: bool,
     exploiting: bool,
 }
@@ -734,8 +723,6 @@ struct Deaths {
 impl Deaths {
     fn from_ctx(ctx: &ChoiceContext<'_>) -> Self {
         let game = ctx.game;
-        let paying_sacrifice = matches!(&game.pending_choice, Some(PendingChoice::Pay { payment, .. })
-            if matches!(payment.owed.first(), Some(CostComponent::Sacrifice(..))));
         Self {
             wants_fodder: ctx.followup == Some(ZoneType::Battlefield)
                 && ctx.priority
@@ -750,10 +737,9 @@ impl Deaths {
                         && (ctx.followup == Some(ZoneType::Battlefield) || ctx.in_graveyard(key))
                 })
             },
-            paying_sacrifice,
             sacrifice_source: ctx.followup == Some(ZoneType::Battlefield)
                 && ctx.player
-                && paying_sacrifice
+                && ctx.paying_sacrifice
                 && ctx.has_need(Need::SacrificeSource),
             exploiting: ctx.player
                 && ctx.followup.is_some()
@@ -904,7 +890,7 @@ struct Chooser<'a> {
     ctx: ChoiceContext<'a>,
     wait: Wait<'a>,
     offers: Offers,
-    host: Host<'a>,
+    host: Host,
     life: Life,
     combat: Combat,
     cast_props: CastProps,
@@ -943,8 +929,10 @@ impl<'a> Chooser<'a> {
             Action::PlayLand {
                 object, profile, ..
             } => self.score_land(object, profile),
-            Action::Foretell { object, .. } | Action::TurnFaceUp { object, .. } => {
-                self.score_card_play(object)
+            Action::Foretell { object, .. } | Action::TurnFaceUp { object, .. }
+                if self.ctx.player && self.ctx.is_card(object) =>
+            {
+                self.score_tested_card(false)
             }
             Action::ActivateAbility {
                 permanent,
@@ -1034,13 +1022,7 @@ impl<'a> Chooser<'a> {
             return if ctx.on_board.is_some() { 5 } else { -1 };
         }
         if own_card {
-            return if self.offers.wants_inset && !inset {
-                -2
-            } else if inset {
-                4
-            } else {
-                6
-            };
+            return self.score_tested_card(inset);
         }
         if Life::burn_opponent(ctx, object) {
             return 6;
@@ -1099,7 +1081,7 @@ impl<'a> Chooser<'a> {
             if self.offers.wants_back && profile == SpellProfile::BackFace {
                 return 8;
             }
-            return if self.offers.wants_inset { -2 } else { 6 };
+            return self.score_tested_card(false);
         }
         if ctx.enters_for_source(object, false) {
             return 4;
@@ -1110,15 +1092,13 @@ impl<'a> Chooser<'a> {
         0
     }
 
-    fn score_card_play(&self, object: ObjectId) -> i32 {
-        if self.ctx.player && self.ctx.is_card(object) {
-            if self.offers.wants_inset {
-                -2
-            } else {
-                6
-            }
+    fn score_tested_card(&self, inset: bool) -> i32 {
+        if inset {
+            4
+        } else if self.offers.wants_inset {
+            -2
         } else {
-            0
+            6
         }
     }
 
@@ -1129,7 +1109,7 @@ impl<'a> Chooser<'a> {
             return 8;
         }
         if ctx.player && ctx.followup.is_some() && game.state.stack_objects.is_empty() {
-            if self.host.can_sacrifice_host && self.host.sacrifice_outlet(ctx, permanent) {
+            if self.host.can_sacrifice_host && Host::sacrifice_outlet(ctx, permanent) {
                 return 7;
             }
             if self.life.wants_food
@@ -1298,7 +1278,7 @@ impl<'a> Chooser<'a> {
             }
         }
         if self.deaths.wants_creature_deaths
-            && self.deaths.paying_sacrifice
+            && ctx.paying_sacrifice
             && ctx
                 .pack
                 .definition(ctx.game.state[object].definition_id)
@@ -1330,25 +1310,18 @@ impl<'a> Chooser<'a> {
         if (!ctx.player && ctx.defending) || (ctx.player && self.combat.raid) {
             return 3;
         }
-        if ctx.player && ctx.combat {
-            if self.combat.attacking_source.is_some_and(|tested| {
+        if ctx.player
+            && ctx.combat
+            && self.combat.attacking_source.is_some_and(|tested| {
                 tested == permanent
                     || (self.combat.training
                         && ctx.game.characteristics(permanent).power
                             > ctx.game.characteristics(tested).power)
-            }) {
-                return 3;
-            }
-            return if ctx.attack_with_host { -1 } else { 0 };
-        }
-        if ctx.attack_with_host
-            || ((ctx.followup == Some(ZoneType::Battlefield) || self.offers.wants_mana)
-                && !ctx.combat
-                && !ctx.defending)
+            })
         {
-            return -1;
+            return 3;
         }
-        0
+        self.default_combat_score()
     }
 
     fn score_blocker(&self, blocker: PermanentId, attacker: PermanentId) -> i32 {
@@ -1361,14 +1334,20 @@ impl<'a> Chooser<'a> {
         {
             return -1;
         }
+        self.default_combat_score()
+    }
+
+    fn default_combat_score(&self) -> i32 {
+        let ctx = &self.ctx;
         if ctx.attack_with_host
             || ((ctx.followup == Some(ZoneType::Battlefield) || self.offers.wants_mana)
                 && !ctx.combat
                 && !ctx.defending)
         {
-            return -1;
+            -1
+        } else {
+            0
         }
-        0
     }
 }
 
