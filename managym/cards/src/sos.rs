@@ -2862,6 +2862,8 @@ fn tenured_concocter() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::Opponent,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::choose_one(vec![

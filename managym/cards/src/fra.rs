@@ -8818,6 +8818,8 @@ fn ruric_thar_biomagus() -> CardDefinition {
                         subject: TriggerSubject::This,
                         by: Actor::Opponent,
                         spell: None,
+                        players: false,
+                        abilities_only: false,
                     },
                     intervening_if: None,
                     program: vec![Effect::draw_cards(1.into())].into(),

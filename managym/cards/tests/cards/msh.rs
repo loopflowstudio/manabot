@@ -7475,3 +7475,51 @@ fn iron_man_does_not_draw_when_no_artifact_entered_this_turn() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
 }
+
+/// An opposing creature that dealt damage this turn, for Red Guardian's
+/// enters trigger to target (an ability that targets a permanent).
+fn damage_dealer(s: &mut crate::support::game::Scenario) -> PermanentId {
+    let dealer = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let history = &mut s.game_mut().state.permanents[dealer]
+        .as_mut()
+        .unwrap()
+        .damage_history;
+    assert!(history.record_dealt());
+    dealer
+}
+
+#[test]
+fn loki_draws_when_an_ability_you_control_targets_and_only_once_each_turn() {
+    use crate::support::{game::five_color_setup, play::enter_until_target};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Loki, God of Mischief", "Red Guardian, Super-Soldier", "Red Guardian, Super-Soldier", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Loki, God of Mischief");
+    let first = damage_dealer(&mut s);
+    let second = damage_dealer(&mut s);
+    damage_dealer(&mut s); // two legal targets keep the second prompt live
+    let before = crate::support::inspect::hand(&s, 0).len();
+    let guardian = enter_until_target(&mut s, "Red Guardian, Super-Soldier");
+    assert!(s.choose_target(Target::Permanent(first)));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    crate::support::game::move_card(&mut s, guardian, managym::state::zone::ZoneType::Graveyard); // legend rule would interpose
+    settle(&mut s);
+    enter_until_target(&mut s, "Red Guardian, Super-Soldier");
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1, "once each turn");
+}
+
+#[test]
+fn loki_ignores_a_spell_you_control_that_targets() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Loki, God of Mischief", "Gray Ogre", "Take Up the Shield"]);
+    s.force_permanent_on_battlefield(0, "Loki, God of Mischief");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = crate::support::inspect::hand(&s, 0).len();
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
+}

@@ -130,6 +130,8 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 subject: TriggerSubject::This,
                 by: crate::state::ability::Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             }
         ) =>
         {

@@ -80,6 +80,8 @@ impl Ability {
                 subject: TriggerSubject::This,
                 by: Actor::Opponent,
                 spell: None,
+                players: false,
+                abilities_only: false,
             },
             program: vec![Effect::CounterUnlessPays {
                 x: None,
@@ -601,6 +603,13 @@ pub enum TriggerCondition {
         by: Actor,
         #[serde(skip_serializing_if = "Option::is_none")]
         spell: Option<CardPredicate>,
+        /// "Whenever a player or permanent becomes the target": players
+        /// are targets too, whichever player (CR 115.1).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
+        /// Only an ability on the stack matches, never a spell.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        abilities_only: bool,
     },
     /// "Whenever a creature you control attacking causes a triggered ability
     /// of that creature to trigger": that ability, once on the stack, is the

@@ -363,7 +363,14 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
-        TriggerCondition::BecomesTargeted { .. } => EventKinds::of(EventKind::PermanentTargeted),
+        TriggerCondition::BecomesTargeted { players, .. } => {
+            let permanents = EventKinds::of(EventKind::PermanentTargeted);
+            if *players {
+                permanents | EventKinds::of(EventKind::PlayerTargeted)
+            } else {
+                permanents
+            }
+        }
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
             EventKinds::of(EventKind::AbilityTriggered)
@@ -1975,7 +1982,9 @@ impl Game {
             TriggerMember::Event | TriggerMember::AttackBatch(_) | TriggerMember::Cards(_) => {}
         }
         match event {
-            GameEvent::PermanentTargeted { by, .. } => Some(*by),
+            GameEvent::PermanentTargeted { by, .. } | GameEvent::PlayerTargeted { by, .. } => {
+                Some(*by)
+            }
             GameEvent::Crews { vehicle, .. } if reads_triggering => {
                 Some(Target::Permanent(*vehicle))
             }
@@ -3417,7 +3426,30 @@ impl Game {
                 *permanent,
             ),
             (
-                TriggerCondition::BecomesTargeted { subject, by, spell },
+                TriggerCondition::BecomesTargeted {
+                    by,
+                    players: true,
+                    abilities_only,
+                    spell: None,
+                    ..
+                },
+                GameEvent::PlayerTargeted {
+                    by: targeting,
+                    by_controller,
+                    ..
+                },
+            ) => {
+                by.includes(source_controller, *by_controller)
+                    && (!*abilities_only || matches!(targeting, Target::StackAbility(_)))
+            }
+            (
+                TriggerCondition::BecomesTargeted {
+                    subject,
+                    by,
+                    spell,
+                    abilities_only,
+                    ..
+                },
                 GameEvent::PermanentTargeted {
                     permanent,
                     by: targeting,
@@ -3425,6 +3457,7 @@ impl Game {
                 },
             ) => {
                 by.includes(source_controller, *by_controller)
+                    && (!*abilities_only || matches!(targeting, Target::StackAbility(_)))
                     && spell.as_ref().is_none_or(|predicate| match targeting {
                         Target::StackSpell(object) => self.object_matches_predicate(
                             *object,

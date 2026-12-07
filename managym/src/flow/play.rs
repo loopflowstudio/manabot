@@ -2338,12 +2338,18 @@ impl Game {
             if !notified.insert(*target) {
                 continue;
             }
-            if let Target::Permanent(permanent) = *target {
-                self.emit(GameEvent::PermanentTargeted {
+            match *target {
+                Target::Permanent(permanent) => self.emit(GameEvent::PermanentTargeted {
                     permanent,
                     by,
                     by_controller,
-                });
+                }),
+                Target::Player(player) => self.emit(GameEvent::PlayerTargeted {
+                    player,
+                    by,
+                    by_controller,
+                }),
+                _ => {}
             }
         }
     }

@@ -1054,6 +1054,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*permanent);
                 self.mark_target(*by);
             }
+            GameEvent::PlayerTargeted { by, .. } => self.mark_target(*by),
             GameEvent::AttackersDeclared {
                 player: _,
                 attackers,

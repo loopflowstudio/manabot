@@ -4973,6 +4973,7 @@ fn events_cards() -> Vec<CardDefinition> {
         beast_erudite_aerialist(),
         justice_vance_astrovik(),
         kid_loki(),
+        loki_god_of_mischief(),
         red_guardian_super_soldier(),
         captain_america_living_legend(),
         avengers_assemble(),
@@ -5438,6 +5439,33 @@ fn kid_loki() -> CardDefinition {
             })],
             abilities: vec![Ability::on_second_draw(vec![plus_one(ObjectSelector::This)])],
             text_box: "Each creature you control that you've put one or more +1/+1 counters on this turn has hexproof.\nWhenever you draw your second card each turn, put a +1/+1 counter on Kid Loki.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn loki_god_of_mischief() -> CardDefinition {
+    legendary_creature(
+        "msh.loki_god_of_mischief",
+        "236c437f-ee9d-4145-a4db-b665908089cf",
+        "Loki, God of Mischief",
+        "{1}{U}",
+        &["God", "Sorcerer", "Villain"],
+        (2, 1),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::BecomesTargeted {
+                        subject: TriggerSubject::any(CardPredicate::permanent()),
+                        by: Actor::You,
+                        spell: None,
+                        players: true,
+                        abilities_only: true,
+                    }),
+                },
+                vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            )],
+            text_box: "Whenever a player or permanent becomes the target of an ability you control, draw a card. This ability triggers only once each turn.".into(),
             ..Default::default()
         },
     )

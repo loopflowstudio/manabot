@@ -1900,6 +1900,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: this(),
             by: Actor::You,
             spell: Some(CardPredicate::subtype("Aura")),
+            players: false,
+            abilities_only: false,
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,

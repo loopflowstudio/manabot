@@ -233,6 +233,12 @@ pub enum GameEvent {
         by: Target,
         by_controller: PlayerId,
     },
+    /// A player became the target of a spell or ability (CR 115.1).
+    PlayerTargeted {
+        player: PlayerId,
+        by: Target,
+        by_controller: PlayerId,
+    },
     /// The declare-attackers turn-based action completed with one or more
     /// attackers (CR 508.1 — attack triggers fire on the whole batch).
     AttackersDeclared {
@@ -445,6 +451,7 @@ pub enum EventKind {
     CardDrawn,
     PermanentTapped,
     PermanentTargeted,
+    PlayerTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -523,6 +530,7 @@ impl GameEvent {
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
+            GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,

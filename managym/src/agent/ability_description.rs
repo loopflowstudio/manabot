@@ -434,9 +434,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
         TriggerCondition::TappedForMana { subject } => {
             format!("When {} is tapped for mana", subject_description(subject, attached))
         }
-        TriggerCondition::BecomesTargeted { subject, by, spell } => {
+        TriggerCondition::BecomesTargeted { subject, by, spell, players, abilities_only } => {
             let targeting = spell.as_ref().map_or_else(
-                || "spell or ability".to_string(),
+                || if *abilities_only { "ability" } else { "spell or ability" }.to_string(),
                 |predicate| predicate_description(predicate, "spell"),
             );
             let controlled = match by {
@@ -444,9 +444,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 Actor::Opponent => " an opponent controls",
                 Actor::AnyPlayer => "",
             };
+            let subject = if *players {
+                format!("a player or {}", subject_description(subject, attached))
+            } else {
+                subject_description(subject, attached)
+            };
             format!(
                 "When {} becomes the target of {}{controlled}",
-                subject_description(subject, attached),
+                subject,
                 with_indefinite_article(&targeting)
             )
         }
