@@ -10801,6 +10801,32 @@ fn mighty_thor_flickers_on_attack_and_draws_for_equipment() {
     assert!(tapped(&s, back[0]));
 }
 
+/// The Mighty Thor's flicker targets nontoken permanents only: a creature
+/// token is never offered, and survives the attack trigger.
+#[test]
+fn mighty_thor_cannot_flicker_a_token() {
+    use crate::support::play::{attack_with, pass_until};
+    let mut s = five_color_setup(&["The Mighty Thor, Jane Foster"]);
+    let thor = s.force_permanent_on_battlefield(0, "The Mighty Thor, Jane Foster");
+    let token = s
+        .game_mut()
+        .create_token("token.insect_1_1_g", PlayerId(1))
+        .unwrap();
+    ready(&mut s, thor);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, thor);
+    let name = s.game().characteristics(token).name.clone();
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == token
+        )),
+        "a token is not a legal flicker target"
+    );
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, &name), vec![token]);
+}
+
 /// Shuri makes artifact spells cost {1} less, and copies one artifact onto
 /// another until end of turn.
 #[test]
