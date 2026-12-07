@@ -10265,3 +10265,60 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
     assert_eq!(run(4, 4), Some((4, true)), "graveyard only");
     assert_eq!(run(3, 0), None, "mana value 4 is above X = 3");
 }
+
+/// Winter Soldier returns from the graveyard with a finality counter and may
+/// then take an Equipment; declining leaves it unequipped.
+#[test]
+fn winter_soldier_returns_with_finality_and_may_attach_equipment() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{counters_of, permanent, permanent_of, now},
+        play::{activate_card, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+    let run = |attach: bool| {
+        let mut s = five_color_setup(&["Winter Soldier, Icy Assassin", "Colossus Hammer"]);
+        let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+        let soldier = plant_in_graveyard(&mut s, 0, "Winter Soldier, Icy Assassin");
+        activate_card(&mut s, soldier, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            choose(&mut s, |a| {
+                if attach {
+                    matches!(a, Action::SelectCard { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+        }
+        settle(&mut s);
+        let back = permanent_of(&s, now(&s, soldier)).expect("soldier returned");
+        (
+            counters_of(&s, back, CounterKind::Finality),
+            permanent(&s, hammer).attached_to.is_some(),
+            s.game().characteristics(back).power,
+        )
+    };
+    let (finality, attached, equipped_power) = run(true);
+    let (finality_bare, attached_bare, bare_power) = run(false);
+    assert_eq!((finality, attached), (1, true));
+    assert_eq!((finality_bare, attached_bare), (1, false));
+    assert_eq!(bare_power, 2);
+    // Colossus Hammer's own bonus plus Winter Soldier's +2/+0 per Equipment.
+    assert!(equipped_power >= 4, "equipped power {equipped_power}");
+}
+
+/// The Ten Rings sets maximum hand size to ten and refills the hand at the
+/// beginning of your end step, but draws nothing at ten or more cards.
+#[test]
+fn the_ten_rings_refills_hand_to_ten_at_end_step() {
+    use crate::support::inspect::hand;
+    let mut s = five_color_unfunded_setup(&["The Ten Rings", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "The Ten Rings");
+    let before = hand(&s, 0).len();
+    assert!(before < 10);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 10);
+}

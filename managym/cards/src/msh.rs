@@ -3,10 +3,10 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom,
+        Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
         EntryCounters, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
         TurnStep, WhenKicked, Whose,
     },
@@ -18,7 +18,7 @@ use managym_state::{
         StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
@@ -73,6 +73,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         undercover_skrull(),
         white_widow_free_agent(),
         vision_quest(),
+        winter_soldier_icy_assassin(),
+        the_ten_rings(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -7935,6 +7937,105 @@ fn vision_quest() -> CardDefinition {
             types: sorcery(),
             spell_effects: vec![library_then_graveyard],
             text_box: "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn winter_soldier_icy_assassin() -> CardDefinition {
+    let equipment = CardPredicate::subtype("Equipment");
+    legendary_creature(
+        "msh.winter_soldier_icy_assassin",
+        "ebf71ffc-6e3e-4ca0-a84a-3c1ebd2b64b1",
+        "Winter Soldier, Icy Assassin",
+        "{W}{B}",
+        &["Human", "Assassin", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Menace]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: EffectValue::Arithmetic {
+                        op: ArithmeticOp::Mul,
+                        left: Box::new(
+                            ObjectSelector::AttachedTo(Box::new(ObjectSelector::This))
+                                .matching(equipment.clone())
+                                .count(),
+                        ),
+                        right: Box::new(2.into()),
+                    },
+                    toughness: 0.into(),
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{W}{B}"),
+                effects: vec![
+                    Effect::Move {
+                        unrevealed: false,
+                        face_down: false,
+                        what: ObjectSelector::This,
+                        to: ZoneType::Battlefield,
+                        tapped: false,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: Some(CounterKind::Finality.into()),
+                        entry_modifications: Vec::new(),
+                        linked: None,
+                        attach_to: None,
+                        library_end: None,
+                    },
+                    Effect::Attach {
+                        attachment: ObjectSelector::chosen(equipment),
+                        what: ObjectSelector::Moved,
+                        optional: true,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "Vigilance, menace\nWinter Soldier gets +2/+0 for each Equipment attached to him.\n{3}{W}{B}: Return this card from your graveyard to the battlefield with a finality counter on him. Then you may attach an Equipment you control to him. (If a creature with a finality counter on it would die, exile it instead.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_ten_rings() -> CardDefinition {
+    CardDefinition {
+        key: "msh.the_ten_rings",
+        scryfall_id: "2332bc91-b0f2-4911-844d-d1cc915cd6c8",
+        printed: PrintedCharacteristics {
+            name: "The Ten Rings".into(),
+            mana_cost: Some(ManaCost::parse("{8}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Set(10),
+            ))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::compare(
+                    EffectValue::Player {
+                        who: PlayerSelector::You,
+                        quantity: PlayerQuantity::CardsInHand,
+                    },
+                    CompareOp::Lt,
+                    10,
+                )),
+                program: vec![Effect::draw_cards(EffectValue::Arithmetic {
+                    op: ArithmeticOp::Sub,
+                    left: Box::new(10.into()),
+                    right: Box::new(EffectValue::Player {
+                        who: PlayerSelector::You,
+                        quantity: PlayerQuantity::CardsInHand,
+                    }),
+                })]
+                .into(),
+            }],
+            text_box: "Your maximum hand size is ten.\nAt the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.".into(),
             ..Default::default()
         },
         ..Default::default()

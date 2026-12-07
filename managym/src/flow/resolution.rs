@@ -4051,9 +4051,10 @@ impl Game {
                     // "Become attached ... this way" (CR 701.3b) names only
                     // the attachments that moved, bound as `Moved`.
                     let selected = self.selected_permanents(attachment, frame);
+                    let host = self.selected_permanents(what, frame).first().copied();
                     frame.moved.clear();
                     frame.moved_from = Default::default();
-                    let host = *self.selected_permanents(what, frame).first()?;
+                    let host = host?;
                     for attachment in selected {
                         if self.attach_permanent_to(attachment, host) {
                             frame.moved.extend(self.permanent_object(attachment));
