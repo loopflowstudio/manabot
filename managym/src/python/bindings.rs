@@ -5324,7 +5324,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(naming_catalog, m)?)?;
     m.add_class::<crate::cards::names::NameCandidate>()?;
     m.add_function(wrap_pyfunction!(card_definitions_json, m)?)?;
-    m.add_function(wrap_pyfunction!(_decision_digest, m)?)?;
     m.add_function(wrap_pyfunction!(reduce_card_capture_json, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
@@ -5382,6 +5381,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_decision_digest", wrap_pyfunction!(_decision_digest, m)?)?;
     m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
     m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr(

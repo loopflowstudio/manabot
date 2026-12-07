@@ -24,9 +24,10 @@ pub(super) const STATES: &[State] = &[
         "fca-mana-control",
         "The same Kinnan/Lantern board with Gray Ogre in Nyxbloom's slot",
     ),
-    State::new(
+    State::sized(
         "fca-mana-copies",
         "One to four Nyxbloom Ancients beside Kinnan, Lantern and four mixed sources",
+        &[1, 2, 4],
     ),
     State::new(
         "fca-library",
