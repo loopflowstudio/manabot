@@ -5920,3 +5920,74 @@ fn the_scarlet_witch_discounts_expensive_instants_by_her_power() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, hour));
 }
+
+/// Arnim Zola's token ability is offered only with two creature cards in the
+/// graveyard.
+#[test]
+fn arnim_zola_needs_two_creature_cards_in_the_graveyard() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{move_and_settle, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Arnim Zola, Bio-Fanatic", "Hill Giant"]);
+    let zola = s.force_permanent_on_battlefield(0, "Arnim Zola, Bio-Fanatic");
+    clear_summoning_sickness(&mut s, zola);
+    s.set_player_mana_pool(0, "3");
+    let one = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_and_settle(&mut s, one, ZoneType::Graveyard);
+    assert!(!offers_ability(&mut s, zola, 0));
+    let two = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_and_settle(&mut s, two, ZoneType::Graveyard);
+    assert!(offers_ability(&mut s, zola, 0));
+}
+
+/// Raft Security Officer's tap costs {1} less when a power-3-or-less creature
+/// (Raft itself counts) can be targeted, and never less than {1}.
+#[test]
+fn raft_security_officer_discounts_small_targets() {
+    use crate::support::{game::clear_summoning_sickness, play::offers_ability};
+    let mut s = five_color_unfunded_setup(&["Raft Security Officer"]);
+    let raft = s.force_permanent_on_battlefield(0, "Raft Security Officer");
+    clear_summoning_sickness(&mut s, raft);
+    s.set_player_mana_pool(0, "0");
+    assert!(!offers_ability(&mut s, raft, 0));
+    s.set_player_mana_pool(0, "1");
+    assert!(offers_ability(&mut s, raft, 0));
+}
+
+/// Punishing Punch costs {2} less with two creature cards in your graveyard.
+#[test]
+fn punishing_punch_is_cheaper_with_two_creature_cards_in_the_graveyard() {
+    use crate::support::play::move_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Punishing Punch", "Hill Giant", "Forest"]);
+    let punch = force_new_card_in_hand(&mut s, 0, "Punishing Punch");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, punch));
+    for _ in 0..2 {
+        let c = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        move_and_settle(&mut s, c, ZoneType::Graveyard);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, punch));
+}
+
+/// Kingpin's Enforcers can sacrifice itself to draw.
+#[test]
+fn kingpins_enforcers_sacrifices_itself_to_draw() {
+    use crate::support::play::{activate, pay_rest};
+    let mut s = five_color_unfunded_setup(&["Kingpin's Enforcers"]);
+    let enf = s.force_permanent_on_battlefield(0, "Kingpin's Enforcers");
+    s.set_player_mana_pool(0, "2B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, enf, 0);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[enf].is_none());
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
