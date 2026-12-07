@@ -527,3 +527,38 @@ fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
         s.assert_life(1, if life == 2 { 20 } else { 19 });
     }
 }
+
+/// Kinnan adds one mana of a type a nonland permanent produced, and never
+/// for a land (CR 106.12, 605.1b).
+#[test]
+fn kinnan_doubles_a_mana_creature_but_not_a_land() {
+    let mut s = five_color_unfunded_setup(&["Kinnan, Bonder Prodigy", "Llanowar Elves", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    assert_eq!(
+        s.game().producible_mana(PlayerId(0)),
+        managym::state::mana::Mana::parse("GGG")
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("G")
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool,
+        managym::state::mana::Mana::parse("GGG")
+    );
+}
