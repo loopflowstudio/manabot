@@ -2547,6 +2547,15 @@ impl Game {
                 },
                 |frame| frame.spent.paid_toward(*toward),
             ),
+            Condition::CastWithKeyword(keyword) => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .and_then(|entry| entry.payment.as_ref())
+                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                },
+                |frame| frame.spent.was_cast_with(*keyword),
+            ),
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
                 !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
             }),

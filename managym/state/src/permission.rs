@@ -92,7 +92,7 @@ pub enum PlayDuration {
     WhileSourceFunctions,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum PlayKeyword {
     Flashback,
     Disturb,

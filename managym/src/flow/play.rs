@@ -2323,6 +2323,9 @@ impl Game {
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
+        let keyword = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.keyword);
         if let Some(kind) = self
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms.enters_with)
@@ -2338,9 +2341,13 @@ impl Game {
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
         let spell = self.announced_spell_mut(object)?;
-        let paid = u32::from(payment.receipt.total());
+        let mut receipt = payment.receipt;
+        if let Some(keyword) = keyword {
+            receipt.cast_with(keyword);
+        }
+        let paid = u32::from(receipt.total());
         let targets = spell.targets.clone();
-        spell.spent = payment.receipt;
+        spell.spent = receipt;
         let total = &mut self.state.turn_history_mut(player).mana_spent_casting;
         let spend_before = *total;
         *total = total.saturating_add(paid);

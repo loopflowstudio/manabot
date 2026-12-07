@@ -1180,6 +1180,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::PaidToward(toward) => {
             format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
         }
+        Condition::CastWithKeyword(keyword) => {
+            format!(
+                "its {} cost was paid",
+                format!("{keyword:?}").to_lowercase()
+            )
+        }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches(predicate) => format!(
             "that target is a {}",

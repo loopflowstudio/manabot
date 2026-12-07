@@ -3363,6 +3363,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
+                Condition::CastWithKeyword(keyword) => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.payment.as_ref())
+                        .is_some_and(|paid| paid.was_cast_with(*keyword))
+                }
                 Condition::Kicked => {
                     return entry
                         .permanent

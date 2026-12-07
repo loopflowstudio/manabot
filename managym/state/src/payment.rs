@@ -113,12 +113,16 @@ struct Paid {
     contributions: Vec<Contribution>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     life: u32,
+    /// The play permission whose keyword cost paid for the cast (mayhem).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cast_with: Option<crate::permission::PlayKeyword>,
 }
 
 static NOTHING: Paid = Paid {
     mana: Vec::new(),
     contributions: Vec::new(),
     life: 0,
+    cast_with: None,
 };
 
 /// What one payment spent: one entry per unit of mana in spend order, the
@@ -158,6 +162,7 @@ impl PaymentReceipt {
             mana,
             contributions,
             life: _,
+            cast_with: _,
         } = paid;
         for SpentMana {
             color: _,
@@ -197,7 +202,7 @@ impl PaymentReceipt {
     /// CR 707.10: a spell copy carries the original's contributing objects
     /// but was never cast with the original's mana.
     pub fn without_mana(&self) -> Self {
-        if self.mana().is_empty() {
+        if self.mana().is_empty() && self.paid().cast_with.is_none() {
             return self.clone();
         }
         let mut receipt = Self::default();
@@ -206,6 +211,16 @@ impl PaymentReceipt {
         }
         receipt.pay_life(self.life());
         receipt
+    }
+
+    /// Record that the cast was paid with `keyword`'s cost (CR 118.9).
+    pub fn cast_with(&mut self, keyword: crate::permission::PlayKeyword) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).cast_with = Some(keyword);
+    }
+
+    /// Whether the spell was cast paying `keyword`'s cost.
+    pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
+        self.paid().cast_with == Some(keyword)
     }
 
     /// Append the units one spending choice committed.

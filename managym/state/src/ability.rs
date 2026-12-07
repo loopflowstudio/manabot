@@ -893,6 +893,9 @@ pub enum Condition {
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
     PaidToward(Toward),
+    /// The spell or the spell that became this permanent was cast paying the
+    /// cost of a play permission's keyword (mayhem). A copy was never cast.
+    CastWithKeyword(crate::permission::PlayKeyword),
     /// The entering or resolving spell was cast (not a copy), optionally from
     /// a particular zone and/or a zone owned by `owner`.
     CastFrom {
@@ -1238,6 +1241,7 @@ impl Condition {
             Self::AttachedTo { attachment, .. } => Needs::FRAME.union(attachment.needs()),
             Self::Kicked
             | Self::PaidToward(_)
+            | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
