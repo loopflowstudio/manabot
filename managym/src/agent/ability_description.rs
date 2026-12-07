@@ -495,8 +495,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             who,
             predicate,
             nth,
-            targets, .. } => {
+            targets,
+            cast_from,
+        } => {
             let spell = predicate_description(predicate, "spell");
+            let spell = match cast_from {
+                Some(zone) => format!("{spell} from {}", zone_phrase(*zone)),
+                None => spell,
+            };
             let spell = match owner {
                 Actor::AnyPlayer => spell,
                 Actor::You => format!("{spell} you own"),
@@ -4038,6 +4044,11 @@ mod tests {
             (
                 TriggerCondition::casts(Actor::You, CardPredicate::default()),
                 "Whenever you cast a spell",
+            ),
+            (
+                TriggerCondition::casts(Actor::You, CardPredicate::default())
+                    .from_zone(ZoneType::Exile),
+                "Whenever you cast a spell from exile",
             ),
             (
                 TriggerCondition::Draws {
