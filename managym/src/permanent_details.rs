@@ -215,6 +215,11 @@ impl Game {
                         self.doesnt_untap(id),
                     ),
                     (
+                        PermanentRestriction::CantBecomeUntapped,
+                        Restriction::CantBecomeUntapped,
+                        self.cant_become_untapped(id),
+                    ),
+                    (
                         PermanentRestriction::MustAttack,
                         Restriction::AttacksEachCombat,
                         self.must_attack(id),

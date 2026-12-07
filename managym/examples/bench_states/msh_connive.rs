@@ -153,7 +153,7 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         .add(&Mana::parse(pool), None);
 }
 
-fn cast(env: &mut Env, name: &str) {
+pub(super) fn cast(env: &mut Env, name: &str) {
     let game = env.fixture_game_mut();
     let spell = *game
         .state

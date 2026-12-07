@@ -16,6 +16,8 @@ mod hob;
 mod hob_history;
 #[path = "bench_states/msh.rs"]
 mod msh;
+#[path = "bench_states/msh_batch.rs"]
+mod msh_batch;
 #[path = "bench_states/msh_connive.rs"]
 mod msh_connive;
 #[path = "bench_states/spg.rs"]
@@ -194,6 +196,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(spg::STATES)
         .chain(msh::STATES)
         .chain(msh_connive::STATES)
+        .chain(msh_batch::STATES)
         .chain(fin::STATES)
         .chain(fin_faces::STATES)
         .chain(fin_equipment::STATES)
@@ -322,6 +325,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh_batch::contains(name) => msh_batch::seats(name, size, &mut seats),
         name if msh_connive::contains(name) => msh_connive::seats(name, size, &mut seats),
         name if msh::contains(name) => msh::seats(name, size, &mut seats),
         name if hob::is_state(name) => hob::seats(name, size, &mut seats),
@@ -1349,6 +1353,8 @@ fn build(recipe: &Recipe) -> Env {
         "bolgs-company-goblin-payment"
             | "vivi-high-power-payment"
             | "float-origins"
+            | "shang-chi-haste-mana"
+            | "baxter-building-combo"
             | "mixed-pools"
             | "paradise-druid-taps"
             | "paradise-druid-control"
@@ -1815,6 +1821,9 @@ fn build(recipe: &Recipe) -> Env {
     hob_history::prepare(recipe, &mut env);
     vow::prepare(recipe, &mut env);
     spg::prepare(recipe, &mut env);
+    if msh_batch::contains(&recipe.state) {
+        msh_batch::prepare(recipe, &mut env);
+    }
     if msh_connive::contains(&recipe.state) {
         msh_connive::prepare(recipe, &mut env);
     }
@@ -2170,6 +2179,9 @@ fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if msh_batch::contains(&recipe.state) {
+        return msh_batch::checkpoints(root, recipe);
+    }
     if msh_connive::contains(&recipe.state) {
         return msh_connive::checkpoints(root, recipe);
     }
@@ -3136,13 +3148,20 @@ fn run(
             continue;
         }
         if (layer == "step:damage" && checkpoint != "damage")
-            || (layer == "step:resolve" && !matches!(checkpoint, "resolution" | "before-expiry"))
+            || (layer == "step:resolve"
+                && !matches!(
+                    checkpoint,
+                    "resolution" | "before-expiry" | "resolution-entry" | "resolution-wipe"
+                ))
             || (layer == "step:land" && !recipe.state.starts_with("kuruk-waterbend"))
         {
             continue;
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("doc-samson-counters", "commit-proliferate", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. })),
             ("heroes-entry" | "heroes-entry-observers", "commit-entry", "step:choice") => {
                 actions(&mut probe).iter().position(|a| {
                     if recipe.state == "heroes-entry" && recipe.size == 8 {
@@ -3599,6 +3618,13 @@ mod tests {
                 let points = checkpoints(&build(&recipe), &recipe);
                 assert!(points.len() >= 3, "{name} at {size}");
             }
+        }
+    }
+
+    #[test]
+    fn msh_batch_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in msh_batch::STATES {
+            assert_choices_at_every_size(name);
         }
     }
 

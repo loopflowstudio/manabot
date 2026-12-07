@@ -74,13 +74,11 @@ fn walk_values(
                     (_, "effects" | "spell_effects") | ("PreventAndRemoveCounters", "then") => {
                         Needs::RESOLUTION
                     }
-                    (
-                        _,
-                        "statics"
-                        | "replacement_effects"
-                        | "restrictions"
-                        | "triggered_mana_abilities",
-                    ) => Needs::default(),
+                    // `check_activation_terms(player, source, ability)` reads the source.
+                    (_, "restrictions") => Needs::SOURCE,
+                    (_, "statics" | "replacement_effects" | "triggered_mana_abilities") => {
+                        Needs::default()
+                    }
                     // A delayed trigger checks its condition with the frame
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,

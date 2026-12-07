@@ -2132,7 +2132,7 @@ impl Game {
                 };
                 let batch = if let Some(slots) = frame.slots(on) {
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         slots.filter_map(|slot| {
                             let Target::Permanent(id) = slot.target else {
                                 return None;
@@ -2151,7 +2151,7 @@ impl Game {
                 } else {
                     let count = self.effect_value(amount, frame);
                     self.event_batch(
-                        EventBinding::None,
+                        EventBinding::CountersPut,
                         self.selected_permanents(on, frame)
                             .into_iter()
                             .filter_map(|id| put(self.permanent_object(id)?, count)),
@@ -2395,8 +2395,9 @@ impl Game {
                 None
             }
             Effect::Tap { what } => {
+                self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
-                    self.tap_permanent(id, false);
+                    self.tap_in_batch(id, false);
                 }
                 None
             }
@@ -5320,13 +5321,20 @@ impl Game {
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
+                let source = ability.source_object();
                 ability.ability_kind().is_some_and(|kind| {
                     spec.admits_ability(
                         controller,
                         ability.controller(),
                         kind,
                         ability.targets().len(),
-                    )
+                    ) && spec
+                        .abilities
+                        .as_ref()
+                        .and_then(|ability| ability.source.as_deref())
+                        .is_none_or(|predicate| {
+                            self.recorded_object_matches_predicate(source, predicate, asker)
+                        })
                 })
             }),
             Target::GraveyardCard(object) => {

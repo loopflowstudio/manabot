@@ -121,6 +121,7 @@ fn warstorm_surge() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate::creature()),
+                    per: managym_state::ability::Per::Object,
                 },
                 // The creature is the source of the damage, not this enchantment.
                 program: vec![Effect::DealDamage {
