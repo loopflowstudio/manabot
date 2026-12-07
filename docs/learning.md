@@ -625,11 +625,13 @@ learning.separate_critic_clip  # True
 ```
 
 With `separate_critic_clip=True`, the step still checks finiteness across all
-gradients and logs the global pre-clip norm (`gradient_norm_before`), then
-clips critic-readout parameters (`value_head.*` / `value_readout.*` on v11;
-`value.*` / `value_node.*` on Scene, matching `gradient_norm_critic_readout`
-and excluding the shared `value_token`) and all remaining parameters
-independently to `max_grad_norm`.
+gradients before clipping. On sampled steps it logs the global pre-clip norm
+(`gradient_norm_before`). It clips the critic-readout parameters (`value_head.*`
+and `value_readout.*` on v11, `value.*` and `value_node.*` on Scene) and the
+remaining parameters independently to `max_grad_norm`. The
+`gradient_norm_critic_readout` metric covers the readout group, and the shared
+`value_token` stays with the remaining parameters. The global post-clip norm can reach
+`sqrt(2) * max_grad_norm` when both groups reach the limit.
 Step sizes depend on the absolute iteration $i$:
 
 $$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$

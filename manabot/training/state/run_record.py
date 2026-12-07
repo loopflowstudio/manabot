@@ -248,6 +248,7 @@ def resolved_settings(settings: SelfPlay) -> dict[str, object]:
     if settings.scene is not None:
         excluded.add("model")
     values = settings.model_dump(mode="json", exclude=excluded)
+    values["learning"] = explicit_fields(settings.learning)
     values["run_settings"] = explicit_fields(settings.run_settings)
     if settings.game_errors is not None:
         values["game_errors"] = explicit_fields(settings.game_errors)

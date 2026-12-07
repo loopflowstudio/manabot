@@ -79,16 +79,42 @@ PARITY_REGROUP = (13, 3, 8, 1, 15)
 BF16_KERNEL_VALUE_ATOL = 1e-2
 
 
-@pytest.mark.parametrize("card_frames", [False, True])
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.parametrize(
+    ("card_frames", "encoder", "separate_critic_clip"),
+    [
+        (False, "gru", False),
+        (True, "gru", False),
+        (False, "transformer", False),
+        (True, "transformer", False),
+        pytest.param(False, "transformer", True, id="swiglu-separate-critic-clip"),
+    ],
+)
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
+    encoder: Encoder,
+    separate_critic_clip: bool,
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
+    max_grad_norm = 1e-6 if separate_critic_clip else 0.267
     values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
-        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
-        "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
+        "scene": SceneConfig(
+            16,
+            2,
+            depth=1,
+            encoder=encoder,
+            card_frames=card_frames,
+            backbone="rmsnorm_swiglu" if separate_critic_clip else "layernorm_relu",
+        ),
+        "learning": DampedPolicyLearning(
+            gradient="damped_policy",
+            ema=0.999,
+            separate_critic_clip=separate_critic_clip,
+            max_grad_norm=max_grad_norm,
+        ),
+        "workers": 1,
         "transitions": 4,
         "checkpoint_every": 1,
     }
@@ -98,8 +124,10 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
     dumped = settings.model_dump()
     assert dumped["checkpoint_learner"] is False
     assert dumped["model"] is None
+    assert ("separate_critic_clip" in dumped["learning"]) == separate_critic_clip
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
+    assert recorded["learning"]["separate_critic_clip"] is separate_critic_clip
 
     out = tmp_path / "out"
     monkeypatch.setenv("ETUDE_OUT", str(out))
@@ -111,8 +139,19 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         directory=tmp_path / "track",
     )
     for update in (1, 2):
-        with record(resume=update > 1) as run:
+        with record(resume=update > 1) as run, patch.object(run, "log", wraps=run.log) as log:
             policy = self_play(settings, run, updates=update)
+        if update == 1 and separate_critic_clip:
+            [sample] = [
+                call.args[0]
+                for call in log.call_args_list
+                if call.args and "numerical/gradient_norm_after" in call.args[0]
+            ]
+            assert sample["numerical/gradient_norm_critic_readout"] > max_grad_norm
+            assert sample["numerical/gradient_norm_before"] > max_grad_norm
+            assert sample["numerical/gradient_norm_after"] / max_grad_norm == pytest.approx(
+                2**0.5, rel=0.01
+            )
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)

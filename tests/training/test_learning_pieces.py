@@ -133,6 +133,47 @@ def test_gradient_step_clips_steps_and_records_when_observed() -> None:
     assert health["optimizer_steps"] == 1 and health["sampled_steps"] == 1
 
 
+@pytest.mark.parametrize("readouts", [("value_head", "value_readout"), ("value", "value_node")])
+@pytest.mark.parametrize("separate_critic_clip", [False, True])
+def test_critic_clipping_preserves_the_shared_gradient_budget(
+    readouts: tuple[str, str], separate_critic_clip: bool
+) -> None:
+    model = torch.nn.ModuleDict(
+        {name: torch.nn.Linear(1, 1, bias=False) for name in (*readouts, "actor")}
+    )
+    token = torch.nn.Parameter(torch.zeros(1))
+    model.register_parameter("value_token", token)
+    first, second = (model[name].weight for name in readouts)
+    actor = model["actor"].weight
+    loss = (3 * first + 4 * second + 0.5 * actor + 0.75 * token).sum()
+    optimizer = torch.optim.SGD(model.parameters(), lr=1.0)
+    health = _health()
+
+    norm = gradient_step(
+        loss,
+        model,
+        optimizer,
+        1.0,
+        recorder=OptimizerHealth(health, 1),
+        separate_critic_clip=separate_critic_clip,
+    )
+
+    global_norm = (25 + 0.5**2 + 0.75**2) ** 0.5
+    assert norm.item() == pytest.approx(global_norm)
+    assert health["gradient_norm_before"] == pytest.approx(global_norm)
+    assert health["gradient_norm_critic_readout"] == pytest.approx(5.0)
+    critic_scale = 1 / 5 if separate_critic_clip else 1 / global_norm
+    shared_scale = 1 if separate_critic_clip else 1 / global_norm
+    for param, expected in (
+        (first, 3 * critic_scale),
+        (second, 4 * critic_scale),
+        (actor, 0.5 * shared_scale),
+        (token, 0.75 * shared_scale),
+    ):
+        assert param.grad is not None
+        assert param.grad.item() == pytest.approx(expected)
+
+
 class _Sections:
     """A recorder for a model with no critic: it only counts what it sees."""
 

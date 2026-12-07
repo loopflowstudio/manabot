@@ -183,6 +183,7 @@ class DampedPolicyLearning(Strict):
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
+    separate_critic_clip: bool = Field(default=False, exclude_if=lambda value: not value)
     max_log_ratio: float | None = Field(default=None, gt=0)
     minibatch_rows: int | None = Field(default=None, ge=1, strict=True)
     epochs: int = Field(default=1, ge=1)
