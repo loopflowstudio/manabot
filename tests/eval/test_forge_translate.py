@@ -72,6 +72,51 @@ def test_translates_exact_cast_and_target(positions, setup, manual):
     assert ActionEnum.CHOOSE_TARGET in seen
 
 
+def test_surveil_orders_kept_cards_after_selecting_graveyard_cards(positions, setup):
+    options = [
+        Option(
+            kind="card",
+            source=Ref(kind="card", id=200 + i),
+            target=None,
+            name=name,
+            target_groups=[],
+        )
+        for i, name in enumerate(
+            ["Forest", "Giant Growth", "Llanowar Elves", "Elfsworn Giant"]
+        )
+    ]
+    prompt = positions["stack"].model_copy(
+        update={
+            "method": "arrangeForSurveil",
+            "min": 0,
+            "max": len(options),
+            "options": options,
+        }
+    )
+    _, ids, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    # Send cards 3 and 1 to the graveyard, then put card 2 on top of card 0.
+    picks = iter([203, 201, None, 202])
+
+    def choose(_env, observation):
+        card = next(picks)
+        for i, action in enumerate(observation.action_space.actions):
+            if card is None and action.action_type == ActionEnum.DECLINE_CHOICE:
+                return i
+            if (
+                card is not None
+                and action.action_type == ActionEnum.SELECT_CARD
+                and list(action.focus) == [ids["card"][card]]
+            ):
+                return i
+        pytest.fail(f"Surveil did not offer {card}")
+
+    metrics = DecisionMetrics()
+    reply = translate(prompt, setup, choose, metrics, seed=42)
+    assert reply == Reply(action="select", choices=[2, 0])
+    assert metrics.agreement.forge_matched == 4
+    assert list(picks) == []
+
+
 @pytest.mark.parametrize("exile_equipment", [False, True])
 def test_fiery_annihilation_reply_preserves_optional_target_clause(
     positions, exile_equipment

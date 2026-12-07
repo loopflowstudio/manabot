@@ -499,6 +499,47 @@ def _combat(
         metrics.agreement.add(Agreement(len(seen), len(forge), matched, offered))
 
 
+def _surveil(
+    prompt: Decision,
+    env: Env,
+    observation: Observation,
+    remaining: dict[int, Offer | None],
+    choose: Choose,
+    metrics: DecisionMetrics,
+) -> Reply:
+    keeping = False
+    top: list[int] = []
+    for step in range(len(remaining) + 1):
+        if not remaining or (keeping and len(remaining) == 1):
+            return Reply(action="select", choices=[*top, *remaining])
+        if observation.action_space.action_space_type != S.LOOK_AND_SELECT:
+            break
+        native = {
+            i: ("card", tuple(action.focus))
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type == A.SELECT_CARD
+        }
+        joined = match_offers(native.items(), remaining.items())
+        if step == 0:
+            metrics.agreement.add(
+                Agreement(len(joined), len(remaining), len(joined), len(native))
+            )
+        index, action = _choose(choose, env, observation, prompt.position.viewer)
+        if action.action_type == A.DECLINE_CHOICE and not keeping:
+            # Native surveil now orders the kept cards, first to draw first.
+            keeping = True
+        else:
+            item = joined.get(index)
+            if item is None:
+                raise CannotTranslate("unmatched_selection")
+            del remaining[item]
+            if keeping:
+                top.append(item)
+        if remaining and (not keeping or len(remaining) > 1):
+            observation = _step(env, index)
+    raise CannotTranslate("incomplete_selection")
+
+
 def _selection(
     prompt: Decision,
     env: Env,
@@ -517,8 +558,9 @@ def _selection(
         else None
         for i, option in enumerate(prompt.options)
     }
+    if prompt.method == "arrangeForSurveil":
+        return _surveil(prompt, env, observation, forge, choose, metrics)
     scry = prompt.method == "arrangeForScry"
-    surveil = prompt.method == "arrangeForSurveil"
     london_bottom = prompt.method == "tuckCardsViaMulligan"
     choices: list[int] = []
     bottom: list[int] = []
@@ -530,10 +572,6 @@ def _selection(
             or len(seen) == prompt.max
             or observation.action_space.action_space_type != kind
         ):
-            if surveil:
-                choices = [i for i in forge if i not in seen]
-                if len(choices) > 1 or bottom != sorted(bottom):
-                    raise CannotTranslate("untransmitted_surveil_order")
             # Forge appends the omitted cards in menu order. Native scry and
             # London bottom both announce the deepest card first.
             if scry and bottom != sorted(bottom, reverse=True):
@@ -573,7 +611,7 @@ def _selection(
         if item is None or item in seen:
             raise CannotTranslate("unmatched_selection")
         seen.add(item)
-        if action.action_type == A.SCRY_BOTTOM or surveil:
+        if action.action_type == A.SCRY_BOTTOM:
             bottom.append(item)
         else:
             choices.append(item)
