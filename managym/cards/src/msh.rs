@@ -84,6 +84,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         armor_wars(),
         world_war_hulk(),
         wakandan_drone_flock(),
+        the_kingpin_of_crime(),
+        speed_young_avenger(),
         training_regimen(),
         vision_of_love(),
         undercover_skrull(),
@@ -8796,4 +8798,91 @@ fn super_soldier_serum() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn the_kingpin_of_crime() -> CardDefinition {
+    legendary_creature(
+        "msh.the_kingpin_of_crime",
+        "495c08ea-5502-4bfe-aa15-fa85556755ae",
+        "The Kingpin of Crime",
+        "{1}{W}{B}",
+        &["Human", "Villain"],
+        (1, 5),
+        PrintedCharacteristics {
+            abilities: vec![
+                // Extort (CR 702.101a); `LoseLife` then `LifeLostThisWay`
+                // gains nothing when the opponent's life total can't change.
+                trigger(
+                    TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                    vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{W/B}")),
+                        if_paid: vec![
+                            Effect::LoseLife {
+                                player: PlayerSelector::EachOpponent,
+                                amount: 1.into(),
+                            },
+                            Effect::gain_life(EffectValue::LifeLostThisWay),
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                ),
+                trigger(
+                    TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::creature()),
+                        Per::Batch,
+                    ),
+                    vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Life(2),
+                        if_paid: vec![Effect::until_end_of_turn(
+                            ObjectSelector::You,
+                            Modification::CombatRule(managym_state::card::CombatRule::AssignDamageWithToughnessWhenGreater),
+                        )],
+                        if_declined: Vec::new(),
+                    }],
+                ),
+            ],
+            text_box: "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you attack, you may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn speed_young_avenger() -> CardDefinition {
+    let hasty = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Haste),
+        ..CardPredicate::creature()
+    });
+    legendary_creature(
+        "msh.speed_young_avenger",
+        "d15d187b-dc5d-482d-a79a-b9b98193ad7a",
+        "Speed, Young Avenger",
+        "{1}{R}",
+        &["Mutant", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![trigger(
+                TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::one(hasty.clone()),
+                            effects: vec![Effect::until_end_of_turn(
+                                ObjectSelector::Target(hasty),
+                                Modification::CantBeBlockedBy(Box::new(CardPredicate::excluding(
+                                    CardPredicate::keyword(Keyword::Haste),
+                                ))),
+                            )],
+                        }]
+                        .into(),
+                    }],
+                    if_declined: Vec::new(),
+                }],
+            )],
+            text_box: "Haste\nWhenever you cast a noncreature spell, you may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste.".into(),
+            ..Default::default()
+        },
+    )
 }

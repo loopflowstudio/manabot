@@ -11002,3 +11002,85 @@ fn super_soldier_serum_grants_its_bonuses_and_legendary_soldier() {
     assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
     assert!(keywords(&s, ogre).has(Keyword::Vigilance));
 }
+
+#[test]
+fn the_kingpin_of_crime_extort_drains_only_when_paid() {
+    let mut s = five_color_unfunded_setup(&["The Kingpin of Crime", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Kingpin of Crime");
+    let before = s.snapshot();
+    // Paying {W/B} drains one and gains what was lost.
+    hand_card(&mut s, "Lightning Bolt", "RW");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (21, 20 - 3 - 1));
+    // Declining leaves the life totals alone.
+    s.restore(&before);
+    hand_card(&mut s, "Lightning Bolt", "RW");
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 17));
+}
+
+/// Paying 2 life makes only creatures whose toughness exceeds their power
+/// assign toughness; others keep power (CR 510.1a), and declining changes nothing.
+#[test]
+fn the_kingpin_of_crime_attack_payment_assigns_toughness_damage_this_turn() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    for pay in [true, false] {
+        let mut s = five_color_unfunded_setup(&["The Kingpin of Crime", "Gray Ogre"]);
+        let kingpin = s.force_permanent_on_battlefield(0, "The Kingpin of Crime");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, kingpin);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[kingpin, ogre]);
+        resolve_top(&mut s);
+        if pay {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        // The 1/5 deals 5 when paid, 1 otherwise; the 2/2 deals 2 either way.
+        let expected = if pay { (18, 20 - 5 - 2) } else { (20, 20 - 1 - 2) };
+        assert_eq!((s.life(0), s.life(1)), expected, "pay={pay}");
+    }
+}
+
+/// The paid reflexive trigger lets only hasty creatures block the target
+/// this turn; declining leaves blocks open (CR 509.1b).
+#[test]
+fn speed_young_avenger_blocker_restriction_follows_the_payment() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    for pay in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Speed, Young Avenger", "Lightning Bolt", "Gray Ogre"]);
+        let speed = s.force_permanent_on_battlefield(0, "Speed, Young Avenger");
+        clear_summoning_sickness(&mut s, speed);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        hand_card(&mut s, "Lightning Bolt", "R1");
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }));
+        resolve_top(&mut s);
+        if pay {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == speed));
+            resolve_top(&mut s);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, speed);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let offered = has_action(&s, |a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre)
+        });
+        assert_eq!(offered, !pay, "pay={pay}");
+    }
+}

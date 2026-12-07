@@ -66,6 +66,9 @@ impl Game {
         controller: PlayerId,
         wanted: CombatRule,
     ) -> bool {
+        if self.player_has(controller, &crate::state::effect::Modification::CombatRule(wanted)) {
+            return true;
+        }
         if !self.layer_board().static_kinds.combat_rules {
             return false;
         }
@@ -1000,6 +1003,9 @@ impl Game {
                 _ => ability.protects_from(|quality| blocker_source.matches(quality)),
             })
         {
+            return false;
+        }
+        if self.effect_forbids_block(attacker_id, blocker_id) {
             return false;
         }
         if self.cant_be_blocked_unconditionally(attacker_id, attacker_view, attacker.controller) {

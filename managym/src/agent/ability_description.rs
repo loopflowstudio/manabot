@@ -3550,6 +3550,13 @@ fn continuous_description_in(
             let spells = predicate_description(predicate, "spell");
             format!("the next {spells} {subject} cast can be cast without paying its mana cost{until}")
         }
+        Modification::CombatRule(rule) => {
+            format!("{subject} {}{until}", combat_rule_description(*rule))
+        }
+        Modification::CantBeBlockedBy(predicate) => {
+            let blockers = predicate_description(predicate, "creature");
+            format!("{subject} can't be blocked by {blockers}{until}")
+        }
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",
@@ -4304,5 +4311,18 @@ mod tests {
             at_least_one.starts_with("Choose at least 1 target creature for this clause:"),
             "{at_least_one}"
         );
+    }
+}
+
+fn combat_rule_description(rule: crate::state::card::CombatRule) -> &'static str {
+    match rule {
+        crate::state::card::CombatRule::AttacksDespiteDefender => "can attack as though they didn't have defender",
+        crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
+            "assign combat damage equal to toughness rather than power when toughness is greater"
+        }
+        crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
+            "assign combat damage equal to the absolute value of negative power"
+        }
+        crate::state::card::CombatRule::StationWithToughnessWhenGreater => "station with toughness when it is greater",
     }
 }

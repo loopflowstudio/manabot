@@ -272,6 +272,20 @@ impl Game {
             || self.has_restriction(permanent_id, crate::state::card::Restriction::CantBeBlocked)
     }
 
+    /// Whether a resolved effect keeps `blocker_id` from blocking `attacker_id`
+    /// ("can't be blocked this turn except by creatures with haste").
+    pub(super) fn effect_forbids_block(
+        &self,
+        attacker_id: PermanentId,
+        blocker_id: PermanentId,
+    ) -> bool {
+        let attacker = self.live_permanent(attacker_id).object;
+        self.effects_on(attacker_id).any(|effect| {
+            matches!(&effect.modification, Modification::CantBeBlockedBy(predicate)
+                if self.permanent_matches_predicate(blocker_id, predicate, super::statics::Asker::Source(attacker)))
+        })
+    }
+
     /// "Can't block this turn."
     pub fn cant_block(&self, permanent_id: PermanentId) -> bool {
         self.permanent_has_modification(permanent_id, &Modification::CantBlock)

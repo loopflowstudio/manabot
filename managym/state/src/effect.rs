@@ -159,6 +159,14 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// Rules effect on a player: an exception to attack declaration or combat
+    /// damage assignment for the creatures they control (CR 611.2c), read as
+    /// a record so it survives ability loss and covers creatures entering
+    /// later ("assign combat damage equal to toughness").
+    CombatRule(super::card::CombatRule),
+    /// Rules effect: creatures matching the predicate can't block it
+    /// (CR 509.1b). A record, not an ability, so losing all abilities leaves it.
+    CantBeBlockedBy(Box<super::predicate::CardPredicate>),
     /// Rules effect on a player: spells they cast are priced by this
     /// modification while the record lasts (CR 601.2f).
     SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
@@ -333,6 +341,8 @@ impl<N> Modification<N> {
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::CombatRule(rule) => Modification::CombatRule(*rule),
+            Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,

@@ -238,6 +238,8 @@ impl BoardArithmeticProfile {
             | NextCreatureCastFlash
             | SpellCost(_)
             | NextSpellFree(_)
+            | CombatRule(_)
+            | CantBeBlockedBy(_)
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof
