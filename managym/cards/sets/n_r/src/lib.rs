@@ -16,6 +16,8 @@ mod ons;
 mod ori;
 #[path = "../../../src/p02.rs"]
 mod p02;
+#[path = "../../../src/pcy.rs"]
+mod pcy;
 #[path = "../../../src/pjou.rs"]
 mod pjou;
 #[path = "../../../src/pls.rs"]
@@ -56,6 +58,7 @@ pub fn cards() -> Vec<CardDefinition> {
         ons::cards(),
         ori::cards(),
         p02::cards(),
+        pcy::cards(),
         pjou::cards(),
         pls::cards(),
         pm15::cards(),

@@ -12,7 +12,14 @@ use managym::{
     },
 };
 
+const KINNAN: &str = "Kinnan, Bonder Prodigy";
+const THRASIOS: &str = "Thrasios, Triton Hero";
+
 pub(super) const STATES: &[(&str, &str)] = &[
+    ("fca-mana", "Nyxbloom, Kinnan and Chromatic Lantern beside N mixed sources including tap-sac Treasures and restricted Powerstones"),
+    ("fca-mana-control", "The same Kinnan/Lantern board with Gray Ogre in Nyxbloom's slot"),
+    ("fca-mana-copies", "One to four Nyxbloom Ancients beside Kinnan, Lantern and four mixed sources"),
+    ("fca-library", "Kinnan's top five and Thrasios's scry with N more cards below the window"),
     ("fin_tiered_hand", "N tiered spells in hand and N distinct creature targets; choose one of three tiers"),
     ("fin_kicker_land_sacrifice", "Chocobo Kick and Vayne's Treachery with N lands and N mana creatures; choose targets and a kicker payment. Four priority actions allocate 0.37 / 0.90 / 2.61 MB at N=4/8/16"),
     ("fin_chocobo_etb_doubler", "Splendid Reclamation returns N Clive's Hideaways beside ceil(N/4) Traveling Chocobos; order N * (1 + ceil(N/4)) hideaway triggers. At N=4/8/16 search runs 32/96/320 simulations"),
@@ -37,6 +44,39 @@ const TOWNS: [&str; 5] = [
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     let [seat, other] = seats;
     match name {
+        "fca-mana" | "fca-mana-control" | "fca-mana-copies" => {
+            let (copies, sources) = if name == "fca-mana-copies" {
+                assert!(n <= 4, "measure up to four replacement copies");
+                (n, 4)
+            } else {
+                (1, n)
+            };
+            seat.add(
+                if name == "fca-mana-control" {
+                    "Gray Ogre"
+                } else {
+                    "Nyxbloom Ancient"
+                },
+                copies,
+            );
+            seat.add(KINNAN, 1);
+            seat.add("Chromatic Lantern", 1);
+            seat.add("Bolg's Company", 1);
+            seat.add("Raging Goblin", 1);
+            seat.cycle(
+                &["Forest", "Sol Ring", "token.treasure", "token.powerstone"],
+                sources,
+            );
+            seat.hand.push("Smuggler's Copter".into());
+        }
+        "fca-library" => {
+            seat.add(KINNAN, 1);
+            seat.add(THRASIOS, 1);
+            seat.library_top = vec!["Plains".into(); n];
+            seat.library_top.extend(
+                ["Forest", "Island", "Llanowar Elves", "Gray Ogre", "Opt"].map(String::from),
+            );
+        }
         "fin_tiered_hand" => {
             seat.hand = [
                 "Ice Magic",
@@ -128,6 +168,8 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let game = env.fixture_game_mut();
     let player = PlayerId(0);
     let pool = match recipe.state.as_str() {
+        "fca-mana" | "fca-mana-control" | "fca-mana-copies" => return,
+        "fca-library" => "5GU",
         "fin_tiered_hand" => "8WWUUBBRRGG",
         "fin_kicker_land_sacrifice" => return,
         "fin_chocobo_etb_doubler" => "4GBB",
@@ -243,6 +285,88 @@ fn cast(root: &Env, name: &str) -> Env {
 pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     let n = recipe.size;
     match recipe.state.as_str() {
+        "fca-mana" | "fca-mana-control" | "fca-mana-copies" => {
+            let mut points = Vec::new();
+            let copies = match recipe.state.as_str() {
+                "fca-mana-copies" => n,
+                "fca-mana-control" => 0,
+                _ => 1,
+            };
+            let factor = 3u16.pow(copies as u32);
+            for (source, label) in [
+                ("Chromatic Lantern", "lantern-color"),
+                ("Treasure Token", "treasure-color"),
+            ] {
+                let mut colors = root.fork().unwrap();
+                let before = hob::battlefield_named(&mut colors, 0, source);
+                if before == 0 {
+                    continue;
+                }
+                hob::choose_named(&mut colors, source);
+                assert_eq!(colors.action_count().unwrap(), 5);
+                let mut floated = follow(&colors, &[("choice", 0)]);
+                assert_eq!(
+                    floated.fixture_game_mut().state.players[0]
+                        .mana_pool
+                        .total(),
+                    factor + 1
+                );
+                if source == "Treasure Token" {
+                    assert_eq!(hob::battlefield_named(&mut floated, 0, source), before - 1);
+                }
+                points.push((label.into(), colors));
+            }
+            let mut mixed = root.fork().unwrap();
+            hob::choose_named(&mut mixed, "Bolg's Company");
+            // Pay the single Goblin sacrifice and produce {B}{R}. Kinnan offers
+            // one extra mana of either type after every replacement applies.
+            for _ in 0..2 {
+                if mixed.action_count().unwrap() == 1 {
+                    mixed.step(0).unwrap();
+                }
+            }
+            assert_eq!(mixed.action_space_kind(), Some(ActionSpaceKind::Modal));
+            assert_eq!(mixed.action_count().unwrap(), 2);
+            assert_eq!(
+                mixed.fixture_game_mut().state.players[0].mana_pool.total(),
+                2 * factor
+            );
+            let pay = cast(root, "Smuggler's Copter");
+            assert_eq!(pay.action_space_kind(), Some(ActionSpaceKind::PayOrNot));
+            points.push(("copter-payment".into(), pay));
+            points.push(("kinnan-produced-type".into(), mixed));
+            points
+        }
+        "fca-library" => {
+            let mut points = Vec::new();
+            for (source, label) in [(KINNAN, "look-five"), (THRASIOS, "scry-one")] {
+                let mut env = root.fork().unwrap();
+                hob::choose_named(&mut env, source);
+                let resolution = before_resolution(env, false);
+                let mut choice = follow(&resolution, &[("resolve", 0)]);
+                let offered = actions(&mut choice);
+                if source == KINNAN {
+                    assert_eq!(
+                        offered
+                            .iter()
+                            .filter(|a| matches!(a, Action::SelectCard { .. }))
+                            .count(),
+                        2
+                    );
+                } else {
+                    assert_eq!(
+                        offered
+                            .iter()
+                            .filter(|a| matches!(a, Action::ScryCard { .. }))
+                            .count(),
+                        2
+                    );
+                }
+                points.push((format!("resolve-{label}"), resolution));
+                points.push((label.into(), choice));
+            }
+            points
+        }
         "fin_tiered_hand" => {
             let tiers = cast(root, "Ice Magic");
             assert_eq!(tiers.action_space_kind(), Some(ActionSpaceKind::Modal));

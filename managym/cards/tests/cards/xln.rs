@@ -613,3 +613,113 @@ fn storm_fleet_spy_draws_only_when_you_attacked_this_turn() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + usize::from(attacked));
     }
 }
+
+/// Every Treasure its controller sacrifices (here for mana) pumps Captain
+/// Lannery Storm; the boost lasts through the turn.
+#[test]
+fn captain_lannery_storm_gets_plus_one_power_per_treasure_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate_first, choose, settle},
+    };
+    use managym::{agent::action::Action, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_first(&mut s, treasure);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
+}
+
+/// Attacking with Captain Lannery Storm creates a Treasure for its controller.
+#[test]
+fn captain_lannery_storm_attack_trigger_creates_a_treasure() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{attack_with, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Captain Lannery Storm"]);
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    crate::support::game::clear_summoning_sickness(&mut s, captain);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, captain);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Treasures sacrificed to cast Lannery don't pump her: she isn't on the
+/// battlefield yet.
+#[test]
+fn captain_lannery_storm_ignores_treasures_sacrificed_to_cast_her() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_named,
+        play::{activate_first, cast, pay_rest, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Captain Lannery Storm"]);
+    s.allow_priority_floats();
+    for _ in 0..4 {
+        s.game_mut().create_token("token.treasure", PlayerId(0));
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        let treasure = permanent_named(&s, "Treasure Token");
+        activate_first(&mut s, treasure);
+        crate::support::play::choose_mode(&mut s, 3);
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+    cast(&mut s, "Captain Lannery Storm");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let captain = s.battlefield_permanents_named(0, "Captain Lannery Storm")[0];
+    assert_eq!(s.game().characteristics(captain).pt(), (2, 2));
+}
+
+/// Lannery triggers on any Treasure sacrifice, not only for mana: the Treasure
+/// sacrificed as Deadly Dispute's additional cost still gives +1/+0.
+#[test]
+fn captain_lannery_storm_pumps_for_a_treasure_sacrificed_as_a_cost() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, permanent_named},
+        play::{choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Captain Lannery Storm", "Deadly Dispute"]);
+    let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
+    s.game_mut().create_token("token.treasure", PlayerId(0));
+    let treasure = permanent_named(&s, "Treasure Token");
+    let treasure_card = s.game().state.permanents[treasure].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "BB");
+    let dispute = library_card(&s, 0, "Deadly Dispute");
+    let dispute = move_card(&mut s, dispute, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == dispute),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == treasure_card),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+    assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
+}

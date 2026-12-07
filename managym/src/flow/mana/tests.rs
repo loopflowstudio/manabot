@@ -848,6 +848,71 @@ fn direct_payment_leaves_searched_sources_and_obligations_to_the_search() {
 }
 
 #[test]
+fn fixed_bundles_pay_in_source_order_and_modal_bundles_keep_one_tap() {
+    use super::{Demand, SupplyIndex};
+
+    let empty = Mana::default();
+    let payable = |board: &[ManaSource], price, reserved| {
+        let owed = [pay(price)];
+        let demand = Demand::new(life_budget(20), &owed, SourcePolicy::All).unwrap();
+        SupplyIndex::projected_payable(
+            board
+                .iter()
+                .map(|s| (s, Some(s.permanent) != reserved, s.abilities.iter())),
+            &empty,
+            &demand,
+        )
+    };
+    let mut board = [
+        source(4, Some("GGG"), vec![]),
+        source(2, Some("GGG"), vec![]),
+    ];
+    for _ in 0..2 {
+        let model = PaymentModel {
+            sources: Arc::new(board.to_vec()),
+            ..forests(0)
+        };
+        assert_eq!(payable(&board, "5G", None), Some(true));
+        assert_eq!(payable(&board, "3G", Some(board[0].permanent)), Some(false));
+        for policy in [SourcePolicy::All, SourcePolicy::AutomaticPrefix] {
+            assert_eq!(
+                model.plan(empty.clone(), vec![pay("1G")], policy),
+                Some(vec![
+                    PaymentStep::Fixed(board[0].permanent),
+                    PaymentStep::Spend
+                ])
+            );
+        }
+        board.reverse();
+    }
+
+    let modal = tapping_ability(vec![Mana::parse("UUU"), Mana::parse("RRR")]);
+    let board = [
+        source(0, Some("GGG"), vec![]),
+        source(1, None, vec![modal.clone()]),
+    ];
+    assert_eq!(payable(&board, "2GU", None), Some(true));
+    assert_eq!(payable(&board, "2GR", None), Some(true));
+    assert_eq!(payable(&board, "UR", None), None);
+    let model = PaymentModel {
+        sources: Arc::new(board.to_vec()),
+        ..forests(0)
+    };
+    assert!(!model.payable(PaymentQuery::new(&empty, &[pay("UR")])));
+    assert!(model.payable(PaymentQuery::new(&empty, &[pay("UUU")])));
+
+    // Folding the green tap also consumes this permanent's blue mode.
+    let same_tap = [source(0, Some("GGG"), vec![modal])];
+    assert_eq!(payable(&same_tap, "GU", None), None);
+    let mut restricted = source(0, None, vec![]);
+    restricted.fixed = Some(Mana::restricted_to(
+        ManaRestriction::only(["Lesson"], []),
+        [0, 3, 0, 0, 0, 0],
+    ));
+    assert_eq!(payable(&[restricted], "U", None), Some(false));
+}
+
+#[test]
 fn payment_query_prices_pending_output_after_its_fee() {
     let cache = std::cell::RefCell::new(super::PaymentCache::default());
     let scan = super::ScannedSources::new(Vec::new());

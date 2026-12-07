@@ -309,3 +309,131 @@ fn prismatic_vista_fetches_an_untapped_basic_for_a_life() {
     let land = permanent_of(&s, island).expect("fetched land entered");
     assert!(!tapped(&s, land));
 }
+
+/// Yawgmoth pays life and another creature to shrink a creature and draw, still
+/// draws with no target, never sacrifices itself, and its discard proliferates
+/// only the objects and players chosen (CR 701.34a).
+#[test]
+fn yawgmoth_sacrifices_for_counters_and_proliferates_chosen_objects() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let fodder_opp = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 1);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert!(s.game().state.permanents[yawgmoth].is_some());
+
+    // {B}{B}, discard: proliferate. Only the chosen permanent grows, not the
+    // other stunned one.
+    set_counters(&mut s, fodder_opp, CounterKind::Stun, 1);
+    s.set_player_mana_pool(0, "BB");
+    activate(&mut s, yawgmoth, 1);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(counters_of(&s, fodder_opp, CounterKind::Stun), 1);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// Protection from Humans keeps Humans' abilities off Yawgmoth: Bruse Tarl's
+/// entry trigger may target Bruse but not Yawgmoth (CR 702.16b).
+#[test]
+fn yawgmoth_cannot_be_targeted_by_a_human() {
+    use crate::support::play::{pass_until, spend_colorless};
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Bruse Tarl, Boorish Herder"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    cast(&mut s, "Bruse Tarl, Boorish Herder");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(yawgmoth)));
+    assert!(!targets.is_empty(), "Bruse can still target itself");
+}
+
+/// When Yawgmoth's only target becomes illegal, the ability does nothing:
+/// no counter, and no card drawn (CR 608.2b); the costs stay paid.
+#[test]
+fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, until_end_of_turn},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let cards = hand(&s, 0).len();
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    until_end_of_turn(
+        &mut s,
+        wurm,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[fodder].is_none(),
+        "cost stays paid"
+    );
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
+
+/// "Up to one target" may be zero: Yawgmoth's cost is paid, no counter is
+/// placed, and the card is still drawn (CR 601.2c, 115.1d).
+#[test]
+fn yawgmoth_activates_with_zero_targets_and_still_draws() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+    activate(&mut s, yawgmoth, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(0, life - 1);
+    assert!(s.game().state.permanents[fodder].is_none());
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}
+
+/// Protection from Humans names only the creature type: a spell cast by a
+/// player (not a Human creature) still targets Yawgmoth.
+#[test]
+fn yawgmoth_can_be_targeted_by_a_player_spell() {
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Lightning Bolt"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    crate::support::play::bolt(&mut s, yawgmoth);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::permanent(&s, yawgmoth).damage, 3);
+}
