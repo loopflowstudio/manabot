@@ -614,3 +614,24 @@ fn varragoth_boasts_only_after_attacking_and_tutors_for_the_target() {
     );
     assert!(!can_activate(&s, varragoth), "once each turn");
 }
+
+/// Another creature attacking does not enable Varragoth's boast; only Varragoth
+/// itself having attacked this turn does.
+#[test]
+fn varragoth_boast_stays_off_when_only_another_creature_attacked() {
+    use crate::support::{
+        game::clear_summoning_sickness, inspect::can_activate, play::attack_with,
+    };
+
+    let mut s = five_color_setup(&["Varragoth, Bloodsky Sire", "Gray Ogre"]);
+    let varragoth = s.force_permanent_on_battlefield(0, "Varragoth, Bloodsky Sire");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, varragoth);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, varragoth));
+}

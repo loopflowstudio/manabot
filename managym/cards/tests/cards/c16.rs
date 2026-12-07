@@ -48,7 +48,10 @@ fn thrasios_puts_a_revealed_land_onto_the_battlefield_tapped_else_draws() {
         let mut s = five_color_unfunded_setup(&["Thrasios, Triton Hero", "Forest", "Gray Ogre"]);
         let thrasios = s.force_permanent_on_battlefield(0, "Thrasios, Triton Hero");
         clear_summoning_sickness(&mut s, thrasios);
-        let top = pin_top(&mut s, &[if land { "Forest" } else { "Gray Ogre" }, "Forest"]);
+        let top = pin_top(
+            &mut s,
+            &[if land { "Forest" } else { "Gray Ogre" }, "Forest"],
+        );
         s.set_player_mana_pool(0, "4");
         s.game_mut().scenario_refresh_priority().unwrap();
         let cards = hand(&s, 0).len();
@@ -81,7 +84,10 @@ fn bruse_tarl_grants_double_strike_and_lifelink_on_entry() {
     cast(&mut s, "Bruse Tarl, Boorish Herder");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    choose(&mut s, |a| matches!(a, Action::ChooseTarget { target: managym::state::game_object::Target::Permanent(p), .. } if *p == ogre));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: managym::state::game_object::Target::Permanent(p), .. } if *p == ogre),
+    );
     settle(&mut s);
     let k = keywords(&s, ogre);
     assert!(k.has(Keyword::DoubleStrike) && k.has(Keyword::Lifelink));

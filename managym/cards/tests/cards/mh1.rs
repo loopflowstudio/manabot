@@ -395,7 +395,10 @@ fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
         Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
     );
     settle(&mut s);
-    assert!(s.game().state.permanents[fodder].is_none(), "cost stays paid");
+    assert!(
+        s.game().state.permanents[fodder].is_none(),
+        "cost stays paid"
+    );
     assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
     assert_eq!(hand(&s, 0).len(), cards);
 }

@@ -624,7 +624,9 @@ fn kinnan_doubles_a_treasure_tap_sacrifice() {
     crate::support::play::activate_first(&mut s, treasure);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     let pool = &s.game().state.players[0].mana_pool;
     assert_eq!(pool.total(), 2, "one produced, one from Kinnan: {pool:?}");
 }

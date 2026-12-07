@@ -634,7 +634,9 @@ fn captain_lannery_storm_gets_plus_one_power_per_treasure_sacrificed() {
     activate_first(&mut s, treasure);
     choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     assert_eq!(s.game().characteristics(captain).pt(), (3, 2));
 }
 
@@ -649,7 +651,9 @@ fn captain_lannery_storm_attack_trigger_creates_a_treasure() {
     let mut s = five_color_setup(&["Captain Lannery Storm"]);
     let captain = s.force_permanent_on_battlefield(0, "Captain Lannery Storm");
     crate::support::game::clear_summoning_sickness(&mut s, captain);
-    assert!(s.battlefield_permanents_named(0, "Treasure Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, captain);
     resolve_top(&mut s);
