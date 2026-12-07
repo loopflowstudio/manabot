@@ -3428,8 +3428,8 @@ fn fated_firepower() -> CardDefinition {
                     condition: None,
                 },
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::You),
-                    recipient: DamageRecipient::any(Actor::Opponent),
+                    source: DamageSource::controlled_by(Actor::You),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
                     combat: None,
                     transform: DamageTransform::add(EffectValue::Property {
                         of: Box::new(ObjectSelector::This),

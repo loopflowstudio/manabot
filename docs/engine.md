@@ -1393,7 +1393,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
-  graveyard and connive replacements.
+  damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
@@ -1966,6 +1966,35 @@ the exiled card to itself (CR 607.2a), and grants life during the move
 (CR 614.6).
 
 [Necrodominance](../managym/cards/src/mh3.rs) · [Dryad Militant](../managym/cards/src/prtr.rs) · [The Darkness Crystal](../managym/cards/src/fin.rs) · [Head of the Hunt](../managym/cards/src/hob.rs)
+
+### Damage replacements
+
+`ReplacementEffect::ModifyDamage` filters a proposed damage event by source,
+recipient and combat status before applying its transform (CR 614.1, 615.1).
+For example, Twinflame Tyrant doubles damage from sources you control to an
+opponent or a permanent they control.
+
+```rust
+ReplacementEffect::ModifyDamage {
+    source: DamageSource::controlled_by(Actor::You),
+    recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
+    combat: None,
+    transform: DamageTransform::Double,
+}
+```
+
+`DamageSource::This` matches the replacement source. `Attached` matches its
+current host. `matching(whose, predicate)` reads ownership, control and card
+characteristics the same way as a damage trigger, including last known
+information for a departed permanent and the face a spell was cast as.
+
+For damage recipients, `Actor` selects players and `Whose` independently
+selects permanents by owner and controller. `another` excludes the replacement
+source from the permanents. Crystal Barricade uses
+`DamageRecipient::permanents(Whose::controlled_by(Actor::You), CardPredicate::creature(), true)`
+for other creatures you control. Ancient Adamantoise uses
+`player_or_permanents` to include its controller alongside other permanents
+they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
 
 ### Play permissions
 

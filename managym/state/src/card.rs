@@ -808,86 +808,111 @@ impl EntryCopyScope {
 
 /// A damage source filter, relative to the replacement's source permanent.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct DamageSource {
-    pub by: super::ability::Actor,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub predicate: Option<CardPredicate>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub this: bool,
+pub enum DamageSource {
+    Matching {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        predicate: Option<Box<CardPredicate>>,
+    },
+    This,
     /// Damage dealt by the permanent the replacement's source is attached to.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub attached: bool,
+    Attached,
 }
 
 impl DamageSource {
-    pub fn any(by: super::ability::Actor) -> Self {
-        Self {
-            by,
+    pub fn any() -> Self {
+        Self::controlled_by(Actor::AnyPlayer)
+    }
+
+    pub fn controlled_by(actor: Actor) -> Self {
+        Self::Matching {
+            whose: Whose::controlled_by(actor),
             predicate: None,
-            this: false,
-            attached: false,
         }
     }
 
-    pub fn matching(by: super::ability::Actor, predicate: CardPredicate) -> Self {
-        Self {
-            by,
-            predicate: Some(predicate),
-            this: false,
-            attached: false,
+    pub fn matching(whose: Whose, predicate: CardPredicate) -> Self {
+        Self::Matching {
+            whose,
+            predicate: (predicate != CardPredicate::default()).then(|| Box::new(predicate)),
         }
     }
 
-    pub fn this() -> Self {
-        Self {
-            by: super::ability::Actor::AnyPlayer,
-            predicate: None,
-            this: true,
-            attached: false,
-        }
-    }
-
-    /// "Damage dealt by equipped creature" (the host of the replacement's source).
-    pub fn attached() -> Self {
-        Self {
-            by: super::ability::Actor::AnyPlayer,
-            predicate: None,
-            this: false,
-            attached: true,
+    pub fn predicate(&self) -> Option<&CardPredicate> {
+        match self {
+            Self::Matching { predicate, .. } => predicate.as_deref(),
+            Self::This | Self::Attached => None,
         }
     }
 }
 
 /// A damage recipient, relative to the replacement's source.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct DamageRecipient {
-    pub by: super::ability::Actor,
-    pub players: bool,
-    pub permanents: Option<CardPredicate>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub this: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub except_source: bool,
+pub enum DamageRecipient {
+    This,
+    Matching {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        players: Option<Actor>,
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permanents: Option<Box<CardPredicate>>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+    },
 }
 
 impl DamageRecipient {
-    pub fn any(by: super::ability::Actor) -> Self {
-        Self {
-            by,
-            players: true,
-            permanents: Some(CardPredicate::default()),
-            this: false,
-            except_source: false,
+    pub fn any() -> Self {
+        Self::player_or_their_permanents(Actor::AnyPlayer)
+    }
+
+    pub fn player_or_their_permanents(actor: Actor) -> Self {
+        Self::player_or_permanents(
+            actor,
+            Whose::controlled_by(actor),
+            CardPredicate::default(),
+            false,
+        )
+    }
+
+    pub fn player(actor: Actor) -> Self {
+        Self::Matching {
+            players: Some(actor),
+            whose: Whose::ANY,
+            permanents: None,
+            another: false,
         }
     }
 
-    pub fn this() -> Self {
-        Self {
-            by: super::ability::Actor::AnyPlayer,
-            players: false,
-            permanents: None,
-            this: true,
-            except_source: false,
+    pub fn permanents(whose: Whose, predicate: CardPredicate, another: bool) -> Self {
+        Self::Matching {
+            players: None,
+            whose,
+            permanents: Some(Box::new(predicate)),
+            another,
+        }
+    }
+
+    pub fn player_or_permanents(
+        players: Actor,
+        whose: Whose,
+        predicate: CardPredicate,
+        another: bool,
+    ) -> Self {
+        Self::Matching {
+            players: Some(players),
+            whose,
+            permanents: Some(Box::new(predicate)),
+            another,
+        }
+    }
+
+    pub fn permanent_predicate(&self) -> Option<&CardPredicate> {
+        match self {
+            Self::Matching { permanents, .. } => permanents.as_deref(),
+            Self::This => None,
         }
     }
 }

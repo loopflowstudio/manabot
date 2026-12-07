@@ -2296,8 +2296,8 @@ fn magma_pummeler() -> CardDefinition {
                     condition: None,
                 },
                 ReplacementEffect::ModifyDamage {
-                    source: DamageSource::any(Actor::AnyPlayer),
-                    recipient: DamageRecipient::this(),
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::This,
                     combat: None,
                     transform: DamageTransform::PreventAndRemoveCounters {
                         kind: CounterKind::PlusOnePlusOne,
