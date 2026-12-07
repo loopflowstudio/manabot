@@ -790,8 +790,8 @@ impl Game {
             spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
-        } else if let (true, Some(cost)) = (cast.kicked, spell.web_slinging()) {
-            Some(cost.clone())
+        } else if let (true, Some(cost)) = (cast.kicked, self.web_slinging_cost(object, cast)) {
+            Some(cost)
         } else if let Some(permission) = permission {
             permission.mana_cost(spell)
         } else {
@@ -1655,6 +1655,36 @@ impl Game {
         }
     }
 
+    /// The web-slinging cost `object` is cast for (CR 702.188a): the spell's
+    /// own, else one granted to it by `SpellsHave` ("each legendary spell you
+    /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
+    /// another optional cost, since the kicked flag stands for one choice.
+    pub(crate) fn web_slinging_cost(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
+        let spell = cast.spell(&self.state[object]);
+        if let Some(cost) = spell.web_slinging() {
+            return Some(cost.clone());
+        }
+        if spell.cast_option().is_some() || spell.has_optional_cost() {
+            return None;
+        }
+        let caster = self.state[object].owner;
+        let mut granted = None;
+        self.for_each_functioning_static(Some(caster), |source, ability| {
+            if let StaticAbility::SpellsHave {
+                predicate,
+                cost: AdditionalCost::WebSlinging(cost),
+            } = ability
+            {
+                if granted.is_none()
+                    && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                {
+                    granted = Some(cost.clone());
+                }
+            }
+        });
+        granted
+    }
+
     /// Whether `object` has an alternative cost `player` may choose now: an
     /// exile alternative, or alternative mana whose condition holds.
     pub(crate) fn alternative_cost_available(
@@ -1680,7 +1710,7 @@ impl Game {
         }
         let card = cast.spell(&self.state[object]);
         card.exile_alternative().is_some()
-            || (card.web_slinging().is_some() && self.has_tapped_creature(player))
+            || (self.web_slinging_cost(object, cast).is_some() && self.has_tapped_creature(player))
             || card
                 .alternative_mana()
                 .is_some_and(|(_, condition)| self.check_static_condition(condition, player))

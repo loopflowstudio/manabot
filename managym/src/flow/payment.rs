@@ -1662,7 +1662,7 @@ impl Game {
         owed.extend(chosen);
         // Web-slinging returns a creature tapped by now, possibly for this
         // spell's own mana (CR 702.188a, 601.2h).
-        let web_slung = cast.kicked && card.web_slinging().is_some();
+        let web_slung = cast.kicked && self.web_slinging_cost(object, cast).is_some();
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();

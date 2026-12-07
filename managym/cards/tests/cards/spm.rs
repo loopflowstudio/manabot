@@ -168,3 +168,30 @@ fn scarlet_spider_enters_with_counters_only_when_web_slung() {
         .counter_count(CounterKind::PlusOnePlusOne);
     assert_eq!(counters, 3, "Gray Ogre has mana value 3");
 }
+
+/// Amazing Spider-Man (CR 702.188b) gives each colored legendary spell
+/// web-slinging {G}{W}{U}; transforming back removes the grant.
+#[test]
+fn amazing_spider_man_grants_web_slinging_to_colored_legendary_spells() {
+    use crate::support::{game::force_new_card_in_hand, inspect::can_cast};
+    use managym::flow::zones::TransformCause;
+    let mut s = five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
+    for land in ["Forest", "Plains", "Island"] {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    // {2}{B}{G}{U} is out of reach of three lands without black mana.
+    let teval = force_new_card_in_hand(&mut s, 0, "Teval, Arbiter of Virtue");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, teval), "front face grants nothing");
+
+    s.game_mut().transform_permanent(peter, TransformCause::Instruction);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, teval), "web-slinging {{G}}{{W}}{{U}} returning the tapped Gray Ogre");
+
+    s.game_mut().transform_permanent(peter, TransformCause::Instruction);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, teval), "transforming back loses the grant");
+}

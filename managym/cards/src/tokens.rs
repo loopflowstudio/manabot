@@ -189,6 +189,19 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             ),
         ),
         token(
+            "token.spider_2_1_g_reach",
+            "4a40f6e1-3545-4503-af3e-f0acfb735e3a",
+            PrintedCharacteristics {
+                keywords: Keywords::of(&[Keyword::Reach]),
+                ..creature(
+                    face([CardType::Creature], &["Spider"], "Reach"),
+                    2,
+                    1,
+                    [Color::Green],
+                )
+            },
+        ),
+        token(
             "token.ninja_2_1_u",
             "aeec04b1-475c-4e55-b72f-327ea5258146",
             creature(

@@ -1,14 +1,15 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
     ability::{
-        Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        Ability, Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
         StackAbilityKind, TargetSpec,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, EntryScope, PrintedCharacteristics, ReplacementEffect,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, EntryScope, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility,
     },
-    mana::ManaCost,
+    mana::{Color, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -20,6 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
+        peter_parker(),
     ]
 }
 
@@ -121,5 +123,56 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    }
+}
+
+fn peter_parker() -> CardDefinition {
+    let front_text = "When Peter Parker enters, create a 2/1 green Spider creature token with reach.\n{1}{G}{W}{U}: Transform Peter Parker. Activate only as a sorcery.";
+    let back_text = "Vigilance, reach\nEach legendary spell you cast that's one or more colors has web-slinging {G}{W}{U}. (You may cast a spell for its web-slinging cost if you also return a tapped creature you control to its owner's hand.)";
+    CardDefinition {
+        key: "spm.peter_parker",
+        scryfall_id: "3ce33422-5dba-4a42-8375-dd8ccc692a7b",
+        printed: PrintedCharacteristics {
+            name: "Peter Parker".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Scientist".into(), "Hero".into()],
+            power: Some(0),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.spider_2_1_g_reach",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{1}{G}{W}{U}"),
+                effects: vec![Effect::transform_this()],
+                ..Default::default()
+            }],
+            text_box: front_text.into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Amazing Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Reach]),
+            statics: vec![StaticAbility::SpellsHave {
+                predicate: CardPredicate {
+                    supertype: Some("Legendary".into()),
+                    colors_any: Color::COLORS.to_vec(),
+                    ..Default::default()
+                },
+                cost: AdditionalCost::WebSlinging(ManaCost::parse("{G}{W}{U}")),
+            }],
+            text_box: back_text.into(),
+            ..Default::default()
+        })),
     }
 }
