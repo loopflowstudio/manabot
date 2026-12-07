@@ -897,10 +897,25 @@ impl Game {
                     .copied()
             })
             .map(Target::GraveyardCard);
-        let exiled = linked
-            .filter(|_| spec.exiled_with_source)
+        let exiled = SEATS
             .into_iter()
-            .flat_map(|linked| self.state.exiled_with(linked))
+            .filter(move |&owner| {
+                !spec.exiled_with_source
+                    && spec.exile_predicates(controller, owner).next().is_some()
+            })
+            .flat_map(|owner| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, owner)
+                    .iter()
+                    .copied()
+            })
+            .chain(
+                linked
+                    .filter(|_| spec.exiled_with_source)
+                    .into_iter()
+                    .flat_map(|linked| self.state.exiled_with(linked)),
+            )
             .map(Target::ExiledCard);
 
         let spells = spec.accepts_zone(ZoneType::Stack);
@@ -1802,6 +1817,30 @@ impl Game {
                     }
                 }
             }
+            // "One or more [subject] deal combat damage to a player": once
+            // for each player they hit, with the damage they dealt in total.
+            (
+                TriggerCondition::DealsCombatDamage {
+                    subject,
+                    to: Some(to),
+                    per: Per::Batch,
+                },
+                GameEvent::CombatDamageToPlayers { hits },
+            ) => {
+                let mut batches: Vec<CombatPlayerHit> = Vec::new();
+                for hit in hits {
+                    if !self.hit_matches(hit, subject, *to, source_object, source_controller) {
+                        continue;
+                    }
+                    match batches.iter_mut().find(|b| b.recipient == hit.recipient) {
+                        Some(batch) => batch.amount += hit.amount,
+                        None => batches.push(*hit),
+                    }
+                }
+                for batch in batches {
+                    emit(condition, TriggerMember::CombatHit(batch));
+                }
+            }
             (
                 TriggerCondition::DealsCombatDamage {
                     subject,
@@ -2082,6 +2121,53 @@ impl Game {
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
         self.additional_trigger_counts(source)
             .for_event(self.is_creature_dying_event(event))
+            + self.additional_enter_times(source, event)
+    }
+
+    /// Extra occurrences for a permanent entering the battlefield (CR 603.2d):
+    /// one per covering static whose entering scope matches the new permanent.
+    fn additional_enter_times(&self, source: &TriggerSourceSnapshot, event: &GameEvent) -> usize {
+        use crate::state::card::AdditionalTriggerEvent;
+        let GameEvent::CardMoved {
+            object_id,
+            from,
+            to: ZoneType::Battlefield,
+            controller,
+            ..
+        } = event
+        else {
+            return 0;
+        };
+        if *from == Some(ZoneType::Battlefield) || !self.layer_board().static_kinds.trigger_doubler
+        {
+            return 0;
+        }
+        let Ok(entering) = self.lookup_current_permanent(*object_id) else {
+            return 0;
+        };
+        let mut times = 0;
+        self.for_each_covering_additional_trigger(source, |grantor, additional| {
+            let Some(AdditionalTriggerEvent::Enters(scope)) = &additional.on else {
+                return;
+            };
+            if self.matches_static_scope(
+                scope,
+                grantor.permanent,
+                grantor.controller,
+                entering,
+                *controller,
+                |predicate| {
+                    self.object_matches_predicate(
+                        *object_id,
+                        predicate,
+                        Asker::Source(grantor.object),
+                    )
+                },
+            ) {
+                times += 1;
+            }
+        });
+        times
     }
 
     /// Whether `event` is a creature going from the battlefield to a graveyard.
@@ -2122,17 +2208,40 @@ impl Game {
         &self,
         source: &TriggerSourceSnapshot,
     ) -> AdditionalTriggerCounts {
-        use crate::state::card::{AdditionalTriggerEvent, StaticAbility};
+        use crate::state::card::AdditionalTriggerEvent;
         let mut counts = AdditionalTriggerCounts::default();
         if !self.layer_board().static_kinds.trigger_doubler {
             return counts;
         }
+        self.for_each_covering_additional_trigger(source, |_, additional| {
+            match &additional.on {
+                None => counts.any += 1,
+                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
+                // Decided per entering permanent when the event is checked.
+                Some(AdditionalTriggerEvent::Enters(_)) => {}
+            }
+        });
+        counts
+    }
+
+    /// Visit each `TriggersAdditionalTime` static whose condition holds and
+    /// whose scope covers `source`: a permanent still on the battlefield, or
+    /// an emblem of the grantor's controller when the static covers those.
+    fn for_each_covering_additional_trigger(
+        &self,
+        source: &TriggerSourceSnapshot,
+        mut visit: impl FnMut(
+            &super::functioning_abilities::StaticSource,
+            &crate::state::card::AdditionalTriggers,
+        ),
+    ) {
+        use crate::state::card::StaticAbility;
         let permanent = self.lookup_current_permanent(source.object).ok();
         let emblem = permanent.is_none()
             && source.lki.is_none()
             && self.state.zones.zone_of(source.object) == Some(ZoneType::Command);
         if permanent.is_none() && !emblem {
-            return counts;
+            return;
         }
         self.for_each_functioning_static(None, |grantor, ability| {
             let StaticAbility::TriggersAdditionalTime(additional) = ability else {
@@ -2171,15 +2280,10 @@ impl Game {
                 ),
                 None => additional.include_own_emblems && source.controller == grantor.controller,
             };
-            if !covered {
-                return;
-            }
-            match additional.on {
-                None => counts.any += 1,
-                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
+            if covered {
+                visit(&grantor, additional);
             }
         });
-        counts
     }
 
     /// Wait for a delayed triggered ability's event (CR 603.7).
@@ -3428,6 +3532,7 @@ impl Game {
                     predicate,
                     nth,
                     targets: filter,
+                    owner,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3442,6 +3547,7 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, caster)
+                    && owner.includes(source_controller, self.state[*object].owner)
                     && self.object_matches_predicate(
                         *object,
                         predicate,

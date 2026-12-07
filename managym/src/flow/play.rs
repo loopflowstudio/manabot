@@ -34,7 +34,7 @@ use crate::{
         turn::{PhaseKind, StepKind},
     },
     state::{
-        ability::{Effect, TargetRequirement, TurnOccurrence},
+        ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
             PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
@@ -50,6 +50,10 @@ use crate::{
         zone::ZoneType,
     },
 };
+
+fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
+    chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
+}
 
 /// The parts of one offered cast that an unlimited permission can change.
 /// Include any non-mana part of a new `PlayCost` variant in this signature.
@@ -70,6 +74,7 @@ pub(crate) struct CastPrice {
     pub spending: Option<ManaSpending>,
     pub waterbend: bool,
     pub leave_stack: LeaveStack,
+    pub enters_with: Option<CounterKind>,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -220,6 +225,7 @@ impl CastOffer {
         Some(CastChoices {
             profile,
             free: self.free,
+            spending: self.spending,
             resolving: true,
             leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
                 && !spell.types.is_instant_or_sorcery()
@@ -299,6 +305,7 @@ impl Game {
             spending: permission.and_then(|p| p.terms.spending),
             waterbend: permission.is_some_and(|p| p.terms.cost == PlayCost::WaterbendManaValue),
             leave_stack: cast.leave_stack,
+            enters_with: permission.and_then(|p| p.terms.enters_with),
         }
     }
 
@@ -351,8 +358,13 @@ impl Game {
     pub fn can_play_land(&self, player: PlayerId) -> bool {
         // CR 305.1, 305.2 — Land plays use sorcery timing and are limited to
         // one per turn, plus each additional land play granted.
-        self.can_cast_sorceries(player)
-            && self.state.turn.lands_played < 1 + self.additional_land_plays(player)
+        self.can_cast_sorceries(player) && self.land_play_available(player)
+    }
+
+    /// Whether the turn's land-play allowance is unspent (CR 305.2), apart
+    /// from timing: a resolving instruction supplies its own (CR 305.3).
+    pub(crate) fn land_play_available(&self, player: PlayerId) -> bool {
+        self.state.turn.lands_played < 1 + self.additional_land_plays(player)
     }
 
     fn additional_land_plays(&self, player: PlayerId) -> u32 {
@@ -590,6 +602,7 @@ impl Game {
                     PlayRoute::Grant(key) => self
                         .grant_by_key(object, key)
                         .and_then(|grant| grant.source),
+                    PlayRoute::Static { source, .. } => Some(source),
                     _ => None,
                 };
                 match linked {
@@ -815,8 +828,10 @@ impl Game {
         let life = permission
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
+        let kicker = spell.kicker_payment().filter(|_| cast.kicked);
         let mut costs = spell
             .payment_costs()
+            .chain(kicker)
             .chain(extra)
             .chain(life.as_ref())
             .peekable();
@@ -878,6 +893,13 @@ impl Game {
                 cost = cost.plus(kicker);
             }
         }
+        if let Some(tier) = cast.tiered_mode.and_then(|mode| {
+            card_ref
+                .spell_modes()
+                .and_then(|rule| rule.costs.get(usize::from(mode)))
+        }) {
+            cost = cost.plus(tier);
+        }
         Some(cost)
     }
 
@@ -924,38 +946,50 @@ impl Game {
         }
 
         self.announce(Announcement::Land, |game| {
-            // CR 305.2 — Track one normal land play per turn.
-            let controller = (game.state[object].owner != player).then_some(player);
-            game.start_public_land_play(player, object);
             game.spend_play_route(player, cast);
-            game.state.turn.lands_played += 1;
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
-            if game.state.zones.zone_of(object) == Some(ZoneType::Exile) {
-                game.emit_trigger_event(GameEvent::ExiledCardPlayed {
-                    player,
-                    exiled: object,
-                });
-            }
-            let mut frame = EffectFrame::new(player, Vec::new());
-            frame.batch = Some(game.event_batch(
-                EventBinding::None,
-                [game.zone_move_proposal(
-                    object,
-                    ZoneType::Battlefield,
-                    ZoneEntry {
-                        controller,
-                        face: EntryFace::played_as(profile, &game.state[object]),
-                        library_top_departure: game.is_library_top(object),
-                        ..Default::default()
-                    },
-                )],
-            ));
-            frame.completion = FrameCompletion::PlayLand(card);
-            game.run_frame(frame);
+            game.commit_land_play(player, object, profile);
             Ok(())
         })
+    }
+
+    /// CR 305.2 — Each land play uses the turn's allowance and completes
+    /// after its battlefield entry, including any replacement choices.
+    pub(super) fn commit_land_play(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+    ) {
+        let controller = (self.state[object].owner != player).then_some(player);
+        self.start_public_land_play(player, object);
+        self.state.turn.lands_played += 1;
+        if self.state.zones.zone_of(object) == Some(ZoneType::Exile) {
+            self.emit_trigger_event(GameEvent::ExiledCardPlayed {
+                player,
+                exiled: object,
+            });
+        }
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.batch = Some(self.event_batch(
+            EventBinding::None,
+            [self.zone_move_proposal(
+                object,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller,
+                    face: EntryFace::played_as(profile, &self.state[object]),
+                    library_top_departure: self.is_library_top(object),
+                    ..Default::default()
+                },
+            )],
+        ));
+        if let Some(card) = self.state.card_of(object) {
+            frame.completion = FrameCompletion::PlayLand(card);
+        }
+        self.run_frame(frame);
     }
 
     pub(crate) fn cast_spell_action(
@@ -1108,12 +1142,41 @@ impl Game {
         if moves == Some(Some(true)) {
             return announced();
         }
+        if cast.tiered_mode.is_none() {
+            if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+                if !rule.costs.is_empty() {
+                    // CR 702.183: the cast is possible when some bullet has
+                    // targets and a payable total.
+                    return (0..rule.modes.len()).find_map(|mode| {
+                        self.payable_tier_cost(player, object, cast, mode, targets)
+                    });
+                }
+            }
+        }
         let cost = self.payable_spell_cost_where_it_is(player, object, cast, targets);
         debug_assert!(
             moves != Some(Some(false)) || cost == announced(),
             "a cost modifier read the spell's move to the stack"
         );
         cost
+    }
+
+    fn payable_tier_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        mode: usize,
+        targets: Option<&[Target]>,
+    ) -> Option<ManaCost> {
+        if targets.is_none() && !self.mode_has_targets(player, object, cast, mode) {
+            return None;
+        }
+        let tier = CastChoices {
+            tiered_mode: Some(mode as u8),
+            ..cast
+        };
+        self.payable_spell_cost(player, object, tier, targets)
     }
 
     fn payable_spell_cost_where_it_is(
@@ -1152,7 +1215,11 @@ impl Game {
     /// to the stack changes (CR 601.2a, f); `None` when no modifier applies
     /// or the spell is already there. A count of graveyard cards or of
     /// permanents does not change when the spell leaves a hand.
-    fn spell_cost_reads_cast_move(&self, player: PlayerId, object: ObjectId) -> Option<bool> {
+    pub(super) fn spell_cost_reads_cast_move(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+    ) -> Option<bool> {
         let from = self
             .state
             .zones
@@ -1364,7 +1431,7 @@ impl Game {
         let sacrifice = extra
             .iter()
             .find_map(|part| match part {
-                CostComponent::Sacrifice(cost, _) => Some(cost),
+                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
                 _ => None,
             })
             .or(bargain.as_ref());
@@ -1556,7 +1623,7 @@ impl Game {
         // CR 118.9a: a free cast cannot also take an alternative cost.
         let card = cast.spell(&self.state[object]);
         let alternative = self.alternative_cost_available(player, object, cast);
-        let optional = card.optional_cost().is_some()
+        let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
             || card.teamwork().is_some();
@@ -1739,11 +1806,8 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        let mode_legal = |mode| {
-            let requirements = spell.target_requirements_for_modes(&[mode]);
-            (0..requirements.len())
-                .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
-        };
+        let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+        let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
         match rule.fixed_for(cast.kicked) {
             Some(fixed) if chosen.is_empty() => {
                 if fixed.into_iter().all(mode_legal) {
@@ -1756,11 +1820,34 @@ impl Game {
         }
     }
 
-    /// The bullets a kicked or unkicked cast fixes without a choice.
-    fn fixed_spell_modes(&self, object: ObjectId, cast: CastChoices) -> Option<Vec<usize>> {
-        cast.spell(&self.state[object])
-            .spell_modes()?
-            .fixed_for(cast.kicked)
+    fn spell_mode_legal(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        rule: &Modes,
+        mode: usize,
+    ) -> bool {
+        if rule.costs.is_empty() {
+            self.mode_has_targets(player, object, cast, mode)
+        } else {
+            self.payable_tier_cost(player, object, cast, mode, None)
+                .is_some()
+        }
+    }
+
+    fn mode_has_targets(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        mode: usize,
+    ) -> bool {
+        let requirements = cast
+            .spell(&self.state[object])
+            .target_requirements_for_modes(&[mode]);
+        (0..requirements.len())
+            .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
     }
 
     fn begin_mode_selection(
@@ -1820,28 +1907,42 @@ impl Game {
         cast: CastChoices,
         chosen_modes: Vec<usize>,
     ) -> Result<(), AgentError> {
-        let chosen_modes = match chosen_modes.is_empty() {
-            true => self.fixed_spell_modes(object, cast).unwrap_or(chosen_modes),
-            false => chosen_modes,
+        let rule = cast.spell(&self.state[object]).spell_modes();
+        let chosen_modes = if chosen_modes.is_empty() {
+            rule.and_then(|rule| rule.fixed_for(cast.kicked))
+                .unwrap_or(chosen_modes)
+        } else {
+            chosen_modes
         };
-        match self.spell_mode_selection(player, object, cast, &chosen_modes) {
-            ModeSelection::Impossible => Err(AgentError("no legal spell modes".into())),
-            ModeSelection::Complete => self.advance_target_selection(SpellTargeting::new(
-                player,
-                object,
-                cast,
-                chosen_modes,
-            )),
-            ModeSelection::Choose(_) => {
-                self.pending_choice = Some(PendingChoice::SpellMode {
-                    player,
-                    object,
-                    cast,
-                    chosen_modes,
-                });
-                Ok(())
-            }
+        let needs_choice =
+            if let Some(rule) = rule.filter(|r| single_mode_pending(r, &chosen_modes)) {
+                let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+                (0..rule.modes.len())
+                    .any(|mode| self.spell_mode_legal(player, object, cast, rule, mode))
+            } else {
+                match self.spell_mode_selection(player, object, cast, &chosen_modes) {
+                    ModeSelection::Complete => {
+                        return self.advance_target_selection(SpellTargeting::new(
+                            player,
+                            object,
+                            cast,
+                            chosen_modes,
+                        ))
+                    }
+                    ModeSelection::Choose(_) => true,
+                    ModeSelection::Impossible => false,
+                }
+            };
+        if !needs_choice {
+            return Err(AgentError("no legal spell modes".into()));
         }
+        self.pending_choice = Some(PendingChoice::SpellMode {
+            player,
+            object,
+            cast,
+            chosen_modes,
+        });
+        Ok(())
     }
 
     pub(crate) fn hybrid_options(
@@ -1985,8 +2086,17 @@ impl Game {
         else {
             return Err(AgentError("no spell mode is pending".into()));
         };
-        if !matches!(self.spell_mode_selection(*player, *object, *cast, chosen_modes), ModeSelection::Choose(actions) if actions.contains(action))
-        {
+        let rule = cast.spell(&self.state[object]).spell_modes();
+        let legal = if let Some(rule) = rule.filter(|r| single_mode_pending(r, chosen_modes)) {
+            let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
+            matches!(action, Action::ChooseMode { player: chooser, mode }
+                if chooser == player && *mode < rule.modes.len()
+                    && self.spell_mode_legal(*player, *object, *cast, rule, *mode))
+        } else {
+            matches!(self.spell_mode_selection(*player, *object, *cast, chosen_modes),
+                ModeSelection::Choose(actions) if actions.contains(action))
+        };
+        if !legal {
             return Err(AgentError("illegal spell mode".into()));
         }
         let Some(PendingChoice::SpellMode {
@@ -2000,6 +2110,14 @@ impl Game {
         };
         if let Action::ChooseMode { mode, .. } = action {
             chosen_modes.push(*mode);
+            let tiered = cast
+                .spell(&self.state[object])
+                .spell_modes()
+                .is_some_and(|rule| !rule.costs.is_empty());
+            let cast = CastChoices {
+                tiered_mode: tiered.then_some(*mode as u8),
+                ..cast
+            };
             self.advance_spell_modes(player, object, cast, chosen_modes)
         } else {
             self.advance_target_selection(SpellTargeting::new(player, object, cast, chosen_modes))
@@ -2169,6 +2287,16 @@ impl Game {
         }
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
+        }
+        if let Some(kind) = self
+            .cast_play_permission(object, cast)
+            .and_then(|permission| permission.terms.enters_with)
+        {
+            self.push_object_effect(
+                object,
+                player,
+                Modification::EntersWithCounters { kind, count: 1 },
+            );
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
         let spell = self.announced_spell_mut(object)?;

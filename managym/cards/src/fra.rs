@@ -1453,6 +1453,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::Casts {
+                        owner: Default::default(),
                         who: Actor::You,
                         predicate: CardPredicate::noncreature(),
                         nth: Some(1),
@@ -2869,6 +2870,7 @@ fn craftwork_crusher() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -5601,6 +5603,7 @@ fn yuriko_hope_from_the_shadows() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             ..Default::default()
         },
@@ -6277,6 +6280,7 @@ fn danitha_sword_of_hope() -> CardDefinition {
                     condition: Box::new(TriggerCondition::AnyOf(vec![
                         TriggerCondition::casts(Actor::You, CardPredicate::subtype("Equipment")),
                         TriggerCondition::Casts {
+                            owner: Default::default(),
                             who: Actor::You,
                             predicate: CardPredicate::default(),
                             nth: None,
@@ -6318,6 +6322,7 @@ fn danitha_spear_of_agony() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: None,
@@ -7194,6 +7199,7 @@ fn fateshaper_aspirant() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -7470,6 +7476,7 @@ fn divining_duelist() -> CardDefinition {
                 up_to: Some(1.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()
@@ -8636,6 +8643,7 @@ fn archive_arbiter() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             }))],
             text_box: text_box.into(),
             ..Default::default()

@@ -19,13 +19,14 @@ use crate::support::game::move_card;
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
     game::{
-        clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup, move_to_hand,
-        put_onto_battlefield, until_end_of_turn, ur_lessons_setup, Scenario,
+        clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_to_hand, put_onto_battlefield, until_end_of_turn,
+        ur_lessons_setup, Scenario,
     },
     inspect::{card_of, library_card},
     play::{
-        activate, cast, choose, choose_mode, pass_until, resolve_top, settle, spend_colorless,
-        tap_for_mana, target_opponent,
+        activate, cast, cast_card, choose, choose_mode, pass_until, resolve_top, settle,
+        spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::agent::observation_layout::{
@@ -1732,12 +1733,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: enters(),
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
@@ -2763,7 +2766,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             another: false,
             attached_to_source: false,
         })),
-        AdditionalCost::Kicker(ManaCost::parse("{4}")),
+        AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
         AdditionalCost::Waterbend(ManaCost::parse("{6}")),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
@@ -3041,6 +3044,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         expected.push(format!("Per::{per:?}"));
     }
     conditions.push(TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
@@ -8198,4 +8202,48 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             );
         }
     }
+}
+
+/// A kicker paid by returning a land is part of the card's learning tokens
+/// (not only a mana kicker), and the PayOrNot offer reaches the action rows.
+#[test]
+fn a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer() {
+    let card = card_definition("Chocobo Kick");
+    let mut stripped = card.clone();
+    Arc::make_mut(&mut stripped.printed)
+        .additional_costs
+        .clear();
+    assert_ne!(tokens_of(&card), tokens_of(&stripped));
+
+    let mut s = five_color_unfunded_setup(&[
+        "Chocobo Kick",
+        "Forest",
+        "Mountain",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let kick = force_new_card_in_hand(&mut s, 0, "Chocobo Kick");
+    cast_card(&mut s, kick);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.action_space.actions.len(), 2);
+    assert_eq!(encoded(&s, 0).count("actions"), 2);
+}
+
+/// A Tiered spell's tier prices reach the learning tokens: removing them
+/// changes the definition's tokens.
+#[test]
+fn tiered_prices_reach_the_learning_tokens() {
+    let card = card_definition("Fire Magic");
+    let mut stripped = card.clone();
+    let printed = Arc::make_mut(&mut stripped.printed);
+    for effect in &mut printed.spell_effects {
+        if let Effect::Modal(rule) = effect {
+            rule.costs.clear();
+        }
+    }
+    assert_ne!(tokens_of(&card), tokens_of(&stripped));
 }

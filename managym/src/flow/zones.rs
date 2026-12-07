@@ -1460,6 +1460,8 @@ impl Game {
         }
         if let Some(player) = entry.adventure_player {
             if self.state[object_id].is_card() {
+                // CR 716.3d: "play", so a land face is playable from exile.
+                let play_lands = self.state[object_id].types.is_land();
                 self.state
                     .cast_permissions
                     .grant(crate::flow::cast_permission::PlayGrant {
@@ -1470,6 +1472,7 @@ impl Game {
                             PlayDuration::WhileInZone,
                             PlayTerms {
                                 face: PlayFace::FrontOnly,
+                                play_lands,
                                 ..PlayTerms::default()
                             },
                         )

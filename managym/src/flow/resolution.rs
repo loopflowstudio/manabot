@@ -4517,6 +4517,7 @@ impl Game {
                 let spell_controller = self.state.stack_objects[index].controller();
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
                 let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
+                let cost = cost.with_life_read(&mut |value| self.effect_value(value, frame));
                 let mut payment = PaymentProgress::new(
                     spell_controller,
                     CostComponent::resolving(&cost.with_x(x)),
@@ -4707,6 +4708,7 @@ impl Game {
             CastFrom::Hand => OfferedCards::Zone(ZoneType::Hand),
             CastFrom::Graveyard => OfferedCards::Zone(ZoneType::Graveyard),
             CastFrom::Exiled(what) => OfferedCards::Exiled(self.select(what, frame)),
+            CastFrom::Objects(what) => OfferedCards::Objects(self.select(what, frame)),
             CastFrom::CopiesOf(what) => {
                 let mut copies = Vec::new();
                 for object in self.select(what, frame) {
@@ -4792,8 +4794,10 @@ impl Game {
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),
             leftover,
+            spending: window.spending,
+            play_lands: window.play_lands,
         };
-        if !self.resolution_cast_candidates(player, &offer).is_empty() {
+        if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {
                 player,
                 offer,
@@ -5446,17 +5450,19 @@ impl Game {
             }
             // Face-down exile is hidden information, never a public target.
             Target::ExiledCard(object) => {
-                spec.exiled_with_source
-                    && self.state.card_of(object).is_some()
+                self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Exile)
                     && !self.is_face_down_in_exile(object)
-                    && asker
-                        .linked_source(self)
-                        .is_some_and(|linked| self.exiled_with(linked, object))
-                    && spec.exile_predicates().any(|predicate| {
-                        predicate.is_default()
-                            || self.object_matches_predicate(object, predicate, asker)
-                    })
+                    && (!spec.exiled_with_source
+                        || asker
+                            .linked_source(self)
+                            .is_some_and(|linked| self.exiled_with(linked, object)))
+                    && spec
+                        .exile_predicates(controller, self.state[object].owner)
+                        .any(|predicate| {
+                            predicate.is_default()
+                                || self.object_matches_predicate(object, predicate, asker)
+                        })
             }
         }
     }
@@ -5546,7 +5552,7 @@ impl Game {
             {
                 return false;
             }
-            if let Some(max) = &requirement.max_mana_value {
+            if requirement.max_mana_value.is_some() || requirement.exact_mana_value.is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
                     | Target::StackSpell(_)
@@ -5554,7 +5560,7 @@ impl Game {
                     | Target::ExiledCard(_) => self.target_mana_value(target),
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
-                let limit = mana_value_limit.get_or_insert_with(|| {
+                let (max, exact) = mana_value_limit.get_or_insert_with(|| {
                     let frame = EffectFrame {
                         spent: spent.clone(),
                         ..EffectFrame::at_announcement(
@@ -5564,9 +5570,19 @@ impl Game {
                             follows_departure,
                         )
                     };
-                    self.effect_value_in(max, &frame, None, asker)
+                    let read = |bound: &Option<Box<EffectValue>>| {
+                        bound
+                            .as_ref()
+                            .map(|value| self.effect_value_in(value, &frame, None, asker))
+                    };
+                    (
+                        read(&requirement.max_mana_value),
+                        read(&requirement.exact_mana_value),
+                    )
                 });
-                return i64::from(mana_value) <= i64::from(*limit);
+                let mana_value = i64::from(mana_value);
+                return max.is_none_or(|max| mana_value <= i64::from(max))
+                    && exact.is_none_or(|exact| mana_value == i64::from(exact));
             }
             true
         }
