@@ -312,6 +312,19 @@ def _checkpoint(
     }
 
 
+def _live_checkpoints(
+    session: ConformanceGameSession,
+    viewer_references: dict[tuple[int, int], str] | None = None,
+) -> list[dict[str, Any]]:
+    events = [[], *(step.semantic_events for step in session.authority_transitions)]
+    return [
+        _checkpoint(root, "live", revision, consequences, viewer_references)
+        for revision, (root, consequences) in enumerate(
+            zip(session.checkpoint_roots(), events, strict=True)
+        )
+    ]
+
+
 def _capture_object_candidate(
     env: managym.Env, frame: Mapping[str, Any]
 ) -> tuple[dict[str, Any], dict[str, int]]:
@@ -344,14 +357,15 @@ def _capture_object_candidate(
     return dict(address), rendered
 
 
-def _run_engine(
+def _verify_engine(
     surface: str,
     decisions: list[dict[str, Any]],
+    expected_checkpoints: list[dict[str, Any]],
     *,
     prove_stale: bool = False,
     config: trace_store.GameConfig | None = None,
     viewer_references: dict[tuple[int, int], str] | None = None,
-) -> tuple[dict[str, Any], dict[str, Any] | None]:
+) -> dict[str, Any] | None:
     env = managym.Env(
         seed=0 if config is None else config.seed,
         decision_memory=True,
@@ -364,7 +378,10 @@ def _run_engine(
             load_curated_pack().player_config("gw_allies", "Villain"),
         ]
     )
-    checkpoints = [_checkpoint(env, surface, 0, [], viewer_references)]
+    count = len(decisions)
+    _equal(surface, 0, "checkpoint_count", count + 1, len(expected_checkpoints))
+    checkpoint = _checkpoint(env, surface, 0, [], viewer_references)
+    _equal(surface, 0, "checkpoint", expected_checkpoints[0], checkpoint)
     native_root_revision = json.loads(env.semantic_decision_frame_json())["revision"]
     stale_proof: dict[str, Any] | None = None
     captured_address: dict[str, Any] | None = None
@@ -379,7 +396,7 @@ def _run_engine(
             revision,
             "state_before",
             row["state"]["before"],
-            checkpoints[-1]["state_witness"],
+            checkpoint["state_witness"],
         )
         frame = json.loads(env.semantic_decision_frame_json())
         _equal(
@@ -530,14 +547,19 @@ def _run_engine(
             row["state"]["after"],
             checkpoint["state_witness"],
         )
-        checkpoints.append(checkpoint)
+        _equal(
+            surface,
+            revision + 1,
+            "checkpoint",
+            expected_checkpoints[ordinal + 1],
+            checkpoint,
+        )
         observation = next_observation
 
-    count = len(decisions)
     _equal(surface, count, "terminal", True, env.is_game_over())
     if prove_stale:
         _equal(surface, count, "stale_object_proof", True, stale_proof is not None)
-    return {"commands": count, "checkpoints": checkpoints}, stale_proof
+    return stale_proof
 
 
 class _FrozenVillainPolicy:
@@ -644,9 +666,8 @@ def _run_live(
             count,
             len(session.authority_transitions),
         )
-        checkpoints: list[dict[str, Any]] = []
-        for ordinal, (row, transition) in enumerate(
-            zip(decisions, session.authority_transitions, strict=True)
+        for row, transition in zip(
+            decisions, session.authority_transitions, strict=True
         ):
             revision = int(row["from_revision"])
             _equal(
@@ -687,24 +708,6 @@ def _run_live(
                     "1": transition.viewer_presentation_events[1],
                 },
             )
-            if ordinal == 0:
-                root = session.checkpoints[0]
-                checkpoints.append(_checkpoint(root, "live", 0, [], viewer_references))
-            root_after = (
-                session.env
-                if ordinal == count - 1
-                else session.checkpoints[ordinal + 1]
-            )
-            assert root_after is not None
-            checkpoints.append(
-                _checkpoint(
-                    root_after,
-                    "live",
-                    revision + 1,
-                    transition.semantic_events,
-                    viewer_references,
-                )
-            )
 
         assert session.trace_id is not None
         persisted_trace = trace_store.load_trace(session.trace_id, trace_dir)
@@ -735,7 +738,7 @@ def _run_live(
         }
         return {
             "commands": count,
-            "checkpoints": checkpoints,
+            "checkpoints": _live_checkpoints(session, viewer_references),
             "presentation": presentation,
         }, recording
 
@@ -747,12 +750,9 @@ def build_receipt() -> dict[str, Any]:
     session, _ = play_fixed_authored_match(automatic_source_payments=True)
     try:
         _equal("authority", count, "transition_count", count, len(session.checkpoints))
-        assert session.env is not None
         viewer_references = {
             (revision, viewer): root.semantic_observation_json(viewer)
-            for revision, root in enumerate(
-                (*session.checkpoints.values(), session.env)
-            )
+            for revision, root in enumerate(session.checkpoint_roots())
             for viewer in (0, 1)
         }
     finally:
@@ -766,8 +766,12 @@ def build_receipt() -> dict[str, Any]:
         [row["command"] for row in decisions],
         [event["decision"]["command"] for event in events],
     )
-    headless, stale = _run_engine(
-        "headless", decisions, prove_stale=True, viewer_references=viewer_references
+    stale = _verify_engine(
+        "headless",
+        decisions,
+        live["checkpoints"],
+        prove_stale=True,
+        viewer_references=viewer_references,
     )
     persisted_decisions = [
         {
@@ -776,26 +780,12 @@ def build_receipt() -> dict[str, Any]:
         }
         for row, persisted in zip(decisions, events, strict=True)
     ]
-    replay_surface, _ = _run_engine(
-        "replay", persisted_decisions, viewer_references=viewer_references
+    _verify_engine(
+        "replay",
+        persisted_decisions,
+        live["checkpoints"],
+        viewer_references=viewer_references,
     )
-    for revision in range(count + 1):
-        expected = live["checkpoints"][revision]
-        for name, surface in (("headless", headless), ("replay", replay_surface)):
-            _equal(
-                name,
-                revision,
-                "state_witness",
-                expected["state_witness"],
-                surface["checkpoints"][revision]["state_witness"],
-            )
-            _equal(
-                name,
-                revision,
-                "ordered_consequences",
-                expected["ordered_consequences_sha256"],
-                surface["checkpoints"][revision]["ordered_consequences_sha256"],
-            )
 
     for viewer, track in recording.tracks.items():
         viewed = [
@@ -840,7 +830,7 @@ def build_receipt() -> dict[str, Any]:
                 )
     _equal("replay", count, "native_tracks", {0, 1}, set(recording.tracks))
     return {
-        "version": 1,
+        "version": 2,
         "identity": {
             "matchup": "ur-lessons-vs-gw-allies",
             "seed": 0,
@@ -858,7 +848,11 @@ def build_receipt() -> dict[str, Any]:
             "spectator_admitted": False,
             "first_divergence": None,
         },
-        "surfaces": {"live": live, "headless": headless, "replay": replay_surface},
+        "surfaces": {
+            "live": live,
+            "headless": {"commands": count},
+            "replay": {"commands": len(persisted_decisions)},
+        },
         "stale_object_proof": stale,
     }
 

@@ -67,8 +67,9 @@ the combined tree. CI checks the corpus directories and their JSON files.
   four-surface equality (`authority == live == headless == replay`) and
   canonicalizes numeric `CardDefId`s to stable keys before hashing the
   checked-in `viewer_state_sha256` and `viewer_observation_sha256` receipt
-  columns. The live check captures engine checkpoints through
-  `conformance/authority_probe.py`. Run
+  columns. The receipt stores the live checkpoints once. Headless and persisted
+  replay verify every field at each revision. The live check captures engine
+  checkpoints through `conformance/authority_probe.py`. Run
   `uv run --extra dev python -m conformance.authored_match_parity verify` to
   check parity without rebuilding the extension.
 

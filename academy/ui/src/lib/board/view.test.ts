@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
 import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
@@ -32,10 +33,6 @@ function load(url: URL): unknown {
 
 const retained = [FIXTURES, PROTOCOL].flatMap(dir => readdirSync(dir).filter(name => name.endsWith('.json'))
   .flatMap(name => framesIn(load(new URL(name, dir))).map(frame => ({ name, frame }))));
-
-const navigation = (load(new URL('choice-navigation-v1.json', FIXTURES)) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-}).positions;
 
 function permanents(view: BoardView): PermanentItem[] {
   return [view.you, view.opponent].flatMap(side => [...side.creatures, ...side.support])

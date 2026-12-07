@@ -12,10 +12,10 @@ from tempfile import TemporaryDirectory
 from conformance.authored_match_parity import (
     ROOT,
     _canonical_bytes,
-    _checkpoint,
     _equal,
-    _run_engine,
+    _live_checkpoints,
     _sha256,
+    _verify_engine,
 )
 from conformance.authored_match_receipt import (
     AUTHORITY_RECEIPT_PATH,
@@ -134,10 +134,7 @@ def verify_attempt(result):
         {**row, "command": command} for row, command in zip(tape, commands, strict=True)
     ]
     for surface, commands in (("headless", tape), ("replay", replay_tape)):
-        actual, _ = _run_engine(surface, commands, config=config)
-        _equal(
-            surface, 0, "all_checkpoints", result["checkpoints"], actual["checkpoints"]
-        )
+        _verify_engine(surface, commands, result["checkpoints"], config=config)
 
 
 def attempt(seed, reverse):
@@ -155,16 +152,7 @@ def attempt(seed, reverse):
             result["tape"] = tape
             result["config"] = asdict(session.trace.config)
             result["recording"] = session.attempt_store.load(session.match_id)
-            result["checkpoints"] = [_checkpoint(session.checkpoints[0], "live", 0, [])]
-            for ordinal, transition in enumerate(session.authority_transitions):
-                root = (
-                    session.env
-                    if ordinal + 1 == len(tape)
-                    else session.checkpoints[ordinal + 1]
-                )
-                result["checkpoints"].append(
-                    _checkpoint(root, "live", ordinal + 1, transition.semantic_events)
-                )
+            result["checkpoints"] = _live_checkpoints(session)
             result["status"] = "passed"
             verify_attempt(result)
         except Exception as error:

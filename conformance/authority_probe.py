@@ -189,7 +189,7 @@ class ConformanceGameSession(GameSession):
             clock=clock,
             villain_offer_policy=villain_offer_policy,
         )
-        self.checkpoints: dict[int, managym.Env] = {}
+        self.checkpoints: list[managym.Env] = []
         self.authority_transitions: list[AuthorityTransition] = []
         # Preserve the keys in the frozen authored match receipt.
         self.authority_fallback_counters = dict.fromkeys(
@@ -201,6 +201,11 @@ class ConformanceGameSession(GameSession):
             ),
             0,
         )
+
+    def checkpoint_roots(self) -> list[managym.Env]:
+        """The opening root and the root after each deliberate Command."""
+        assert self.env is not None
+        return [*self.checkpoints, self.env]
 
     def _observe_step(
         self, env_before: managym.Env, context: DecisionContext
@@ -232,7 +237,7 @@ class ConformanceGameSession(GameSession):
                 deepcopy(tracks["1"][first[1] :]),
             )
             if decision is not None:
-                self.checkpoints[len(self.checkpoints)] = root
+                self.checkpoints.append(root)
             self.authority_transitions.append(
                 AuthorityTransition(
                     actor=context.viewer,

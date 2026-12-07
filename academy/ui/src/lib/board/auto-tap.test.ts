@@ -1,16 +1,11 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
-import type { ExperienceFrame } from '$lib/types';
 import { autoTapNote, autoTapOffer, nextFullControl } from './auto-tap';
 import { boardView } from './view';
 
 const PLAYERS = { you: 'You', opponent: 'Manabot' };
-const fixture = JSON.parse(
-  readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-v1.json', import.meta.url), 'utf8'),
-) as { positions: Record<string, { frame: ExperienceFrame }> };
-
-const payment = fixture.positions.PAY_OR_NOT.frame;
+const payment = navigation.PAY_OR_NOT.frame;
 const payFrame = {
   ...payment,
   offers: payment.offers.filter(offer => ['Tap Forest for {G}', 'Pay the cost'].includes(offer.label)),

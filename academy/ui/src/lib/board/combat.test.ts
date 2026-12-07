@@ -1,18 +1,14 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import { decisionGroupPlanKey, type DeclareAttackersDecisionGroup, type DeclareBlockersDecisionGroup } from '$lib/decision-group';
-import type { ExperienceFrame, ObjectRenderId } from '$lib/types';
+import type { ObjectRenderId } from '$lib/types';
 import {
   addAttackers, combatPlanOf, committedFromGroup, drawDraft, draftWords, EMPTY_DRAFT, pileCounts,
   sanitizeCombatDraft, setAttackerDefender, setBlock, setPileCount, toggleAttacker, toggleBlock,
 } from './combat';
 
-const fixture = JSON.parse(readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-v1.json', import.meta.url), 'utf8')) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-};
-const block = fixture.positions.DECLARE_BLOCKER.frame;
+const block = navigation.DECLARE_BLOCKER.frame;
 const [blocker, attacker] = block.offers.find(offer => offer.focus.length === 2)!.focus;
 
 const id = (entity: number, incarnation = 2): ObjectRenderId => ({ entity, incarnation });

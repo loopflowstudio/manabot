@@ -1,15 +1,10 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import type { PaymentPreview } from '$lib/payment-preview';
-import type { ExperienceFrame } from '$lib/types';
 import { payLabel, paymentPlan, poolSymbols } from './payment';
 
-const fixture = JSON.parse(readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-v1.json', import.meta.url), 'utf8')) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-};
-const pay = fixture.positions.PAY_OR_NOT.frame;
+const pay = navigation.PAY_OR_NOT.frame;
 const lands = (name: string) => pay.projection.agent.battlefield.filter(permanent => permanent.name === name).map(permanent => permanent.id);
 const [plains, secondPlains, thirdPlains] = lands('Plains');
 const [forest] = lands('Forest');
