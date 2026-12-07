@@ -14,6 +14,7 @@ use managym_state::{
     mana::{Color, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
+    permission::PlayKeyword,
     predicate::CardPredicate,
 };
 
@@ -55,6 +56,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         raging_goblinoids(),
         electro_s_bolt(),
         swarm_being_of_bees(),
+        sandmans_quicksand(),
     ]
 }
 
@@ -1081,6 +1083,33 @@ fn electro_s_bolt() -> CardDefinition {
             )],
             statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{1}{R}")))],
             text_box: "Electro's Bolt deals 4 damage to target creature.\nMayhem {1}{R} (You may cast this card from your graveyard for {1}{R} if you discarded it this turn. Timing rules still apply.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sandmans_quicksand() -> CardDefinition {
+    CardDefinition {
+        key: "spm.sandmans_quicksand",
+        scryfall_id: "b7795e17-6717-464c-9ae3-20da52ba005a",
+        printed: PrintedCharacteristics {
+            name: "Sandman's Quicksand".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::If {
+                condition: Condition::CastWithKeyword(PlayKeyword::Mayhem),
+                then: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
+                    Modification::pump(-2, -2),
+                )],
+                otherwise: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(ObjectClause::creature()),
+                    Modification::pump(-2, -2),
+                )],
+            }],
+            statics: vec![StaticAbility::Mayhem(Some(ManaCost::parse("{3}{B}")))],
+            text_box: "Mayhem {3}{B} (You may cast this card from your graveyard for {3}{B} if you discarded it this turn. Timing rules still apply.)\nAll creatures get -2/-2 until end of turn. If this spell's mayhem cost was paid, creatures your opponents control get -2/-2 until end of turn instead.".into(),
             ..Default::default()
         },
         ..Default::default()

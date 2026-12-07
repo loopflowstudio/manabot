@@ -781,3 +781,64 @@ fn mayhem_spell_is_not_castable_again_after_resolving() {
     let again = find_bolt(&s).expect("bolt resolved to graveyard");
     assert!(!castable(&mut s, again), "second cast needs a new discard");
 }
+
+/// "If this spell's mayhem cost was paid" distinguishes the two casts: from
+/// hand every creature gets -2/-2, from the graveyard only the opponent's do.
+#[test]
+fn sandmans_quicksand_spares_your_creatures_only_when_cast_with_mayhem() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    for mayhem in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Thrill of Possibility",
+            "Sandman's Quicksand",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        force_lands(&mut s, 0, "Swamp", 4);
+        force_lands(&mut s, 0, "Mountain", 2);
+        clear_hand(&mut s, 0);
+        let quicksand = force_new_card_in_hand(&mut s, 0, "Sandman's Quicksand");
+        let cast = if mayhem {
+            let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+            force_new_card_in_hand(&mut s, 0, "Mountain");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, thrill);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+            select_card(&mut s, quicksand);
+            settle(&mut s);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.game()
+                .state
+                .zones
+                .latest()
+                .find(|&o| {
+                    s.game().state[o].name == "Sandman's Quicksand"
+                        && zone_of(&s, o) == Some(ZoneType::Graveyard)
+                })
+                .expect("discarded quicksand")
+        } else {
+            s.game_mut().scenario_refresh_priority().unwrap();
+            quicksand
+        };
+        cast_card(&mut s, cast);
+        settle(&mut s);
+        let ogres = s
+            .game()
+            .state
+            .zones
+            .latest()
+            .filter(|&o| {
+                s.game().state[o].name == "Gray Ogre"
+                    && zone_of(&s, o) == Some(ZoneType::Battlefield)
+            })
+            .count();
+        assert_eq!(ogres, usize::from(mayhem), "mayhem: {mayhem}");
+    }
+}
