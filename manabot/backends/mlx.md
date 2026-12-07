@@ -17,10 +17,10 @@ changes that should evaluate on Metal also land in the MLX forward
 
 ## Quickstart
 
-Install the optional `mlx` extra alongside `evaluation` on Apple Silicon:
+Install the optional `mlx` extra on Apple Silicon:
 
 ```sh
-uv sync --extra evaluation --extra mlx
+uv sync --extra mlx
 ```
 
 On Apple Silicon, managed and standalone vector evaluations select MLX for
@@ -33,7 +33,7 @@ in place of `--checkpoint` for a seeded v11 `w160l8` smoke):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run --extra evaluation --extra mlx python -m experiments.eval_throughput \
+uv run --extra mlx python -m experiments.eval_throughput \
   --checkpoint .runs/example/scene-w160l8.safetensors \
   --device mlx --precision bf16 \
   --deals 2 --slots 4 --replay-workers 1 --workers 1 \
@@ -41,8 +41,9 @@ uv run --extra evaluation --extra mlx python -m experiments.eval_throughput \
 ```
 
 `experiments.eval_throughput` writes `.runs/mlx-eval-check/summary.json` with
-`"device": "mlx"`, `"precision": "bf16"`, replay-verified game counts, and
-throughput (`games_per_hour`, `play_games_per_hour`, `process_peak_rss_bytes`).
+`"device": "mlx"`, `"precision": "bf16"`, `"layout": null` for Scene,
+replay-verified game counts, and throughput (`games_per_hour`,
+`play_games_per_hour`, `process_peak_rss_bytes`).
 Pass `--profile-inference` to write per-phase forward timings (`prepare`,
 `model`, `sync`, `readback`) to `performance.json`. The evaluation guide
 describes Etude's worker pool and CLI options.

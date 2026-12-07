@@ -56,7 +56,6 @@ def load_with_precision(
     scene = checkpoint_uses_scene(path)
     target = select_device(device, checkpoints=(path,))
     if scene:
-        assert target != "mlx"
         return load_scene_evaluator(
             path, precision, device=target, profiler=profiler, metrics=metrics
         )

@@ -8,7 +8,7 @@ Sequential module indices gain an MLX `layers` component.
 import json
 from pathlib import Path
 import re
-from typing import Literal
+from typing import Literal, overload
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -166,10 +166,27 @@ class MLXBackend:
     def clear_allocator_cache() -> None:
         mx.clear_cache()
 
+    @overload
     def load_policy(
-        self, path: str | Path | PolicyCheckpoint
+        self, path: PolicyCheckpoint
+    ) -> tuple[MLXActorCritic, ObservationSpace]: ...
+
+    @overload
+    def load_policy(
+        self, path: SceneCheckpoint
+    ) -> tuple[MLXScenePolicy, SceneSpace]: ...
+
+    @overload
+    def load_policy(
+        self, path: str | Path
+    ) -> (
+        tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]
+    ): ...
+
+    def load_policy(
+        self, path: str | Path | PolicyCheckpoint | SceneCheckpoint
     ) -> tuple[MLXActorCritic, ObservationSpace] | tuple[MLXScenePolicy, SceneSpace]:
-        if not isinstance(path, PolicyCheckpoint):
+        if isinstance(path, (str, Path)):
             target = Path(path)
             try:
                 record = read_metadata(target)
@@ -177,10 +194,11 @@ class MLXBackend:
                 pass  # The v11 reader gives the portable checkpoint conversion remedy.
             else:
                 if scene_family(record):
-                    scene = read_scene_checkpoint(target, record)
-                    scene_policy = assemble_scene(scene, precision=self.precision)
-                    scene_policy.prepare_inference()
-                    return scene_policy, scene.space
+                    path = read_scene_checkpoint(target, record)
+        if isinstance(path, SceneCheckpoint):
+            scene_policy = assemble_scene(path, precision=self.precision)
+            scene_policy.prepare_inference()
+            return scene_policy, path.space
         checkpoint = (
             path if isinstance(path, PolicyCheckpoint) else read_container(path)
         )
