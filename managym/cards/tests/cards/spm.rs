@@ -1361,10 +1361,17 @@ fn spiders_man_rewards_only_a_web_slung_cast() {
     };
     let web_slung = cast(true);
     web_slung.assert_life(0, 23);
-    assert_eq!(web_slung.battlefield_permanents_named(0, "Spider Token").len(), 2);
+    assert_eq!(
+        web_slung
+            .battlefield_permanents_named(0, "Spider Token")
+            .len(),
+        2
+    );
     let normal = cast(false);
     normal.assert_life(0, 20);
-    assert!(normal.battlefield_permanents_named(0, "Spider Token").is_empty());
+    assert!(normal
+        .battlefield_permanents_named(0, "Spider Token")
+        .is_empty());
 }
 
 /// Silk makes a Human Citizen whenever you cast a creature spell, not for
@@ -1393,7 +1400,11 @@ fn silk_makes_a_citizen_for_each_creature_spell_cast() {
     settle(&mut s);
     resolve_top(&mut s);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Human Citizen Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Citizen Token")
+            .len(),
+        1
+    );
 }
 
 /// Scorpion's Sting gives -3/-3 until end of turn: it kills a 2/2 Gray Ogre.
@@ -1527,4 +1538,110 @@ fn doc_ocks_henchmen_connives_when_it_attacks() {
     settle(&mut s);
     assert!(hand(&s, 0).is_empty());
     assert_eq!(counters_of(&s, henchmen, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Ezekiel Sims pumps the chosen Spider at the beginning of combat on its
+/// controller's turn; a non-Spider is not offered.
+#[test]
+fn ezekiel_sims_pumps_a_spider_at_beginning_of_combat() {
+    use crate::support::{game::five_color_setup, inspect::pt_modifications, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Ezekiel Sims, Spider-Totem", "Gray Ogre"]);
+    let ezekiel = s.force_permanent_on_battlefield(0, "Ezekiel Sims, Spider-Totem");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ezekiel)));
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ezekiel), (2, 2));
+    assert_eq!(pt_modifications(&s, ogre), (0, 0));
+}
+
+/// Raging Goblinoids has haste, so it attacks the turn it arrives.
+#[test]
+fn raging_goblinoids_attacks_the_turn_it_enters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{attack_with, enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    let mut s = five_color_setup(&["Raging Goblinoids"]);
+    enter_and_settle(&mut s, "Raging Goblinoids");
+    let goblinoids = s.battlefield_permanents_named(0, "Raging Goblinoids")[0];
+    assert!(keywords(&s, goblinoids).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, goblinoids);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 15);
+}
+
+/// Sudden Strike destroys an attacking creature.
+#[test]
+fn sudden_strike_destroys_an_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Gray Ogre", "Sudden Strike"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Sudden Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    s.assert_zone_size(0, ZoneType::Graveyard, 2);
+}
+
+/// Taxi Driver's {1},{T} ability gives the target creature haste.
+#[test]
+fn taxi_driver_grants_haste() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{activate_named, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Taxi Driver", "Gray Ogre"]);
+    let driver = s.force_permanent_on_battlefield(0, "Taxi Driver");
+    clear_summoning_sickness(&mut s, driver);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, ogre).has(Keyword::Haste));
+    s.set_player_mana_pool(0, "1");
+    activate_named(&mut s, "Taxi Driver", 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+}
+
+/// Spider-Man India: casting a creature spell puts a +1/+1 counter on a
+/// creature you control and gives it flying until end of turn.
+#[test]
+fn spider_man_india_rewards_casting_a_creature() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters_of, keywords},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Spider-Man India", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spider-Man India");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Gray Ogre");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
 }
