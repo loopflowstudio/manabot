@@ -140,6 +140,22 @@ impl<'a> ChoiceContext<'a> {
             || ctx.defending
             || (ctx.choose_target && followup.is_some())
             || ctx.paying_crew.is_some()
+            || (ctx.player
+                && followup.is_some()
+                && space.kind == ActionSpaceKind::LookAndSelect
+                && game.paying().is_some_and(|(_, payment, component)| {
+                    matches!(
+                        (&payment.operation, component),
+                        (
+                            Operation::Activation {
+                                source: ActivationSource::Permanent(_),
+                                ..
+                            },
+                            CostComponent::Sacrifice(..)
+                        )
+                    )
+                })
+                && ctx.has_need(Need::SacrificeHost))
         {
             let own_board = game.battlefield_permanents(PlayerId(0));
             ctx.on_board = own_board.iter().find_map(|&permanent| {
@@ -1406,6 +1422,7 @@ mod tests {
     use super::*;
     use crate::conformance::bounded::DEFAULT_CASE_TIMEOUT_MS;
     use crate::state::ability::Actor;
+    use rand::SeedableRng;
 
     fn cast_named(game: &Game, action: &Action, name: &str) -> bool {
         matches!(*action, Action::CastSpell { object, .. } if game.state[object].name == name)
@@ -1590,6 +1607,64 @@ mod tests {
                 };
                 let object = game.permanent_object(permanent).unwrap();
                 assert_eq!(game.state[object].name, "Gnarlback Rhino");
+                true
+            },
+        );
+    }
+
+    #[test]
+    fn pays_sacrifice_outlet_with_the_enchanted_creature() {
+        let pack = default_content_pack();
+        let card = pack.definition_id("Angelic Destiny").unwrap();
+        let key = CoverageKey(card, AbilityKind::Triggered, 0);
+        let setup = needs(card, key);
+        assert!(setup.contains(&Need::SacrificeHost));
+        let wanted = Exercise::from([(key, setup.as_slice())]);
+        let origin = ZoneType::Hand;
+        check_choice(
+            card,
+            &wanted,
+            origin,
+            start_for(card, Some((origin, &wanted))),
+            |game, space, _| {
+                let Some((_, payment, CostComponent::Sacrifice(..))) = game.paying() else {
+                    return false;
+                };
+                let Operation::Activation {
+                    source: ActivationSource::Permanent(outlet),
+                    ..
+                } = payment.operation
+                else {
+                    return false;
+                };
+                let outlet_object = game.permanent_object(outlet).unwrap();
+                assert_eq!(game.state[outlet_object].name, SACRIFICE_OUTLET);
+                assert_eq!(space.kind, ActionSpaceKind::LookAndSelect);
+                assert!(space.actions.len() > 1);
+                let aura = game
+                    .battlefield_permanents(PlayerId(0))
+                    .into_iter()
+                    .find(|&permanent| {
+                        game.permanent_object(permanent)
+                            .is_some_and(|object| game.state[object].definition_id == card)
+                    })
+                    .unwrap();
+                let host = game.state.permanents[aura]
+                    .as_ref()
+                    .unwrap()
+                    .attached_to
+                    .unwrap()
+                    .object()
+                    .unwrap();
+                for seed in 0..8 {
+                    let mut rng = ChaCha8Rng::seed_from_u64(seed);
+                    let index = choose(game, space, &mut rng, card, &wanted, Some(origin)).unwrap();
+                    assert!(
+                        matches!(space.actions[index], Action::SelectCard { object, .. } if object == host),
+                        "seed {seed} chose {:?}",
+                        space.actions[index],
+                    );
+                }
                 true
             },
         );
