@@ -2680,13 +2680,10 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
-        let spent = self
+        let (spent, cast_x) = self
             .spell_on_stack(object)
-            .map(|spell| spell.spent.clone())
+            .map(|spell| (spell.spent.clone(), spell.x))
             .unwrap_or_default();
-        let cast_x = self
-            .spell_on_stack(object)
-            .map_or(0, |spell| i32::from(spell.x));
         let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
@@ -2728,21 +2725,12 @@ impl Game {
             trigger.context = context;
             trigger.spent = spent.clone();
             // "When you cast this spell, copy it X times": X is the spell's.
-            trigger.x = cast_x;
+            trigger.x = i32::from(cast_x);
             self.state.pending_triggers_mut().push(trigger);
         }
-        let Some(spell) = self.spell_on_stack(object) else {
-            return;
-        };
-        let replicated = if self.state[object].replicate().is_some() {
-            spell.x
-        } else {
-            0
-        };
         // "When that mana is spent to cast [a spell], copy that spell": one
         // trigger of the object that made each such unit.
-        let copy_sources: Vec<_> = spell.spent.copy_triggers().flatten().collect();
-        for origin in copy_sources {
+        for origin in spent.copy_triggers().flatten() {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(origin.object),
                 caster,
@@ -2752,9 +2740,9 @@ impl Game {
         }
         // CR 702.56a: replicate copies the spell once per payment, each copy
         // with a chance to choose new targets.
-        if replicated > 0 {
+        if cast_x > 0 && self.state[object].replicate().is_some() {
             let copies = Effect::Repeat {
-                count: i32::from(replicated).into(),
+                count: i32::from(cast_x).into(),
                 effect: Box::new(Effect::CopyTriggeringObject),
             };
             self.enqueue_inline_trigger(

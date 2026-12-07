@@ -2819,15 +2819,24 @@ impl Game {
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
                 let player = payment.player;
-                if let Some(
-                    CostComponent::Sacrifice(..)
-                    | CostComponent::ReturnToHand(_)
-                    | CostComponent::Exile { .. }
-                    | CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::RemoveCounters { .. }
-                    | CostComponent::Behold(_),
-                ) = payment.current()
-                {
+                let selection = match payment.current() {
+                    Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
+                        Some((ActionSpaceKind::Discard, source_focus()))
+                    }
+                    Some(
+                        CostComponent::Sacrifice(..)
+                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::Exile { .. }
+                        | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::RemoveCounters { .. }
+                        | CostComponent::Behold(_),
+                    ) => Some((
+                        ActionSpaceKind::LookAndSelect,
+                        payment.entry.map(entry_focus).unwrap_or_else(source_focus),
+                    )),
+                    _ => None,
+                };
+                if let Some((kind, focus)) = selection {
                     let mut actions: Vec<_> = self
                         .payment_object_choices(payment, &suspended.frame)
                         .into_iter()
@@ -2838,9 +2847,9 @@ impl Game {
                     }
                     return Some(ActionSpace {
                         player: Some(player),
-                        kind: ActionSpaceKind::LookAndSelect,
+                        kind,
                         actions,
-                        focus: payment.entry.map(entry_focus).unwrap_or_else(source_focus),
+                        focus,
                     });
                 }
                 if let Some(CostComponent::AnyOf(branches)) = payment.current() {
@@ -2863,89 +2872,56 @@ impl Game {
                     });
                 }
                 let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
-                let (cost, help) = match payment.owed.first() {
-                    Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
-                        let mut actions: Vec<_> = if tail_payable {
-                            self.payment_object_choices(payment, &suspended.frame)
-                                .into_iter()
-                                .map(|object| Action::SelectCard { player, object })
-                                .collect()
-                        } else {
-                            Vec::new()
-                        };
-                        if payment.can_decline() {
-                            actions.push(Action::Decline { player });
-                        }
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::Discard,
-                            actions,
-                            focus: source_focus(),
-                        });
-                    }
-                    // Paying life is one action under manual and automatic
-                    // payment alike.
-                    Some(CostComponent::GetCounters(..)) => {
-                        let mut actions = Vec::new();
-                        if tail_payable {
-                            actions.push(Action::PayCost { player });
-                        }
-                        if payment.can_decline() {
-                            actions.push(Action::Decline { player });
-                        }
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::PayOrNot,
-                            actions,
-                            focus: source_focus(),
-                        });
-                    }
+                let payable = match payment.current() {
                     Some(CostComponent::Life(life)) => {
-                        let mut actions = Vec::new();
-                        if tail_payable && self.can_pay_life(player, *life) {
-                            actions.push(Action::PayCost { player });
-                        }
-                        if payment.can_decline() {
-                            actions.push(Action::Decline { player });
-                        }
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::PayOrNot,
-                            actions,
-                            focus: source_focus(),
-                        });
+                        tail_payable && self.can_pay_life(player, *life)
                     }
-                    Some(CostComponent::Mana { cost, help }) => (cost, *help),
+                    Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::Mana { cost, help }) => {
+                        let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
+                            *help,
+                            cost,
+                            &payment.receipt,
+                        );
+                        if self.automatic_mana_payment(player) && payment.can_decline() {
+                            tail_payable
+                                && self.payable_with_help(
+                                    player,
+                                    &self.pooled_mana(player),
+                                    cost,
+                                    permissions,
+                                )
+                        } else {
+                            return Some(ActionSpace {
+                                player: Some(player),
+                                kind: if payment.waterbends() {
+                                    ActionSpaceKind::Waterbend
+                                } else {
+                                    ActionSpaceKind::PayOrNot
+                                },
+                                actions: self.resolution_mana_actions(
+                                    player,
+                                    payment,
+                                    cost,
+                                    permissions,
+                                    tail_payable,
+                                ),
+                                focus: source_focus(),
+                            });
+                        }
+                    }
                     _ => unreachable!("unexpected resolution payment component"),
                 };
-                let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
-                    help,
-                    cost,
-                    &payment.receipt,
-                );
-                if self.automatic_mana_payment(player) && payment.can_decline() {
-                    let mut actions = Vec::new();
-                    let pool = self.pooled_mana(player);
-                    if tail_payable && self.payable_with_help(player, &pool, cost, permissions) {
-                        actions.push(Action::PayCost { player });
-                    }
-                    actions.push(Action::Decline { player });
-                    return Some(ActionSpace {
-                        player: Some(player),
-                        kind: ActionSpaceKind::PayOrNot,
-                        actions,
-                        focus: source_focus(),
-                    });
+                let mut actions = Vec::new();
+                if payable {
+                    actions.push(Action::PayCost { player });
                 }
-                let actions =
-                    self.resolution_mana_actions(player, payment, cost, permissions, tail_payable);
+                if payment.can_decline() {
+                    actions.push(Action::Decline { player });
+                }
                 ActionSpace {
                     player: Some(player),
-                    kind: if payment.waterbends() {
-                        ActionSpaceKind::Waterbend
-                    } else {
-                        ActionSpaceKind::PayOrNot
-                    },
+                    kind: ActionSpaceKind::PayOrNot,
                     actions,
                     focus: source_focus(),
                 }
@@ -3881,13 +3857,11 @@ impl Game {
                     }
                     Some(&CostComponent::GetCounters(kind, count)) => {
                         let player = payment.player;
-                        self.apply_immediate_event(
-                            super::proposed_event::ProposedEvent::PlayerCounterChange {
-                                player,
-                                kind,
-                                delta: i32::from(count),
-                            },
-                        );
+                        self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
+                            player,
+                            kind,
+                            delta: i32::from(count),
+                        });
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };

@@ -3202,7 +3202,7 @@ fn creature_card(
 ) -> CardDefinition {
     printed.name = name.into();
     printed.mana_cost = Some(ManaCost::parse(cost));
-    printed.types = CardTypes::new([CardType::Creature]);
+    printed.types.types.insert(CardType::Creature);
     printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
     printed.power = Some(pt.0);
     printed.toughness = Some(pt.1);
@@ -4717,7 +4717,7 @@ fn two_creature_cards_in_your_graveyard() -> Condition {
 }
 
 fn arnim_zola_bio_fanatic() -> CardDefinition {
-    let mut card = legendary_creature(
+    legendary_creature(
         "msh.arnim_zola_bio_fanatic",
         "07c70df6-b064-424a-852e-201b312a5b54",
         "Arnim Zola, Bio-Fanatic",
@@ -4725,6 +4725,7 @@ fn arnim_zola_bio_fanatic() -> CardDefinition {
         &["Scientist", "Villain"],
         (2, 3),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -4744,9 +4745,7 @@ fn arnim_zola_bio_fanatic() -> CardDefinition {
             text_box: "{3}, {T}: Create a tapped 2/1 black Villain creature token with menace. Activate only if there are two or more creature cards in your graveyard. (It can't be blocked except by two or more creatures.)".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn bullseye_death_dealer() -> CardDefinition {
@@ -4824,7 +4823,7 @@ fn depower() -> CardDefinition {
 }
 
 fn hydraulic_helper() -> CardDefinition {
-    let mut card = creature_card(
+    creature_card(
         "msh.hydraulic_helper",
         "06d8a2a0-775b-4813-973f-8b15612b38d1",
         "Hydraulic Helper",
@@ -4832,6 +4831,7 @@ fn hydraulic_helper() -> CardDefinition {
         &["Robot"],
         (2, 3),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -4846,9 +4846,7 @@ fn hydraulic_helper() -> CardDefinition {
                     .into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn jessica_jones_private_eye() -> CardDefinition {
@@ -5440,7 +5438,7 @@ first_this_turn: false,
 
 fn hydra_assault_robot() -> CardDefinition {
     let target = TargetSpec::opponent();
-    let mut card = creature_card(
+    creature_card(
         "msh.hydra_assault_robot",
         "e3b23fff-7d3b-4341-b556-82136f8c113b",
         "HYDRA Assault Robot",
@@ -5448,6 +5446,7 @@ fn hydra_assault_robot() -> CardDefinition {
         &["Robot", "Villain"],
         (1, 3),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             abilities: vec![trigger(
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::another_you_control(CardPredicate {
@@ -5468,9 +5467,7 @@ fn hydra_assault_robot() -> CardDefinition {
             text_box: "Whenever another Villain and/or artifact you control enters, this creature deals 1 damage to target opponent.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn justice_vance_astrovik() -> CardDefinition {
@@ -5591,7 +5588,7 @@ fn loki_god_of_mischief() -> CardDefinition {
 }
 
 fn the_vision() -> CardDefinition {
-    let mut card = legendary_creature(
+    legendary_creature(
         "msh.the_vision",
         "2961cf20-33c8-4e66-9d0f-6daca8ea7880",
         "The Vision",
@@ -5599,6 +5596,7 @@ fn the_vision() -> CardDefinition {
         &["Robot", "Hero"],
         (2, 5),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
@@ -5622,9 +5620,7 @@ fn the_vision() -> CardDefinition {
             text_box: "Flying, vigilance\nWhenever you cast a noncreature spell, choose one that hasn't been chosen this turn —\n• Solar Beam — The Vision gains double strike until end of turn.\n• Density Control — The Vision gains indestructible until end of turn.\n• Technopathy — Draw a card.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn cosmic_cube() -> CardDefinition {
@@ -5882,7 +5878,7 @@ fn avengers_assemble() -> CardDefinition {
 
 fn iron_man_master_of_machines() -> CardDefinition {
     let artifact = CardPredicate::card_type(CardType::Artifact);
-    let mut card = legendary_creature(
+    legendary_creature(
         "msh.iron_man_master_of_machines",
         "8f84ab0a-bf6e-4f28-9da8-998512a224ed",
         "Iron Man, Master of Machines",
@@ -5890,6 +5886,7 @@ fn iron_man_master_of_machines() -> CardDefinition {
         &["Human", "Hero"],
         (1, 4),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
@@ -5907,9 +5904,7 @@ fn iron_man_master_of_machines() -> CardDefinition {
             text_box: "Flying, vigilance\nIron Man gets +1/+0 for each other artifact you control.\nWhenever Iron Man attacks, if an artifact entered the battlefield under your control this turn, draw a card.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn hulkling_burgeoning_bruiser() -> CardDefinition {
@@ -6168,7 +6163,7 @@ fn tigra_feline_fury() -> CardDefinition {
 fn war_machine_legacy_of_iron() -> CardDefinition {
     let spec = TargetSpec::creature_you_control();
     let power = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
-    let mut card = legendary_creature(
+    legendary_creature(
         "msh.war_machine_legacy_of_iron",
         "433a7d97-9c0b-4f5c-85ad-b55342c02d22",
         "War Machine, Legacy of Iron",
@@ -6176,6 +6171,7 @@ fn war_machine_legacy_of_iron() -> CardDefinition {
         &["Human", "Hero"],
         (1, 3),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![trigger(
                 TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
@@ -6189,9 +6185,7 @@ fn war_machine_legacy_of_iron() -> CardDefinition {
             text_box: "Flying\nAt the beginning of combat on your turn, another target creature you control gets +X/+0 until end of turn, where X is War Machine's power.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn whiplash_vengeful_engineer() -> CardDefinition {
@@ -6379,16 +6373,8 @@ fn basic_landcycling() -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition::typecycling(ManaCost::parse("{2}"), CardPredicate::basic_land())
 }
 
-fn move_tapped(what: ObjectSelector, to: ZoneType) -> Effect {
-    let mut effect = Effect::move_to(what, to);
-    if let Effect::Move { tapped, .. } = &mut effect {
-        *tapped = true;
-    }
-    effect
-}
-
 fn aim_synthoids() -> CardDefinition {
-    let mut card = creature_card(
+    creature_card(
         "msh.a_i_m_synthoids",
         "f29dee50-ea7e-4a54-bc91-99928a8405e3",
         "A.I.M. Synthoids",
@@ -6396,13 +6382,12 @@ fn aim_synthoids() -> CardDefinition {
         &["Robot", "Villain"],
         (1, 3),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
             text_box: "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn ant_mans_army() -> CardDefinition {
@@ -6414,10 +6399,10 @@ fn ant_mans_army() -> CardDefinition {
         &["Insect"],
         (3, 2),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::choose_one(vec![
+            abilities: vec![Ability::enters(vec![Effect::choose_one(vec![
                 vec![Effect::create_tokens("token.food", 1)],
                 vec![Effect::create_tokens("token.treasure", 1)],
-            ])]))],
+            ])])],
             text_box: "When this creature enters, create a Food token or a Treasure token. (A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")".into(),
             ..Default::default()
         },
@@ -6442,7 +6427,7 @@ fn borough_backup() -> CardDefinition {
 }
 
 fn kree_sentinel() -> CardDefinition {
-    let mut card = creature_card(
+    creature_card(
         "msh.kree_sentinel",
         "ba5e441d-d036-4080-9571-6cf76df7b452",
         "Kree Sentinel",
@@ -6450,14 +6435,13 @@ fn kree_sentinel() -> CardDefinition {
         &["Kree", "Robot", "Villain"],
         (5, 5),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Reach]),
             activated_abilities: vec![basic_landcycling()],
             text_box: format!("Reach\n{BASIC_LANDCYCLING_TEXT}").into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn savage_land_dinosaur() -> CardDefinition {
@@ -6502,7 +6486,7 @@ fn giant_sized_flying_ant() -> CardDefinition {
 }
 
 fn herbie_scout_unit() -> CardDefinition {
-    let mut card = creature_card(
+    creature_card(
         "msh.h_e_r_b_i_e_scout_unit",
         "3496d0d4-3fab-4ea4-8986-afe5a7155ec6",
         "H.E.R.B.I.E. Scout Unit",
@@ -6510,6 +6494,7 @@ fn herbie_scout_unit() -> CardDefinition {
         &["Robot", "Scout"],
         (2, 1),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::enters(vec![
                 Effect::draw_cards(1.into()),
@@ -6518,16 +6503,14 @@ fn herbie_scout_unit() -> CardDefinition {
                     CardPredicate::card_type(CardType::Land),
                     0,
                     1.into(),
-                    vec![move_tapped(ObjectSelector::Selected, ZoneType::Battlefield)],
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     vec![],
                 ),
             ])],
             text_box: "Flying\nWhen this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn hydra_troopers() -> CardDefinition {
@@ -6610,7 +6593,7 @@ fn restorative_technique() -> CardDefinition {
                             Effect::search_library(
                                 CardPredicate::basic_land(),
                                 1.into(),
-                                vec![move_tapped(ObjectSelector::Selected, ZoneType::Battlefield)],
+                                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                             ),
                         ],
                     }],
@@ -6658,10 +6641,7 @@ fn avengers_disassembled() -> CardDefinition {
                                     vec![Effect::search_library(
                                         CardPredicate::basic_land(),
                                         1.into(),
-                                        vec![move_tapped(
-                                            ObjectSelector::Selected,
-                                            ZoneType::Battlefield,
-                                        )],
+                                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                                     )],
                                     vec![],
                                 ])],
@@ -7145,7 +7125,7 @@ fn hellcat_undying_vigilante() -> CardDefinition {
 }
 
 fn iron_lad_diverging_destiny() -> CardDefinition {
-    let mut card = legendary_creature(
+    legendary_creature(
         "msh.iron_lad_diverging_destiny",
         "355e7197-2f20-43b6-9305-73c4e1fd4a3c",
         "Iron Lad, Diverging Destiny",
@@ -7153,6 +7133,7 @@ fn iron_lad_diverging_destiny() -> CardDefinition {
         &["Human", "Hero"],
         (2, 2),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
             statics: vec![StaticAbility::LookAtLibraryTop],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7170,9 +7151,7 @@ fn iron_lad_diverging_destiny() -> CardDefinition {
             text_box: "Flying, vigilance\nYou may look at the top card of your library any time.\n{T}: Reveal the top card of your library. If it's an artifact card, draw a card.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn reptil_dinomorpher() -> CardDefinition {
@@ -7249,7 +7228,7 @@ fn shield_flying_car() -> CardDefinition {
 }
 
 fn crimson_operative() -> CardDefinition {
-    let mut card = creature_card(
+    creature_card(
         "msh.crimson_operative",
         "c4bc077c-f220-47a5-aaf4-5324ca23d0c5",
         "Crimson Operative",
@@ -7257,6 +7236,7 @@ fn crimson_operative() -> CardDefinition {
         &["Human", "Villain"],
         (3, 2),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact]),
             abilities: vec![
                 Ability::prowess(),
                 Ability::enters(Effect::exile_top_to_play(1, PlayDuration::ThroughYourNextTurn)),
@@ -7264,9 +7244,7 @@ fn crimson_operative() -> CardDefinition {
             text_box: "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhen this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.".into(),
             ..Default::default()
         },
-    );
-    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
-    card
+    )
 }
 
 fn kun_lun_warrior() -> CardDefinition {

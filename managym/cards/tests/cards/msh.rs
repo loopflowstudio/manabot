@@ -8867,7 +8867,7 @@ fn herbie_draws_then_may_put_a_land_onto_the_battlefield_tapped() {
     let lands = s.battlefield_permanents_named(0, "Forest").len();
     crate::support::play::cast(&mut s, "H.E.R.B.I.E. Scout Unit");
     resolve_top(&mut s);
-    pass_until_action(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
     settle(&mut s);
     let forests = s.battlefield_permanents_named(0, "Forest");
@@ -8915,36 +8915,22 @@ fn restorative_technique_gains_life_and_fetches_a_tapped_basic() {
     assert_eq!(crate::support::inspect::counters(&s, ogre), 1);
 }
 
-/// Pass priority until an action matching `wanted` is offered.
-fn pass_until_action(s: &mut crate::support::game::Scenario, wanted: impl Fn(&Action) -> bool) {
-    for _ in 0..10 {
-        if has_action(s, &wanted) {
-            return;
-        }
-        s.pass_priority();
-    }
-    panic!("no matching action offered");
-}
-
 /// Settle, taking the first offered card whenever a selection appears.
 fn settle_choosing_first_card(s: &mut crate::support::game::Scenario) {
-    for _ in 0..20 {
-        if has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
-            choose(s, |a| matches!(a, Action::SelectCard { .. }));
-        }
-        settle_step(s);
+    for _ in 0..40 {
         if s.action_space().kind == ActionSpaceKind::Priority
             && s.game().state.stack_objects.is_empty()
+            && s.game().state.suspended_decision.is_none()
         {
             return;
         }
+        if has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
+            choose(s, |a| matches!(a, Action::SelectCard { .. }));
+        } else {
+            s.pass_priority();
+        }
     }
-}
-
-fn settle_step(s: &mut crate::support::game::Scenario) {
-    if !has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
-        s.pass_priority();
-    }
+    panic!("resolution did not settle");
 }
 
 #[test]
@@ -8955,17 +8941,11 @@ fn aim_synthoids_surveils_two_on_entering() {
     crate::support::play::cast(&mut s, "A.I.M. Synthoids");
     resolve_top(&mut s);
     s.game_mut().skip_trivial = false;
-    for _ in 0..10 {
-        if s.game().state.suspended_decision.is_some() {
-            break;
-        }
-        s.pass_priority();
-    }
-    let decision = &s.game().state.suspended_decision.as_ref().unwrap().decision;
-    assert!(
-        format!("{decision:?}").starts_with("Surveil"),
-        "{decision:?}"
-    );
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert!(matches!(
+        &s.game().state.suspended_decision.as_ref().unwrap().decision,
+        managym::flow::decision::Decision::Surveil { looked, .. } if looked.len() == 2
+    ));
 }
 
 #[test]
@@ -9034,7 +9014,7 @@ fn origin_of_the_avengers_chapter_two_puts_a_hero_or_draws() {
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         if hero_in_hand {
-            pass_until_action(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         }
         settle(&mut s);
