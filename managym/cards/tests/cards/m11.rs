@@ -661,3 +661,28 @@ fn primeval_titan_offers_nonbasic_lands() {
     let arbor = library_card(&s, 0, "Dryad Arbor");
     assert!(offered_cards_with_aliases(&s).contains(&arbor));
 }
+
+/// "Whenever Primeval Titan enters or attacks": attacking offers the same
+/// optional search, and the fetched land enters tapped.
+#[test]
+fn primeval_titan_attack_trigger_fetches_a_tapped_land() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::offered_cards_with_aliases,
+        play::{attack_with_group, choose_mode, select_card},
+    };
+    let mut s = five_color_setup(&["Primeval Titan", "Forest"]);
+    let titan = s.force_permanent_on_battlefield(0, "Primeval Titan");
+    clear_summoning_sickness(&mut s, titan);
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[titan]);
+    reach_search_choice(&mut s);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards_with_aliases(&s)[0];
+    select_card(&mut s, offered);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), before + 1);
+    assert!(tapped(&s, *forests.last().unwrap()));
+}
