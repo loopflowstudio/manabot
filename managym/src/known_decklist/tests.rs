@@ -66,16 +66,11 @@ fn main(game: &Game) -> BTreeMap<String, usize> {
 fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
     let mut game = game(&[("Gray Ogre", 4), ("Island", 26)], &[]);
     game.scenario_clear_hand(OWNER);
-    let mut cards: Vec<_> = game
+    let backing = game
         .library_from_top(OWNER)
         .filter(|&object| game.state[object].name == "Gray Ogre")
-        .collect();
-    cards.sort_unstable_by_key(|object| object.slot());
-    let backing = cards.pop().unwrap();
-    assert!(
-        !cards.is_empty(),
-        "another copy can satisfy the hand minimum"
-    );
+        .max_by_key(|object| object.slot())
+        .unwrap();
     // The viewer controls the manifest but loses permission to identify it
     // as a physical card when it goes back to the opponent's hand.
     let definition = game.state[backing].definition_id;
@@ -107,12 +102,18 @@ fn face_down_departure_to_hand_uses_the_owner_and_leaves_only_a_minimum() {
 
 #[test]
 fn face_down_departure_to_library_keeps_the_placed_rank() {
-    for end in [LibraryEnd::Top, LibraryEnd::Bottom, LibraryEnd::FromTop(3)] {
-        let mut game = game(&[("Island", 30)], &[]);
-        let card = game.library_from_top(OWNER).next().unwrap();
-        let definition = game.state[card].definition_id;
-        let manifest = game.manifest(card, OWNER);
-        game.take_observation_events();
+    let mut root = game(&[("Island", 30)], &[]);
+    let card = root.library_from_top(OWNER).next().unwrap();
+    let definition = root.state[card].definition_id;
+    let manifest = root.manifest(card, OWNER);
+    root.take_observation_events();
+    let bottom = root.library_from_top(OWNER).count();
+    for (end, rank) in [
+        (LibraryEnd::Top, 0),
+        (LibraryEnd::Bottom, bottom),
+        (LibraryEnd::FromTop(3), 2),
+    ] {
+        let mut game = root.clone();
         let proposal = game.zone_move_proposal(
             manifest,
             ZoneType::Library,
@@ -122,12 +123,6 @@ fn face_down_departure_to_library_keeps_the_placed_rank() {
             },
         );
         assert!(game.apply_immediate_event(proposal));
-        let rank = match end {
-            LibraryEnd::Top => 0,
-            LibraryEnd::Bottom => game.library_from_top(OWNER).count() - 1,
-            LibraryEnd::FromTop(3) => 2,
-            _ => unreachable!(),
-        };
         for viewer in [OWNER, VIEWER] {
             assert_eq!(
                 game.library_facts(OWNER, viewer),

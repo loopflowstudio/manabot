@@ -1375,13 +1375,14 @@ impl Game {
     pub(crate) fn commit_zone_move(
         &mut self,
         prior: LatestAppearance,
-        old_zone: Option<ZoneType>,
         to_zone: ZoneType,
         mut entry: ZoneEntry,
+        shown_printing: Option<CardDefId>,
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> Option<Transition> {
         let prior_object = prior.id();
+        let old_zone = self.state.zones.zone_of(prior_object);
         // CR 111.8: a token that has left the battlefield can't move to
         // another zone; it waits where it is to cease to exist (CR 704.5d).
         if old_zone.is_some_and(|zone| zone != ZoneType::Battlefield)
@@ -1396,11 +1397,6 @@ impl Game {
             zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
         });
-        let shown_printing = if old_zone == Some(ZoneType::Battlefield) && object.is_face_down() {
-            object.retained_base().0.catalog_id()
-        } else {
-            public_source.then_some(definition)
-        };
         if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
         {
             self.state
@@ -1486,7 +1482,10 @@ impl Game {
         }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
-        let public_printing = shown_printing.filter(|&shown| shown == entered_definition);
+        let public_printing = shown_printing
+            .or(public_source.then_some(definition))
+            .and_then(CardDefId::catalog_id)
+            .filter(|&shown| shown == entered_definition);
         if to_zone == ZoneType::Library {
             self.state.library_order_pins_mut(owner).insert(object_id);
             let own = public_printing.or_else(|| {

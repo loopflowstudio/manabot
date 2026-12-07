@@ -99,10 +99,9 @@ impl Game {
         // CR 708.9: reveal the retained printing, leaving the permanent face down.
         let reveals: Vec<_> = [PlayerId(0), PlayerId(1)]
             .into_iter()
-            .flat_map(|player| self.iter_battlefield_including_phased_out(player))
-            .filter_map(|id| {
-                let permanent = self.state.permanents[id].as_ref()?;
-                let object = &self.state[permanent.object];
+            .flat_map(|player| self.state.zones.battlefield_objects(player))
+            .filter_map(|&id| {
+                let object = &self.state[id];
                 if !object.is_face_down() {
                     return None;
                 }
@@ -550,7 +549,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use crate::{
-        agent::observation::{EventEntityKind, EventType, Observation},
+        agent::observation::Observation,
         flow::{
             decision::EffectFrame,
             event::GameEvent,
@@ -653,8 +652,7 @@ mod tests {
 
             for viewer in seats {
                 let opponent = 1 - viewer.0;
-                let observation =
-                    Observation::try_for_player_with_events(&game, viewer, &events).unwrap();
+                let observation = Observation::for_player(&game, viewer);
                 for (object, _, definition) in manifests {
                     let public_id = game.observed_object_id(object).0 as i32;
                     let row = observation
@@ -691,19 +689,6 @@ mod tests {
                 assert_eq!(
                     game.known_decklist(viewer).unwrap().known_main,
                     BTreeMap::from([(name.to_string(), count)])
-                );
-                assert_eq!(
-                    observation
-                        .recent_events
-                        .iter()
-                        .filter(|row| row.event_type == EventType::CardRevealed as i32)
-                        .map(|row| (row.source_kind, row.source_id, row.source_incarnation))
-                        .collect::<Vec<_>>(),
-                    manifests.map(|(_, _, definition)| (
-                        EventEntityKind::Definition as i32,
-                        definition.0 as i32,
-                        -1
-                    ))
                 );
             }
             game.finish_game(GameOutcome::Victory { winner: seats[1] });

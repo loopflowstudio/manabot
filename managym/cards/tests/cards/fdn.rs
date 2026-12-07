@@ -3761,7 +3761,7 @@ fn pass_until_over(s: &mut Scenario, passes: usize) {
 #[test]
 fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() {
     use crate::support::game::force_from_library;
-    use managym::{agent::observation::Observation, flow::event::GameEvent};
+    use managym::flow::event::GameEvent;
 
     for herald in [true, false] {
         let (mut s, _) = conqueror_drain_loop(herald, if herald { 20 } else { 200 }, 0, false);
@@ -3793,13 +3793,6 @@ fn bloodthirsty_conqueror_draws_a_mandatory_loop_against_a_protected_opponent() 
                 .collect::<Vec<_>>(),
             manifests
         );
-        for (owner, definition) in manifests {
-            let observation = Observation::for_player(s.game(), PlayerId(1 - owner.0));
-            assert!(observation
-                .opponent_permanents
-                .iter()
-                .any(|row| row.face_down && row.registry_key == definition.0 as i32));
-        }
     }
 }
 

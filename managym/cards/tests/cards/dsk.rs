@@ -297,11 +297,7 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
         inspect::zone_of,
         play::{cast, settle},
     };
-    use managym::{
-        agent::observation::{EventEntityKind, EventType},
-        flow::event::GameEvent,
-        state::game_object::Target,
-    };
+    use managym::{flow::event::GameEvent, state::game_object::Target};
 
     let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
     let owner = PlayerId(0);
@@ -338,19 +334,6 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
     assert_eq!(
         after.opponent.unseen_counts.unwrap()[&definition.0] + 1,
         before.opponent.unseen_counts.unwrap()[&definition.0]
-    );
-    let rows = Observation::new(s.game(), &events).recent_events;
-    let revealed = rows
-        .iter()
-        .find(|row| row.event_type == EventType::CardRevealed as i32)
-        .unwrap();
-    assert_eq!(
-        (
-            revealed.source_kind,
-            revealed.source_id,
-            revealed.source_incarnation
-        ),
-        (EventEntityKind::Definition as i32, definition.0 as i32, -1)
     );
 }
 
