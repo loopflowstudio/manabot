@@ -183,10 +183,6 @@ pub enum TriggeredManaOutput {
     /// triggering ability actually produced (CR 106.12a). The tapping player
     /// chooses when it produced more than one type.
     OneProducedType,
-    /// "produces three times as much instead" (Nyxbloom Ancient): the
-    /// triggering production again, `n` more times with its restrictions
-    /// (CR 614.1, applied as added mana after the original).
-    ProducedAgain(u8),
 }
 
 impl TriggeredManaOutput {
@@ -198,13 +194,6 @@ impl TriggeredManaOutput {
         }
         match self {
             Self::Fixed(mana) => vec![mana.clone()],
-            Self::ProducedAgain(times) => {
-                let mut total = Mana::default();
-                for _ in 0..*times {
-                    total.add(produced);
-                }
-                vec![total]
-            }
             Self::FixedIfProduced {
                 produced: wanted,
                 mana,
@@ -1068,6 +1057,15 @@ pub enum ReplacementEffect {
         /// the entering permanent's controller (CR 122.6).
         #[serde(default, skip_serializing_if = "Actor::is_any")]
         who: Actor,
+    },
+    /// "If [who] tap a [predicate] for mana, it produces `multiplier` times as
+    /// much of that mana instead" (CR 614.1, Nyxbloom Ancient). Every matching
+    /// replacement multiplies the tapped permanent's own production before
+    /// triggered mana abilities add their bonuses (CR 106.12a).
+    MultiplyTappedMana {
+        who: Actor,
+        predicate: CardPredicate,
+        multiplier: u8,
     },
     /// Replace a logical creation under your control, before any token enters
     /// (CR 616.1g). Entry and copy terms belong to every resulting token.

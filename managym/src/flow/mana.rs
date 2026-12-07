@@ -4032,6 +4032,8 @@ impl Game {
                         if tap_source {
                             let bonuses = self.tap_bonuses(&triggers, player, permanent);
                             automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
+                            let factor = self.tap_multiplier(player, permanent);
+                            outputs = outputs.iter().map(|output| output.times(factor)).collect();
                             outputs = production_alternatives(outputs, &bonuses);
                         }
                         let chosen = self.mana_cost_choice(&board, player, permanent, ability);
@@ -4318,6 +4320,8 @@ impl Game {
                     });
                     if source.is_some() && activation.tap_source {
                         let bonuses = self.tap_bonuses(&self.mana_triggers(), player, *permanent);
+                        let factor = self.tap_multiplier(player, *permanent);
+                        outputs = outputs.iter().map(|output| output.times(factor)).collect();
                         outputs = production_alternatives(outputs, &bonuses);
                     }
                     result.extend(
@@ -5871,6 +5875,18 @@ impl Game {
 
     fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> (Mana, Vec<Obligation>) {
         let mut pool = self.pooled_mana(player);
+        let multiplied = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaChoice {
+                production:
+                    ManaProduction::Output {
+                        tapped: Some(tapped),
+                        ..
+                    },
+                ..
+            }) => mana.times(tapped.multiplier),
+            _ => mana.clone(),
+        };
+        let mana = &multiplied;
         pool.add(mana);
         let mut obligations = self.payment_obligations(player);
         if let Some(SuspendedResolution {
@@ -6242,7 +6258,7 @@ impl Game {
         let mut tapped = None;
         if activation.tap_source {
             self.tap_permanent(permanent, true);
-            tapped = Some(self.tapped_for_mana(permanent));
+            tapped = Some(self.tapped_for_mana(player, permanent));
         }
         if activation.life_cost > 0 {
             self.change_life(player, -(activation.life_cost as i32));
@@ -6386,10 +6402,11 @@ impl Game {
         self.tap_permanent(permanent, true);
         self.emit_ability_activated(player, source);
         let origin = self.mana_origin(source);
+        let tapped = self.tapped_for_mana(player, permanent);
+        let produced = produced.times(tapped.multiplier);
         self.state
             .mana_pool_mut(player)
             .add(&produced, Some(origin));
-        let tapped = self.tapped_for_mana(permanent);
         let bonuses = self.production_bonuses(player, &tapped);
         self.resolve_mana_bonuses(player, source, &produced, bonuses, None)
     }
@@ -6404,7 +6421,7 @@ impl Game {
         triggers: &[ManaTrigger],
     ) -> (Option<Mana>, Option<ManaActivation>) {
         let bonuses = self.tap_bonuses(triggers, player, permanent);
-        let output = fixed_output(view);
+        let output = fixed_output(view).times(self.tap_multiplier(player, permanent));
         if bonuses.is_empty() {
             return (Some(output), None);
         }
@@ -6521,7 +6538,7 @@ impl Game {
 
     /// Record `permanent`, just tapped for mana, against every triggered
     /// mana ability predicate on the board.
-    fn tapped_for_mana(&self, permanent: PermanentId) -> TappedForMana {
+    fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
         for trigger in self.mana_triggers() {
             let predicate = trigger.ability.predicate;
@@ -6532,7 +6549,30 @@ impl Game {
                 matched.push(predicate);
             }
         }
-        TappedForMana { matched }
+        TappedForMana {
+            matched,
+            multiplier: self.tap_multiplier(producer, permanent),
+        }
+    }
+
+    /// The product of every production replacement `producer` tapping
+    /// `permanent` for mana meets (CR 614.1): Nyxbloom Ancient's triple,
+    /// compounding across copies. Bonus mana added afterward is never scaled.
+    fn tap_multiplier(&self, producer: PlayerId, permanent: PermanentId) -> u8 {
+        self.functioning_replacements(None)
+            .filter_map(|(_, controller, _, effect)| match effect {
+                ReplacementEffect::MultiplyTappedMana {
+                    who,
+                    predicate,
+                    multiplier,
+                } if who.includes(controller, producer)
+                    && self.permanent_matches_predicate(permanent, predicate, Asker::SourceNotKept) =>
+                {
+                    Some(*multiplier)
+                }
+                _ => None,
+            })
+            .fold(1u8, |total, multiplier| total.saturating_mul(multiplier))
     }
 
     /// The triggered mana abilities that `producer` tapping a permanent

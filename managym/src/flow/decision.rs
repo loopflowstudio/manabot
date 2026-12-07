@@ -892,9 +892,26 @@ pub enum ManaProduction {
 /// triggered mana ability predicates on the board then that it matched. A
 /// permanent the same ability sacrifices answers those triggers from this
 /// record, its last known information.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TappedForMana {
     pub matched: Vec<CardPredicate>,
+    /// The product of the production replacements that applied to the tap
+    /// (CR 614.1): the tapped permanent's mana is multiplied by it.
+    #[serde(skip_serializing_if = "is_one")]
+    pub multiplier: u8,
+}
+
+fn is_one(value: &u8) -> bool {
+    *value == 1
+}
+
+impl Default for TappedForMana {
+    fn default() -> Self {
+        Self {
+            matched: Vec::new(),
+            multiplier: 1,
+        }
+    }
 }
 
 /// A triggered mana ability's output waiting to resolve after a production
@@ -3328,7 +3345,14 @@ impl Game {
             ManaProduction::Bonus { source, .. } => Some(*source),
         }
         .map(|source| self.mana_origin(source));
-        self.state.mana_pool_mut(player).add(mana, origin);
+        let multiplied = match production {
+            ManaProduction::Output {
+                tapped: Some(tapped),
+                ..
+            } => mana.times(tapped.multiplier),
+            _ => mana.clone(),
+        };
+        self.state.mana_pool_mut(player).add(&multiplied, origin);
         if let Some(sink) = &mut self.ability_coverage {
             let key = match production {
                 ManaProduction::Output { source, .. } => {
@@ -3348,7 +3372,7 @@ impl Game {
                 tapped: Some(tapped),
             } => {
                 let bonuses = self.production_bonuses(player, tapped);
-                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
+                self.resolve_mana_bonuses(player, *source, &multiplied, bonuses, resume.take())
             }
             ManaProduction::Output { .. } => resume.take(),
             ManaProduction::Bonus {

@@ -5,7 +5,7 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, TriggeredManaAbility, TriggeredManaOutput,
+    PrintedCharacteristics, ReplacementEffect,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -145,10 +145,10 @@ fn nyxbloom_ancient() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Trample]),
-            triggered_mana_abilities: vec![TriggeredManaAbility {
+            replacement_effects: vec![ReplacementEffect::MultiplyTappedMana {
                 who: Actor::You,
                 predicate: CardPredicate::default(),
-                output: TriggeredManaOutput::ProducedAgain(2),
+                multiplier: 3,
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -163,3 +163,52 @@ fn nyxbloom_ancient_only_triples_its_controllers_mana() {
     );
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
 }
+
+/// CR 614.1: two Nyxbloom Ancients multiply, so one Forest taps for nine.
+#[test]
+fn two_nyxbloom_ancients_multiply_a_tap_ninefold() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGGGGGGGG"));
+}
+
+/// Kinnan's bonus is added after the tap's mana is tripled and is not
+/// itself tripled (CR 106.12a): three from the elf plus one.
+#[test]
+fn nyxbloom_ancient_triples_before_kinnan_adds_its_bonus() {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&[
+        "Nyxbloom Ancient",
+        "Kinnan, Bonder Prodigy",
+        "Llanowar Elves",
+    ]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    s.force_permanent_on_battlefield(0, "Kinnan, Bonder Prodigy");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 4);
+}

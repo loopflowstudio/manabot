@@ -273,6 +273,16 @@ impl BoardArithmeticProfile {
                 }
                 self.reads.merge(reads.state);
             }
+            // Production replacements scale a tap's output as triggered mana
+            // abilities add to it, so taps read the board the same way.
+            ReplacementEffect::MultiplyTappedMana { predicate, .. } => {
+                self.triggers = true;
+                self.stateful_triggers |= *predicate
+                    != (CardPredicate {
+                        card_type: predicate.card_type,
+                        ..Default::default()
+                    });
+            }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
             | ReplacementEffect::GraveyardInstead { .. }

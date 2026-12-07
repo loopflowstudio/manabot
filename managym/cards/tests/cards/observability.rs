@@ -2951,7 +2951,6 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
-            TriggeredManaOutput::ProducedAgain(_) => "TriggeredManaOutput::ProducedAgain",
         }
     }
     for (who, actor) in [
@@ -2965,7 +2964,6 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 mana: Mana::parse("C"),
             },
             TriggeredManaOutput::OneProducedType,
-            TriggeredManaOutput::ProducedAgain(2),
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
@@ -7470,6 +7468,10 @@ fn counter_and_creation_replacements_reach_learning_tokens() {
     assert!(caradora.contains(&(
         TokenKind::Variant,
         name_value("ReplacementEffect::ModifyCounters")
+    )));
+    assert!(tokens_of(&card_definition("Nyxbloom Ancient")).contains(&(
+        TokenKind::Variant,
+        name_value("ReplacementEffect::MultiplyTappedMana")
     )));
     assert!(caradora.contains(&(TokenKind::Text, name_value("Vehicle"))));
     let mut definition = card_definition("Doubling Season");

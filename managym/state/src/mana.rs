@@ -1439,6 +1439,16 @@ impl Mana {
         }
     }
 
+    /// This production `times` over, restrictions and spend riders kept on
+    /// every copy (CR 614.1).
+    pub fn times(&self, times: u8) -> Mana {
+        let mut total = Mana::default();
+        for _ in 0..times {
+            total.add(self);
+        }
+        total
+    }
+
     /// Per class and color, the larger of the two (an optimistic bound).
     pub fn max_with(&mut self, other: &Mana) {
         for i in 0..self.mana.len() {
