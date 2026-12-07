@@ -14,7 +14,6 @@ per set on a shared L40S. Intervals bootstrap whole deals.
 | Greedy u1868 | Native-v4 | 71.9% | 62.5% | 67.2% [62.1, 72.3] | +5.9 [+0.8, +11.3] |
 | 96 total rollouts, β = 0.02 | Native-v4 | 68.0% | 69.5% | 68.8% [64.1, 73.4] | +7.4 [+2.3, +12.9] |
 | 32 worlds, β = 0.02 | Native-v4 | 70.3% | 69.5% | 69.9% [64.8, 74.6] | +8.6 [+3.5, +14.1] |
-| End-of-turn | Sampled u1868 | 65.6% | 56.2% | 60.9% [56.6, 65.6] | — |
 | End-of-turn | Native-v4 | 75.0% | 72.7% | 73.8% [68.8, 78.9] | +12.5 [+6.6, +18.8] |
 
 Against native-v4, end-of-turn averaged 0.186 s per decision with a p95 of
@@ -26,6 +25,22 @@ same opponent. It led the 96-rollout and 32-world β = 0.02 controls by
 5.1 pp [0.4, 10.2] and 3.9 pp [−1.6, 9.0], respectively. Those fixed-depth
 controls averaged 0.304 s and 0.284 s, with p95 of 0.722 s and 0.718 s. Their
 L40S rental ran more search shards concurrently than the original confirmation.
+
+### Against sampled u1868
+
+On the same 64 deals, end-of-turn led greedy by 6.6 pp [0.4, 12.5], the
+96-rollout arm by 0.8 pp [−5.1, 6.6], and the 32-world β = 0.02 arm by
+3.1 pp [−3.9, 9.8]. FDN favored both fixed-depth search arms. The
+end-of-turn candidate remains the benchmark reference because it scored
+highest across both anchors at lower mean latency than either fixed-depth
+control in the observed L40S runs.
+
+| Candidate | TLA | FDN | Pooled score [95% CI] | Mean / p95 decision s |
+| --- | ---: | ---: | ---: | ---: |
+| Greedy u1868 | 54.7% | 53.9% | 54.3% [50.8, 57.8] | 0.029 / 0.031 |
+| 96 total rollouts, β = 0.02 | 59.4% | 60.9% | 60.2% [56.2, 64.1] | 0.303 / 0.705 |
+| 32 worlds, β = 0.02 | 57.0% | 58.6% | 57.8% [53.9, 61.7] | 0.287 / 0.714 |
+| End-of-turn | 65.6% | 56.2% | 60.9% [56.6, 65.6] | 0.177 / 0.701 |
 
 ## Where the trajectories split
 
@@ -312,6 +327,9 @@ choices more consequential. This comparison shares the USD 20 study cap.
   The TLA β = 0.02 attempts retained 22 and 27 verified deals. Their
   same-rental retries filled the remaining 10 and five deals. All
   1,280 legs in the final native-v4 panel replay-verified.
+- The 96-rollout TLA head-to-head attempt retained 23 valid deals. A follow-up
+  L40S delivery filled the nine missing deals. All 1,024 legs in the final
+  panel against sampled u1868 replay-verified.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -351,6 +369,12 @@ choices more consequential. This comparison shares the USD 20 study cap.
 | Greedy u1868 | `evals-b8b0e32a0a3d-2` | `evals-22587f1c6edd-2` |
 | 96 total rollouts, β = 0.02 | `evals-ba6609a8047a`, `evals-28ea6c4c3076` | `evals-c181da56abac` |
 | 32 worlds, β = 0.02 | `evals-f851aff1de43`, `evals-9d9444935207` | `evals-c97bbe7a1a0d` |
+
+| Fresh control vs sampled u1868 | TLA held runs | FDN held runs |
+| --- | --- | --- |
+| Greedy u1868 | `evals-560e1eabbe53` | `evals-5737bf7dec0c` |
+| 96 total rollouts, β = 0.02 | `evals-8831d07c07b2`, `evals-c4f778b98988` | `evals-4ffa075b9476` |
+| 32 worlds, β = 0.02 | `evals-4ccc843d6bb0` | `evals-427baf5ff9e2` |
 
 | Selective screen vs sampled u1868 | TLA held run | FDN held run |
 | --- | --- | --- |
