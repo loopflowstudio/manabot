@@ -378,7 +378,9 @@ folds forced payments, and GPU sharing can affect wall time. Use per-root work
 and latency measured within each duel to judge cost. The pinned checkpoint
 trained with manual payment, floats off, own decisions excluded from decision
 memory, and policy history disabled. The four waves reserve at most USD 13.80
-across their declared jobs under the USD 15 experiment cap.
+across their declared jobs under the USD 15 experiment cap. Each shard sets a
+dollar cap so Etude can size the rental window from the sum of the caps for
+the shards sharing the GPU.
 
 ### Search Expert Iteration (ExIt) experiment
 

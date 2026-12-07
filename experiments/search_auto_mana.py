@@ -206,7 +206,6 @@ def live_job(
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=EXTRAS,
         resources=RESOURCES,
-        max_hours=2,
         max_usd=Decimal("0.30"),
         max_attempts=1,
     )
@@ -256,7 +255,7 @@ def search_job(
         eligible=(sweep.SCREEN if panel == "screen" else sweep.CONFIRM)[population],
         deal=partial(sweep.population_deal, population),
         corpus=corpus,
-        max_hours=2,
+        max_hours=None,
         max_usd=Decimal("0.45" if panel == "screen" else "0.60"),
     )
     return job.model_copy(update={"resources": RESOURCES})

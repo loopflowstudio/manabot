@@ -698,7 +698,7 @@ def search_eval_jobs(
     eligible: range | None = None,
     deal: Callable[[int, EvalPrecision], Deal] = held_out_deal,
     corpus: Input | None = None,
-    max_hours: float = 1,
+    max_hours: float | None = 1,
     max_usd: Decimal | None = None,
 ) -> list[EvalJob]:
     """Seat each arm against both standard anchors (skipping raw vs raw) unless opponents are specified."""

@@ -351,7 +351,7 @@ def test_search_auto_mana_lowers_paired_waves(monkeypatch: pytest.MonkeyPatch) -
         jobs = asked(declared.eval, state)
         assert len(jobs) == shards
         assert len({job.name for job in jobs}) == shards
-        assert all(job.workers == 1 and job.max_hours == 2 for job in jobs)
+        assert all(job.workers == 1 and job.max_hours is None for job in jobs)
         assert all(len(job.tournament.seatings) == deals for job in jobs)
         caps += sum(job.max_usd for job in jobs)
         head_to_head = []
