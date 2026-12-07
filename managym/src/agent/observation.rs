@@ -1444,8 +1444,6 @@ impl Observation {
         let turn = Self::turn_data(game, agent_player);
 
         let visible = game.visible_objects(agent_player);
-        // Action descriptions ask payment questions of one board.
-        let _payments = game.payment_scan();
         let action_space = game
             .action_space()
             .map(|space| ActionSpaceData {

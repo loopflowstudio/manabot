@@ -945,7 +945,6 @@ impl Game {
     }
 
     pub(crate) fn compute_player_actions(&self, player: PlayerId) -> Vec<Action> {
-        let _payments = self.payment_scan();
         let mode = self.mana_float_mode(player);
         let locked = self.nonmana_priority_locked(player);
         let board = self.layer_board();
@@ -1327,7 +1326,6 @@ impl Game {
     }
 
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
-        let _payments = self.payment_scan();
         let choice = self.pending_choice.as_ref()?;
         match choice {
             PendingChoice::Pay { player, payment } => {

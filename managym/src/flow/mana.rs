@@ -3,8 +3,8 @@
 //! counted costs, with exact search for shapes the match cannot settle. When
 //! one step changes the rules for another, the search runs native transitions.
 //!
-//! Game executes production and spending through explicit decisions. A
-//! PaymentScan shares immutable source lists across offers. The bounded
+//! Game executes production and spending through explicit decisions. Exact
+//! game states share unreserved sources across payment queries. The bounded
 //! PaymentCache retains pure witnesses and debug builds recompute each hit.
 
 mod autotapper;
@@ -29,7 +29,7 @@ use std::{
     cell::RefCell,
     collections::VecDeque,
     num::NonZeroUsize,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use crate::{
@@ -1779,7 +1779,7 @@ struct CachedPayment {
 
 #[derive(Clone)]
 struct PaymentModel<'a> {
-    scan: Option<(&'a RefCell<SharedSources>, PlayerId)>,
+    scan: Option<&'a ScannedSources>,
     cache: Option<&'a RefCell<PaymentCache>>,
     sources: Arc<Vec<ManaSource>>,
     life: LifeBudget,
@@ -1888,49 +1888,20 @@ impl DirectTap<'_> {
     }
 }
 
-/// One player's unreserved sources, kept while a `PaymentScan` is live, plus
-/// one-shot staged actions bridging `advance_payment` into the immediately
-/// following `payment_action_space` without a state-revision key.
-#[derive(Debug, Default)]
-pub(crate) struct SharedSources {
-    scans: u32,
-    sources: [Option<Box<ScannedSources>>; 2],
-    staged_announced: Option<StagedAnnouncedActions>,
-}
-
+/// Unreserved sources and their lazily built supply indices for one player.
 #[derive(Debug)]
-struct ScannedSources {
+pub(super) struct ScannedSources {
     sources: Arc<Vec<ManaSource>>,
-    supply: Option<SupplyIndex>,
-    fixed_supply: Option<SupplyIndex>,
+    supply: OnceLock<SupplyIndex>,
+    fixed_supply: OnceLock<SupplyIndex>,
 }
 
 #[derive(Debug)]
-struct StagedAnnouncedActions {
+pub(crate) struct StagedAnnouncedActions {
     player: PlayerId,
     floats: ManaFloats,
     automatic: bool,
     actions: Vec<Action>,
-}
-
-/// One legal-action computation. The sources a player could tap are a
-/// function of the game alone, and the guard's shared borrow excludes every
-/// write to it, so the payment questions asked while it lives build those
-/// sources once per player. Reservations of the pending payment, a sacrifice
-/// under consideration and payable life are still applied per question.
-/// The matching index shares that lifetime and is built only on demand.
-pub(crate) struct PaymentScan<'a> {
-    game: &'a Game,
-}
-
-impl Drop for PaymentScan<'_> {
-    fn drop(&mut self) {
-        let mut shared = self.game.payment_sources.borrow_mut();
-        shared.scans -= 1;
-        if shared.scans == 0 {
-            shared.sources = Default::default();
-        }
-    }
 }
 
 impl PaymentModel<'_> {
@@ -3278,19 +3249,16 @@ impl PaymentModel<'_> {
                 SupplyIndex::all(&self.sources)
             }
         };
-        if let Some((shared, player)) = self.scan {
-            let mut shared = shared.borrow_mut();
-            if let Some(base) = shared.sources[player.0]
-                .as_mut()
-                .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
-            {
-                let supply = if fixed {
-                    &mut base.fixed_supply
-                } else {
-                    &mut base.supply
-                };
-                return use_index(supply.get_or_insert_with(build));
-            }
+        if let Some(base) = self
+            .scan
+            .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
+        {
+            let supply = if fixed {
+                &base.fixed_supply
+            } else {
+                &base.supply
+            };
+            return use_index(supply.get_or_init(build));
         }
         use_index(&build())
     }
@@ -3716,10 +3684,11 @@ impl Game {
     }
 
     fn pure_payment_model(&self, player: PlayerId) -> PaymentModel<'_> {
+        let scan = self.shared_payment_sources(player);
         PaymentModel {
-            scan: Some((&self.payment_sources, player)),
+            scan: Some(scan),
             cache: Some(&self.payment_cache),
-            sources: self.shared_payment_sources(player),
+            sources: scan.sources.clone(),
             life: self.life_budget(player),
             coupled: None,
         }
@@ -3769,12 +3738,6 @@ impl Game {
         }
     }
 
-    /// Begin one legal-action computation; see `PaymentScan`.
-    pub(crate) fn payment_scan(&self) -> PaymentScan<'_> {
-        self.payment_sources.borrow_mut().scans += 1;
-        PaymentScan { game: self }
-    }
-
     /// CR 702.194a: check the mana left by each completing teamwork tap set.
     /// Independent mana sources can reserve these taps in the same model;
     /// ordered or suspended payments read the board with the taps applied.
@@ -3789,7 +3752,6 @@ impl Game {
         if candidates.is_empty() {
             return;
         }
-        let _scan = self.payment_scan();
         let model = self.payment_model(player, None);
         let pool = self.pooled_mana(player);
         let independent = model.coupled.is_none() && self.state.suspended_decision.is_none();
@@ -3829,7 +3791,7 @@ impl Game {
         // With no prior source reservations, equal power and mana profiles
         // leave the same supply, even across different printed creatures.
         let reps = if independent
-            && Arc::ptr_eq(&model.sources, &self.shared_payment_sources(player))
+            && Arc::ptr_eq(&model.sources, &self.shared_payment_sources(player).sources)
         {
             let mut classes = SourceClassCache::new(&model, &[], &[]);
             let mut sources = model.sources.iter().enumerate();
@@ -3879,7 +3841,7 @@ impl Game {
         player: PlayerId,
         tapped: &[PermanentId],
     ) -> (Vec<(i64, Vec<PermanentId>)>, Vec<(PermanentId, i64)>) {
-        let sources = self.shared_payment_sources(player);
+        let sources = &self.shared_payment_sources(player).sources;
         let mut kinds: Vec<(i64, Vec<PermanentId>)> = Vec::new();
         let mut leaders: Vec<&ManaSource> = Vec::new();
         let mut plain = Vec::new();
@@ -3913,21 +3875,23 @@ impl Game {
         (kinds, plain)
     }
 
-    /// `player`'s unreserved sources, reused inside a `PaymentScan`.
-    fn shared_payment_sources(&self, player: PlayerId) -> Arc<Vec<ManaSource>> {
-        if let Some(scanned) = &self.payment_sources.borrow().sources[player.0] {
-            return scanned.sources.clone();
+    fn shared_payment_sources(&self, player: PlayerId) -> &ScannedSources {
+        let slot = &self.state.payment_sources[player.0];
+        if let Some(scan) = slot.get() {
+            debug_assert_eq!(
+                *scan.sources,
+                self.payment_sources(player),
+                "stale payment sources"
+            );
+            return scan;
         }
-        let sources = Arc::new(self.payment_sources(player));
-        let mut shared = self.payment_sources.borrow_mut();
-        if shared.scans > 0 {
-            shared.sources[player.0] = Some(Box::new(ScannedSources {
-                sources: sources.clone(),
-                supply: None,
-                fixed_supply: None,
-            }));
-        }
-        sources
+        slot.get_or_init(|| {
+            Arc::new(ScannedSources {
+                sources: Arc::new(self.payment_sources(player)),
+                supply: OnceLock::new(),
+                fixed_supply: OnceLock::new(),
+            })
+        })
     }
 
     /// Resolve the fixed payer-local suffixes through the actual event path,
@@ -4759,14 +4723,14 @@ impl Game {
     }
 
     pub(crate) fn clear_staged_announced_actions(&self) {
-        self.payment_sources.borrow_mut().staged_announced = None;
+        *self.staged_announced.borrow_mut() = None;
     }
 
     pub(crate) fn stage_announced_mana_actions(&self, player: PlayerId, actions: Vec<Action>) {
         if self.state.suspended_decision.is_some() {
             return;
         }
-        self.payment_sources.borrow_mut().staged_announced = Some(StagedAnnouncedActions {
+        *self.staged_announced.borrow_mut() = Some(StagedAnnouncedActions {
             player,
             floats: self.mana_float_mode(player),
             automatic: self.automatic_mana_payment(player),
@@ -4782,7 +4746,7 @@ impl Game {
         player: PlayerId,
         payment: &Payment,
     ) -> Vec<Action> {
-        let staged = self.payment_sources.borrow_mut().staged_announced.take();
+        let staged = self.staged_announced.borrow_mut().take();
         if let Some(entry) = staged.filter(|entry| {
             self.state.suspended_decision.is_none()
                 && entry.player == player
@@ -4805,7 +4769,6 @@ impl Game {
         payment: &Payment,
         retained: Option<&RetainedHelpTaps>,
     ) -> Vec<Action> {
-        let _scan = self.payment_scan();
         let cost = payment.mana().0;
         let extra = self.offers_extra_payment_taps(player);
         let model = self.payment_model(player, None);
@@ -4854,7 +4817,6 @@ impl Game {
         permissions: crate::flow::payment::CostPermissionContext,
         tail_payable: bool,
     ) -> Vec<Action> {
-        let _scan = self.payment_scan();
         let model = self.payment_model(player, None);
         let pool = self.pooled_mana(player);
         let (fixed_payable, auto_can_pay) = self.automatic_payability(&model, &pool, player, cost);
@@ -5692,7 +5654,6 @@ impl Game {
     /// single deterministic first mode (`len == 1`) so games with and without
     /// `skip_trivial` stay in lockstep.
     pub(crate) fn mana_choice_actions(&self, player: PlayerId, choices: &[Mana]) -> Vec<Action> {
-        let _scan = self.payment_scan();
         let model = self.payment_model(player, None);
         let mut modes: Vec<usize> = (0..choices.len())
             .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))

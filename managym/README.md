@@ -1341,15 +1341,17 @@ paying its mana cost ends a static effect that granted it or shifts ability
 indices on the permanent, the announced ability still goes on the stack (card
 activations still verify the card remains in its activation zone).
 
-For Boolean affordability on independent boards, a payment scan builds an
+For Boolean affordability on independent boards, the engine builds an
 index of equivalent single-unit taps. One permanent has one unit of capacity,
 whether it can make several colors or can tap for convoke, improvise or
 waterbend instead. Pooled units and tap classes are matched to the owed pips,
 including hybrid colors and restrictions on what each unit can pay. When
 checking a particular tap, the index subtracts it from its class. For a
 counted tap cost, eligible members of the same class share one check, and
-each tap can pay the counted cost or produce mana. The scan shares the
-unreserved sources and their index. Other reservations can change the model.
+each tap can pay the counted cost or produce mana. Priority windows and
+exact search forks share each player's unreserved sources and their index.
+Rules writes invalidate the affected state's cache. Each payment applies
+its own reservations.
 
 The matcher can prove a payment with the sources it understands. It can reject
 a payment only if its supply accounts for every way to fund it. For effects

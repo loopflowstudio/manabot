@@ -2653,7 +2653,6 @@ impl Game {
 
     /// The action space for the pending mid-resolution decision, if any.
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
-        let _payments = self.payment_scan();
         let suspended = self.state.suspended_decision.as_ref()?;
         let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));
         let source_focus = || visible.source_focus(suspended.frame.source());
