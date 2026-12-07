@@ -189,7 +189,7 @@ fn affectionate_indrik() -> CardDefinition {
                 },
                 intervening_if: None,
                 program: vec![Effect::select_cards(
-                    ObjectSelector::ExactSource,
+                    ObjectSelector::This,
                     CardPredicate::creature(),
                     0,
                     1.into(),

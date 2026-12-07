@@ -3229,6 +3229,7 @@ mod tests {
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                follows_departure: false,
                 inherited_from: None,
                 id,
                 controller: viewer,
