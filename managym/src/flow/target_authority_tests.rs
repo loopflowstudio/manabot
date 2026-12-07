@@ -697,6 +697,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             up_to: None,
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
         }),
         0,
     );
@@ -1871,6 +1872,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         up_to: None,
         unchosen: false,
         when_kicked: None,
+        costs: Vec::new(),
     });
     game.state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
@@ -2337,13 +2339,29 @@ fn graveyard_target_power_uses_departed_and_pending_sources() {
     let source = game.permanent_object(ogre).unwrap();
     let source = AbilitySource::new(source, Some(source));
     let targeting = game.targeting_source(you, source.object());
-    assert!(!game.target_fits_clause(target, &requirement, &targeting, source, 0, false));
+    assert!(!game.target_fits_clause(
+        target,
+        &requirement,
+        &targeting,
+        source,
+        0,
+        crate::state::payment::PaymentReceipt::none(),
+        false,
+    ));
     game.state.permanents[ogre]
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 1);
     game.move_object(source.object(), ZoneType::Graveyard);
-    assert!(game.target_fits_clause(target, &requirement, &targeting, source, 0, false));
+    assert!(game.target_fits_clause(
+        target,
+        &requirement,
+        &targeting,
+        source,
+        0,
+        crate::state::payment::PaymentReceipt::none(),
+        false,
+    ));
 
     let mut face = PrintedCharacteristics {
         power: Some(2),
@@ -3097,6 +3115,39 @@ fn main_phase_game(deck: &[(&str, usize)], seed: u64) -> Game {
     game
 }
 
+#[test]
+fn tier_announcement_rejects_invalid_choices_and_keeps_the_payable_tier() {
+    let mut game = main_phase_game(&[("Mountain", 12), ("Fire Magic", 28)], 715);
+    let player = PlayerId(0);
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    game.scenario_force_card_in_hand(player, "Fire Magic")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .find(|action| matches!(action, Action::CastSpell { .. }))
+        .unwrap()
+        .clone();
+    step_action(&mut game, &cast);
+
+    let choose = |player, mode| Action::ChooseMode { player, mode };
+    let first = choose(player, 0);
+    assert_eq!(game.action_space().unwrap().actions, [first.clone()]);
+    for invalid in [
+        choose(PlayerId(1), 0),
+        choose(player, 1),
+        choose(player, usize::MAX),
+        Action::Decline { player },
+    ] {
+        assert!(game.execute_action(&invalid).is_err(), "{invalid:?}");
+    }
+    step_action(&mut game, &first);
+}
+
 fn grant_activated(
     game: &mut Game,
     id: PermanentId,
@@ -3457,6 +3508,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         })
         .into();
     let condition = TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::AnyPlayer,
         predicate: CardPredicate::namesake(),
         nth: Some(2),
@@ -3474,6 +3526,7 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {
         controller: PlayerId(0),
         present: true,
         set: Some(AbilitySet::Printed(game.state[source].definition_id)),
+        entry_filter: Default::default(),
     };
     assert!(game.trigger_condition_fires(&condition, owner, &event));
 }

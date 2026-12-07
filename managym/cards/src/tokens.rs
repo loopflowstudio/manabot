@@ -61,6 +61,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        robot_warrior_3_3_u(),
+        horror_2_2_b(),
         doombot(),
         the_tiger_god(),
         white_soldier(),
@@ -109,6 +111,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         lotus(),
         angel_3_3_u_flying(),
         fractal(),
+        black_green_pest_attack(),
         heartwood(),
         forest_tentacle(),
         blue_red_elemental(),
@@ -1718,6 +1721,30 @@ fn fractal() -> TokenDefinition {
     )
 }
 
+fn black_green_pest_attack() -> TokenDefinition {
+    token(
+        "token.black_green_pest_attack",
+        "ba854032-6ad2-4654-990a-64006e7f92fd",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::gain_life(1)].into(),
+            }],
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Pest"],
+                    "Whenever this token attacks, you gain 1 life.",
+                ),
+                1,
+                1,
+                [Color::Black, Color::Green],
+            )
+        },
+    )
+}
+
 fn phyrexian_goblin_1_1_r() -> TokenDefinition {
     token(
         "token.phyrexian_goblin_1_1_r",
@@ -1897,6 +1924,36 @@ fn robot_villain_2_2() -> TokenDefinition {
             2,
             2,
             [],
+        ),
+    )
+}
+
+fn robot_warrior_3_3_u() -> TokenDefinition {
+    token(
+        "token.robot_warrior_3_3_u",
+        "c2b4e93b-6b27-4dd3-a6dd-a75d6fab14dc",
+        creature(
+            face(
+                [CardType::Artifact, CardType::Creature],
+                &["Robot", "Warrior"],
+                "",
+            ),
+            3,
+            3,
+            [Color::Blue],
+        ),
+    )
+}
+
+fn horror_2_2_b() -> TokenDefinition {
+    token(
+        "token.horror_2_2_b",
+        "ddcf50c2-24f5-46b4-bfe9-c636bb51bae5",
+        creature(
+            face([CardType::Creature], &["Horror"], ""),
+            2,
+            2,
+            [Color::Black],
         ),
     )
 }

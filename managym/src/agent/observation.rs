@@ -12,7 +12,7 @@ use crate::{
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
         selection_sampling::VisibleObjects,
-        statics::{Asker, Characteristics, LibraryTopAccess},
+        statics::{Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
@@ -1053,6 +1053,9 @@ pub struct PermanentData {
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
     pub counters: BTreeMap<String, i32>,
+    /// Counter kinds (`CounterKind` names in snake case) this permanent's
+    /// controller put on this appearance this turn (CR 122.6, 400.7).
+    pub counters_put_this_turn: Vec<String>,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -1279,7 +1282,7 @@ impl crate::flow::game::PendingChoice {
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
             Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
             Self::Pay { payment, .. } => match &payment.owed[0] {
-                CostComponent::Sacrifice(..) => None,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,
                 CostComponent::TapPays { tapped, .. } => Some(*tapped),
                 CostComponent::RemoveCounters {
@@ -1661,11 +1664,7 @@ impl Observation {
                 .map(|(k, n)| (k.name().into(), n))
                 .collect(),
             zone_counts,
-            graveyard_lessons: game.count_graveyard_matching(
-                player,
-                &crate::state::predicate::CardPredicate::subtype("Lesson"),
-                Asker::Rules,
-            ) as i32,
+            graveyard_lessons: 0,
             combat_mana: pool.expiry_total(crate::state::mana::ManaExpiry::EndOfCombat) as i32,
             mana,
             lesson_mana,
@@ -1887,11 +1886,15 @@ impl Observation {
 
     /// List a card on `side`, its owner's.
     fn push_card(&mut self, card_data: CardData, side: PlayerId) {
-        if side.0 == self.agent.player_index as usize {
-            self.agent_cards.push(card_data);
+        let (player, cards) = if side.0 == self.agent.player_index as usize {
+            (&mut self.agent, &mut self.agent_cards)
         } else {
-            self.opponent_cards.push(card_data);
+            (&mut self.opponent, &mut self.opponent_cards)
+        };
+        if card_data.zone == ZoneType::Graveyard && !card_data.is_token && card_data.is_lesson {
+            player.graveyard_lessons += 1;
         }
+        cards.push(card_data);
     }
 
     fn add_permanent(
@@ -1985,11 +1988,21 @@ impl Observation {
                 link.source == permanent.object
                     && game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
             }),
-            counters: permanent
-                .counters
-                .iter()
-                .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
-                .map(|(kind, count)| (kind.name().to_string(), count))
+            counters: if permanent.counters.is_empty() {
+                BTreeMap::new()
+            } else {
+                permanent
+                    .counters
+                    .iter()
+                    .filter(|(kind, _)| *kind != CounterKind::PlusOnePlusOne)
+                    .map(|(kind, count)| (kind.name().to_string(), count))
+                    .collect()
+            },
+            counters_put_this_turn: game
+                .state
+                .turn
+                .counters_put_by(permanent.object, permanent.controller)
+                .map(|kind| kind.name().to_string())
                 .collect(),
             // An enchanted player is named by its player id, which shares
             // the object reference space (CR 303.4, 702.5d).
@@ -2214,10 +2227,13 @@ impl Observation {
                 .state
                 .object_counters
                 .get(&object_id)
-                .into_iter()
-                .flat_map(|counters| counters.iter())
-                .map(|(kind, count)| (kind.name().to_string(), count))
-                .collect(),
+                .map(|counters| {
+                    counters
+                        .iter()
+                        .map(|(kind, count)| (kind.name().to_string(), count))
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -3259,6 +3275,31 @@ mod characteristics_tests {
     }
 
     #[test]
+    fn permanent_projects_distinct_combat_seats_after_its_counters_change() {
+        use crate::flow::proposed_event::ProposedDamageTarget;
+
+        let mut game = game();
+        let token = game.create_token("token.spirit", PlayerId(0)).unwrap();
+        let source = game.permanent_object(token);
+        for player in [PlayerId(1), PlayerId(0), PlayerId(1)] {
+            assert!(
+                game.commit_damage(source, ProposedDamageTarget::Player(player), 1, true)
+                    .committed
+            );
+            game.state
+                .change_counters(token, CounterKind::PlusOnePlusOne, 1);
+        }
+        // Damage snapshots retain different powers for the two hits on seat 1.
+        assert_eq!(game.state.turn.combat_hit_sources.len(), 3);
+        game.state.change_counters(token, CounterKind::Charge, 2);
+        let observation = Observation::for_player(&game, PlayerId(0));
+        let row = &observation.agent_permanents[0];
+        assert_eq!(row.combat_damage_to_players, [0, 1]);
+        assert_eq!(row.plus1_counters, 3);
+        assert_eq!(row.counters, [("charge".into(), 2)].into());
+    }
+
+    #[test]
     fn identical_tokens_keep_distinct_effective_characteristics_and_focus() {
         let mut game = game();
         let first = game.create_token("token.spirit", PlayerId(0)).unwrap();
@@ -3594,6 +3635,80 @@ mod tests {
 
     fn source(row: &EventData) -> (i32, i32, i32) {
         (row.source_kind, row.source_id, row.source_incarnation)
+    }
+
+    #[test]
+    fn graveyard_lessons_count_each_card_once_during_a_pending_entry() {
+        use crate::{
+            agent::env::{Env, RestoreOptions},
+            flow::{decision::EffectFrame, proposed_event::EventBinding},
+        };
+
+        let (first, second) = (PlayerId(0), PlayerId(1));
+        let mut env = Env::new(7, true, false);
+        env.reset(
+            [
+                ("Voice of All", "Plains"),
+                ("Firebending Lesson", "Mountain"),
+            ]
+            .map(|(name, land)| {
+                PlayerConfig::new(name, BTreeMap::from([(name.into(), 12), (land.into(), 16)]))
+            })
+            .to_vec(),
+        )
+        .unwrap();
+        let game = env.fixture_game_mut();
+        game.keep_opening_hands();
+
+        // Give the entrant the Lesson subtype so its public reveal overlaps a counted row.
+        let voice = game
+            .library_from_top(first)
+            .find(|&id| game.state[id].name == "Voice of All")
+            .unwrap();
+        let voice = game.move_object(voice, ZoneType::Graveyard);
+        game.state[voice].subtypes.push("Lesson".into());
+        for _ in 0..2 {
+            let lesson = game
+                .library_from_top(second)
+                .find(|&id| game.state[id].has_subtype("Lesson"))
+                .unwrap();
+            game.move_object(lesson, ZoneType::Graveyard);
+        }
+        let id = game.state.id_gen_mut().next_id();
+        let source = game.state.zones.zone_objects(ZoneType::Graveyard, second)[0];
+        let copy =
+            game.create_spell_copy(game.state[source].clone(), id, second, ZoneType::Graveyard);
+
+        let mut frame = EffectFrame::new(first, vec![]);
+        let entry = game.zone_move_proposal(voice, ZoneType::Battlefield, ZoneEntry::default());
+        frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+        game.run_frame(frame);
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.pending_public_objects(), [voice]);
+
+        let snapshot = env.snapshot().unwrap();
+        for mut branch in [env, snapshot.restore(RestoreOptions::default()).unwrap()] {
+            let game = branch.fixture_game_mut();
+            assert!(game.state.zones.contains(copy, ZoneType::Graveyard, second));
+            for (obs, expected) in [
+                (Observation::public(game), [1, 2]),
+                (branch.observation_for_player(0).unwrap(), [1, 2]),
+                (branch.observation_for_player(1).unwrap(), [2, 1]),
+            ] {
+                assert_eq!(
+                    [obs.agent.graveyard_lessons, obs.opponent.graveyard_lessons],
+                    expected
+                );
+            }
+
+            let obs = branch.step(0).unwrap().0;
+            for player in [&obs.agent, &obs.opponent] {
+                assert_eq!(
+                    player.graveyard_lessons,
+                    [0, 2][player.player_index as usize]
+                );
+            }
+        }
     }
 
     #[test]

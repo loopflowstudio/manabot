@@ -240,12 +240,15 @@ pub fn encode(
         row[effect::CONTROLLER] = join(Some(record.controller_id))?;
         row[effect::SOURCE_DEFINITION] =
             Integer(effect.source_registry_key.map_or(0, |id| i64::from(id) + 1));
-        row[effect::SOURCE] = record
-            .source
-            .as_ref()
-            .map(|source| join(source.object_id))
-            .transpose()?
-            .unwrap_or(Cell::ZERO);
+        // A source that left the public board (a resolved planeswalker ability
+        // whose permanent died) has no object row: the effect keeps its
+        // definition and incarnation but joins to nothing.
+        row[effect::SOURCE] = match record.source.as_ref().and_then(|source| source.object_id) {
+            Some(id) => objects
+                .get(&id)
+                .map_or(Cell::ZERO, |index| Integer(i64::from(*index) + 1)),
+            None => Cell::ZERO,
+        };
         let detail_start = d;
         row[effect::DETAIL_OFFSET] = Integer(d as i64);
         for (kind, token) in effect

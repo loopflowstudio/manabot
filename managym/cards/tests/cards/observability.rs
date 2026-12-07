@@ -19,13 +19,14 @@ use crate::support::game::move_card;
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
     game::{
-        clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup, move_to_hand,
-        put_onto_battlefield, until_end_of_turn, ur_lessons_setup, Scenario,
+        clear_summoning_sickness, deck, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, move_to_hand, put_onto_battlefield, until_end_of_turn,
+        ur_lessons_setup, Scenario,
     },
     inspect::{card_of, library_card},
     play::{
-        activate, cast, choose, choose_mode, pass_until, resolve_top, settle, spend_colorless,
-        tap_for_mana, target_opponent,
+        activate, cast, cast_card, choose, choose_mode, pass_until, resolve_top, settle,
+        spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::agent::observation_layout::{
@@ -776,7 +777,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
         crewed_this_turn: _,
-        lore_counters_put_this_turn: _,
+        counters_put_this_turn: _,
         damage_pairs: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -984,8 +985,8 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 57] {
             "damage_pairs", Seen::Via("damage source and recipient relation"),
         ),
         (
-            "lore_counters_put_this_turn",
-            Seen::Via("the put_lore_counter_on_source term of each play grant it links"),
+            "counters_put_this_turn",
+            Seen::Via("counter_put_this_turn fact rows on the permanent and the put_lore_counter_on_source term of each play grant"),
         ),
         (
             "crewed_this_turn",
@@ -1064,7 +1065,9 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateToken { .. } => "Effect::CreateToken",
         Effect::Amass { .. } => "Effect::Amass",
         Effect::PutCounters { .. } => "Effect::PutCounters",
+        Effect::AddSpellEntryCounters { .. } => "Effect::AddSpellEntryCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
+        Effect::MoveCounters { .. } => "Effect::MoveCounters",
         Effect::Train => "Effect::Train",
         Effect::Move { .. } => "Effect::Move",
         Effect::Prepare { .. } => "Effect::Prepare",
@@ -1135,7 +1138,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 112;
+const EFFECT_VARIANTS: usize = 114;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1179,6 +1182,18 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
+        },
+        Effect::MoveCounters {
+            from: ObjectSelector::This,
+            to: ObjectSelector::Target(target()),
+            kind: CounterKind::PlusOnePlusOne,
+            count: EffectValue::X,
+        },
+        Effect::AddSpellEntryCounters {
+            spell: ObjectSelector::Triggering,
+            kind: CounterKind::PlusOnePlusOne,
+            amount: ObjectSelector::Triggering
+                .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
         },
         Effect::Train,
         Effect::may_sacrifice(CardPredicate::creature(), true),
@@ -1261,7 +1276,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Discard {
             what: ObjectSelector::Target(TargetSpec::opponent()),
-            count: 2,
+            count: 2.into(),
         },
         Effect::Reveal {
             what: ObjectSelector::Selected,
@@ -1718,12 +1733,14 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: enters(),
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::Opponent,
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
         },
         TriggerCondition::Casts {
+            owner: Default::default(),
             who: Actor::You,
             predicate: CardPredicate::default(),
             nth: None,
@@ -1951,7 +1968,6 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
-        Condition::PutLoreCounterOnSourceThisTurn => "Condition::PutLoreCounterOnSourceThisTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
@@ -2000,6 +2016,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
+        Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
     }
 }
 
@@ -2050,7 +2067,7 @@ fn condition_witnesses() -> Vec<Condition> {
             turn: managym::state::ability::HistoryTurn::LastTurn,
         },
         Condition::SourceDealtCombatDamage,
-        Condition::PutLoreCounterOnSourceThisTurn,
+        Condition::PutCounterOnSourceThisTurn { kind: None },
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),
@@ -2750,7 +2767,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             another: false,
             attached_to_source: false,
         })),
-        AdditionalCost::Kicker(ManaCost::parse("{4}")),
+        AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::FlashSurcharge(ManaCost::parse("{2}")),
         AdditionalCost::Waterbend(ManaCost::parse("{6}")),
         AdditionalCost::Pay(PaymentCost::Waterbend { generic: 0, x: 1 }),
@@ -3028,6 +3045,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         expected.push(format!("Per::{per:?}"));
     }
     conditions.push(TriggerCondition::Casts {
+        owner: Default::default(),
         who: Actor::You,
         predicate: CardPredicate::default(),
         nth: None,
@@ -4227,6 +4245,7 @@ fn fact_field(kind: FactKind) -> &'static str {
         | FactKind::ChosenOpponent
         | FactKind::ChosenParity => "PermanentData.chosen",
         FactKind::CombatDamageSource => "PlayerData.combat_damage_sources",
+        FactKind::CounterPutThisTurn => "PermanentData.counters_put_this_turn",
         FactKind::EffectiveColor => "PermanentData.colors",
         FactKind::KeywordCounterTimestamp => "PermanentData.keyword_counter_timestamps",
         FactKind::Counter => "PermanentData.counters",
@@ -4556,6 +4575,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
             Columns(Facts, fact::ID_HIGH, 2),
             column(Facts, fact::VALUE),
         ],
+        counters_put_this_turn => [Fact(FactKind::CounterPutThisTurn)],
         attached_to => [
             Join(Permanent, permanent::ATTACHED_TO),
             column(Permanent, permanent::ATTACHED_TO_ME),
@@ -5343,6 +5363,33 @@ fn each_counter_kind_reaches_a_fact_row() {
         }
         assert_facts_alone_see(&baseline, &changed, 0);
     }
+}
+
+#[test]
+fn a_counter_put_this_turn_reaches_a_fact_row_the_prior_turn_does_not() {
+    let (baseline, ogre) = ogre_state();
+    let (mut changed, _) = ogre_state();
+    let object = changed.game().permanent_object(ogre).unwrap();
+    changed
+        .game_mut()
+        .state
+        .turn
+        .record_counter_put(object, PlayerId(1), CounterKind::Lore);
+    let index = object_index(&changed, 0, ogre);
+    let id = name_value(&format!("CounterKind::{}", CounterKind::Lore.name()));
+    let row = fact_row(
+        &facts_about(&changed, 0, index),
+        FactKind::CounterPutThisTurn,
+        id,
+    );
+    assert_eq!(row[fact::VALUE], 1.0);
+    assert!(
+        facts_about(&baseline, 0, object_index(&baseline, 0, ogre))
+            .iter()
+            .all(|row| row[fact::KIND] != FactKind::CounterPutThisTurn as u8 as f32),
+        "a counter from a prior turn leaves no row"
+    );
+    assert_facts_alone_see(&baseline, &changed, 0);
 }
 
 #[test]
@@ -8156,4 +8203,48 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             );
         }
     }
+}
+
+/// A kicker paid by returning a land is part of the card's learning tokens
+/// (not only a mana kicker), and the PayOrNot offer reaches the action rows.
+#[test]
+fn a_return_to_hand_kicker_reaches_the_learning_tokens_and_the_offer() {
+    let card = card_definition("Chocobo Kick");
+    let mut stripped = card.clone();
+    Arc::make_mut(&mut stripped.printed)
+        .additional_costs
+        .clear();
+    assert_ne!(tokens_of(&card), tokens_of(&stripped));
+
+    let mut s = five_color_unfunded_setup(&[
+        "Chocobo Kick",
+        "Forest",
+        "Mountain",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let kick = force_new_card_in_hand(&mut s, 0, "Chocobo Kick");
+    cast_card(&mut s, kick);
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.action_space.actions.len(), 2);
+    assert_eq!(encoded(&s, 0).count("actions"), 2);
+}
+
+/// A Tiered spell's tier prices reach the learning tokens: removing them
+/// changes the definition's tokens.
+#[test]
+fn tiered_prices_reach_the_learning_tokens() {
+    let card = card_definition("Fire Magic");
+    let mut stripped = card.clone();
+    let printed = Arc::make_mut(&mut stripped.printed);
+    for effect in &mut printed.spell_effects {
+        if let Effect::Modal(rule) = effect {
+            rule.costs.clear();
+        }
+    }
+    assert_ne!(tokens_of(&card), tokens_of(&stripped));
 }

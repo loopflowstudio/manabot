@@ -163,9 +163,10 @@ fn demonic_pact() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::any_target())), Effect::gain_life(4)],
-                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2 }],
+                        vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::opponent()), count: 2.into() }],
                         vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],

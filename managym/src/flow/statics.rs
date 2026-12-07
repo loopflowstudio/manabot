@@ -2177,14 +2177,26 @@ impl Game {
         target: PermanentId,
         kind: Restriction,
     ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.restriction_sources_where(board, target, move |rule| rule == kind)
+            .map(|(source, _)| source)
+    }
+
+    /// Sources of restrictions on `target` whose kind satisfies `matches`
+    /// (parameterized kinds such as `MinBlockers(n)`).
+    pub(super) fn restriction_sources_where<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        target: PermanentId,
+        matches: impl Fn(Restriction) -> bool + 'a,
+    ) -> impl Iterator<Item = (PermanentId, Restriction)> + 'a {
         board
             .restrictions
             .iter()
             .filter_map(move |(source, controller, rule)| {
-                (rule.kind == kind
+                (matches(rule.kind)
                     && !self.restriction_excepted(rule, *source, *controller)
                     && self.static_scope_applies(&rule.scope, *source, *controller, target))
-                .then_some(*source)
+                .then_some((*source, rule.kind))
             })
     }
 
@@ -2391,9 +2403,8 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
-            Condition::PutLoreCounterOnSourceThisTurn => {
-                source.is_some_and(|saga| self.state.turn.put_lore_counter_on(controller, saga))
-            }
+            Condition::PutCounterOnSourceThisTurn { kind } => source
+                .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
             Condition::AnyGraveyardAtLeast { count } => [PlayerId(0), PlayerId(1)]

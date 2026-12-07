@@ -85,6 +85,7 @@ fn sublime_epiphany() -> CardDefinition {
                 modes: clauses.into_iter().map(|clause| vec![clause]).collect(),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
             })],
             text_box: "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card.".into(),
             ..Default::default()

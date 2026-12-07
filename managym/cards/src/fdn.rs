@@ -197,7 +197,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
                     Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ]),
                 Ability::Triggered {
@@ -1810,6 +1810,7 @@ fn wardens_of_the_cycle() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                 }),
             }],
             text_box: text_box.into(),
@@ -2488,7 +2489,7 @@ fn seekers_folly() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::opponent()),
-                    count: 2,
+                    count: 2.into(),
                 }],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::each(ObjectClause::creature_opponent_controls()),
@@ -3349,6 +3350,7 @@ fn apothecary_stomper() -> CardDefinition {
                 up_to: None,
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::put_counters(
                         ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -4050,6 +4052,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,
@@ -4060,6 +4063,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     min: 0,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     up_to: None,
                     modes: vec![
                         vec![Effect::TargetClause {
@@ -4104,7 +4108,7 @@ fn sun_blessed_healer() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Lifelink]),
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{1}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{1}{W}"))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -4251,7 +4255,7 @@ fn divine_resilience() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
 
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{W}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}{W}"))],
             targeting: vec![TargetRequirement {
                 up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
                 ..TargetRequirement::one(TargetSpec::creature_you_control())
@@ -4676,6 +4680,7 @@ fn sylvan_scavenging() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -4730,7 +4735,7 @@ fn arbiter_of_woe() -> CardDefinition {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::Discard {
                             what: ObjectSelector::You,
-                            count: 1,
+                            count: 1.into(),
                         }],
                     },
                     Effect::LoseLife {

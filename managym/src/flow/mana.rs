@@ -4166,7 +4166,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed => Some((paid.object, false)),
+                How::Sacrificed | How::Returned => Some((paid.object, false)),
                 How::Tapped if matches!(paid.toward, Toward::Printed | Toward::Station) => {
                     Some((paid.object, true))
                 }
@@ -4746,10 +4746,18 @@ impl Game {
 
     fn payment_reads_spent_colors(&self, payment: &Payment) -> bool {
         use crate::cards::content_pack::{spent_mana_read, SpentManaRead};
+        let reads_colors = |object| {
+            self.observed_source_definition(object)
+                .and_then(spent_mana_read)
+                == Some(SpentManaRead::Colors)
+        };
         self.payment_source_object(&payment.operation)
-            .and_then(|object| self.observed_source_definition(object))
-            .and_then(spent_mana_read)
-            == Some(SpentManaRead::Colors)
+            .is_some_and(reads_colors)
+            || (matches!(payment.operation, Operation::Spell { .. })
+                && self
+                    .trigger_index()
+                    .objects_for(crate::flow::event::EventKind::SpellCast)
+                    .any(reads_colors))
     }
 
     pub(crate) fn clear_staged_announced_actions(&self) {
@@ -5339,7 +5347,7 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) => Some(cost),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -5389,11 +5397,12 @@ impl Game {
         toward: Toward,
     ) -> Vec<PermanentId> {
         let candidates = self.tap_component_candidates(player, &payment.operation, cost, toward);
-        if payment
-            .owed
-            .iter()
-            .any(|cost| matches!(cost, CostComponent::Sacrifice(..)))
-        {
+        if payment.owed.iter().any(|cost| {
+            matches!(
+                cost,
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)
+            )
+        }) {
             return candidates
                 .into_iter()
                 .filter(|&id| self.activation_payment_possible(player, payment, Some(id)))

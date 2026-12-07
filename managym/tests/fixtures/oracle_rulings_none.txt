@@ -92,10 +92,13 @@ fdn.vampire_gourmand
 fdn.vampire_soulcaller
 fin.a_realm_reborn
 fin.adventurers_airship
+fin.ahriman
+fin.airship_crash
 fin.ashe_princess_of_dalmasca
 fin.balamb_t_rexaur
 fin.battle_menu
 fin.blitzball_shot
+fin.cloudbound_moogle
 fin.coeurl
 fin.coliseum_behemoth
 fin.combat_tutorial
@@ -106,6 +109,7 @@ fin.dragoons_wyvern
 fin.dwarven_castle_guard
 fin.elixir
 fin.evil_reawakened
+fin.fate_of_the_sun_cryst
 fin.fight_on
 fin.freya_crescent
 fin.gaius_van_baelsar
@@ -113,6 +117,7 @@ fin.genji_glove
 fin.giott_king_of_the_dwarves
 fin.goobbue_gardener
 fin.hill_gigas
+fin.ice_flan
 fin.il_mheg_pixie
 fin.instant_ramen
 fin.iron_giant
@@ -128,6 +133,7 @@ fin.namazu_trader
 fin.overkill
 fin.phantom_train
 fin.poison_the_waters
+fin.qiqirn_merchant
 fin.qutrub_forayer
 fin.reach_the_horizon
 fin.ring_of_the_lucii
@@ -135,6 +141,7 @@ fin.rinoa_heartilly
 fin.rook_turret
 fin.rufus_shinra
 fin.rydias_return
+fin.seymour_flux
 fin.shinra_reinforcements
 fin.sleep_magic
 fin.stiltzkin_moogle_merchant
@@ -143,9 +150,11 @@ fin.the_crystals_chosen
 fin.the_regalia
 fin.tonberry
 fin.town_greeter
+fin.travel_the_overworld
 fin.ultima_weapon
 fin.undercity_dire_rat
 fin.unexpected_request
+fin.valkyrie_aerial_unit
 fin.white_mages_staff
 fin.world_map
 fra.afterthought_sentry
@@ -694,6 +703,11 @@ snc.inspiring_overseer
 snc.involuntary_employment
 snc.venom_connoisseur
 som.arc_trail
+sos.efflorescence
+sos.follow_the_lumarets
+sos.thornfist_striker
+sos.ulna_alley_shopkeep
+sos.withering_curse
 spm.supportive_parents
 sth.mulch
 sth.wall_of_tears

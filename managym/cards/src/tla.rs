@@ -473,7 +473,7 @@ fn aang_s_journey() -> CardDefinition {
                 },
                 Effect::gain_life(2),
             ],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{2}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -951,6 +951,7 @@ fn appa_loyal_sky_bison() -> CardDefinition {
             up_to: None,
             unchosen: false,
             when_kicked: None,
+            costs: Vec::new(),
             modes: vec![
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -1295,6 +1296,7 @@ fn azula_always_lies() -> CardDefinition {
                 up_to: Some(2.into()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::creature()),
@@ -1930,6 +1932,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                 up_to: Some(lessons_in_your_graveyard()),
                 unchosen: false,
                 when_kicked: None,
+                costs: Vec::new(),
                 modes: vec![
                     vec![Effect::put_counters(
                         ObjectSelector::This,
@@ -3918,7 +3921,7 @@ fn firebending_lesson() -> CardDefinition {
                 )],
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{4}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5393,7 +5396,7 @@ fn jet_s_brainwashing() -> CardDefinition {
                 },
                 Effect::create_tokens("token.clue", 1),
             ],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{3}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{3}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -6365,6 +6368,7 @@ fn momo_playful_pet() -> CardDefinition {
                     up_to: None,
                     unchosen: false,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         vec![Effect::create_tokens("token.food", 1)],
                         vec![Effect::put_counters(
@@ -6782,7 +6786,7 @@ fn ozai_s_cruelty() -> CardDefinition {
                 Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::player())),
                 Effect::Discard {
                     what: ObjectSelector::Target(TargetSpec::player()),
-                    count: 2,
+                    count: 2.into(),
                 },
             ],
             text_box: text_box.into(),
@@ -9130,6 +9134,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::Casts {
+                    owner: Default::default(),
                     who: Actor::You,
                     predicate: CardPredicate::default(),
                     nth: Some(2),
@@ -10904,6 +10909,7 @@ fn zuko_conflicted() -> CardDefinition {
                     up_to: None,
                     unchosen: true,
                     when_kicked: None,
+                    costs: Vec::new(),
                     modes: vec![
                         mode(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
                         mode(vec![Effect::put_counters(
@@ -11008,7 +11014,7 @@ fn zuko_s_conviction() -> CardDefinition {
                     ..Default::default()
                 },
             ))],
-            additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{4}"))],
+            additional_costs: vec![AdditionalCost::kicker(ManaCost::parse("{4}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

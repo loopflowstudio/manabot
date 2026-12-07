@@ -745,3 +745,49 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
     settle(&mut s);
     s.assert_life(0, 24);
 }
+
+#[test]
+fn cr_603_2c_enter_batch_triggers_once_and_respects_suppression() {
+    use managym::state::{
+        ability::{Per, TriggerCondition, TriggerSubject},
+        card::StaticAbility,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Sol Ring",
+        "Rise of the Dark Realms",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    let watcher = s.force_permanent_on_battlefield(0, "Sol Ring");
+    watch(
+        &mut s,
+        watcher,
+        TriggerCondition::EntersTheBattlefield {
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
+            per: Per::Batch,
+        },
+    );
+    crate::support::game::move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    crate::support::game::move_from_library(&mut s, 0, "Bear Cub", ZoneType::Graveyard);
+
+    let mut suppressed = s.clone();
+    let watcher_card = card_of(&suppressed, watcher);
+    suppressed.game_mut().state[watcher_card]
+        .statics
+        .push(StaticAbility::SuppressEntersTriggers(
+            CardPredicate::creature(),
+        ));
+    suppressed.game_mut().scenario_refresh_priority().unwrap();
+
+    // Two creatures enter simultaneously: batch trigger fires ONCE (+1 life, not +2).
+    cast(&mut s, "Rise of the Dark Realms");
+    settle(&mut s);
+    s.assert_life(0, 21);
+
+    // When all entering creatures are suppressed by SuppressEntersTriggers, batch trigger does not fire.
+    cast(&mut suppressed, "Rise of the Dark Realms");
+    settle(&mut suppressed);
+    suppressed.assert_life(0, 20);
+}
