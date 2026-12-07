@@ -10,22 +10,30 @@ use std::{
 use rand::seq::SliceRandom;
 use serde::{Deserialize, Serialize};
 
+mod ability_match;
 mod projection;
+
+use ability_match::AbilityRef;
 
 use crate::{
     agent::action::{ActionSpace, AgentError},
     cards::content_pack::default_content_pack,
     flow::{
         combat::{AttackTarget, CombatState, DeclarationKind},
-        decision::{Decision, SelectionOrigin},
+        decision::{
+            Decision, EffectFrame, FrameCompletion, ResolutionTarget, SelectionOrigin,
+            SuspendedResolution,
+        },
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
+        trigger::{PendingTrigger, TriggerId},
         turn::{StepKind, TurnState, PHASE_STEPS},
     },
     state::{
         ability::{
-            Effect, EffectValue, InlineTrigger, ObjectSelector, PlayerSelector, TriggerEvent,
+            Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
+            TriggerEvent,
         },
         card::{CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
@@ -128,10 +136,39 @@ struct StackItem {
     kind: StackKind,
     controller: Option<usize>,
     source: Option<Ref>,
-    targets: Vec<Ref>,
+    announced: Announced,
+    ability: Option<AbilityRef>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Announced {
+    target_groups: Vec<Vec<Ref>>,
     kicked: bool,
     x: Option<u8>,
-    chosen_mode_count: usize,
+    modes: Vec<usize>,
+}
+
+fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
+    let Some(rule) = rule else {
+        return announced.modes.is_empty();
+    };
+    if let Some(fixed) = rule.fixed_for(announced.kicked) {
+        return announced.modes == fixed;
+    }
+    announced.modes.len() >= rule.min
+        && announced.modes.iter().all(|&mode| mode < rule.modes.len())
+        && announced.modes.iter().collect::<BTreeSet<_>>().len() == announced.modes.len()
+        && (rule.up_to.is_some() || announced.modes.len() == 1)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WaitingTrigger {
+    source: Option<Ref>,
+    ability: AbilityRef,
+    target_groups: Vec<TargetGroup>,
+    mode_count: Option<usize>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -154,7 +191,10 @@ pub struct ExternalPosition {
     seats: [Seat; 2],
     cards: Vec<Card>,
     stack: Vec<StackItem>,
+    resolving: Option<StackItem>,
     combat: Vec<Attack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_triggers: Vec<WaitingTrigger>,
 }
 
 #[derive(Deserialize)]
@@ -165,8 +205,22 @@ struct MenuOption {
     source: Option<Ref>,
     target: Option<Ref>,
     name: Option<String>,
-    #[serde(rename = "targets")]
-    _targets: Vec<Ref>,
+    #[serde(rename = "target_groups")]
+    _target_groups: Vec<TargetGroup>,
+    ability: Option<AbilityRef>,
+    #[serde(rename = "cast_route")]
+    _cast_route: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct TargetGroup {
+    #[serde(rename = "min")]
+    _min: usize,
+    #[serde(rename = "max")]
+    _max: usize,
+    #[serde(rename = "candidates")]
+    _candidates: Vec<Ref>,
 }
 
 #[derive(Deserialize)]
@@ -179,6 +233,14 @@ pub struct ExternalDecision {
     options: Vec<MenuOption>,
     min: usize,
     max: usize,
+    trigger_confirmation: Option<TriggerConfirmation>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TriggerConfirmation {
+    // A free choice to search the controller's library has no mana price.
+    mana: Option<String>,
 }
 
 /// Public IDs are what the observation uses for action focus. Native
@@ -187,6 +249,45 @@ pub struct ExternalDecision {
 pub struct PositionIdMap {
     cards: BTreeMap<u32, (ObjectId, Option<PermanentId>)>,
     stack: BTreeMap<u32, (PublicId, Option<ObjectId>)>,
+    activation_offers: BTreeMap<u32, u32>,
+}
+
+#[derive(Debug, Default)]
+#[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
+pub struct PositionLoss {
+    pub opaque_stack_ids: Vec<u32>,
+    pub truncated: bool,
+}
+
+/// Placement receipts for the occurrences supplied by the referee.
+#[derive(Clone, Debug)]
+pub(crate) struct ExternalTriggerBatch {
+    count: u64,
+    placed: Vec<(u32, u32)>,
+}
+
+impl ExternalTriggerBatch {
+    pub(crate) fn record(&mut self, occurrence: TriggerId, stack: PublicId) {
+        if occurrence.0 < self.count {
+            self.placed.push((occurrence.0 as u32, stack.0));
+        }
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn finished(&self, game: &Game) -> Option<Vec<(u32, u32)>> {
+        let waiting = game
+            .state
+            .trigger_placement
+            .as_ref()
+            .is_some_and(|placement| {
+                placement
+                    .remaining
+                    .iter()
+                    .chain(&placement.placing)
+                    .any(|trigger| trigger.id.0 < self.count)
+            });
+        (!waiting).then(|| self.placed.clone())
+    }
 }
 
 pub type PositionPublicIds = BTreeMap<&'static str, BTreeMap<u32, u32>>;
@@ -194,6 +295,7 @@ pub type PositionPublicIds = BTreeMap<&'static str, BTreeMap<u32, u32>>;
 impl PositionIdMap {
     pub fn public_ids(&self, game: &Game) -> PositionPublicIds {
         BTreeMap::from([
+            ("activation_offer", self.activation_offers.clone()),
             (
                 "card",
                 self.cards
@@ -353,7 +455,7 @@ impl Game {
         decision: ExternalDecision,
         setup: &GameSetup,
         seed: u64,
-    ) -> Result<(Self, PositionIdMap), AgentError> {
+    ) -> Result<(Self, PositionIdMap, PositionLoss), AgentError> {
         let ExternalDecision {
             kind,
             position,
@@ -361,6 +463,7 @@ impl Game {
             options,
             min,
             max,
+            trigger_confirmation,
         } = decision;
         let viewer = seat(position.viewer)?;
         if kind != "decision"
@@ -368,6 +471,7 @@ impl Game {
             || position.cards.len() > MAX_CARDS
             || position.stack.len() > MAX_CARDS
             || position.combat.len() > MAX_CARDS
+            || position.pending_triggers.len() > MAX_CARDS
             || options.len() > MAX_CARDS
             || min > max
             || max > MAX_CARDS
@@ -531,18 +635,18 @@ impl Game {
         // rest of the library is not. Bind just those disclosed copies.
         let mut looked = Vec::new();
         if matches!(method.as_str(), "arrangeForScry" | "arrangeForSurveil") {
-            for option in options {
+            for option in &options {
                 let (
                     Some(Ref {
                         kind: RefKind::Card,
                         id,
                     }),
                     Some(name),
-                ) = (option.source, option.name)
+                ) = (option.source, option.name.as_deref())
                 else {
                     return Err(invalid("library choice without a named card"));
                 };
-                let object = take_named(&mut roster[viewer.0], &name)?;
+                let object = take_named(&mut roster[viewer.0], name)?;
                 if map.cards.insert(id, (object, None)).is_some() {
                     return Err(invalid("duplicate inspected card"));
                 }
@@ -552,7 +656,7 @@ impl Game {
             method.as_str(),
             "chooseCardsToDiscardFrom" | "choosePermanentsToSacrifice"
         ) {
-            for option in options {
+            for option in &options {
                 looked.push(
                     map.card(
                         option
@@ -601,7 +705,29 @@ impl Game {
                 .attached_to = Some(target);
         }
         game.install_external_residuals(&position.cards, &map)?;
-        game.install_external_stack(&position.stack, &mut map)?;
+        let mut loss = PositionLoss {
+            truncated: position.resolving.is_some(),
+            ..Default::default()
+        };
+        if let Some(item) = position
+            .resolving
+            .as_ref()
+            .filter(|item| item.kind == StackKind::Spell)
+        {
+            let source = map
+                .card(
+                    item.source
+                        .ok_or_else(|| invalid("missing resolving spell card"))?,
+                )?
+                .0;
+            if game.state.zones.zone_of(source) != Some(ZoneType::Stack) {
+                return Err(invalid("resolving spell card is outside the stack zone"));
+            }
+            // Account for the physical copy without re-queuing the resolution or
+            // making the still-resolving card available as a graveyard target.
+            game.state.zones.remove_object(source);
+        }
+        game.install_external_stack(&position.stack, &mut map, &mut loss)?;
         game.install_external_combat(position.combat, &map)?;
         if matches!(
             position.phase.as_deref(),
@@ -621,7 +747,40 @@ impl Game {
         game.refresh_control();
         game.sync_enduring_story();
 
-        let space = game.external_action_space(&method, viewer, min, max, looked)?;
+        if method == "chooseSpellAbilityToPlay" {
+            for (index, option) in options.iter().enumerate() {
+                if let Some(ability_index) = game.external_activation_offer(option, &map) {
+                    map.activation_offers
+                        .insert(index as u32, ability_index as u32);
+                }
+            }
+        }
+        let space = if matches!(
+            method.as_str(),
+            "orderAndPlaySimultaneousSa"
+                | "orderSimultaneousSa"
+                | "playTrigger"
+                | "chooseTargetsFor"
+                | "chooseModeForAbility"
+        ) {
+            game.install_external_triggers(&position.pending_triggers, &map, viewer)?;
+            game.flush_triggers()
+                .ok_or_else(|| invalid("no pending trigger decision"))?
+        } else {
+            if !position.pending_triggers.is_empty() {
+                return Err(invalid("unexpected pending trigger batch"));
+            }
+            if method == "confirmTrigger" {
+                game.external_trigger_confirmation(
+                    position.resolving.as_ref(),
+                    trigger_confirmation.as_ref(),
+                    &map,
+                    viewer,
+                )?
+            } else {
+                game.external_action_space(&method, viewer, min, max, looked)?
+            }
+        };
         game.refresh_visible_cards();
         if space.actions.is_empty() || space.player != Some(viewer) {
             return Err(invalid(format!(
@@ -631,7 +790,176 @@ impl Game {
         }
         game.publish_action_space(space);
         game.assert_stack_consistent();
-        Ok((game, map))
+        Ok((game, map, loss))
+    }
+
+    fn external_trigger_confirmation(
+        &mut self,
+        resolving: Option<&StackItem>,
+        confirmation: Option<&TriggerConfirmation>,
+        map: &PositionIdMap,
+        viewer: PlayerId,
+    ) -> Result<ActionSpace, AgentError> {
+        let unmatched = || invalid("unmatched trigger confirmation");
+        let item = resolving
+            .filter(|item| item.kind == StackKind::Trigger && item.controller == Some(viewer.0))
+            .ok_or_else(unmatched)?;
+        let confirmation = confirmation.ok_or_else(unmatched)?;
+        let source = map
+            .card(item.source.ok_or_else(unmatched)?)
+            .map_err(|_| unmatched())?
+            .0;
+        let definition_id = self.state.source_base(source).0;
+        let (face, index) = item
+            .resolved_slot(definition_id, self.state.zones.zone_of(source))
+            .ok_or_else(unmatched)?;
+        let rule = face.abilities[index].trigger_rule();
+        if rule.intervening_if.is_some() {
+            return Err(unmatched());
+        }
+        let program = rule.program.selected(&item.announced.modes);
+        // The wrapper asks before its body starts. A target clause only binds
+        // the already-announced targets, so its first instruction is still at
+        // the start of resolution.
+        let first = match program.first() {
+            Some(Effect::TargetClause { effects, .. }) => effects.first(),
+            first => first,
+        };
+        let effect = match (confirmation.mana.as_deref(), first) {
+            (
+                Some(mana),
+                Some(
+                    effect @ Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(cost),
+                        ..
+                    },
+                ),
+            ) if ability_match::mana_matches(mana, cost) => effect,
+            (None, Some(effect @ Effect::Modal(modes)))
+                if matches!(
+                    modes.modes.as_slice(),
+                    [yes, no] if no.is_empty()
+                        && matches!(yes.as_slice(), [Effect::SelectCards {
+                            from: ObjectSelector::Zone(ZoneType::Library), ..
+                        }])
+                ) =>
+            {
+                effect
+            }
+            _ => return Err(unmatched()),
+        };
+        let identity = AbilitySource::exact(source);
+        let x = i32::from(item.announced.x.unwrap_or_default());
+        let mut frame = EffectFrame {
+            source_identity: Some(identity),
+            ability_face: Some(definition_id),
+            kicked: item.announced.kicked,
+            x,
+            completion: FrameCompletion::Continue,
+            ..EffectFrame::new(viewer, Vec::new())
+        };
+        let requirements = rule.target_requirements(Some(&item.announced.modes));
+        match (
+            requirements.as_ref(),
+            item.announced.target_groups.as_slice(),
+        ) {
+            ([], []) => (),
+            ([requirement], [group])
+                if requirement.relation.is_none() && requirement.together.is_none() =>
+            {
+                let [reference] = group.as_slice() else {
+                    return Err(unmatched());
+                };
+                let target = map.target(self, *reference).map_err(|_| unmatched())?;
+                let targeting = self.targeting_source(viewer, source);
+                if !self.target_fits_clause(
+                    target,
+                    requirement,
+                    &targeting,
+                    identity,
+                    x,
+                    &frame.spent,
+                    false,
+                ) {
+                    return Err(unmatched());
+                }
+                frame.targets.push(ResolutionTarget {
+                    target,
+                    requirement: 0,
+                    legal: true,
+                    division: 0,
+                });
+            }
+            _ => return Err(unmatched()),
+        }
+        let decision = self
+            .execute_frame_effect(effect, &mut frame)
+            .ok_or_else(unmatched)?;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+        self.suspended_decision_action_space().ok_or_else(unmatched)
+    }
+
+    fn install_external_triggers(
+        &mut self,
+        waiting: &[WaitingTrigger],
+        map: &PositionIdMap,
+        viewer: PlayerId,
+    ) -> Result<(), AgentError> {
+        let unmatched = || invalid("unmatched pending trigger");
+        let mut pending = Vec::with_capacity(waiting.len());
+        for (index, trigger) in waiting.iter().enumerate() {
+            let source = map.card(trigger.source.ok_or_else(unmatched)?)?.0;
+            let zone = self.state.zones.zone_of(source).ok_or_else(unmatched)?;
+            let definition_id = self.state.source_base(source).0;
+            let face = &default_content_pack()
+                .definition(definition_id)
+                .ok_or_else(unmatched)?
+                .printed;
+            if trigger.ability.target_group_count != trigger.target_groups.len() {
+                return Err(unmatched());
+            }
+            let ability_index = trigger
+                .ability
+                .pending_trigger(face, trigger.mode_count, zone)
+                .ok_or_else(unmatched)?;
+            pending.push(PendingTrigger::new(
+                TriggerId(index as u64),
+                viewer,
+                AbilitySource::exact(source),
+                ability_index,
+            ));
+        }
+        let count = pending.len() as u64;
+        *self.state.trigger_enqueue_counter_mut() = count;
+        *self.state.pending_triggers_mut() = pending;
+        self.external_trigger_batch = Some(Box::new(ExternalTriggerBatch {
+            count,
+            placed: Vec::with_capacity(waiting.len()),
+        }));
+        Ok(())
+    }
+
+    fn external_activation_offer(&self, option: &MenuOption, map: &PositionIdMap) -> Option<usize> {
+        let (object, permanent) = map.card(option.source?).ok()?;
+        let face = self.state.object(object).ok()?;
+        let zone = self.state.zones.zone_of(object)?;
+        let identity = option.ability.as_ref()?;
+        let index = identity.activation_offer(face, zone)?;
+        // Layer effects may grant or remove abilities and shift the action's index.
+        if let Some(id) = permanent {
+            let view = self.layer_view(id);
+            let effective = view.activated_abilities.get(index)?;
+            let printed = &face.activated_abilities[index];
+            if effective.acquired.is_some()
+                || effective.effects != printed.effects
+                || effective.costs != printed.costs
+                || effective.zone != printed.zone
+                || !identity.cost.as_ref()?.matches(effective)
+            {
+                return None;
+            }
+        }
+        Some(index)
     }
 
     fn install_external_seat(
@@ -847,22 +1175,26 @@ impl Game {
         &mut self,
         stack: &[StackItem],
         map: &mut PositionIdMap,
+        loss: &mut PositionLoss,
     ) -> Result<(), AgentError> {
         let mut spells = BTreeSet::new();
         for item in stack.iter().rev() {
-            let source = map
-                .card(
-                    item.source
-                        .ok_or_else(|| invalid("stack source is not visible"))?,
-                )?
-                .0;
-            let spell = (item.kind == StackKind::Spell).then_some(source);
-            if spell.is_some()
-                && (self.state.zones.zone_of(source) != Some(ZoneType::Stack)
-                    || !spells.insert(source))
-            {
-                return Err(invalid("stack entry has no unique spell card"));
-            }
+            let spell = if item.kind == StackKind::Spell {
+                let source = map
+                    .card(
+                        item.source
+                            .ok_or_else(|| invalid("stack spell is not visible"))?,
+                    )?
+                    .0;
+                if self.state.zones.zone_of(source) != Some(ZoneType::Stack)
+                    || !spells.insert(source)
+                {
+                    return Err(invalid("stack entry has no unique spell card"));
+                }
+                Some(source)
+            } else {
+                None
+            };
             if map
                 .stack
                 .insert(item.id, (self.state.id_gen_mut().next_id(), spell))
@@ -889,28 +1221,57 @@ impl Game {
 
         // Forge iterates top first and managym pops from the end.
         for item in stack.iter().rev() {
-            let source = map
-                .card(item.source.ok_or_else(|| invalid("missing stack source"))?)?
-                .0;
             let controller = seat(
                 item.controller
                     .ok_or_else(|| invalid("missing stack controller"))?,
             )?;
-            let targets = item
-                .targets
-                .iter()
-                .map(|&reference| map.target(self, reference))
-                .collect::<Result<Vec<_>, _>>()?;
-            let id = map.stack[&item.id].0;
-            let source_definition_id = self.state[source].definition_id;
-            let x = item.x.unwrap_or_default();
+            let (id, spell) = map.stack[&item.id];
+            let source = spell
+                .or_else(|| {
+                    item.source
+                        .and_then(|reference| map.card(reference).ok().map(|row| row.0))
+                })
+                .unwrap_or_else(|| {
+                    // A token may have ceased to exist or the source may be
+                    // hidden. Keep the ability targetable without exposing a card.
+                    let id = self.state.id_gen_mut().next_id();
+                    self.add_object(Object::from_definition(
+                        id,
+                        controller,
+                        CardDefId::ANONYMOUS,
+                        Arc::new(PrintedCharacteristics::default()),
+                        ObjectKind::Token,
+                    ))
+                });
+            let announced = &item.announced;
+            let mut targets = Vec::new();
+            let mut target_req_indices = Vec::new();
+            for (index, group) in announced.target_groups.iter().enumerate() {
+                for &reference in group {
+                    targets.push(map.target(self, reference)?);
+                    target_req_indices.push(index);
+                }
+            }
+            let (source_definition_id, source_base) = self.state.source_base(source);
+            let x = announced.x.unwrap_or_default();
+            let resolved =
+                item.resolved_slot(source_definition_id, self.state.zones.zone_of(source));
+            if item.kind != StackKind::Spell && resolved.is_none() {
+                loss.opaque_stack_ids.push(item.id);
+            }
             let object = match item.kind {
                 StackKind::Spell => {
-                    let requirements = self.state[source].target_requirements();
-                    if item.chosen_mode_count != 0
-                        || (!targets.is_empty() && requirements.len() != 1)
+                    let spell = &self.state[source];
+                    if !valid_modes(spell.spell_modes(), announced) {
+                        return Err(invalid("stack spell has unmatched modes"));
+                    }
+                    let requirements = spell.target_requirements_for_modes(&announced.modes);
+                    if requirements.len() != announced.target_groups.len()
+                        || requirements
+                            .iter()
+                            .any(|requirement| requirement.division.is_some())
                     {
-                        return Err(invalid("stack spell has ambiguous modes or target clauses"));
+                        return Err(invalid("stack spell has unmatched target clauses"));
                     }
                     StackObject::Spell(SpellOnStack {
                         leave_stack: Default::default(),
@@ -921,72 +1282,83 @@ impl Game {
                         object: source,
                         controller,
                         source_definition_id,
-                        target_req_indices: vec![0; targets.len()],
+                        target_req_indices,
                         targets,
                         target_divisions: Vec::new(),
-                        kicked: item.kicked,
+                        kicked: announced.kicked,
                         x,
-                        chosen_modes: Vec::new(),
+                        chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
                         sneak_defender: None,
                     })
                 }
-                // There is no Forge effect program on the wire. Keep the
-                // ability's visible source, targets and controller, not a
-                // guess at a native ability index with executable effects.
-                StackKind::Ability => StackObject::ActivatedAbility(ActivatedAbilityOnStack {
-                    effects: Vec::new(),
-                    copiable_ability: None,
-                    program: true,
-                    cant_be_copied: false,
-                    source_transforms: 0,
-                    inherited_from: None,
-                    id,
-                    controller,
-                    source_definition_id,
-                    source_object: source,
-                    ability_index: 0,
-                    targets,
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                    attached: None,
-                    x: i32::from(x),
-                    loyalty_change: None,
-                    acquired: None,
-                    paid: Default::default(),
-                }),
-                StackKind::Trigger => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-                    source_face: (source_definition_id == CardDefId::ANONYMOUS)
-                        .then(|| self.state[source].copiable_definition()),
-                    program: true,
-                    follows_departure: false,
-                    triggering_amount: 0,
-                    remembered: Vec::new(),
-                    source_transforms: 0,
-                    id,
-                    controller,
-                    source_identity: AbilitySource::exact(source),
-                    source_lki: None,
-                    source_definition_id,
-                    ability_index: 0,
-                    targets,
-                    target_req_indices: Vec::new(),
-                    target_divisions: Vec::new(),
-                    context: None,
-                    departed_spell: None,
-                    player: None,
-                    kicked: item.kicked,
-                    x: i32::from(x),
-                    spent: Default::default(),
-                    chosen_modes: Vec::new(),
-                    inline: Some(Box::new(InlineTrigger::new(
-                        TriggerEvent::Delayed,
-                        Vec::<Effect>::new(),
-                    ))),
-                    inherited_from: None,
-                    acquired: None,
-                }),
+                StackKind::Ability => {
+                    let ability = resolved.map(|(face, index)| &face.activated_abilities[index]);
+                    StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+                        effects: ability.map_or_else(Vec::new, |ability| ability.effects.clone()),
+                        copiable_ability: None,
+                        program: ability.is_none(),
+                        cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),
+                        source_transforms: 0,
+                        inherited_from: None,
+                        id,
+                        controller,
+                        source_definition_id,
+                        source_object: source,
+                        ability_index: resolved.map_or(0, |(_, index)| index),
+                        targets,
+                        target_req_indices,
+                        target_divisions: Vec::new(),
+                        attached: None,
+                        x: i32::from(x),
+                        loyalty_change: ability
+                            .and_then(|ability| ability.loyalty_cost())
+                            .map(|cost| cost.counter_change(i32::from(x))),
+                        acquired: None,
+                        paid: Default::default(),
+                    })
+                }
+                StackKind::Trigger => {
+                    let index = resolved.map(|(_, index)| index);
+                    StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                        source_face: (source_definition_id == CardDefId::ANONYMOUS).then(|| {
+                            self.state.object(source).map_or_else(
+                                |_| Arc::new(source_base.clone()),
+                                Object::copiable_definition,
+                            )
+                        }),
+                        program: index.is_none(),
+                        follows_departure: false,
+                        triggering_amount: 0,
+                        remembered: Vec::new(),
+                        source_transforms: 0,
+                        id,
+                        controller,
+                        source_identity: AbilitySource::exact(source),
+                        source_lki: None,
+                        source_definition_id,
+                        ability_index: index.unwrap_or_default(),
+                        targets,
+                        target_req_indices,
+                        target_divisions: Vec::new(),
+                        context: None,
+                        departed_spell: None,
+                        player: None,
+                        kicked: announced.kicked,
+                        x: i32::from(x),
+                        spent: Default::default(),
+                        chosen_modes: index.map_or_else(Vec::new, |_| announced.modes.clone()),
+                        inline: index.is_none().then(|| {
+                            Box::new(InlineTrigger::new(
+                                TriggerEvent::Delayed,
+                                Vec::<Effect>::new(),
+                            ))
+                        }),
+                        inherited_from: None,
+                        acquired: None,
+                    })
+                }
             };
             self.state.stack_objects_mut().push(object);
         }
@@ -1216,12 +1588,25 @@ mod tests {
         serde_json::from_str(include_str!("../../tests/fixtures/forge_positions.json")).unwrap()
     }
 
+    fn pass_both_players(game: &mut Game) {
+        for _ in 0..2 {
+            let pass = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::PassPriority { .. }))
+                .unwrap();
+            game.step(pass).unwrap();
+        }
+    }
+
     #[test]
     fn captured_forge_decisions_are_native_and_viewer_safe() {
         for (name, decision) in fixture() {
             let viewer = PlayerId(decision.position.viewer);
             let mana = decision.position.seats[viewer.0].mana_pool.len();
-            let (game, ids) = Game::from_external_position(decision, &setup(), 42)
+            let (game, ids, _) = Game::from_external_position(decision, &setup(), 42)
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             let space = game.action_space().unwrap();
             assert_eq!(space.player, Some(viewer), "{name}");
@@ -1304,7 +1689,7 @@ mod tests {
         creature.counters.insert("+1/+1".into(), 1);
         creature.keywords.push("Trample".into());
         decision.position.seats[0].mana_pool = vec![16, 32];
-        let (game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let (game, ids, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
         let id = ids.cards[&2].1.unwrap();
         let view = game.characteristics(id);
         assert_eq!((view.power, view.toughness), (7, 7));
@@ -1338,10 +1723,10 @@ mod tests {
             .find(|card| card.zone == ZoneType::Stack)
             .unwrap();
         spell.name = Some("Giant Growth".into());
-        decision.position.stack[0].targets = vec![Ref {
+        decision.position.stack[0].announced.target_groups = vec![vec![Ref {
             kind: RefKind::Card,
             id: 2,
-        }];
+        }]];
 
         let aura = decision
             .position
@@ -1362,7 +1747,7 @@ mod tests {
         *setup.players[0].deck.main.get_mut("Forest").unwrap() -= 1;
         setup.players[0].deck.main.insert("Pacifism".into(), 1);
 
-        let (game, ids) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let (game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
         let (target, permanent) = ids.cards[&2];
         let pacifism = game.state.permanents[ids.cards[&aura_id].1.unwrap()]
             .as_ref()
@@ -1379,6 +1764,202 @@ mod tests {
     }
 
     #[test]
+    fn rebuilt_spells_resolve_their_announced_clauses_and_modes() {
+        let creature = Ref {
+            kind: RefKind::Card,
+            id: 2,
+        };
+        let equipment = Ref {
+            kind: RefKind::Card,
+            id: 38,
+        };
+        for (name, target_groups, modes, equipment_zone) in [
+            (
+                "Fiery Annihilation",
+                vec![vec![creature], vec![equipment]],
+                Vec::new(),
+                ZoneType::Exile,
+            ),
+            (
+                "Fiery Annihilation",
+                vec![vec![creature], Vec::new()],
+                Vec::new(),
+                ZoneType::Battlefield,
+            ),
+            (
+                "Abrade",
+                vec![vec![equipment]],
+                vec![1],
+                ZoneType::Graveyard,
+            ),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            let deck = &mut setup.players[0].deck.main;
+            *deck.get_mut("Forest").unwrap() -= 1;
+            *deck.get_mut("Elvish Archdruid").unwrap() -= 1;
+            deck.insert("Goldvein Pick".into(), 1);
+            deck.insert(name.into(), 1);
+            for card in &mut decision.position.cards {
+                if card.zone == ZoneType::Stack {
+                    card.name = Some(name.into());
+                } else if card.id == equipment.id {
+                    card.name = Some("Goldvein Pick".into());
+                    card.attached_to = Some(creature);
+                }
+            }
+            decision.position.stack[0].announced = Announced {
+                target_groups,
+                modes,
+                ..Default::default()
+            };
+
+            let (mut game, _, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+            assert!(loss.opaque_stack_ids.is_empty());
+            pass_both_players(&mut game);
+            assert!(game.state.stack_objects.is_empty());
+            assert!(
+                game.state
+                    .zones
+                    .zone_objects(equipment_zone, PlayerId(0))
+                    .iter()
+                    .any(|&object| game.state[object].name == "Goldvein Pick"),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn external_position_orders_and_targets_waiting_triggers() {
+        let make = || {
+            let mut decision = fixture().remove("stack").unwrap();
+            let mut setup = setup();
+            decision.method = "orderAndPlaySimultaneousSa".into();
+            decision.options.clear();
+            for (id, name) in [(68, "Felidar Savior"), (71, "Vampire Spawn")] {
+                let card = decision
+                    .position
+                    .cards
+                    .iter_mut()
+                    .find(|card| card.id == id)
+                    .unwrap();
+                card.name = Some(name.into());
+                card.types = "Creature".into();
+                card.power = Some(2);
+                card.toughness = Some(3);
+                setup.players[1].deck.main.insert(name.into(), 1);
+            }
+            *setup.players[1].deck.main.get_mut("Forest").unwrap() -= 2;
+            decision.position.pending_triggers = serde_json::from_value(serde_json::json!([
+                {
+                    "source": {"kind": "card", "id": 71},
+                    "ability": {"kind": "trigger", "printed": true, "trigger_mode": "enters",
+                        "target_group_count": 0},
+                    "target_groups": [],
+                    "mode_count": null,
+                },
+                {
+                    "source": {"kind": "card", "id": 68},
+                    "ability": {"kind": "trigger", "printed": true, "trigger_mode": "enters",
+                        "target_group_count": 1},
+                    "target_groups": [{"min": 0, "max": 2, "candidates": [{"kind": "card", "id": 71}]}],
+                    "mode_count": null,
+                }
+            ])).unwrap();
+            (decision, setup)
+        };
+        let (decision, setup) = make();
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let order = game.action_space().unwrap();
+        assert_eq!(order.kind, ActionSpaceKind::OrderTriggers);
+        assert!(matches!(
+            order.actions[1],
+            Action::ChooseTrigger {
+                trigger_id: TriggerId(1),
+                ..
+            }
+        ));
+        game.step(1).unwrap();
+        let targets = game.action_space().unwrap();
+        assert_eq!(targets.kind, ActionSpaceKind::ChooseTarget);
+        let choose_creature = targets
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::ChooseTarget { .. }))
+            .unwrap();
+        game.step(choose_creature).unwrap();
+        let [_, felidar, spawn] = game.state.stack_objects.as_slice() else {
+            panic!("the chosen trigger and then the forced trigger should be stacked");
+        };
+        assert_eq!(
+            game.external_trigger_batch.as_ref().unwrap().placed,
+            [(1, felidar.id().0), (0, spawn.id().0)]
+        );
+        assert_eq!(
+            felidar.targets(),
+            [Target::Permanent(ids.cards[&71].1.unwrap())]
+        );
+        assert!(spawn.targets().is_empty());
+
+        let (mut decision, setup) = make();
+        decision.position.pending_triggers[0].ability.printed = false;
+        assert_eq!(
+            Game::from_external_position(decision, &setup, 42)
+                .unwrap_err()
+                .0,
+            "external position: unmatched pending trigger"
+        );
+    }
+
+    #[test]
+    fn resolving_discard_spends_the_root_choice_once() {
+        let mut setup = setup();
+        let mut decision = fixture().remove("stack").unwrap();
+        let deck = &mut setup.players[0].deck.main;
+        *deck.get_mut("Elvish Archdruid").unwrap() -= 1;
+        deck.insert("Pilfer".into(), 1);
+        let spell = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.zone == ZoneType::Stack)
+            .unwrap();
+        spell.name = Some("Pilfer".into());
+        decision.position.resolving = decision.position.stack.pop();
+        decision.method = "chooseCardsToDiscardFrom".into();
+        decision.min = 1;
+        decision.max = 1;
+        decision.options = [52, 59]
+            .into_iter()
+            .map(|id| MenuOption {
+                _kind: "card".into(),
+                source: Some(Ref {
+                    kind: RefKind::Card,
+                    id,
+                }),
+                target: None,
+                name: None,
+                _target_groups: Vec::new(),
+                ability: None,
+                _cast_route: None,
+            })
+            .collect();
+        let chooser = PlayerId(decision.position.viewer);
+        let (mut game, ids, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+        assert!(loss.truncated);
+        assert!(ids.stack.is_empty());
+        let hand = game.state.zones.size(ZoneType::Hand, chooser);
+        let space = game.action_space().unwrap();
+        let pick = space.actions.iter().position(
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == ids.cards[&59].0),
+        ).unwrap();
+        game.step(pick).unwrap();
+        assert_eq!(game.action_space().unwrap().kind, ActionSpaceKind::Priority);
+        assert_eq!(game.state.zones.size(ZoneType::Hand, chooser), hand - 1);
+        assert!(game.state.stack_objects.is_empty());
+    }
+
+    #[test]
     fn invalid_hidden_inventory_and_bad_references_fail_before_publication() {
         let mut decision = fixture().remove("opening").unwrap();
         decision.position.seats[1].hand_size += 1;
@@ -1392,6 +1973,260 @@ mod tests {
             .unwrap_err()
             .0
             .contains("unknown card"));
+    }
+
+    #[test]
+    fn printed_stack_abilities_resolve_and_granted_triggers_stay_opaque() {
+        for (name, identity, targets, index, life_after) in [
+            (
+                "Goblin Bombardment",
+                serde_json::json!({
+                    "kind": "ability", "printed": true, "cost": {"mana": "", "tap": false},
+                    "target_group_count": 1,
+                }),
+                vec![vec![Ref {
+                    kind: RefKind::Player,
+                    id: 1,
+                }]],
+                Some(0),
+                [20, 19],
+            ),
+            (
+                "Vampire Spawn",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "enters",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                Some(0),
+                [22, 18],
+            ),
+            (
+                "Dreadwing Scavenger",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "Attacks",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                Some(1),
+                [20, 20],
+            ),
+            (
+                "Vampire Spawn",
+                serde_json::json!({
+                    "kind": "trigger", "printed": false, "trigger_mode": "enters",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
+            (
+                "Earth Kingdom General",
+                serde_json::json!({
+                    "kind": "trigger", "printed": true, "trigger_mode": "CounterAddedOnce",
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
+            (
+                "Koh, the Face Stealer",
+                serde_json::json!({
+                    "kind": "ability", "printed": true, "cost": {"mana": "", "tap": false},
+                    "target_group_count": 0,
+                }),
+                Vec::new(),
+                None,
+                [20, 20],
+            ),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            *setup.players[0]
+                .deck
+                .main
+                .get_mut(source.name.as_ref().unwrap())
+                .unwrap() -= 1;
+            setup.players[0].deck.main.insert(name.into(), 1);
+            source.name = Some(name.into());
+            let identity: AbilityRef = serde_json::from_value(identity).unwrap();
+            source.zone = ZoneType::Battlefield;
+            let item = &mut decision.position.stack[0];
+            let item_id = item.id;
+            item.kind = identity.kind;
+            item.ability = Some(identity);
+            item.announced.target_groups = targets;
+
+            let (mut game, _, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+            let expected_opaque = index.is_none().then_some(item_id);
+            assert_eq!(loss.opaque_stack_ids, expected_opaque.as_slice(), "{name}");
+            if let Some(index) = index {
+                let observation = Observation::try_new(&game, []).unwrap();
+                assert_eq!(
+                    observation.stack_objects.last().unwrap().ability_index,
+                    Some(index)
+                );
+            }
+            pass_both_players(&mut game);
+            if name == "Dreadwing Scavenger" {
+                let space = game.action_space().unwrap();
+                assert_eq!(space.kind, ActionSpaceKind::Discard);
+                assert_eq!(space.player, Some(PlayerId(0)));
+                let discard = space
+                    .actions
+                    .iter()
+                    .position(|action| matches!(action, Action::SelectCard { .. }))
+                    .unwrap();
+                game.step(discard).unwrap();
+            }
+            assert!(game.state.stack_objects.is_empty(), "{name} did not finish");
+            assert_eq!(
+                game.state
+                    .players
+                    .iter()
+                    .map(|player| player.life)
+                    .collect::<Vec<_>>(),
+                life_after
+            );
+        }
+    }
+
+    #[test]
+    fn printed_crew_and_prowess_rebuild_their_effects() {
+        for (name, kind, printed, crew, expected_power) in [
+            ("Tundra Tank", StackKind::Ability, true, Some(1), 4),
+            ("Tundra Tank", StackKind::Ability, true, Some(2), 0),
+            ("Ty Lee, Chi Blocker", StackKind::Trigger, true, None, 3),
+            ("Ty Lee, Chi Blocker", StackKind::Trigger, false, None, 2),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            *setup.players[0]
+                .deck
+                .main
+                .get_mut(source.name.as_ref().unwrap())
+                .unwrap() -= 1;
+            setup.players[0].deck.main.insert(name.into(), 1);
+            source.name = Some(name.into());
+            source.zone = ZoneType::Battlefield;
+            let item = &mut decision.position.stack[0];
+            item.kind = kind;
+            item.ability = Some(serde_json::from_value(serde_json::json!({
+                "kind": kind,
+                "printed": printed,
+                "trigger_mode": (kind == StackKind::Trigger).then_some("Prowess"),
+                "cost": crew.map(|crew| serde_json::json!({"mana": "", "tap": false, "crew": crew})),
+                "target_group_count": 0,
+            })).unwrap());
+
+            let (mut game, ids, loss) = Game::from_external_position(decision, &setup, 42).unwrap();
+            assert_eq!(
+                loss.opaque_stack_ids.is_empty(),
+                matches!(expected_power, 3 | 4),
+                "{name}"
+            );
+            pass_both_players(&mut game);
+            let view = game.layer_view(ids.cards[&6].1.unwrap());
+            assert_eq!(view.is_creature(), expected_power > 0, "{name}");
+            if view.is_creature() {
+                assert_eq!(view.power, expected_power, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn batch_attack_and_guarded_leave_triggers_round_trip_and_resolve() {
+        for (name, mode) in [
+            ("Teo, Spirited Glider", "AttackersDeclared"),
+            ("Suki, Courageous Rescuer", "leaves"),
+        ] {
+            let mut setup = setup();
+            let mut decision = fixture().remove("stack").unwrap();
+            decision.position.stack.clear();
+            let source = decision
+                .position
+                .cards
+                .iter_mut()
+                .find(|card| card.id == 6)
+                .unwrap();
+            let deck = &mut setup.players[0].deck.main;
+            *deck.get_mut(source.name.as_ref().unwrap()).unwrap() -= 1;
+            deck.insert(name.into(), 1);
+            source.name = Some(name.into());
+            source.zone = ZoneType::Battlefield;
+            let teo = mode == "AttackersDeclared";
+            if teo {
+                source.keywords.push("Flying".into());
+            }
+
+            let controller = PlayerId(0);
+            let (mut live, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+            if teo {
+                live.emit_trigger_event(crate::flow::event::GameEvent::AttackersDeclared {
+                    player: controller,
+                    attackers: vec![ids.cards[&6].1.unwrap()],
+                    permanent_defenders: None,
+                    total_power: 1,
+                    earlier_max_power: 0,
+                });
+            } else {
+                let _ = live.move_object(ids.cards[&2].0, ZoneType::Graveyard);
+            }
+            live.collect_waiting_triggers();
+            assert!(live.flush_triggers().is_none());
+            let [StackObject::TriggeredAbility(original)] = live.state.stack_objects.as_slice()
+            else {
+                panic!("{name} must put its printed trigger on the live stack");
+            };
+            let projected = ExternalDecision::from_game(&live).unwrap();
+            let item = &projected.position.stack[0];
+            assert_eq!(
+                item.ability.as_ref().unwrap().trigger_mode.as_deref(),
+                Some(mode),
+                "{name}"
+            );
+            let (mut rebuilt, _, loss) =
+                Game::from_external_position(projected, &setup, 42).unwrap();
+            assert!(loss.opaque_stack_ids.is_empty(), "{name}");
+            let [StackObject::TriggeredAbility(rebuilt_trigger)] =
+                rebuilt.state.stack_objects.as_slice()
+            else {
+                panic!("{name} must have a rebuilt trigger");
+            };
+            assert_eq!(rebuilt_trigger.ability_index, original.ability_index);
+
+            let library = rebuilt.state.zones.size(ZoneType::Library, controller);
+            let battlefield = rebuilt.state.zones.size(ZoneType::Battlefield, controller);
+            pass_both_players(&mut rebuilt);
+            if teo {
+                let discard = rebuilt.action_space().unwrap();
+                assert_eq!(discard.kind, ActionSpaceKind::Discard);
+                assert_eq!(discard.player, Some(controller));
+                assert_eq!(
+                    rebuilt.state.zones.size(ZoneType::Library, controller),
+                    library - 1
+                );
+            } else {
+                assert_eq!(
+                    rebuilt.state.zones.size(ZoneType::Battlefield, controller),
+                    battlefield + 1
+                );
+            }
+        }
     }
 
     #[test]
@@ -1416,22 +2251,45 @@ mod tests {
                     kind: RefKind::Card,
                     id: source.id,
                 }),
-                targets: Vec::new(),
-                kicked: false,
-                x: None,
-                chosen_mode_count: 0,
+                announced: Announced::default(),
+                ability: None,
             },
         );
-        let (game, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let (game, _, loss) = Game::from_external_position(decision, &setup(), 42).unwrap();
         let observation = Observation::try_new(&game, []).unwrap();
         assert_eq!(observation.stack_objects.len(), 2);
+        assert_eq!(loss.opaque_stack_ids, [999]);
+    }
+
+    #[test]
+    fn external_stack_ability_survives_a_missing_source() {
+        let mut decision = fixture().remove("stack").unwrap();
+        for (id, kind) in [(998, StackKind::Ability), (999, StackKind::Trigger)] {
+            decision.position.stack.insert(
+                0,
+                StackItem {
+                    id,
+                    kind,
+                    controller: Some(0),
+                    source: None,
+                    announced: Announced::default(),
+                    ability: None,
+                },
+            );
+        }
+        let (game, _, loss) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        assert_eq!(loss.opaque_stack_ids, [998, 999]);
+        assert_eq!(
+            Observation::try_new(&game, []).unwrap().stack_objects.len(),
+            3
+        );
     }
 
     #[test]
     fn projection_rejects_a_departed_combat_defender_instead_of_following_its_card() {
         let decision = fixture().remove("declareBlockers").unwrap();
         let viewer = PlayerId(decision.position.viewer);
-        let (mut game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
         let defender = ids.cards[&5].0;
         let arrival = game.move_object(defender, ZoneType::Graveyard);
         assert_ne!(defender, arrival);
@@ -1459,12 +2317,14 @@ mod tests {
                 }),
                 target: None,
                 name: Some(name.into()),
-                _targets: Vec::new(),
+                _target_groups: Vec::new(),
+                ability: None,
+                _cast_route: None,
             })
             .collect();
         decision.min = 0;
         decision.max = 2;
-        let (game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let (game, ids, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
         assert_eq!(
             game.state.zones.top(ZoneType::Library, PlayerId(1)),
             Some(ids.cards[&200].0)
@@ -1487,7 +2347,8 @@ mod tests {
                     ActionSpaceKind::Modal | ActionSpaceKind::Priority
                 ) {
                     let exported = ExternalDecision::from_game(&live).unwrap();
-                    let (rebuilt, ids) = Game::from_external_position(exported, &setup, 0).unwrap();
+                    let (rebuilt, ids, _) =
+                        Game::from_external_position(exported, &setup, 0).unwrap();
                     let expected = Observation::try_new(&live, []).unwrap();
                     let actual = Observation::try_new(&rebuilt, []).unwrap();
                     assert_round_trip(&expected, &actual, &ids.public_ids(&rebuilt));
