@@ -7956,6 +7956,24 @@ fn hulkling_grows_for_an_entering_creature_with_greater_toughness_only() {
     );
 }
 
+/// CR 603.4: the intervening "if" is checked again on resolution, so pumping
+/// Hulkling past the entering creature in response removes the counter.
+#[test]
+fn hulkling_trigger_does_nothing_if_no_longer_greater_on_resolution() {
+    use crate::support::{game::five_color_setup, inspect::counters, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Hulkling, Burgeoning Bruiser", "Hill Giant", "Giant Growth"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let hulkling = s.force_permanent_on_battlefield(0, "Hulkling, Burgeoning Bruiser");
+    cast(&mut s, "Hill Giant");
+    resolve_top(&mut s);
+    // Hulkling's trigger is on the stack; respond by growing Hulkling to 5/6.
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(hulkling)));
+    settle(&mut s);
+    assert_eq!(counters(&s, hulkling), 0);
+}
+
 #[test]
 fn hulkling_ignores_an_entering_creature_with_neither_greater() {
     assert_eq!(hulkling_counters_after_casting("Gray Ogre"), 0);
