@@ -241,7 +241,8 @@ fn describes_batch_etb_and_second_main_phase() {
     };
     let batch_text = super::condition_description(&batch_etb, "enchanted creature");
     assert!(
-        batch_text.starts_with("Whenever one or more") && batch_text.ends_with("enter"),
+        batch_text.starts_with("Whenever one or more")
+            && batch_text.ends_with("enter the battlefield"),
         "got: {batch_text}"
     );
     let second_main = TriggerCondition::beginning_of(TurnStep::SecondMain, Actor::You);
