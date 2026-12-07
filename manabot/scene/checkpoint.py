@@ -12,8 +12,10 @@ from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.identity import canonical_sha256
 from manabot.model.world import written_at
 from manabot.policy.checkpoint import (
+    NotAContainer,
     ParameterArrays,
     UnsupportedPolicy,
+    read_metadata,
     read_safetensors,
 )
 from manabot.scene.config import SceneConfig
@@ -76,6 +78,15 @@ class SceneCheckpoint:
     parameters: ParameterArrays
     world_binding: dict[str, Any]
 
+    def bound_parameters(self, vocabulary: Vocabulary) -> dict[str, np.ndarray]:
+        parameters = dict(self.parameters)
+        parameters["words.weight"] = rebind_embeddings(
+            self.vocabulary.words,
+            SceneVocabulary.from_vocabulary(vocabulary).words,
+            parameters["words.weight"],
+        )
+        return parameters
+
 
 def scene_family(record: Mapping[str, Any]) -> bool:
     """Identify a named family before loading parameters."""
@@ -87,6 +98,15 @@ def scene_family(record: Mapping[str, Any]) -> bool:
     if "policy_input_version" in record["hypers"]["observation_hypers"]:
         raise UnsupportedPolicy("checkpoint names both Scene and a v11 input version")
     return True
+
+
+def scene_metadata(path: Path) -> dict[str, Any] | None:
+    """Return the header for Scene, or None for v11 and non-container files."""
+    try:
+        record = read_metadata(path)
+    except NotAContainer:
+        return None
+    return record if scene_family(record) else None
 
 
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:
