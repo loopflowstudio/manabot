@@ -8,6 +8,8 @@ import subprocess
 import sys
 import time
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import disk_cleanup as dc  # noqa: E402
 
@@ -56,6 +58,7 @@ def test_preserves_protected_etude_and_open_and_tracked_files(tmp_path: Path) ->
     cands = dc.discover_candidates(
         home=home,
         src_root=src,
+        workspaces_root=home / ".lf" / "workspaces",
         cache_hours=24,
         runs_hours=6,
         etude_cache_hours=24,
@@ -84,3 +87,129 @@ def test_preserves_protected_etude_and_open_and_tracked_files(tmp_path: Path) ->
     assert (etude / "cache" / "held-dir" / "blob.bin").exists()
     assert (repo / "experiments" / "data" / "tracked.json").exists()
     assert all(d.action != "error" for d in real)
+
+
+@pytest.fixture
+def git_repo(tmp_path: Path) -> Path:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / ".gitignore").write_text(".runs/\nexperiments/data/\n")
+    subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "Ignore run outputs",
+        ],
+        check=True,
+    )
+    return repo
+
+
+def _add_worktree(repo: Path, slot: Path) -> None:
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "-q", "--detach", str(slot)],
+        check=True,
+    )
+
+
+def test_discovers_manabot_workspace_slots(tmp_path: Path, git_repo: Path) -> None:
+    workspaces = tmp_path / "workspaces"
+    bucket = workspaces / "manabot-abc123"
+    ready = bucket / ".ready"
+    task = bucket / "manabot-task"
+    other_bucket = workspaces / "loopflow-def456"
+    other_slot = other_bucket / "task"
+    for slot in (ready, task, other_slot):
+        _add_worktree(git_repo, slot)
+    (bucket / "not-a-checkout").mkdir()
+    (workspaces / "manabot-linked-bucket").symlink_to(other_bucket)
+    (bucket / "linked-slot").symlink_to(other_slot)
+    linked_root = tmp_path / "linked-workspaces"
+    linked_root.symlink_to(workspaces)
+
+    assert dc.discover_checkouts(tmp_path / "src", workspaces) == [ready, task]
+    assert dc.discover_checkouts(bucket, workspaces) == [ready, task]
+    assert dc.discover_checkouts(tmp_path / "src", linked_root) == []
+
+
+def test_cleanup_checks_git_safety_in_workspace_slots(
+    tmp_path: Path, git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspaces = tmp_path / "workspaces"
+    bucket = workspaces / "manabot-abc123"
+    slot, ready, broken = (bucket / name for name in ("task", ".ready", "broken"))
+    for checkout in (slot, ready, broken):
+        _add_worktree(git_repo, checkout)
+
+    tracked = ready / "experiments/data/tracked.json"
+    broken_run = broken / ".runs/output.bin"
+    link_target = tmp_path / "external-data"
+    for path in (
+        slot / ".runs/output.bin",
+        slot / "experiments/data/output.bin",
+        tracked,
+        broken_run,
+        link_target / "output.bin",
+    ):
+        _touch_old(path, 48 * 3600)
+    (ready / ".runs").symlink_to(link_target)
+    subprocess.run(
+        ["git", "-C", str(ready), "add", "-f", "experiments/data/tracked.json"],
+        check=True,
+    )
+    (broken / ".git").write_text(f"gitdir: {tmp_path / 'missing-gitdir'}\n")
+    monkeypatch.setenv("MANABOT_WORKSPACES", str(tmp_path / "unused-workspaces"))
+    monkeypatch.setenv("LF_HOME", str(tmp_path / "unused-lf-home"))
+
+    args = [
+        "--home",
+        str(tmp_path),
+        "--src-root",
+        str(tmp_path / "src"),
+        "--workspaces-root",
+        str(workspaces),
+        "--skip-open-check",
+    ]
+    assert dc.main(args) == 0
+
+    assert not (slot / ".runs").exists()
+    assert not (slot / "experiments/data").exists()
+    assert tracked.exists()
+    assert broken_run.exists()
+    assert (ready / ".runs").is_symlink()
+    assert (link_target / "output.bin").exists()
+
+
+@pytest.mark.parametrize(
+    ("cli", "env", "expected"),
+    [
+        ("~/cli", {"MANABOT_WORKSPACES": "~/override", "LF_HOME": "~/lf"}, "cli"),
+        (None, {"MANABOT_WORKSPACES": " ~/override ", "LF_HOME": "~/lf"}, "override"),
+        (None, {"MANABOT_WORKSPACES": " ", "LF_HOME": " ~/lf "}, "lf/workspaces"),
+        (None, {"LF_HOME": " "}, "home/.lf/workspaces"),
+        (None, {}, "home/.lf/workspaces"),
+    ],
+)
+def test_workspace_root_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cli: str | None,
+    env: dict[str, str],
+    expected: str,
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = dc.resolve_workspaces_root(
+        Path(cli) if cli else None, home=tmp_path / "home", env=env
+    )
+    assert root == tmp_path / expected

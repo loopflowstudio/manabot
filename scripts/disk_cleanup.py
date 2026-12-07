@@ -6,7 +6,8 @@ Complements ``loopflow/scripts/disk-cleanup.sh`` (which reclaims ``target``,
 targeting Manabot/Etude-specific disposable storage:
 
 - ``~/.cache/manabot/*`` and ``~/.cache/manabot-evals/*``
-- Gitignored, untracked ``.runs`` and ``experiments/data`` under ``~/src/manabot*``
+- Gitignored, untracked ``.runs`` and ``experiments/data`` in ``~/src/manabot*``
+  and Loopflow's ``~/.lf/workspaces/manabot-*/*`` checkouts
 - ``~/.etude/cache/*``, ``~/.etude/sources/*``, old ``~/.etude/sessions/*``,
   old ``~/.etude/track/*``, and old ``~/.etude/launcher.sqlite.backup-*``
 
@@ -24,7 +25,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Iterable, Optional, Sequence, Set, Tuple
+from typing import Iterable, Mapping, Optional, Sequence, Set, Tuple
 
 GIB = 1024**3
 MIB = 1024**2
@@ -208,10 +209,59 @@ def _git_is_ignored_and_untracked(checkout: Path, target: Path) -> bool:
     return not tracked.stdout.strip()
 
 
+def resolve_workspaces_root(
+    workspaces_root: Optional[Path],
+    *,
+    home: Path,
+    env: Optional[Mapping[str, str]] = None,
+) -> Path:
+    if workspaces_root is not None:
+        return workspaces_root.expanduser()
+    env = os.environ if env is None else env
+    if override := env.get("MANABOT_WORKSPACES", "").strip():
+        return Path(override).expanduser()
+    lf_home = env.get("LF_HOME", "").strip()
+    return (Path(lf_home).expanduser() if lf_home else home / ".lf") / "workspaces"
+
+
+def _child_directories(root: Path, prefix: str = "") -> Iterable[Path]:
+    try:
+        if root.is_symlink():
+            return
+        with os.scandir(root) as entries:
+            for entry in entries:
+                try:
+                    if entry.name.startswith(prefix) and entry.is_dir(
+                        follow_symlinks=False
+                    ):
+                        yield root / entry.name
+                except OSError:
+                    continue
+    except OSError:
+        return
+
+
+def discover_checkouts(src_root: Path, workspaces_root: Path) -> list[Path]:
+    entries = set(_child_directories(src_root, "manabot"))
+    for bucket in _child_directories(workspaces_root, "manabot-"):
+        entries.update(_child_directories(bucket))
+
+    checkouts = []
+    for entry in sorted(entries):
+        git_path = entry / ".git"
+        try:
+            if not entry.is_symlink() and (git_path.is_dir() or git_path.is_file()):
+                checkouts.append(entry)
+        except OSError:
+            continue
+    return checkouts
+
+
 def discover_candidates(
     *,
     home: Path,
     src_root: Path,
+    workspaces_root: Path,
     cache_hours: float,
     runs_hours: float,
     etude_cache_hours: float,
@@ -229,29 +279,22 @@ def discover_candidates(
                         Candidate(child, "manabot-cache", cache_hours * 3600.0)
                     )
 
-    # 2. Gitignored .runs and experiments/data under ~/src/manabot*
-    if src_root.is_dir() and not src_root.is_symlink():
-        for entry in sorted(src_root.iterdir()):
-            if entry.is_symlink() or not entry.is_dir():
-                continue
-            if not entry.name.startswith("manabot"):
-                continue
-            if not (entry / ".git").exists():
-                continue
-            for rel_sub, category in (
-                (".runs", "checkout-runs"),
-                ("experiments/data", "checkout-data"),
-            ):
-                target = entry / rel_sub
-                if target.is_dir() and not target.is_symlink():
+    # 2. Gitignored .runs and experiments/data in Manabot checkouts
+    for checkout in discover_checkouts(src_root, workspaces_root):
+        for rel_sub, category in (
+            (".runs", "checkout-runs"),
+            ("experiments/data", "checkout-data"),
+        ):
+            target = checkout / rel_sub
+            try:
+                if target.parent.is_symlink() or target.is_symlink():
+                    continue
+                if target.is_dir():
                     candidates.append(
-                        Candidate(
-                            target,
-                            category,
-                            runs_hours * 3600.0,
-                            checkout=entry,
-                        )
+                        Candidate(target, category, runs_hours * 3600.0, checkout)
                     )
+            except OSError:
+                continue
 
     # 3. Etude disposable caches (~/.etude/cache/*, ~/.etude/sources/*,
     #    old ~/.etude/sessions/*, old ~/.etude/track/*, old sqlite backups)
@@ -370,13 +413,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--home",
         type=Path,
         default=Path.home(),
-        help="Home directory containing .cache and .etude (default: ~).",
+        help="Home directory containing .cache, .etude and .lf (default: ~).",
     )
     parser.add_argument(
         "--src-root",
         type=Path,
         default=Path(os.environ.get("MANABOT_SRC", str(Path.home() / "src"))),
         help="Source directory containing manabot* checkouts (default: ~/src).",
+    )
+    parser.add_argument(
+        "--workspaces-root",
+        type=Path,
+        help=(
+            "Loopflow workspace directory containing manabot-* repo buckets "
+            "(default: MANABOT_WORKSPACES, then LF_HOME/workspaces, "
+            "then .lf/workspaces under --home)."
+        ),
     )
     parser.add_argument("--cache-hours", type=float, default=None)
     parser.add_argument("--runs-hours", type=float, default=None)
@@ -439,6 +491,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     candidates = discover_candidates(
         home=args.home,
         src_root=args.src_root,
+        workspaces_root=resolve_workspaces_root(args.workspaces_root, home=args.home),
         cache_hours=cache_hours,
         runs_hours=runs_hours,
         etude_cache_hours=etude_cache_hours,
