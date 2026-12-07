@@ -8,10 +8,10 @@ use crate::{
 };
 
 impl Ref {
-    fn card(game: &Game, object: ObjectId) -> Self {
+    fn card(object: &Object) -> Self {
         Self {
             kind: RefKind::Card,
-            id: game.state[object].id.0,
+            id: object.id.0,
         }
     }
 
@@ -23,14 +23,24 @@ impl Ref {
     }
 }
 
+fn current_object<'a>(
+    game: &'a Game,
+    object: ObjectId,
+    role: &str,
+) -> Result<&'a Object, AgentError> {
+    game.state
+        .object(object)
+        .map_err(|error| invalid(format!("{role} is not current ({error:?})")))
+}
+
 impl MenuOption {
-    fn inspected_card(game: &Game, object: ObjectId) -> Self {
+    fn inspected_card(object: &Object) -> Self {
         Self {
             _kind: "card".into(),
-            source: Some(Ref::card(game, object)),
+            source: Some(Ref::card(object)),
             target: None,
             _targets: Vec::new(),
-            name: Some(game.state[object].name.clone()),
+            name: Some(object.name.clone()),
         }
     }
 }
@@ -64,21 +74,13 @@ impl ExternalDecision {
                     bottom,
                     ..
                 } if top.is_empty() && bottom.is_empty() => {
-                    options.extend(
-                        looked
-                            .iter()
-                            .map(|&object| MenuOption::inspected_card(game, object)),
-                    );
+                    options = inspected_options(game, looked)?;
                     ("arrangeForScry", 0, looked.len())
                 }
                 Decision::Surveil {
                     looked, graveyard, ..
                 } if graveyard.is_empty() => {
-                    options.extend(
-                        looked
-                            .iter()
-                            .map(|&object| MenuOption::inspected_card(game, object)),
-                    );
+                    options = inspected_options(game, looked)?;
                     ("arrangeForSurveil", 0, looked.len())
                 }
                 Decision::Discard {
@@ -117,6 +119,19 @@ impl ExternalDecision {
             max,
         })
     }
+}
+
+fn inspected_options(game: &Game, looked: &[ObjectId]) -> Result<Vec<MenuOption>, AgentError> {
+    looked
+        .iter()
+        .map(|&id| {
+            Ok(MenuOption::inspected_card(current_object(
+                game,
+                id,
+                "inspected card",
+            )?))
+        })
+        .collect()
 }
 
 impl ExternalPosition {
@@ -168,7 +183,7 @@ impl ExternalPosition {
                     continue;
                 }
                 for &object in game.state.zones.zone_objects(zone, player).iter() {
-                    let record = &game.state[object];
+                    let record = current_object(game, object, "visible card")?;
                     if record.is_face_down() || record.kind() == ObjectKind::SpellCopy {
                         return Err(invalid("face-down card or spell copy cannot be projected"));
                     }
@@ -210,16 +225,16 @@ impl ExternalPosition {
                     let record_counters = permanent
                         .map(|(_, p)| &p.counters)
                         .or_else(|| game.state.object_counters.get(&object));
-                    let attached_to =
-                        permanent
-                            .and_then(|(_, p)| p.attached_to)
-                            .map(|target| match target {
-                                AttachmentTarget::Permanent(host) => Ref::card(game, host),
-                                AttachmentTarget::Player(index) => Ref {
-                                    kind: RefKind::Player,
-                                    id: index,
-                                },
-                            });
+                    let attached_to = match permanent.and_then(|(_, p)| p.attached_to) {
+                        Some(AttachmentTarget::Permanent(host)) => {
+                            Some(Ref::card(current_object(game, host, "attachment host")?))
+                        }
+                        Some(AttachmentTarget::Player(index)) => Some(Ref {
+                            kind: RefKind::Player,
+                            id: index,
+                        }),
+                        None => None,
+                    };
                     let name = game
                         .state
                         .card_of(object)
@@ -278,9 +293,9 @@ impl ExternalPosition {
                 };
                 let source = game
                     .state
-                    .live(item.source_object())
-                    .filter(|&object| object == item.source_object())
-                    .map(|object| Ref::card(game, object))
+                    .object(item.source_object())
+                    .ok()
+                    .map(Ref::card)
                     .filter(|source| visible_objects.contains(&source.id));
                 let targets = item
                     .targets()
@@ -292,13 +307,14 @@ impl ExternalPosition {
                                 kind: RefKind::Stack,
                                 id: id.0,
                             },
-                            Target::Permanent(id) => Ref::card(game, game.permanent_object(id)?),
+                            Target::Permanent(id) => {
+                                Ref::card(game.state.object(game.permanent_object(id)?).ok()?)
+                            }
                             Target::StackSpell(object)
                             | Target::GraveyardCard(object)
-                            | Target::ExiledCard(object) => Ref::card(
-                                game,
-                                game.state.live(object).filter(|&live| live == object)?,
-                            ),
+                            | Target::ExiledCard(object) => {
+                                Ref::card(game.state.object(object).ok()?)
+                            }
                         };
                         (reference.kind != RefKind::Card || visible_objects.contains(&reference.id))
                             .then_some(reference)
@@ -325,31 +341,34 @@ impl ExternalPosition {
             .state
             .combat
             .iter()
-            .flat_map(|combat| {
-                combat.attack_targets.iter().filter_map(|&(id, target)| {
-                    let attacker = Ref::card(game, game.permanent_object(id)?);
-                    let defender = match target? {
-                        AttackTarget::Permanent(object) => Ref::card(game, object),
-                        AttackTarget::Player(player) => Ref::player(player),
-                    };
-                    Some(Attack {
-                        attacker,
-                        defender,
-                        blocked: combat.is_blocked(id),
-                        blockers: combat
-                            .attacker_to_blockers
-                            .get(&id)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|&blocker| {
-                                game.permanent_object(blocker)
-                                    .map(|object| Ref::card(game, object))
-                            })
-                            .collect(),
-                    })
+            .flat_map(|combat| combat.attack_targets.iter().map(move |row| (combat, row)))
+            .map(|(combat, &(id, target))| {
+                let permanent = |id, role| -> Result<_, AgentError> {
+                    let object = game
+                        .permanent_object(id)
+                        .ok_or_else(|| invalid(format!("{role} is not a current permanent")))?;
+                    Ok(Ref::card(current_object(game, object, role)?))
+                };
+                let defender = match target.ok_or_else(|| invalid("attacker has no defender"))? {
+                    AttackTarget::Permanent(object) => {
+                        Ref::card(current_object(game, object, "combat defender")?)
+                    }
+                    AttackTarget::Player(player) => Ref::player(player),
+                };
+                Ok(Attack {
+                    attacker: permanent(id, "attacker")?,
+                    defender,
+                    blocked: combat.is_blocked(id),
+                    blockers: combat
+                        .attacker_to_blockers
+                        .get(&id)
+                        .into_iter()
+                        .flatten()
+                        .map(|&id| permanent(id, "blocker"))
+                        .collect::<Result<_, AgentError>>()?,
                 })
             })
-            .collect();
+            .collect::<Result<_, AgentError>>()?;
 
         let phase = if opening {
             None

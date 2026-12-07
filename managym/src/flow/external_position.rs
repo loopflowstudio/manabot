@@ -955,6 +955,7 @@ impl Game {
                 StackKind::Trigger => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
                     source_face: None,
                     program: true,
+                    follows_departure: false,
                     triggering_amount: 0,
                     remembered: Vec::new(),
                     source_transforms: 0,
@@ -1386,6 +1387,24 @@ mod tests {
             .unwrap_err()
             .0
             .contains("unknown card"));
+    }
+
+    #[test]
+    fn projection_rejects_a_departed_combat_defender_instead_of_following_its_card() {
+        let decision = fixture().remove("declareBlockers").unwrap();
+        let viewer = PlayerId(decision.position.viewer);
+        let (mut game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let defender = ids.cards[&5].0;
+        let arrival = game.move_object(defender, ZoneType::Graveyard);
+        assert_ne!(defender, arrival);
+        assert!(game.state.object(arrival).is_ok());
+        game.state.combat.as_mut().unwrap().attack_targets[0].1 =
+            Some(AttackTarget::Permanent(defender));
+
+        assert_eq!(
+            ExternalPosition::from_game(&game, viewer).err().unwrap().0,
+            "external position: combat defender is not current (Stale)"
+        );
     }
 
     #[test]

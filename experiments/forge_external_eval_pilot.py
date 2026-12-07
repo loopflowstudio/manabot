@@ -1,5 +1,6 @@
-"""Run the swapped-seat Forge pilot and its native controls on one rented host."""
+"""Run the swapped-seat Forge pilot and its native controls on rented hardware."""
 
+from collections.abc import Callable
 from decimal import Decimal
 import os
 from shutil import copyfile
@@ -30,42 +31,49 @@ class Pilot(BaseModel):
 
 
 def play(config: Pilot) -> None:
+    _play(config, control=False)
+
+
+def play_native_controls(config: Pilot) -> None:
+    _play(config, control=True)
+
+
+def _play(config: Pilot, *, control: bool) -> None:
     with track(config=config) as run:
         corpus = ROOT / FDN_POOLS
         if not corpus.exists():
             corpus.parent.mkdir(parents=True, exist_ok=True)
             copyfile(run.input(CORPUS), corpus)
         checkpoint = run.input(CHECKPOINT)
-        for control in (False, True):
-            for seat in ("heuristic", "checkpoint"):
-                mode = "control" if control else "forge"
-                output = run.out / f"{seat}-{mode}.json"
-                print(f"Playing {seat} {mode}: {config.pairs} pairs", flush=True)
-                command = [
-                    sys.executable,
-                    "-m",
-                    "manabot.eval.forge.run",
-                    "--seat",
-                    seat,
-                    "--deck-suite",
-                    "fdn-trophies",
-                    "--pairs",
-                    str(config.pairs),
-                    "--seed",
-                    str(SEED),
-                    "--out",
-                    str(output),
-                ]
-                if control:
-                    command.append("--control")
-                if seat == "checkpoint":
-                    command.extend(("--checkpoint", str(checkpoint)))
-                subprocess.run(
-                    command,
-                    env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-                    stdout=subprocess.DEVNULL,
-                    check=True,
-                )
+        for seat in ("heuristic", "checkpoint"):
+            mode = "control" if control else "forge"
+            output = run.out / f"{seat}-{mode}.json"
+            print(f"Playing {seat} {mode}: {config.pairs} pairs", flush=True)
+            command = [
+                sys.executable,
+                "-m",
+                "manabot.eval.forge.run",
+                "--seat",
+                seat,
+                "--deck-suite",
+                "fdn-trophies",
+                "--pairs",
+                str(config.pairs),
+                "--seed",
+                str(SEED),
+                "--out",
+                str(output),
+            ]
+            if control:
+                command.append("--control")
+            if seat == "checkpoint":
+                command.extend(("--checkpoint", str(checkpoint)))
+            subprocess.run(
+                command,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
 
 
 def training_jobs() -> list[TrainingJob[Pilot]]:
@@ -75,10 +83,18 @@ def training_jobs() -> list[TrainingJob[Pilot]]:
     corpus = manifest.files[FDN_POOLS]
     if corpus.sha256 != CORPUS_SHA:
         raise ValueError("FDN pilot corpus differs from the frozen input")
-    return [
-        TrainingJob(
-            name="pilot",
-            train=play,
+
+    def job(
+        name: str,
+        entrypoint: Callable[[Pilot], None],
+        *,
+        hours: float,
+        usd: str,
+        attempts: int,
+    ) -> TrainingJob[Pilot]:
+        return TrainingJob(
+            name=name,
+            train=entrypoint,
             config=Pilot(),
             seeds=(SEED,),
             setup=machine_setup("") + "if ! command -v javac > /dev/null; then\n"
@@ -107,8 +123,14 @@ def training_jobs() -> list[TrainingJob[Pilot]]:
                 Variable(name="OMP_NUM_THREADS", value="2"),
                 Variable(name="MKL_NUM_THREADS", value="2"),
             ),
-            max_hours=2.0,
-            max_usd=Decimal("3.00"),
-            max_attempts=2,
+            max_hours=hours,
+            max_usd=Decimal(usd),
+            max_attempts=attempts,
         )
+
+    return [
+        job("pilot", play, hours=2.0, usd="3.00", attempts=2),
+        # Recovery of the missing arms fits within the original launch's remaining
+        # budget and the warm rental window. No successful Forge games are rerun.
+        job("native-controls", play_native_controls, hours=1.0, usd="1.25", attempts=1),
     ]
