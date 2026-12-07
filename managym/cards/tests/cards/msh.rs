@@ -235,7 +235,7 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
     s.game_mut().skip_trivial = false;
     // The chooser's payment setting applies, but the controlled seat pays.
     s.game_mut().mana_payment[0] = ManaPayment::Manual;
-    s.set_player_mana_pool(1, "RRR");
+    s.set_player_mana_pool(1, "2");
     s.set_player_mana_pool(0, "RRR");
     s.allow_priority_floats();
     cast_card(&mut s, ogre);
@@ -1780,18 +1780,27 @@ fn msh_gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
 /// you control a basic land (a nonbasic land with a basic type is not enough).
 #[test]
 fn msh_check_lands_need_a_basic_land_or_a_fresh_entry() {
-    use crate::support::{game::five_color_unfunded_setup, play::{castable, play_land}};
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{castable, play_land},
+    };
     let mut s = five_color_unfunded_setup(&["Dark Fortress", "Typhoid Rats"]);
     let land = play_land(&mut s, "Dark Fortress");
     let rats = force_new_card_in_hand(&mut s, 0, "Typhoid Rats");
     // Entered this turn: colored mana is available.
     assert!(castable(&mut s, rats));
     // A later turn without a basic land: only {C}.
-    s.game_mut().state.permanents[land].as_mut().unwrap().entry_turn = 0;
+    s.game_mut().state.permanents[land]
+        .as_mut()
+        .unwrap()
+        .entry_turn = 0;
     assert!(!castable(&mut s, rats));
     // Another check land is not a basic land.
     let other = s.force_permanent_on_battlefield(0, "Dark Fortress");
-    s.game_mut().state.permanents[other].as_mut().unwrap().entry_turn = 0;
+    s.game_mut().state.permanents[other]
+        .as_mut()
+        .unwrap()
+        .entry_turn = 0;
     assert!(!castable(&mut s, rats));
     // A basic land turns the colors on.
     s.force_permanent_on_battlefield(0, "Forest");
@@ -5797,8 +5806,7 @@ fn death_to_our_enemies_deals_seven_on_the_fourth_counter() {
 #[test]
 fn rewrite_history_triggers_per_sequential_mana_tap() {
     use crate::support::game::clear_summoning_sickness;
-    let mut s =
-        five_color_unfunded_setup(&["Rewrite History", "Llanowar Elves", "Runeclaw Bear"]);
+    let mut s = five_color_unfunded_setup(&["Rewrite History", "Llanowar Elves", "Runeclaw Bear"]);
     s.force_permanent_on_battlefield(0, "Rewrite History");
     let elves: Vec<_> = (0..2)
         .map(|_| {
@@ -5880,8 +5888,7 @@ fn rewrite_history_loots_once_per_batch_then_returns_spells() {
 /// Visions of Villainy costs {1} less only while you control a Villain.
 #[test]
 fn visions_of_villainy_is_cheaper_with_a_villain() {
-    let mut s =
-        five_color_unfunded_setup(&["Visions of Villainy", "Kingpin's Enforcers", "Swamp"]);
+    let mut s = five_color_unfunded_setup(&["Visions of Villainy", "Kingpin's Enforcers", "Swamp"]);
     let visions = force_new_card_in_hand(&mut s, 0, "Visions of Villainy");
     s.force_permanent_on_battlefield(0, "Swamp");
     s.force_permanent_on_battlefield(0, "Swamp");
@@ -6049,7 +6056,8 @@ fn roxxon_brutes_counters_a_creature_on_the_second_draw_only() {
 #[test]
 fn crossbones_triggers_once_each_turn() {
     use crate::support::play::enter_and_settle;
-    let mut s = five_color_unfunded_setup(&["Crossbones, Malicious Mercenary", "Knight of Wundagore"]);
+    let mut s =
+        five_color_unfunded_setup(&["Crossbones, Malicious Mercenary", "Knight of Wundagore"]);
     let crossbones = s.force_permanent_on_battlefield(0, "Crossbones, Malicious Mercenary");
     enter_and_settle(&mut s, "Knight of Wundagore");
     settle(&mut s);
@@ -6084,7 +6092,10 @@ fn knight_of_wundagore_triggers_once_each_turn() {
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        assert_eq!(counter_count(&s, ogre, CounterKind::PlusOnePlusOne), expected_ogre);
+        assert_eq!(
+            counter_count(&s, ogre, CounterKind::PlusOnePlusOne),
+            expected_ogre
+        );
         assert_eq!(counter_count(&s, knight, CounterKind::PlusOnePlusOne), 1);
     }
 }
@@ -6202,13 +6213,13 @@ fn hawkeyes_bow_pings_when_equipped_creature_attacks() {
 /// that targets a creature; the counter then makes an Insect once per turn.
 #[test]
 fn ant_man_pays_then_targets_and_counter_makes_insect() {
+    use crate::support::game::five_color_setup;
     use crate::support::{
         game::clear_summoning_sickness,
         inspect::counters_of,
         play::{attack_with, pass_until},
     };
     use managym::agent::action::{ActionSpaceKind, ActionType};
-    use crate::support::game::five_color_setup;
     use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&["Ant-Man, Colony Commander", "Gray Ogre"]);
     let ant = s.force_permanent_on_battlefield(0, "Ant-Man, Colony Commander");
@@ -6268,7 +6279,10 @@ fn captain_america_wings_pumps_other_heroes_by_his_toughness() {
     };
     use managym::agent::action::ActionSpaceKind;
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&["Captain America, Wings of Freedom", "Wonder Man, Hollywood Hero"]);
+    let mut s = five_color_setup(&[
+        "Captain America, Wings of Freedom",
+        "Wonder Man, Hollywood Hero",
+    ]);
     let cap = s.force_permanent_on_battlefield(0, "Captain America, Wings of Freedom");
     let hero = s.force_permanent_on_battlefield(0, "Wonder Man, Hollywood Hero");
     clear_summoning_sickness(&mut s, cap);
@@ -6340,7 +6354,11 @@ fn whiplash_drains_only_when_equipped_and_tigra_grows_from_the_gain() {
     };
     use managym::flow::turn::StepKind;
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_unfunded_setup(&["Whiplash, Vengeful Engineer", "Tigra, Feline Fury", "Hawkeye's Bow"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Whiplash, Vengeful Engineer",
+        "Tigra, Feline Fury",
+        "Hawkeye's Bow",
+    ]);
     let whiplash = s.force_permanent_on_battlefield(0, "Whiplash, Vengeful Engineer");
     let tigra = s.force_permanent_on_battlefield(0, "Tigra, Feline Fury");
     let bow = s.force_permanent_on_battlefield(0, "Hawkeye's Bow");
@@ -6362,11 +6380,7 @@ fn whiplash_drains_only_when_equipped_and_tigra_grows_from_the_gain() {
 /// War Machine's trigger uses its last-known power if it dies in response.
 #[test]
 fn war_machine_trigger_uses_last_known_power() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::pt_modifications,
-        play::bolt,
-    };
+    use crate::support::{game::five_color_setup, inspect::pt_modifications, play::bolt};
     use managym::flow::turn::StepKind;
     let mut s = five_color_setup(&["War Machine, Legacy of Iron", "Gray Ogre", "Lightning Bolt"]);
     let wm = s.force_permanent_on_battlefield(0, "War Machine, Legacy of Iron");
@@ -6389,7 +6403,11 @@ fn war_machine_trigger_uses_last_known_power() {
 #[test]
 fn mar_vell_grants_flash_after_an_opponent_casts_a_spell() {
     use crate::support::{game::five_color_unfunded_setup, play::cast_card};
-    let mut s = five_color_unfunded_setup(&["Captain Mar-Vell, Space-Born", "Gray Ogre", "Lightning Bolt"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Captain Mar-Vell, Space-Born",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
     s.force_permanent_on_battlefield(1, "Captain Mar-Vell, Space-Born");
     let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");

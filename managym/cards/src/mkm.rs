@@ -4,7 +4,9 @@ use managym_state::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
         TriggerCondition, TriggerSubject, TurnCount, TurnStep,
     },
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope},
+    card::{
+        CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope,
+    },
     effect::{MaxHandSize, Modification},
     mana::ManaCost,
     permanent::CounterKind,
@@ -12,7 +14,11 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![make_your_move(), proft_s_eidetic_memory(), warleaders_call()]
+    vec![
+        make_your_move(),
+        proft_s_eidetic_memory(),
+        warleaders_call(),
+    ]
 }
 
 fn proft_s_eidetic_memory() -> CardDefinition {

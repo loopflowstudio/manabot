@@ -1,11 +1,11 @@
 //! Marvel Super Heroes.
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, CompareOp, Condition, CopyTargets,
-        Effect, EffectValue, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, WhenKicked, Whose,
-        AttackedKind, SpellTargetFilter, SpellTargetQuantifier, TurnCount, TurnStep,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition,
+        CopyTargets, Effect, EffectValue, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -18,8 +18,8 @@ use managym_state::{
     effect::{EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
-    permission::{PlayDuration, PlayTerms},
     permanent::CounterKind,
+    permission::{PlayDuration, PlayTerms},
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
@@ -270,11 +270,36 @@ fn basic_check_land(
 
 fn basic_check_lands() -> Vec<CardDefinition> {
     vec![
-        basic_check_land("msh.dark_fortress", "c16fd43c-7c47-4c1b-860f-91146532e89d", "Dark Fortress", ["B", "R"]),
-        basic_check_land("msh.gathering_place", "081cdbd0-5081-4a9e-90ba-f5baf4ac137e", "Gathering Place", ["G", "W"]),
-        basic_check_land("msh.gleaming_bastion", "c9131bf5-17e3-4aa6-97ed-ed6426b247d0", "Gleaming Bastion", ["W", "U"]),
-        basic_check_land("msh.hidden_lair", "0742ddb6-71ed-444e-91ad-84f876725a4a", "Hidden Lair", ["U", "B"]),
-        basic_check_land("msh.training_compound", "c91e28db-307f-462a-88aa-581d10e77f10", "Training Compound", ["R", "G"]),
+        basic_check_land(
+            "msh.dark_fortress",
+            "c16fd43c-7c47-4c1b-860f-91146532e89d",
+            "Dark Fortress",
+            ["B", "R"],
+        ),
+        basic_check_land(
+            "msh.gathering_place",
+            "081cdbd0-5081-4a9e-90ba-f5baf4ac137e",
+            "Gathering Place",
+            ["G", "W"],
+        ),
+        basic_check_land(
+            "msh.gleaming_bastion",
+            "c9131bf5-17e3-4aa6-97ed-ed6426b247d0",
+            "Gleaming Bastion",
+            ["W", "U"],
+        ),
+        basic_check_land(
+            "msh.hidden_lair",
+            "0742ddb6-71ed-444e-91ad-84f876725a4a",
+            "Hidden Lair",
+            ["U", "B"],
+        ),
+        basic_check_land(
+            "msh.training_compound",
+            "c91e28db-307f-462a-88aa-581d10e77f10",
+            "Training Compound",
+            ["R", "G"],
+        ),
     ]
 }
 
@@ -4690,14 +4715,12 @@ fn bullseye_death_dealer() -> CardDefinition {
             PaymentCost::DiscardMatching(Box::new(nonland.clone())),
         ])
     };
-    let two_damage = || {
-        Effect::TargetClause {
-            requirement: TargetRequirement::one(TargetSpec::any_target()),
-            effects: vec![Effect::deal_damage(
-                2,
-                ObjectSelector::Target(TargetSpec::any_target()),
-            )],
-        }
+    let two_damage = || Effect::TargetClause {
+        requirement: TargetRequirement::one(TargetSpec::any_target()),
+        effects: vec![Effect::deal_damage(
+            2,
+            ObjectSelector::Target(TargetSpec::any_target()),
+        )],
     };
     legendary_creature(
         "msh.bullseye_death_dealer",
@@ -4773,7 +4796,9 @@ fn hydraulic_helper() -> CardDefinition {
                 ))],
                 ..Default::default()
             }],
-            text_box: "Defender\n{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.".into(),
+            text_box:
+                "Defender\n{T}: Add {U}. This mana can't be spent to cast a nonartifact spell."
+                    .into(),
             ..Default::default()
         },
     );
@@ -5428,7 +5453,9 @@ fn misty_knight_hero_for_hire() -> CardDefinition {
                 ))],
                 ..Default::default()
             }],
-            text_box: "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn.".into(),
+            text_box:
+                "{2}, {T}, Discard a card: Draw a card for each card you've discarded this turn."
+                    .into(),
             ..Default::default()
         },
     )
@@ -5567,7 +5594,8 @@ fn tigra_feline_fury() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash, Keyword::Trample]),
             abilities: vec![Ability::when_you_gain_life(plus_one(ObjectSelector::This))],
-            text_box: "Flash\nTrample\nWhenever you gain life, put a +1/+1 counter on Tigra.".into(),
+            text_box: "Flash\nTrample\nWhenever you gain life, put a +1/+1 counter on Tigra."
+                .into(),
             ..Default::default()
         },
     )
