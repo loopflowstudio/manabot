@@ -176,6 +176,9 @@ def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
     """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
+    mana_payment = arm.params.get("rollout_mana_payment")
+    if mana_payment is not None and mana_payment not in ("auto", "manual"):
+        raise ValueError("rollout_mana_payment must be 'auto' or 'manual'")
     worlds = arm.positive_int("worlds", 32) if "worlds" in arm.params else None
     if worlds is not None and arm.budget is not None:
         raise ValueError(
@@ -206,6 +209,7 @@ def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
         beta=arm.positive_float("beta", 0.02),
         check=ctx.check_deadline,
         turn_limit=turn_limit,
+        rollout_mana_payment=mana_payment,
     )
 
 

@@ -451,6 +451,16 @@ def seat_flag(player: CheckpointPlayer, name: str) -> bool:
     return value
 
 
+def seat_mana_payment(
+    player: CheckpointPlayer, default: managym.ManaPayment
+) -> managym.ManaPayment:
+    """Resolve a vector seat's live payment mode from its checkpoint and config."""
+    value = player.config.get("mana_payment", default)
+    if value != "auto" and value != "manual":
+        raise ValueError("mana_payment must be 'auto' or 'manual'")
+    return value
+
+
 def blank_decision_memory(player: CheckpointPlayer) -> bool:
     """Whether the seat declares the memory ablation."""
     return seat_flag(player, "blank_decision_memory")

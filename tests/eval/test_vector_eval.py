@@ -1758,6 +1758,50 @@ def test_vector_runner_combines_row_limits_and_keeps_seat_mana(
         ]
 
 
+def test_vector_mana_override_replays_both_seatings(
+    tmp_path: Path, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 61, ObservationSpace())
+    manual = checkpoint_player(ref)
+    auto = CheckpointPlayer(
+        name="auto", checkpoint=ref, config={"mana_payment": "auto"}
+    )
+    invalid = CheckpointPlayer(
+        name="invalid", checkpoint=ref, config={"mana_payment": True}
+    )
+    match = Match(players=(auto, manual), games=4, config={"deal": 1})
+    rejected = Match(players=(invalid, manual), games=4, config={"deal": 2})
+    matchup = _allies_lessons_matchup()
+    outcomes = {
+        played.key: outcome
+        for played, outcome in play_local(
+            [match, rejected],
+            lambda m: PairingSpec(
+                matchup, int(m.config["deal"]), "cross", 60, "mana-parity"
+            ),
+            slots=1,
+            output_dir=tmp_path,
+        )
+    }
+    assert isinstance(outcomes[rejected.key], ValueError)
+    assert "mana_payment" in str(outcomes[rejected.key])
+    result = outcomes[match.key]
+    assert isinstance(result, Result), result
+    assert all(row["valid"] for row in result.tables["plays"])
+    records = result_records(result)
+    assert len(records) == 4
+    for record, context in records:
+        expected = [
+            "auto" if player == "candidate" else "manual"
+            for player in context.seat_players
+        ]
+        assert context.match_hypers["mana_payment"] == expected
+        assert [player.mana_payment for player in record.games[0].players] == expected
+        replay = walk(record)
+        list(replay)
+        assert replay.stop is not None and replay.stop.status == "complete"
+
+
 def test_vector_runner_drains_checkpoint_failures_before_backfill(
     tmp_path: Path,
     cpu_eval: None,

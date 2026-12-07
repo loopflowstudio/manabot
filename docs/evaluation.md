@@ -1093,16 +1093,16 @@ eot(manual) vs native-v4            64  71.5% [65.9%, 77.0%]       418.6   0.579
   replay verification remain unchanged on the live game's `mana_payment`.
 - **Optional cost prompts:** `gate="no_mana_payment"` skips committed
   `mana_payment` roots (`TAP_FOR_COST`, `WATERBEND`, all-mana-ability prompts,
-  and `MANA_UPFRONT`) while keeping strategic optional `[PayCost, Decline]`
-  prompts (such as Ward or Kicker) searchable; stepping `PayCost` inside an
-  `"auto"` rollout commits the choice and auto-pays on the following tick.
+  `MANA_UPFRONT`, `MANA_SPEND`, and mana output choices inside a payment) while
+  keeping strategic optional `[PayCost, Decline]` prompts searchable (such as
+  Ward or Kicker). Inside an `"auto"` rollout, `PayCost` commits the choice and
+  auto-pays on the following tick.
 - **Decision-memory shift:** for a checkpoint trained with
-  `mana_payment="manual"` and `decision_memory_include_own=True`, running under
-  `"auto"` omits the seat's own mana-tap decisions from decision memory after
-  every cast, both inside rollouts and in live-auto games. Measuring live
-  `auto` vs `manual` parity directly on the raw checkpoint via
-  `CheckpointPlayer(..., config={"mana_payment": "auto"})` separates that
-  distribution shift from rollout-only search effects.
+  `mana_payment="manual"` and `decision_memory_include_own=True`, live games
+  under `"auto"` omit surfaced payment decisions from the seat's decision
+  memory. Both rollout arms keep the root's decision memory fixed during
+  simulation. The live `auto` vs `manual` comparison measures the shift on
+  the raw checkpoint via `CheckpointPlayer(..., config={"mana_payment": "auto"})`.
 
 ### Contract, calibration, and deal panels
 

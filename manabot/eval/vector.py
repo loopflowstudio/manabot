@@ -52,6 +52,7 @@ from manabot.eval.agents import (
     checkpoint_digest,
     checkpoint_sampler,
     code_seat,
+    seat_mana_payment,
 )
 from manabot.eval.pairing import (
     PARTICIPANTS,
@@ -227,11 +228,17 @@ def admit_active_match[M: Match](
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
         for name, seat in code_seats.items()
     }
-    schedule = pairing_legs(
-        match,
-        spec,
-        {name: decision_settings(entry.space) for name, entry in inputs.items()},
-    )
+    settings = {}
+    for name, entry in inputs.items():
+        trained = decision_settings(entry.space)
+        settings[name] = trained.model_copy(
+            update={
+                "mana_payment": seat_mana_payment(
+                    checkpoints[name], trained.mana_payment
+                )
+            }
+        )
+    schedule = pairing_legs(match, spec, settings)
     legs: deque[PendingLeg[M]] = deque()
     for leg in schedule:
         choosers: dict[str, Sampler | GameChoice] = {}

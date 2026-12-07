@@ -26,6 +26,7 @@ from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PARTICIPANTS, pairing_legs
 from manabot.policy.game_input import require_search_space
 from manabot.sim.matchup import DeckMatchup
+from manabot.verify.text_observation import priority_root
 import managym
 from managym.decision import DecisionFrame
 from managym.recording import read_record
@@ -1464,6 +1465,75 @@ def test_probe_and_reserve_have_explicit_deal_indices() -> None:
             assert all(
                 deal.pass_id.startswith(selected.pass_id + "-") for deal in deals
             )
+
+
+def test_flat_mirror_auto_mana_changes_the_first_rollout_frontier(
+    checkpoint: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    policy = resident_policies("cpu").forward(
+        checkpoint_ref(checkpoint, "fixture"), "float32"
+    )
+    # The extra land gives the manual payer a real choice of sources.
+    env = priority_root(
+        ("Gray Ogre", "Mountain"), ("Mountain", "Plains", "Island", "Forest")
+    )
+    root = env.snapshot()
+    frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+    obs = env.observation_for_player(frame.actor)
+    cast = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    )
+    alternative = next(
+        index
+        for index, action in enumerate(obs.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+    )
+    prior = np.zeros(len(frame.offers))
+    prior[[cast, alternative]] = 0.5
+    ctx = search.decision_context(
+        env,
+        frame,
+        policy.active,
+        managym.ObservationLayout(),
+        prior,
+        37,
+        perf_counter() + 10,
+        "error",
+        bucket=search.classify_decision(obs),
+    )
+    world = PhysicalSearchWorld(root, 1, list(range(len(prior))))
+    ctx = replace(ctx, draw_worlds=lambda count: [world] * count)
+    rows: list[list[int]] = []
+
+    def forward(
+        self: search.DecisionContext, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        rows.append(batch.action_counts)
+        return np.zeros((batch.batch_size, max(batch.action_counts))), np.zeros(
+            batch.batch_size
+        )
+
+    monkeypatch.setattr(search.DecisionContext, "forward", forward)
+    for mode in ("manual", "auto"):
+        choice = search.flat_mirror_choice(
+            ctx,
+            search.SearchArm(
+                algorithm="flat_mirror",
+                params={
+                    "worlds": 1,
+                    "depth": 1,
+                    "gate": "no_mana_payment",
+                    "rollout_mana_payment": mode,
+                },
+            ),
+        )
+        assert choice.commands == 2 and choice.truncated_decisions == 0
+    manual, auto = rows
+    assert manual[0] > auto[0] == 1
+    assert manual[1:] == auto[1:]
+    assert env.state_digest() == root.state_digest
 
 
 def test_search_retains_same_native_prefix_in_root_and_simulation(
