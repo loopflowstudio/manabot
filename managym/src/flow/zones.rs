@@ -1498,7 +1498,8 @@ impl Game {
         }
         if to_zone == ZoneType::Hand
             && (known_top == Some(entered_definition)
-                || (public_printing.is_some() && self.state[object_id].is_card()))
+                || (shown_printing.and_then(CardDefId::catalog_id) == Some(entered_definition)
+                    && self.state[object_id].is_card()))
         {
             *self
                 .state

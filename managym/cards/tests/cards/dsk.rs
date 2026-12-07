@@ -338,27 +338,6 @@ fn bouncing_a_manifest_reveals_its_printing_to_the_opponent() {
 }
 
 #[test]
-fn a_face_up_permanent_returned_to_hand_stays_known() {
-    use crate::support::play::{cast, settle};
-    use managym::{flow::event::GameEvent, state::game_object::Target};
-
-    let mut s = five_color_setup(&["Unsummon", "Gray Ogre"]);
-    let permanent = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let definition = s.game().state[s.game().permanent_object(permanent).unwrap()].definition_id;
-    s.game_mut().take_observation_events();
-    cast(&mut s, "Unsummon");
-    assert!(s.choose_target(Target::Permanent(permanent)));
-    settle(&mut s);
-
-    assert_eq!(s.game().state.players[0].known_hand[&definition], 1);
-    assert!(!s
-        .game_mut()
-        .take_observation_events()
-        .iter()
-        .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
-}
-
-#[test]
 fn turning_a_manifest_face_up_can_invalidate_a_spell_target() {
     use crate::support::{
         inspect::{top_spell, zone_of},

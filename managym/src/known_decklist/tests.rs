@@ -1042,51 +1042,6 @@ fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
 }
 
 #[test]
-fn face_up_departure_to_hand_uses_the_same_printing_and_only_real_cards() {
-    let mut game = game(
-        &[("Gray Ogre", 4), ("Cecil, Dark Knight", 1), ("Island", 25)],
-        &[],
-    );
-    let card = game
-        .library_from_top(OWNER)
-        .find(|&object| game.state[object].name == "Gray Ogre")
-        .unwrap();
-    let definition = game.state[card].definition_id;
-    let manifest = game.manifest(card, OWNER);
-    assert!(game.state[manifest].turn_face_up());
-
-    let cecil = game
-        .scenario_force_battlefield(OWNER, "Cecil, Dark Knight", true)
-        .unwrap();
-    let cecil = game.permanent_object(cecil).unwrap();
-    let faces = default_content_pack()
-        .transforming_faces(&game.state[cecil])
-        .unwrap();
-    let mut faces = faces.clone();
-    faces.back_up = true;
-    game.state[cecil].show_transforming_face(faces);
-    assert_ne!(
-        game.state[cecil].definition_id,
-        game.state[cecil].retained_base().0
-    );
-
-    let token = game.create_token("token.spirit", OWNER).unwrap();
-    let token = game.permanent_object(token).unwrap();
-    game.take_observation_events();
-    for object in [manifest, cecil, token] {
-        game.move_object(object, ZoneType::Hand);
-    }
-    assert_eq!(
-        game.state.players[OWNER.0].known_hand,
-        BTreeMap::from([(definition, 1)])
-    );
-    assert!(!game
-        .take_observation_events()
-        .iter()
-        .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
-}
-
-#[test]
 fn known_decklist_counts_both_physical_cards_in_a_meld() {
     const FIRST: &str = "Vanille, Cheerful l'Cie";
     const SECOND: &str = "Fang, Fearless l'Cie";

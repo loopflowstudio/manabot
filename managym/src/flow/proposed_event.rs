@@ -1929,7 +1929,10 @@ impl Game {
                 let revealed_to_hand =
                     matches!(batch.binding, EventBinding::Moved { reveal: true, .. })
                         && *to == ZoneType::Hand
-                        && matches!(from, Some(ZoneType::Library) | None);
+                        && matches!(
+                            from,
+                            Some(ZoneType::Library | ZoneType::Graveyard) | None
+                        );
                 // Outside-game cards are revealed by their caller. A library
                 // card may already be public for this instruction (CR 701.20a).
                 let reveal_from_library = revealed_to_hand
