@@ -360,8 +360,8 @@ impl HistoryFold {
         self.compare_graveyard(&turn.graveyard_arrivals)?;
         equal(
             "turn.entered_this_turn",
-            &self.entered,
-            &turn.entered_this_turn,
+            self.entered.as_slice(),
+            turn.entered_this_turn.as_slice(),
         )?;
         let after_cleanup =
             self.step == Some(StepKind::Cleanup) && turn.turn_based_actions_complete;

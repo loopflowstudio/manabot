@@ -198,7 +198,9 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 let mut fork = root.fork().unwrap();
                 let records = &mut fork.fixture_game_mut().state.turn.entered_this_turn;
                 assert_eq!(records.len(), n);
-                records.retain(|_| keep);
+                if !keep {
+                    records.clear();
+                }
                 fork.scenario_refresh().unwrap();
                 points.push((label.into(), fork));
             }

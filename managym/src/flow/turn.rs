@@ -1,5 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
+use ecow::EcoVec;
+
 use crate::state::{
     ability::{
         AbilityKey, Actor, DayNight, Effect, HistoryTurn, KeywordAction, PlayerControlDuration,
@@ -468,10 +470,10 @@ pub struct TurnState {
     /// characteristics are read through the live object or its LKI
     /// (CR 603.10a), so a creature that died since still counts.
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
-        serialize_with = "crate::state::game_object::exact"
+        skip_serializing_if = "EcoVec::is_empty",
+        serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
-    pub entered_this_turn: Vec<(ObjectId, PlayerId)>,
+    pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -768,7 +770,7 @@ impl TurnState {
             combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
-            entered_this_turn: Vec::new(),
+            entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
             extra_turns: Vec::new(),

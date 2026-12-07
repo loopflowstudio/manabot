@@ -115,10 +115,10 @@ struct CanonicalTurn<'a> {
     )]
     graveyard_arrivals: Vec<(ObjectId, bool)>,
     #[serde(
-        skip_serializing_if = "Vec::is_empty",
+        skip_serializing_if = "<[_]>::is_empty",
         serialize_with = "crate::state::game_object::exact"
     )]
-    entered_this_turn: Vec<(ObjectId, PlayerId)>,
+    entered_this_turn: &'a [(ObjectId, PlayerId)],
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_triggers_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
@@ -184,7 +184,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
 
             history: turn.history,
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
-            entered_this_turn: turn.entered_this_turn.clone(),
+            entered_this_turn: &turn.entered_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             acquired_ability_triggers,
