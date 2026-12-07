@@ -4034,7 +4034,7 @@ fn world_war_hulk() -> CardDefinition {
                     )],
                 ),
             ],
-            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} You may cast the next red or green creature spell you cast this turn without paying its mana cost.\nII \u{2014} Put three +1/+1 counters on target creature you control.\nIII \u{2014} Double the power and toughness of target creature you control until end of turn. It gains trample until end of turn.".into(),
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} The next red or green creature spell you cast this turn can be cast without paying its mana cost.\nII \u{2014} Put three +1/+1 counters on target creature you control.\nIII \u{2014} Choose target creature you control. Until end of turn, double its power and toughness and it gains trample.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -5799,7 +5799,7 @@ fn klaw_sonic_subjugator() -> CardDefinition {
                     ),
                 ],
             }])],
-            text_box: "When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.".into(),
+            text_box: "Sonic Attack \u{2014} When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.".into(),
             ..Default::default()
         },
     )
@@ -5851,7 +5851,7 @@ fn cloak_and_dagger_entwined() -> CardDefinition {
                     max_mana_value: None,
                 },
             ])],
-            text_box: "Deathtouch, lifelink\nWhen Cloak and Dagger enter, choose target opponent and up to one target creature that player controls. That player reveals their hand. You may exile a nonland card from their hand or the chosen creature until Cloak and Dagger leave the battlefield.".into(),
+            text_box: "Deathtouch, lifelink\nWhen Cloak and Dagger enter, choose target opponent and up to one target creature they control. They reveal their hand. You may exile a nonland card from their hand or the chosen creature until Cloak and Dagger leave the battlefield.".into(),
             ..Default::default()
         },
     )
