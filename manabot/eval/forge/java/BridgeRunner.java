@@ -39,12 +39,12 @@ public final class BridgeRunner {
     private static final int VERSION = 1;
     private static final int MAX_LINE = 4 * 1024 * 1024;
     private static final int DECISION_TIMEOUT_MS = 30_000;
-    private static final int GAME_TIMEOUT_SECONDS = 120;
     private static final Gson JSON = new GsonBuilder().serializeNulls().create();
 
     record Hello(String type, int version, String token) {}
     record DeckCard(String name, int count) {}
-    record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
+    record Request(String type, long seed, int seat, List<List<DeckCard>> decks,
+                   String forge_mc, int game_timeout_seconds) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
                   List<PositionSerializer.Option> options, int min, int max) {}
     record Reply(String type, String action, List<Integer> choices, List<PositionSerializer.Ref> targets,
@@ -175,7 +175,8 @@ public final class BridgeRunner {
                 return;
             }
             if (!"game".equals(request.type()) || request.seat() < 0 || request.seat() > 1
-                    || request.decks().size() != 2 || !List.of("off", "on", "max").contains(request.forge_mc())) {
+                    || request.decks().size() != 2 || !List.of("off", "on", "max").contains(request.forge_mc())
+                    || request.game_timeout_seconds() < 1 || request.game_timeout_seconds() > 3600) {
                 throw new IOException("Invalid Forge game request");
             }
 
@@ -201,7 +202,7 @@ public final class BridgeRunner {
             try {
                 TimeLimitedCodeBlock.runWithTimeout(
                     () -> match.startGame(game, () -> opening.set(openingDeal(request, game))),
-                    GAME_TIMEOUT_SECONDS, TimeUnit.SECONDS
+                    request.game_timeout_seconds(), TimeUnit.SECONDS
                 );
             } catch (TimeoutException timeout) {
                 // Forge's interrupted thread need not have stopped. Do not reuse this worker.

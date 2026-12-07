@@ -3,18 +3,24 @@
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import partial
 import random
 from time import perf_counter
 
 from manabot.eval.forge.decks import ScheduledPair
-from manabot.eval.forge.protocol import SeatId
-from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
+from manabot.eval.forge.protocol import DEFAULT_GAME_SECONDS, SeatId
+from manabot.eval.forge.seats import (
+    EvaluationSeat,
+    NativeChoice,
+    TimedChoice,
+    heuristic_seat,
+    summarize_search,
+)
 from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds, match_offers
 from manabot.infra.confidence import wilson_interval
 from managym import Action, ActionSpaceEnum, AgentError, Env, GameSetup, Observation
 from managym._managym import _build_external_position
 
-MAX_GAME_SECONDS = 120
 U64_MASK = 2**64 - 1
 COMBAT = (ActionSpaceEnum.DECLARE_ATTACKER, ActionSpaceEnum.DECLARE_BLOCKER)
 
@@ -285,6 +291,7 @@ class ControlGame:
     outcome: str
     decisions: Decisions
     opening: str
+    search: list[TimedChoice]
 
     def receipt(self) -> dict:
         return {
@@ -293,6 +300,7 @@ class ControlGame:
             "seat": self.seat,
             "arm": self.arm,
             "outcome": self.outcome,
+            "opening": self.opening,
             "decisions": self.decisions.receipt(),
         }
 
@@ -305,19 +313,23 @@ def _game(
     deck_id: str,
     *,
     reconstruct: bool,
+    game_seconds: int,
 ) -> ControlGame:
     env = policy.env(seed & U64_MASK)
     obs, _ = env.reset(setup)
     opening = env.state_digest()
-    live = policy.open_game()
-    rebuilt = policy.open_game()
+    search: list[TimedChoice] = []
+    deadline = perf_counter() + game_seconds
+    live = partial(
+        policy.open_game(rows=None if reconstruct else search), deadline=deadline
+    )
+    rebuilt = partial(policy.open_game(rebuilt=True, rows=search), deadline=deadline)
     opponent = heuristic_seat()
     rng = random.Random(seed & U64_MASK)
     counts = Decisions()
     batch: dict[int, Declaration] = {}
     batch_at = None
     batch_seed = 0
-    deadline = perf_counter() + MAX_GAME_SECONDS
     while not obs.game_over and perf_counter() < deadline:
         if obs.agent.player_index == seat:
             sample_seed = rng.getrandbits(64)
@@ -365,18 +377,40 @@ def _game(
         outcome,
         counts,
         opening,
+        search,
     )
 
 
-def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict:
+def play_control(
+    pairs: Sequence[ScheduledPair],
+    policy: EvaluationSeat,
+    *,
+    game_seconds: int = DEFAULT_GAME_SECONDS,
+) -> dict:
     started = perf_counter()
     games: list[ControlGame] = []
     for pair in pairs:
-        for request in pair.games():
+        for request in pair.games(game_timeout_seconds=game_seconds):
             seed, seat = request.seed, request.seat
             setup = policy.setup(request, control=True)
-            live = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=False)
-            rebuilt = _game(policy, setup, seed, seat, pair.deck_id, reconstruct=True)
+            live = _game(
+                policy,
+                setup,
+                seed,
+                seat,
+                pair.deck_id,
+                reconstruct=False,
+                game_seconds=request.game_timeout_seconds,
+            )
+            rebuilt = _game(
+                policy,
+                setup,
+                seed,
+                seat,
+                pair.deck_id,
+                reconstruct=True,
+                game_seconds=request.game_timeout_seconds,
+            )
             if live.opening != rebuilt.opening:
                 raise RuntimeError(
                     f"control opening did not reproduce for {seed=} {seat=}"
@@ -397,6 +431,10 @@ def play_control(pairs: Sequence[ScheduledPair], policy: EvaluationSeat) -> dict
             "win_rate": points / terminal if terminal else None,
             "wilson_95_ci": wilson_interval(points, terminal) if terminal else None,
         }
+        if policy.search is not None:
+            arms[arm]["search"] = summarize_search(
+                [row for game in games if game.arm == arm for row in game.search]
+            )
     for game in games:
         counts.add(game.decisions)
 

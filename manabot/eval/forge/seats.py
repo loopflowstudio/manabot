@@ -1,21 +1,81 @@
 """Admit a policy once and seat it on native decisions in either referee."""
 
-from collections.abc import Callable
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
+from math import inf
 from pathlib import Path
+from time import perf_counter
+from typing import TYPE_CHECKING, Literal, Protocol
+
+import numpy as np
 
 from manabot.env.match import Match
-from manabot.eval.agent_loader import EvalTarget, select_device
+from manabot.eval.agent_loader import EvalTarget, resolve_eval_precision, select_device
 from manabot.eval.agents import Sampler, local_checkpoint_ref, policy_cache
 from manabot.eval.forge.protocol import GameRequest
 from manabot.eval.forge.translate import Choose
-from manabot.infra.config import MatchConfig
-from manabot.policy.game_input import decision_settings, game_input
+from manabot.infra.config import MatchConfig, ModelConfig
+from manabot.policy.checkpoint import read_metadata
+from manabot.policy.game_input import (
+    decision_settings,
+    game_input,
+    require_search_space,
+)
 from manabot.sim.heuristic import HEURISTIC_VERSION
-from managym import WORLD_SETUP, Env, GameSetup, Heuristic, Observation, PlayerConfig
+from manabot.sim.registration import EvalPrecision
+from manabot.sim.search.flat_mirror import SearchChoice
+from managym import (
+    WORLD_SETUP,
+    ActionEnum,
+    Env,
+    GameSetup,
+    Heuristic,
+    Observation,
+    PlayerConfig,
+    StackObjectKindEnum,
+)
+from managym.decision import DecisionFrame
 from managym.disclosure import DecklistDisclosure
+from managym.search import SearchError
 
-type NativeChoice = Callable[[Env, Observation, int], int]
+if TYPE_CHECKING:
+    from manabot.eval.search_benchmark import SearchArm
+
+SEARCH_SECONDS = 25.0
+type TimedChoice = tuple[SearchChoice, float]
+
+
+class NativeChoice(Protocol):
+    def __call__(
+        self, env: Env, observation: Observation, seed: int, /, *, deadline: float = inf
+    ) -> int: ...
+
+
+def summarize_search(rows: Sequence[TimedChoice]) -> dict:
+    skipped = Counter(
+        dict.fromkeys(("floor-skip", "opaque-stack", "delegated-payment"), 0)
+    )
+    skipped.update(choice.reason for choice, _ in rows if choice.skipped)
+    work = [choice for choice, _ in rows if not choice.skipped]
+    latency = [seconds for _, seconds in rows]
+    median, p95 = np.percentile(latency, [50, 95]).tolist() if latency else (None, None)
+    return {
+        "decisions": len(rows),
+        "searched": len(work),
+        "skipped": sum(skipped.values()),
+        "skipped_reasons": dict(skipped),
+        "commands": sum(choice.commands for choice in work),
+        "root_branches": sum(choice.root_branches for choice in work),
+        "truncated_decisions": sum(choice.truncated_decisions for choice in work),
+        "latency_seconds": {
+            "mean": sum(latency) / len(latency) if latency else None,
+            "median": median,
+            "p95": p95,
+        },
+    }
 
 
 def heuristic_seat() -> Choose:
@@ -34,16 +94,42 @@ class EvaluationSeat:
     decklists: DecklistDisclosure = "closed"
     sampler: Sampler | None = None
     device: EvalTarget | None = None
+    search: SearchArm | None = None
 
-    def open_game(self) -> NativeChoice:
-        if self.sampler is not None:
-            return self.sampler.choose_native
-        heuristic = heuristic_seat()
+    def open_game(
+        self, *, rebuilt: bool = False, rows: list[TimedChoice] | None = None
+    ) -> NativeChoice:
+        sampler = self.sampler
+        if self.search is not None:
+            assert sampler is not None
+            return _search_choice(sampler, self.search, rebuilt=rebuilt, rows=rows)
+        heuristic = heuristic_seat() if sampler is None else None
 
-        def choose(env: Env, observation: Observation, seed: int) -> int:
+        def choose(
+            env: Env, observation: Observation, seed: int, *, deadline: float = inf
+        ) -> int:
+            if sampler is not None:
+                return sampler.choose_native(env, observation, seed)
+            assert heuristic is not None
             return heuristic(env, observation)
 
         return choose
+
+    def warm(self, request: GameRequest, *, control: bool) -> None:
+        sampler = self.sampler
+        if sampler is None:
+            return
+        env = self.env(request.seed % 2**64)
+        obs, _ = env.reset(self.setup(request, control=control))
+        if self.search is None:
+            sampler.choose_native(env, obs, 0)
+            return
+        from manabot.eval.search_benchmark import predict_root
+
+        space = require_search_space(sampler.space)
+        predict_root(
+            sampler.policy.active, space.layout, obs, space.config.action_overflow
+        )
 
     def env(self, seed: int) -> Env:
         if self.sampler is None:
@@ -83,7 +169,7 @@ class EvaluationSeat:
             sampler.admit(config)
         return Match(config).to_rust()
 
-    def receipt(self) -> dict[str, str | bool | None]:
+    def receipt(self) -> dict:
         sampler = self.sampler
         settings = decision_settings(sampler.space) if sampler else None
         return {
@@ -95,6 +181,7 @@ class EvaluationSeat:
             "device": self.device,
             "precision": sampler.policy.key[1] if sampler else None,
             "compiled": sampler.policy.execution.compiled if sampler else None,
+            "search_arm": self.search.model_dump(mode="json") if self.search else None,
             "sampling": ("deterministic" if sampler.deterministic else "seeded-pcg64")
             if sampler
             else None,
@@ -102,13 +189,101 @@ class EvaluationSeat:
 
 
 def checkpoint_seat(
-    path: Path, *, deterministic: bool, decklists: DecklistDisclosure
+    path: Path,
+    *,
+    deterministic: bool,
+    decklists: DecklistDisclosure,
+    precision: EvalPrecision | Literal["auto"] = "auto",
+    search: SearchArm | None = None,
 ) -> EvaluationSeat:
     ref = local_checkpoint_ref(path)
     device = select_device(checkpoints=(ref.path,))
-    # Forge's socket deadline also applies to the first decision of a cold worker.
-    policy = policy_cache(device, capacity=1, compiled=False).forward(ref, "float32")
+    if precision == "auto":
+        metadata = read_metadata(ref.path)
+        precision = (
+            "float32"
+            if metadata.get("policy_input") == "scene"
+            else resolve_eval_precision(
+                device, ModelConfig.from_checkpoint(metadata["hypers"]["agent_hypers"])
+            )
+        )
+    policy = policy_cache(device, capacity=1, compiled=False).forward(ref, precision)
+    if search is not None:
+        require_search_space(policy.inputs.space)
+        if not policy.active.supports_search:
+            raise ValueError(
+                "search requires a signed-outcome checkpoint without belief inputs"
+            )
     sampler = Sampler(
         ref.key, policy, deterministic=deterministic, allow_deck_repetition=True
     )
-    return EvaluationSeat(decklists, sampler, device)
+    return EvaluationSeat(decklists, sampler, device, search)
+
+
+def _search_choice(
+    sampler: Sampler,
+    arm: SearchArm,
+    *,
+    rebuilt: bool,
+    rows: list[TimedChoice] | None,
+) -> NativeChoice:
+    # Keep Etude scheduling and training imports off raw play and CLI help.
+    from manabot.eval.search_benchmark import (
+        SearchDeadline,
+        check_deadline,
+        decision_context,
+        flat_mirror_choice,
+        predict_root,
+    )
+
+    evaluator = sampler.policy.active
+    space = require_search_space(sampler.space)
+    layout = space.layout
+    overflow = space.config.action_overflow
+    threads = arm.positive_int("threads", 1)
+
+    def choose(env: Env, obs: Observation, seed: int, *, deadline: float = inf) -> int:
+        started = perf_counter()
+        choice = at_root(env, obs, seed, min(deadline, started + SEARCH_SECONDS))
+        if rows is not None:
+            rows.append((choice, perf_counter() - started))
+        return choice.action
+
+    def at_root(env: Env, obs: Observation, seed: int, deadline: float) -> SearchChoice:
+        actions = obs.action_space.actions
+        if len(actions) > space.config.max_actions:
+            return SearchChoice(
+                sampler.choose_native(env, obs, seed), "action-overflow", skipped=True
+            )
+        prior, _ = predict_root(evaluator, layout, obs, overflow)
+
+        def skip(reason: str) -> SearchChoice:
+            slot = sampler.sample(np.log(prior), np.ones(len(prior), dtype=bool), seed)
+            return SearchChoice(slot, reason, skipped=True)
+
+        if all(
+            a.action_type in (ActionEnum.TAP_FOR_COST, ActionEnum.PAY_COST)
+            and not a.announces_x
+            and not a.pays_directly
+            for a in actions
+        ):
+            return skip("delegated-payment")
+        if rebuilt and any(
+            s.kind != StackObjectKindEnum.SPELL for s in obs.stack_objects
+        ):
+            return skip("opaque-stack")
+        try:
+            check_deadline(deadline)
+            frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+            context = decision_context(
+                env, frame, evaluator, layout, prior, seed, deadline, overflow, threads
+            )
+            choice = flat_mirror_choice(context, arm)
+            check_deadline(deadline)
+        except SearchDeadline:
+            return skip("search-timeout")
+        except SearchError as error:
+            return skip(f"search-unavailable:{error.reason}")
+        return choice
+
+    return choose

@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, TypeAdapter
 
 MAX_LINE = 4 * 1024 * 1024
+DEFAULT_GAME_SECONDS = 120  # The wire default for direct bridge callers.
+MAX_GAME_SECONDS = 3600
 SeatId = Literal[0, 1]
 ForgeMC = Literal["off", "on", "max"]
 
@@ -32,6 +34,9 @@ class GameRequest(Wire):
     seat: SeatId
     decks: tuple[list[DeckCard], list[DeckCard]]
     forge_mc: ForgeMC = "off"
+    game_timeout_seconds: Annotated[int, Field(ge=1, le=MAX_GAME_SECONDS)] = (
+        DEFAULT_GAME_SECONDS
+    )
 
 
 class Ref(Wire):

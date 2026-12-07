@@ -1845,7 +1845,9 @@ Forge card catalog.
 An unmatched choice counts as a disagreement. A failed projection is outside
 that denominator. Both use the live policy to continue and appear in
 `decisions.live_only`, as do standalone payment or targeting continuations
-without a Forge prompt.
+without a Forge prompt. When measuring search, the rebuilt arm's search tally
+covers projected decisions only. Its elapsed time also includes the live
+choices used for action agreement and as fallback when projection fails.
 
 ### Fidelity metrics and limits
 
@@ -1873,11 +1875,7 @@ without a Forge prompt.
   match referee, not a rules oracle. The harness supports single games with
   swapped seats, not sideboarding or Etude replay storage.
 
-### Search benchmark (planned)
-
-The options and receipt fields below describe the benchmark extension, not
-the Foundations pilot. The extension adds `flat_mirror` search and two more
-deck suites to the Forge runner and its reconstruction control.
+### Search benchmark
 
 To search over determinized worlds, use a checkpoint that supports search
 with `--search flat_mirror --decklists open`. Measure search lift against
@@ -1902,7 +1900,7 @@ one run do not establish opening-deal equality across different arms.
 
 | Option | Meaning |
 | --- | --- |
-| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` and `tla-trophies` sample distinct held-out human mains from the pinned FDN and TLA corpora. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out non-basics and 17 proportional basic lands. |
+| `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` and `tla-trophies` sample distinct held-out human mains from the pinned FDN and TLA corpora. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out spells and 17 basic lands apportioned by mana requirements. |
 | `--precision` | `auto` (the checkpoint's recommended evaluation precision), `float32`, or `bf16`. |
 | `--search` | `none` (default) or `flat_mirror`. Search requires a compatible checkpoint and open decklists, and does not accept `--deterministic`. |
 | `--search-budget` | Rollout budget per searched decision (default `96`). |
@@ -1912,8 +1910,10 @@ one run do not establish opening-deal equality across different arms.
 | `--game-seconds` | Per-game wall-clock limit in Forge and the native control (default `600`, valid range `1..3600`). The Foundations pilot used `120` seconds. Report timeout counts next to win rates. |
 
 The search arm uses `gate="floor"`, `root_floor=0.01` and a 25-second
-decision deadline, below Forge's 30-second socket timeout. If search is skipped
-or fails, the seat samples from the root prior without delegating to Forge AI.
+deadline, shared across all native sub-decisions of a Forge prompt and
+below Forge's 30-second socket timeout. The floor gate takes the highest-prior
+action when only one clears the floor. Other eligibility skips and search
+failures use the raw policy without delegating to Forge AI.
 `search.skipped_reasons` distinguishes prior gates (`floor-skip` and
 `single-retained`), `opaque-stack`, `delegated-payment`, `action-overflow`,
 `search-timeout` and `search-unavailable:<reason>`.
@@ -1936,7 +1936,7 @@ An illustrative search receipt, not a benchmark result:
   "search_arm": {
     "algorithm": "flat_mirror",
     "budget": 96,
-    "params": {"depth": 12, "beta": 0.02, "gate": "floor", "root_floor": 0.01}
+    "params": {"depth": 12, "beta": 0.02, "threads": 1}
   },
   "search": {
     "decisions": 118,

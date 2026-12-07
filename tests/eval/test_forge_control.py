@@ -31,7 +31,9 @@ def test_control_keeps_combat_batches_without_launching_forge(tmp_path, monkeypa
     assert any("ChooseTarget" in reason for reason in decisions["live_only"])
     assert not any("Declare" in reason for reason in decisions["live_only"])
     assert decisions["changed_inputs"]["recent_events"] > 0
-    assert "opening" not in receipt["legs"][0]
+    assert receipt["legs"][0]["opening"] == receipt["legs"][1]["opening"]
+    assert receipt["legs"][2]["opening"] == receipt["legs"][3]["opening"]
+    assert receipt["game_seconds"] == 600
     assert not path.with_suffix(".forge.log").exists()
 
 

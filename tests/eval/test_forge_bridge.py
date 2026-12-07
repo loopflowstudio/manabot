@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 import sys
 import tarfile
+from time import sleep
 
+from pydantic import ValidationError
 import pytest
 
 from manabot.eval.forge import bridge
@@ -14,6 +16,41 @@ from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import MAX_LINE, Decision, GameRequest, Reply
 from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import _extract, launch_files
+
+
+def test_game_clock_is_on_the_wire_and_bounded() -> None:
+    deck = smoke_fdn_deck()
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck))
+    assert json.loads(request.model_dump_json())["game_timeout_seconds"] == 120
+    assert (
+        GameRequest(
+            seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=600
+        ).game_timeout_seconds
+        == 600
+    )
+    for bad in (0, 3601, "600", True):
+        with pytest.raises(ValidationError, match="game_timeout_seconds"):
+            GameRequest(seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=bad)
+
+
+def test_forge_scores_a_game_timeout_before_its_decision_timeout(
+    tmp_path: Path,
+) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    def respond(_prompt: Decision) -> Reply:
+        sleep(1.1)
+        return Reply(action="keep")
+
+    deck = smoke_fdn_deck()
+    request = GameRequest(seed=42, seat=0, decks=(deck, deck), game_timeout_seconds=1)
+    with forge_worker(tmp_path / "clock.log") as play:
+        assert play(request, respond).outcome == "timeout_draw"
+        with pytest.raises(BridgeError, match="cannot be reused"):
+            play(request, respond)
 
 
 @pytest.mark.parametrize(

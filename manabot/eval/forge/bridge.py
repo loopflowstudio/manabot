@@ -28,8 +28,7 @@ from manabot.eval.forge.protocol import (
 from manabot.eval.forge.setup import bridge_command, launch_files
 
 STARTUP_SECONDS = 60
-# Forge scores at 120s. A larger transport limit leaves room for the terminal message.
-RESULT_SECONDS = 125
+RESULT_GRACE_SECONDS = 5
 DECISION_SECONDS = 30
 
 
@@ -113,7 +112,11 @@ def forge_worker(
                             "Forge worker cannot be reused after a timeout or failed game"
                         )
                     usable = False
-                    deadline = time.monotonic() + RESULT_SECONDS
+                    deadline = (
+                        time.monotonic()
+                        + request.game_timeout_seconds
+                        + RESULT_GRACE_SECONDS
+                    )
                     conn.settimeout(DECISION_SECONDS)
                     _send(conn, request)
                     while (remaining := deadline - time.monotonic()) > 0:
