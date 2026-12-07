@@ -211,6 +211,15 @@ show mana value 0 with no cost clause. Drogskol Armaments shows mana value 2 on
 the stack and no mana cost on its definition. Exude Toxin shows `{X}{B}{B}` on
 the stack because the bound definition is Scavenger Regent.
 
+A permanent's `power_up_activations` counts how many power-up abilities have
+been activated on that permanent, even while a limit increase (such as Wonder
+Man, Hollywood Hero) leaves the ability unexhausted: after one activation,
+`permanent.used_abilities` is still `[]` and `permanent.exhausted_abilities` is
+`0`, while `permanent.power_up_activations` reads `1` (and `2` after a second).
+Observation JSON and Academy's `LegacyPermanentView` omit `power_up_activations`
+when zero, `text_observation` renders `power-up abilities activated N` when
+non-zero, and frozen v11 policy columns stay unchanged.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield
@@ -2524,6 +2533,9 @@ Effect::until_end_of_turn(
 StaticAbility::BlockRestriction(BlockRestriction::CantBlock(
     CardPredicate::excluding(CardPredicate::keyword(Keyword::Flying)),
 ))
+
+// Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
+StaticAbility::restriction(StaticScope::This, Restriction::MinBlockers(3))
 ```
 
 In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
@@ -2532,12 +2544,20 @@ reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
 block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
-`CantBlock` chip, and is rejected only against nonflying attackers.
+`CantBlock` chip, and is rejected only against nonflying attackers. Relentless
+X-ATM092 requires at least three blockers in combat and reports
+`PermanentRestriction::MinBlockers` (`"min_blockers"`, `amount: Some(3)`) in
+`permanent_details` (shown as Academy's `Can't be blocked except by 3 or more
+creatures` / `3+ blockers` chip); Observation, `text_observation`, and Scene
+carry `Restriction::MinBlockers(n)` through the card's printed definition for
+statics and through the active continuous-effect record for duration-limited
+effects, with no derived `min_blockers` field.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `StaticAbility::restriction(scope, Restriction::CantBlock)` (or `StaticRestriction { ..., unless: Some(...) }`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `Modification::Restriction(Restriction::CantBlock)` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
+| Minimum blocker count ("can't be blocked except by N or more creatures") | `StaticAbility::restriction(scope, Restriction::MinBlockers(n))` or `Modification::Restriction(Restriction::MinBlockers(n))` | Enforced in combat (`min_blockers_on`); `permanent_details` emits `PermanentRestriction::MinBlockers` with `amount: Some(n)` (`source: None` for own static, source name for external statics or effects), while Observation, `text_observation`, and Scene expose static rules via the definition and continuous rules via the active effect record. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects empty `CardPredicate::default()` in both
@@ -3332,10 +3352,13 @@ single attention token):
   damage, combat state, `face_down`, stack/spell metadata (`stack_depth`,
   `is_copy`, `from_prepared`, `kicked`, `x`), `summoning_sick`, `is_token`, and
   `exhausted_abilities`. Native projection skips card-frame extraction and
-  packs only these 20 columns; battlefield permanents still carry
-  effective-characteristics and counter programs (so an animated or earthbent
-  land reads as a creature with its granted keywords, and counters such as
-  `+1/+1` or loyalty are preserved).
+  packs only these 20 columns; battlefield permanents still carry runtime
+  programs for counters, counters put this turn, `entered_this_turn` (when true),
+  `power_up_activations` with the activation count (when non-zero), and
+  effective characteristics (so an animated or earthbent land reads as a
+  creature with its granted keywords, counters such as `+1/+1` or loyalty are
+  preserved, and permanents with recent entry or power-up activations remain
+  distinguishable without adding node columns).
 - **Card frames (`card_frames=True`, 47 columns):** populates `power` and
   `toughness` across all visible zones and appends 27 explicit frame columns —
   `mana_value`, `plus_one_counters`, `outside`, all nine card types,
@@ -3379,9 +3402,15 @@ available Lessons visible before casting. Taking a Lesson moves one copy to
 hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
-Effects hold text for abilities, continuous rules, and resolving instructions.
-The turn node holds the game clock (turn, phase, step, step after passes, and
-remaining count).
+Effects hold text for abilities, continuous rules (including `Harnessed`,
+`NextCreatureCastFlash`, `CantActivatePowerUp`, and continuous `MinBlockers`),
+and resolving instructions, linked to their subject permanent or player by
+`Affects` edges. The turn node holds the game clock (turn, phase, step, step
+after passes, and remaining count) and carries the active `day_night` program
+(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding these
+runtime facts as node programs leaves both the 20-column and 47-column layouts
+unchanged so 0.3.x Scene checkpoints keep loading, giving newly added program
+words a zero embedding while preserving existing weights.
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
