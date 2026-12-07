@@ -6133,3 +6133,18 @@ fn thor_odinson_double_prowess_gives_plus_two_for_one_noncreature_spell() {
     settle(&mut s);
     assert_eq!(pt(&s, thor), (6, 6));
 }
+
+/// Night Nurse returns a permanent card that went to the graveyard this turn;
+/// a lone legal target is chosen automatically.
+#[test]
+fn night_nurse_returns_a_permanent_card_put_into_the_graveyard_this_turn() {
+    use crate::support::play::{enter_and_settle, move_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Night Nurse, Healer of Heroes", "Hill Giant"]);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_and_settle(&mut s, giant, ZoneType::Graveyard);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    enter_and_settle(&mut s, "Night Nurse, Healer of Heroes");
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
