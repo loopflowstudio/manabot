@@ -2,7 +2,8 @@
 
 This preliminary pilot asks whether Manabot can play a useful external strength
 test against Forge's stock AI without giving the referee too many decisions on
-Manabot's behalf. The working expectation is that the FDN champion scores above
+Manabot's behalf. The off-host pilot did not start, so there is no strength
+estimate yet. The working expectation is that the FDN champion scores above
 `native-v4`, and that the native reconstruction control shows a smaller gap
 than the gap between seats in Forge. Results from a single checkpoint and one
 deck format would not establish a general strength ranking.
@@ -28,4 +29,26 @@ deck format would not establish a general strength ranking.
   and job declaration live in
   [`forge_external_eval_pilot.py`](../forge_external_eval_pilot.py).
 
-No scored pilot results yet.
+## What the fixtures show
+
+Both engines recognized the cards in all 1,655 held-out trophy mains. The
+four-game heuristic smoke kept the same 1–3 outcome after eliminating five
+false combat fallbacks. On one held-out deck the champion split two Forge
+games, with zero translation errors and nine counted fallbacks in 121 prompts
+after excluding empty priority windows.
+Four were trigger-target choices, three were trigger orders, and two were
+combat-damage assignments. Forge also made 15 mana payments on the champion's
+behalf. In the native control on that deck, 152 of 154 projected choices
+agreed. The rebuilt seat used live policy for 21 decisions, including 14
+payment continuations and four hidden stack sources. Both control arms lost
+both games. These are wiring checks, not pilot win rates.
+
+## Off-host admission
+
+The protocol was frozen at `f7ea77527a`. On December 7 UTC, RunPod preflight
+failed because the Etude controller could not access the provider key. Colab
+L4 (`39a3d5f0b58d`) and two-slot G4 (`c1c4115d5963`) returned HTTP 503 for
+capacity at assignment. The existing shared G4 was quoted at $0.27 for the
+run, but filled before admission (`29031317e642`). None of the launches acquired
+a new machine or started a job. No rental cost or pilot outcomes were recorded.
+Resume the same frozen protocol when an off-host slot is available.
