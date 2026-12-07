@@ -10379,6 +10379,8 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, card);
         choose_mode(&mut s, x);
+        // Mode 0 searches the graveyard only; mode 1 the library, then the graveyard.
+        choose_mode(&mut s, usize::from(buried == 0));
         resolve_top(&mut s);
         if s.action_space().kind == ActionSpaceKind::LookAndSelect {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -10955,4 +10957,48 @@ fn taskmaster_copies_a_graveyard_creature_card_with_replaced_types() {
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(observed(&s, taskmaster).characteristics.power, 3);
+}
+
+/// Secret Invasion exiles another creature and turns the enchanted creature
+/// into a copy of it; neither the enchanted creature nor the Aura's absence
+/// leaves either effect behind (CR 610.3a, 611.2b).
+#[test]
+fn secret_invasion_copies_the_exiled_creature_and_cannot_target_the_enchanted_one() {
+    use crate::support::{game::move_card, inspect::now, play::cast};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Secret Invasion", "Gray Ogre", "Absorbing Man"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let man = s.force_permanent_on_battlefield(1, "Absorbing Man");
+    let aura = cast(&mut s, "Secret Invasion");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(ogre)));
+    assert!(offered.contains(&Target::Permanent(man)));
+    assert!(s.choose_target(Target::Permanent(man)));
+    resolve_top(&mut s);
+    assert_eq!(observed(&s, ogre).characteristics.name, "Absorbing Man");
+    assert_eq!(s.game().characteristics(ogre).power, 4);
+    let aura_now = now(&s, aura);
+    move_card(&mut s, aura_now, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(observed(&s, ogre).characteristics.name, "Gray Ogre");
+}
+
+/// Super-Soldier Serum: +2/+2, first strike, vigilance, legendary Soldier.
+#[test]
+fn super_soldier_serum_grants_its_bonuses_and_legendary_soldier() {
+    use crate::support::{inspect::keywords, play::cast};
+    let mut s = five_color_setup(&["Super-Soldier Serum", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Super-Soldier Serum");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let seen = observed(&s, ogre);
+    assert_eq!((seen.characteristics.power, seen.characteristics.toughness), (4, 4));
+    assert!(seen.characteristics.is_legendary);
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(keywords(&s, ogre).has(Keyword::Vigilance));
 }

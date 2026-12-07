@@ -980,6 +980,7 @@ impl Game {
             TargetRelation::DistinctFromEarlier => {
                 others.all(|(other, chosen)| other >= clause || chosen != target)
             }
+            TargetRelation::OtherThanHost => true,
             TargetRelation::AttachedToEarlier(host) => others
                 .filter(|(other, _)| *other == host)
                 .any(|(_, chosen)| self.target_attached_to(target, chosen)),
@@ -1046,7 +1047,7 @@ impl Game {
                             | TargetRelation::SameControllerAs(host)
                             | TargetRelation::OwnedByEarlier(host),
                         ) => host == clause,
-                        None => false,
+                        Some(TargetRelation::OtherThanHost) | None => false,
                     }
             })
             .all(|(index, later)| {

@@ -5632,6 +5632,11 @@ impl Game {
             {
                 return false;
             }
+            if requirement.relation == Some(crate::state::ability::TargetRelation::OtherThanHost)
+                && self.target_is_sources_host(target, source)
+            {
+                return false;
+            }
             if requirement.max_mana_value.is_some() || requirement.exact_mana_value.is_some() {
                 let mana_value = match target {
                     Target::Permanent(_)
@@ -5666,6 +5671,21 @@ impl Game {
             }
             true
         }
+    }
+
+    /// Whether `target` is the permanent `source` is attached to now.
+    fn target_is_sources_host(&self, target: Target, source: Option<AbilitySource>) -> bool {
+        let (Target::Permanent(target), Some(source)) = (target, source) else {
+            return false;
+        };
+        let host = self
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .find(|permanent| permanent.object == source.object())
+            .and_then(|permanent| permanent.attached_object());
+        host.is_some() && host == self.permanent_object(target)
     }
 
     fn target_is_source(

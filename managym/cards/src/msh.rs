@@ -5,7 +5,7 @@ use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
-        EntryCounters, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        EntryCounters, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector,
         PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
         TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
         TurnStep, WhenKicked, Whose,
@@ -33,6 +33,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_masters_of_evil(),
         absorbing_man(),
         taskmaster_mercenary_mimic(),
+        secret_invasion(),
+        super_soldier_serum(),
         the_wondrous_wasp(),
         thunderbolts_conspiracy(),
         iron_man_armor(),
@@ -8693,4 +8695,105 @@ fn taskmaster_mercenary_mimic() -> CardDefinition {
         ],
     )];
     card
+}
+
+fn secret_invasion() -> CardDefinition {
+    CardDefinition {
+        key: "msh.secret_invasion",
+        scryfall_id: "97728b94-7807-45d8-9048-996ece5447e1",
+        printed: PrintedCharacteristics {
+            name: "Secret Invasion".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature_you_control())],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    relation: Some(TargetRelation::OtherThanHost),
+                    ..TargetRequirement::up_to(1, TargetSpec::creature())
+                },
+                effects: vec![
+                    Effect::Remember {
+                        what: ObjectSelector::ClauseTarget(0),
+                    },
+                    Effect::exile_linked(
+                        ObjectSelector::ClauseTarget(0),
+                        LinkedExile::UntilSourceLeaves,
+                    ),
+                    Effect::BecomeCopy {
+                        what: ObjectSelector::Attached,
+                        of: ObjectSelector::Remembered,
+                        exceptions: Vec::new(),
+                        retain_ability: false,
+                        duration: Some(EffectDuration::WhileSourceOnBattlefield),
+                    },
+                ],
+            }])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::GrantStatic(Box::new(StaticAbility::Ward(
+                    PaymentCost::Mana(ManaCost::parse("{2}")),
+                )))],
+            )],
+            text_box: "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_soldier_serum() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_soldier_serum",
+        scryfall_id: "845b0be1-4f85-4a8c-8205-dc85c8cf9a61",
+        printed: PrintedCharacteristics {
+            name: "Super-Soldier Serum".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::Attached,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        max: TargetRequirement::ANY_NUMBER,
+                        ..TargetRequirement::one(TargetSpec::permanent_you_control(
+                            CardPredicate::subtype("Equipment"),
+                        ))
+                    },
+                    effects: vec![Effect::Attach {
+                        attachment: ObjectSelector::ClauseTarget(0),
+                        what: ObjectSelector::Attached,
+                        optional: false,
+                    }],
+                }]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::FirstStrike,
+                        Keyword::Vigilance,
+                    ])),
+                    Modification::Legendary,
+                    Modification::AddSubtypes(vec!["Soldier".into()]),
+                ],
+            )],
+            text_box: "Enchant creature\nEnchanted creature gets +2/+2, has first strike and vigilance, and is a legendary Soldier in addition to its other types.\nWhenever enchanted creature attacks or blocks, attach any number of target Equipment you control to it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
