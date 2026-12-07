@@ -3,9 +3,8 @@
 
 use super::layout_bindings::ObservationLayout;
 use super::observation_batch::ObservationBatch;
-use crate::policy_input::{
-    Admission, FloatSlab, Options, Projection, ProjectionConfig, RecordVocabulary,
-};
+use crate::policy_input::{Admission, Options, Projection, ProjectionConfig, RecordVocabulary};
+use crate::{FloatSlab, Slabs};
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 use std::collections::BTreeMap;
 use std::ffi::{c_int, c_void};
@@ -226,13 +225,18 @@ impl PolicyInput {
                 prepared
             })
             .map_err(PyValueError::new_err)?;
+        let Slabs {
+            arrays,
+            floats,
+            indexes,
+            masks,
+        } = out.slabs;
         let slabs = [
-            Py::new(py, PreparedBuffer(Slab::AlignedFloats(out.floats)))?,
-            Py::new(py, PreparedBuffer(Slab::Indexes(out.indexes)))?,
-            Py::new(py, PreparedBuffer(Slab::Masks(out.masks)))?,
+            Py::new(py, PreparedBuffer(Slab::AlignedFloats(floats)))?,
+            Py::new(py, PreparedBuffer(Slab::Indexes(indexes)))?,
+            Py::new(py, PreparedBuffer(Slab::Masks(masks)))?,
         ];
-        let arrays = out
-            .arrays
+        let arrays = arrays
             .into_iter()
             .map(|a| (a.name, a.dtype, a.start, a.shape))
             .collect();

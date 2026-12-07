@@ -7,9 +7,10 @@ mod execution;
 mod instructions;
 mod nodes;
 mod objects;
-#[cfg(feature = "python")]
 pub(crate) mod packed;
+pub(crate) mod prepare;
 mod replacements;
+pub(crate) mod slabs;
 #[cfg(test)]
 pub(crate) mod tests;
 mod words;

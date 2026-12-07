@@ -9,10 +9,10 @@ mod tests;
 use super::{
     admission::{Admission, RecordVocabulary},
     readings::{Readings, Scales},
-    slabs::{FloatSlab, Prepared},
     Field, Table,
 };
 use crate::agent::observation_layout::ArrayLayout;
+use crate::{FloatSlab, Slabs};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -229,24 +229,42 @@ impl Projection {
         };
         let mut out = Prepared {
             legal_support: true,
-            floats: batch.float_slab(),
+            slabs: Slabs {
+                floats: batch.float_slab(),
+                ..Slabs::default()
+            },
             ..Prepared::default()
         };
-        let valid = batch.objects(&mut out)?;
-        batch.knowledge(&mut out)?;
-        batch.relations(&mut out)?;
+        let valid = batch.objects(&mut out.slabs)?;
+        batch.knowledge(&mut out.slabs)?;
+        batch.relations(&mut out.slabs)?;
         batch.actions(&mut out)?;
         batch.facts(&mut out)?;
         batch.effects(&mut out)?;
         if self.history {
-            batch.events(&mut out)?;
+            batch.events(&mut out.slabs)?;
         }
-        batch.attention(&mut out, valid)?;
+        batch.attention(&mut out.slabs, valid)?;
         if options.select_programs && admission.has_definitions() {
             out.definitions = Some(batch.definitions.into_iter().collect());
         }
         Ok(out)
     }
+}
+
+#[derive(Default)]
+pub(crate) struct Prepared {
+    pub slabs: Slabs,
+    pub fact_lengths: Vec<usize>,
+    pub effect_lengths: Vec<usize>,
+    pub definitions: Option<Vec<i64>>,
+    pub legal_support: bool,
+}
+
+fn schedule(out: &mut Slabs, name: &str, tokens: usize, sequences: usize) {
+    out.index(format!("{name}/gather"), &[tokens], 0);
+    out.index(format!("{name}/unpack"), &[tokens], 0);
+    out.index(format!("{name}/restore"), &[sequences], 0);
 }
 
 impl<'a> Batch<'a> {

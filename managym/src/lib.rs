@@ -34,7 +34,15 @@ pub use agent::env::Env;
 pub use flow::game::Game;
 #[cfg(feature = "python")]
 #[doc(hidden)]
-pub use scene::packed::PackedScenes;
+pub use scene::packed::{PackedScenes, SceneTable};
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use scene::prepare::{
+    Encoder as SceneEncoder, PreparedScene, SceneCatalog, ScenePreparer, SceneReading,
+};
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub use scene::slabs::{FloatSlab, Slabs};
 #[cfg(feature = "python")]
 #[doc(hidden)]
 pub use scene::{Scene, SceneReadError};
