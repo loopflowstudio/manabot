@@ -114,3 +114,52 @@ fn terror_of_mount_velus_grants_no_extra_damage_steps_to_a_double_striker() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 10);
 }
+
+/// Nyxbloom Ancient triples a land's mana and a mana creature's mana alike.
+#[test]
+fn nyxbloom_ancient_triples_land_and_creature_mana() {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Llanowar Elves", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(0, "Nyxbloom Ancient");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    clear_summoning_sickness(&mut s, elves);
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGG"));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elves),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("GGGGGG"));
+}
+
+/// An opponent's Nyxbloom Ancient does not triple your mana.
+#[test]
+fn nyxbloom_ancient_only_triples_its_controllers_mana() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::choose;
+    use managym::agent::action::Action;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Nyxbloom Ancient", "Forest"]);
+    for permanent in s.game_mut().state.permanents.iter_mut().flatten() {
+        permanent.tapped = true;
+    }
+    s.force_permanent_on_battlefield(1, "Nyxbloom Ancient");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == forest),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+}

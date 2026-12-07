@@ -2937,6 +2937,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
             TriggeredManaOutput::Fixed(_) => "TriggeredManaOutput::Fixed",
             TriggeredManaOutput::FixedIfProduced { .. } => "TriggeredManaOutput::FixedIfProduced",
             TriggeredManaOutput::OneProducedType => "TriggeredManaOutput::OneProducedType",
+            TriggeredManaOutput::ProducedAgain(_) => "TriggeredManaOutput::ProducedAgain",
         }
     }
     for (who, actor) in [
@@ -2950,6 +2951,7 @@ fn every_triggered_mana_output_and_actor_reaches_the_learning_tokens() {
                 mana: Mana::parse("C"),
             },
             TriggeredManaOutput::OneProducedType,
+            TriggeredManaOutput::ProducedAgain(2),
         ] {
             let definition = ObjectDefinition::face(PrintedCharacteristics {
                 name: "Gray Ogre".into(),
