@@ -177,7 +177,7 @@ impl Game {
                 && (self.state.permanents[id]
                     .as_ref()
                     .is_some_and(|permanent| permanent.tapped)
-                    || self.can_activate_mana_ability(player, id, 0))
+                    || self.can_tap_for_mana(player, id))
         })
     }
 

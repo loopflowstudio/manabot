@@ -1745,7 +1745,6 @@ fn web_slinging_follows_normal_timing() {
 /// Release notes: the returned creature is tapped when costs are paid, so a
 /// mana creature tapped for the web-slinging cost can be the one returned.
 #[test]
-#[ignore = "372098: castability requires an already-tapped creature"]
 fn web_slinging_taps_a_mana_creature_then_returns_it() {
     use crate::support::{
         game::force_new_card_in_hand,

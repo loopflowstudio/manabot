@@ -4395,6 +4395,17 @@ impl Game {
         result
     }
 
+    /// Whether `permanent` offers any mana ability to `player` right now.
+    pub(crate) fn can_tap_for_mana(&self, player: PlayerId, permanent: PermanentId) -> bool {
+        self.payment_model(player, None)
+            .sources
+            .iter()
+            .any(|source| {
+                source.permanent == permanent
+                    && (source.fixed.is_some() || !source.abilities.is_empty())
+            })
+    }
+
     pub(crate) fn can_activate_mana_ability(
         &self,
         player: PlayerId,
