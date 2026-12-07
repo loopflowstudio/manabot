@@ -13,7 +13,7 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![druid_of_the_cowl(), heroic_intervention(), fatal_push()]
+    vec![druid_of_the_cowl(), heroic_intervention(), fatal_push(), sram_senior_edificer()]
 }
 
 fn heroic_intervention() -> CardDefinition {
@@ -92,6 +92,41 @@ fn fatal_push() -> CardDefinition {
                 ]),
                 then: vec![Effect::destroy(target())],
                 otherwise: vec![],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sram_senior_edificer() -> CardDefinition {
+    use managym_state::{
+        ability::{Ability, TriggerCondition},
+        predicate::CardPredicate,
+    };
+    let text_box = "Whenever you cast an Aura, Equipment, or Vehicle spell, draw a card.";
+    CardDefinition {
+        key: "aer.sram_senior_edificer",
+        scryfall_id: "1b323e2c-59dd-4d70-9a48-b10f807bb818",
+        printed: PrintedCharacteristics {
+            name: "Sram, Senior Edificer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Dwarf".into(), "Advisor".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate {
+                        subtypes_any: vec!["Aura".into(), "Equipment".into(), "Vehicle".into()],
+                        ..Default::default()
+                    },
+                ),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

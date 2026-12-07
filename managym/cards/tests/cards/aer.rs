@@ -118,3 +118,24 @@ fn fatal_push_spares_mana_value_three_without_revolt_and_kills_it_with() {
 fn fatal_push_with_revolt_still_spares_mana_value_five_or_more() {
     assert_eq!(push_into("Siege Wurm", true), Some(ZoneType::Battlefield));
 }
+
+/// Sram draws for each Aura, Equipment or Vehicle spell its controller
+/// casts, and for nothing else.
+#[test]
+fn sram_draws_for_aura_equipment_and_vehicle_spells_only() {
+    use crate::support::{inspect::hand, play::cast};
+    for (spell, draws) in [
+        ("Swiftfoot Boots", 1),
+        ("Pacifism", 1),
+        ("Cultivator's Caravan", 1),
+        ("Gray Ogre", 0),
+    ] {
+        let mut s = five_color_setup(&["Sram, Senior Edificer", spell, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Sram, Senior Edificer");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let before = hand(&s, 0).len();
+        cast(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + draws, "{spell}");
+    }
+}

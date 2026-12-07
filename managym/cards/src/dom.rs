@@ -21,6 +21,8 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         tempest_djinn(),
+        danitha_capashen_paragon(),
+        traxos_scourge_of_kroog(),
         tetsuko_umezawa_fugitive(),
         knight_of_malice(),
         knight_of_grace(),
@@ -393,6 +395,80 @@ fn tetsuko_umezawa_fugitive() -> CardDefinition {
             })],
             text_box: "Creatures you control with power or toughness 1 or less can't be blocked."
                 .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn danitha_capashen_paragon() -> CardDefinition {
+    use managym_state::cost_modification::{CostModification, CostSubject};
+    let text_box = "First strike, vigilance, lifelink\nAura and Equipment spells you cast cost {1} less to cast.";
+    CardDefinition {
+        key: "dom.danitha_capashen_paragon",
+        scryfall_id: "b2a2b53c-0bf2-4d3d-91c2-57a484ae4f6b",
+        printed: PrintedCharacteristics {
+            name: "Danitha Capashen, Paragon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike, Keyword::Vigilance, Keyword::Lifelink]),
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    subtypes_any: vec!["Aura".into(), "Equipment".into()],
+                    ..Default::default()
+                }),
+                1,
+            )
+            .into()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn traxos_scourge_of_kroog() -> CardDefinition {
+    use managym_state::{ability::TriggerCondition, card::ReplacementEffect};
+    let text_box = "Trample\nTraxos, Scourge of Kroog enters tapped and doesn't untap during your untap step.\nWhenever you cast a historic spell, untap Traxos. (Artifacts, legendaries, and Sagas are historic.)";
+    let historic = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate {
+                supertype: Some("Legendary".into()),
+                ..Default::default()
+            },
+            CardPredicate::subtype("Saga"),
+        ],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "dom.traxos_scourge_of_kroog",
+        scryfall_id: "dab80216-3df7-4e4f-8732-16dd6cac6bcf",
+        printed: PrintedCharacteristics {
+            name: "Traxos, Scourge of Kroog".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Construct".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::DoesntUntap,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, historic),
+                intervening_if: None,
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

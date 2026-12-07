@@ -763,3 +763,50 @@ fn lyra_dawnbringer_does_not_duplicate_lifelink() {
     );
     crate::support::cards::assert_one_lifelink_gain(&mut s, attacker, 5);
 }
+
+/// Danitha Capashen reduces Aura and Equipment spells by {1} generic and
+/// nothing else.
+#[test]
+fn danitha_capashen_discounts_only_aura_and_equipment_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+    };
+    for (spell, pool, cheaper) in [
+        ("Pacifism", "W", true),
+        ("Swiftfoot Boots", "1", true),
+        ("Gray Ogre", "1R", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Danitha Capashen, Paragon", spell]);
+        s.force_permanent_on_battlefield(0, "Danitha Capashen, Paragon");
+        let card = move_to_hand(&mut s, spell);
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), cheaper, "{spell}");
+    }
+}
+
+/// Traxos enters tapped, ignores its controller's untap step, and untaps on
+/// each historic spell (artifact, legendary or Saga) its controller casts.
+#[test]
+fn traxos_scourge_of_kroog_untaps_only_for_historic_spells() {
+    use crate::support::{
+        inspect::tapped,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&["Traxos, Scourge of Kroog", "Gray Ogre", "Swiftfoot Boots"]);
+    cast(&mut s, "Traxos, Scourge of Kroog");
+    settle(&mut s);
+    let traxos = s.battlefield_permanents_named(0, "Traxos, Scourge of Kroog")[0];
+    assert!(tapped(&s, traxos), "enters tapped");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(tapped(&s, traxos), "a nonhistoric spell leaves it tapped");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, traxos), "it skips its controller's untap step");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Swiftfoot Boots");
+    settle(&mut s);
+    assert!(!tapped(&s, traxos), "a historic spell untaps it");
+}

@@ -178,7 +178,7 @@ fn diabolic_intent_sacrifices_a_creature_then_tutors_any_card() {
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_owned(&mut s, "Diabolic Intent");
-    let mut next_selection = |s: &mut crate::support::game::Scenario| {
+    let next_selection = |s: &mut crate::support::game::Scenario| {
         for _ in 0..30 {
             if s.action_space()
                 .actions
