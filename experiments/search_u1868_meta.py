@@ -455,9 +455,16 @@ def score_text(
 
 
 def comparable(a: SearchEvidence, b: SearchEvidence) -> bool:
+    left, right = a.run.opponent, b.run.opponent
+    same_opponent = left == right
+    if isinstance(left, Code) and isinstance(right, Code) and left.version.source:
+        # Etude records the declaration commit as well as the opponent's code digest.
+        same_opponent = (
+            left.key == right.key and left.version.source == right.version.source
+        )
     return (
         a.population == b.population
-        and a.run.opponent == b.run.opponent
+        and same_opponent
         and a.run.checkpoint == b.run.checkpoint
         and a.run.environment.identity == b.run.environment.identity
     )

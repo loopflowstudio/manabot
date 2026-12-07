@@ -9,7 +9,13 @@ import sys
 from time import perf_counter
 
 from etude.errors import EtudeError
-from etude.eval.records import CheckpointPlayer, Code, Environment, TournamentRun
+from etude.eval.records import (
+    CheckpointPlayer,
+    Code,
+    Environment,
+    TournamentRun,
+    Version,
+)
 from etude.eval.result import Result
 from etude.jobs import ExperimentState
 from etude.reconciler.declarations import asked, read_experiment
@@ -989,6 +995,42 @@ def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypat
     assert " | +0.0% [-25.0%, +25.0%], 2/2 deals preliminary | " in row
     assert row.endswith(" | 0.50× / 0.50× |")
     assert "matched all-search arm" in summary
+
+
+def test_u1868_pairs_heuristic_anchors_by_code_digest_across_declaration_commits():
+    raw = search_u1868_meta.SearchEvidence(
+        "tla",
+        search.SearchRun(
+            name="sampled",
+            pass_id="confirm-raw",
+            candidate=search.RAW,
+            opponent=Code(
+                name="heuristic", version=Version(commit="a" * 40, source="b" * 64)
+            ),
+            checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+            environment=Environment(name="confirm", files="c" * 64),
+            deals=(),
+        ),
+        {},
+        {},
+    )
+    opponent = raw.run.opponent
+    assert isinstance(opponent, Code)
+    version = opponent.version.model_copy(update={"commit": "d" * 40})
+    greedy = replace(
+        raw,
+        run=replace(
+            raw.run,
+            candidate=search_u1868_meta.RAW_GREEDY,
+            opponent=opponent.model_copy(update={"version": version}),
+        ),
+    )
+    assert search_u1868_meta.paired_control(greedy, [raw, greedy]) is raw
+    changed_opponent = opponent.model_copy(
+        update={"version": version.model_copy(update={"source": "e" * 64})}
+    )
+    different = replace(greedy, run=replace(greedy.run, opponent=changed_opponent))
+    assert search_u1868_meta.paired_control(different, [raw, different]) is None
 
 
 def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
