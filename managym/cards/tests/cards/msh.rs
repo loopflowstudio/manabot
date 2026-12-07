@@ -5876,3 +5876,47 @@ fn rewrite_history_loots_once_per_batch_then_returns_spells() {
         Some(ZoneType::Hand)
     );
 }
+
+/// Visions of Villainy costs {1} less only while you control a Villain.
+#[test]
+fn visions_of_villainy_is_cheaper_with_a_villain() {
+    let mut s =
+        five_color_unfunded_setup(&["Visions of Villainy", "Kingpin's Enforcers", "Swamp"]);
+    let visions = force_new_card_in_hand(&mut s, 0, "Visions of Villainy");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, visions));
+    s.force_permanent_on_battlefield(0, "Kingpin's Enforcers");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, visions));
+}
+
+/// Truck Toss costs {2} less with a Vehicle but keeps its {R}{R}.
+#[test]
+fn truck_toss_discount_removes_only_generic_mana() {
+    let mut s = five_color_unfunded_setup(&["Truck Toss", "Dependable Quinjet", "Mountain"]);
+    let toss = force_new_card_in_hand(&mut s, 0, "Truck Toss");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, toss));
+    s.force_permanent_on_battlefield(0, "Dependable Quinjet");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, toss));
+}
+
+/// The Scarlet Witch discounts only mana value 4+ instants and sorceries,
+/// by her power.
+#[test]
+fn the_scarlet_witch_discounts_expensive_instants_by_her_power() {
+    let mut s = five_color_unfunded_setup(&["The Scarlet Witch", "Hour of Defeat", "Swamp"]);
+    let hour = force_new_card_in_hand(&mut s, 0, "Hour of Defeat");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, hour));
+    s.force_permanent_on_battlefield(0, "The Scarlet Witch");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, hour));
+}

@@ -13,10 +13,11 @@ use managym_state::{
         ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticContinuous,
         StaticKeywordGrant, StaticRestriction, StaticScope,
     },
-    cost_modification::{CostModification, CostSubject},
+    cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     payment::{How, Toward},
+    permission::{PlayDuration, PlayTerms},
     permanent::CounterKind,
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
@@ -111,6 +112,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(gain_lands())
     .chain(basic_check_lands())
     .chain(utility_lands_and_vehicles())
+    .chain(cost_cards())
     .collect()
 }
 
@@ -4605,4 +4607,387 @@ fn political_triumph() -> CardDefinition {
         ]),
         "Whenever a creature you control enters, scry 1 and put a plan counter on this enchantment.\nWhen the fourth plan counter is put on this enchantment, sacrifice it, draw a card, and put a +1/+1 counter on each creature you control.",
     )
+}
+
+fn villain() -> CardPredicate {
+    CardPredicate::subtype("Villain")
+}
+
+fn sacrifice_cost(predicate: CardPredicate) -> PaymentCost {
+    PaymentCost::Sacrifice(SacrificeCost {
+        count: 1,
+        predicate,
+        another: false,
+        attached_to_source: false,
+    })
+}
+
+/// Cost reduction, discount-by-condition and alternative-payment cards.
+fn cost_cards() -> Vec<CardDefinition> {
+    vec![
+        arnim_zola_bio_fanatic(),
+        bullseye_death_dealer(),
+        depower(),
+        hydraulic_helper(),
+        jessica_jones_private_eye(),
+        kingpins_enforcers(),
+        punishing_punch(),
+        raft_security_officer(),
+        the_scarlet_witch(),
+        titania_rugged_rumbler(),
+        truck_toss(),
+        visions_of_villainy(),
+    ]
+}
+
+fn two_creature_cards_in_your_graveyard() -> Condition {
+    Condition::at_least(
+        ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+        2,
+    )
+}
+
+fn arnim_zola_bio_fanatic() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.arnim_zola_bio_fanatic",
+        "07c70df6-b064-424a-852e-201b312a5b54",
+        "Arnim Zola, Bio-Fanatic",
+        "{2}{B}",
+        &["Scientist", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(two_creature_cards_in_your_graveyard()),
+                    ..Default::default()
+                },
+                effects: vec![Effect::CreateToken {
+                    token: "token.villain".into(),
+                    count: 1.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+                ..Default::default()
+            }],
+            text_box: "{3}, {T}: Create a tapped 2/1 black Villain creature token with menace. Activate only if there are two or more creature cards in your graveyard. (It can't be blocked except by two or more creatures.)".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn bullseye_death_dealer() -> CardDefinition {
+    let nonland = CardPredicate::nonland();
+    let pay = || {
+        PaymentCost::AnyOf(vec![
+            sacrifice_cost(artifact()),
+            PaymentCost::DiscardMatching(Box::new(nonland.clone())),
+        ])
+    };
+    let two_damage = || {
+        Effect::TargetClause {
+            requirement: TargetRequirement::one(TargetSpec::any_target()),
+            effects: vec![Effect::deal_damage(
+                2,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )],
+        }
+    };
+    legendary_creature(
+        "msh.bullseye_death_dealer",
+        "fd1f0b5f-5e0e-4da1-ab54-a62db5af3591",
+        "Bullseye, Death Dealer",
+        "{2}{B/R}",
+        &["Human", "Assassin", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: pay(),
+                if_paid: vec![Effect::WhenYouDo {
+                    x: None,
+                    program: vec![two_damage()].into(),
+                }],
+                if_declined: Vec::new(),
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}"),
+                costs: vec![PaymentCost::source(How::Tapped), pay()],
+                effects: vec![two_damage()],
+                ..Default::default()
+            }],
+            text_box: "When Bullseye enters, you may sacrifice an artifact or discard a nonland card. When you do, Bullseye deals 2 damage to any target.\n{3}, {T}, Sacrifice an artifact or discard a nonland card: Bullseye deals 2 damage to any target.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn depower() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let mut card = instant_spell(
+        "msh.depower",
+        "36e9a6e9-1f9d-4860-97ee-f01e66f8eb4d",
+        "Depower",
+        "{2}{U}",
+        "This spell costs {2} less to cast if it targets an attacking creature.\nTarget creature gets -4/-0 until end of turn.\nDraw a card.",
+        vec![on_target(
+            creature.clone(),
+            vec![
+                Effect::until_end_of_turn(ObjectSelector::Target(creature), Modification::pump(-4, 0)),
+                Effect::draw_cards(1.into()),
+            ],
+        )],
+    );
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 2)
+        .if_targets(CostTarget::Matching {
+            predicate: CardPredicate {
+                attacking: true,
+                ..CardPredicate::creature()
+            },
+            per_counter: None,
+        })
+        .into()];
+    card
+}
+
+fn hydraulic_helper() -> CardDefinition {
+    let mut card = creature_card(
+        "msh.hydraulic_helper",
+        "06d8a2a0-775b-4813-973f-8b15612b38d1",
+        "Hydraulic Helper",
+        "{1}{U}",
+        &["Robot"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Defender]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::restricted_to(
+                    ManaRestriction::ExceptNonartifactSpells,
+                    [0, 1, 0, 0, 0, 0],
+                ))],
+                ..Default::default()
+            }],
+            text_box: "Defender\n{T}: Add {U}. This mana can't be spent to cast a nonartifact spell.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn jessica_jones_private_eye() -> CardDefinition {
+    let power = || ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    let mut effects = vec![Effect::exile(ObjectSelector::LibraryTop(Box::new(power())))];
+    effects.push(Effect::GrantPlay {
+        what: ObjectSelector::Moved,
+        until: PlayDuration::ThisTurn,
+        terms: Box::new(PlayTerms {
+            play_lands: true,
+            ..PlayTerms::default()
+        }),
+    });
+    legendary_creature(
+        "msh.jessica_jones_private_eye",
+        "b48278fd-1d95-4ad6-9a51-f1c5a2ab9f4b",
+        "Jessica Jones, Private Eye",
+        "{2}{R}",
+        &["Human", "Detective", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::AddCounters {
+                        kind: CounterKind::Stun,
+                        count: 1,
+                    },
+                ],
+                effects,
+                ..Default::default()
+            }],
+            text_box: "{T}, Put a stun counter on Jessica Jones: Exile the top X cards of your library, where X is Jessica Jones's power. You may play those cards this turn. (If a permanent with a stun counter would become untapped, remove one from it instead.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kingpins_enforcers() -> CardDefinition {
+    creature_card(
+        "msh.kingpins_enforcers",
+        "64056edb-6de2-4694-b771-f35542c25771",
+        "Kingpin's Enforcers",
+        "{2}{B}",
+        &["Human", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{B}"),
+                costs: vec![sacrifice_cost(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature],
+                    ..Default::default()
+                })],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            text_box: "Lifelink\n{2}{B}, Sacrifice an artifact or creature: Draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn punishing_punch() -> CardDefinition {
+    let mut card = instant_spell(
+        "msh.punishing_punch",
+        "a33a4cb4-1b57-47ca-8e5e-58ff46a6e0ce",
+        "Punishing Punch",
+        "{2}{G}",
+        "This spell costs {2} less to cast if there are two or more creature cards in your graveyard.\nTarget creature you control deals damage equal to twice its power to target creature an opponent controls.",
+        mine_acts_on_theirs(|source, victim| Effect::DealDamage {
+            amount: source
+                .clone()
+                .property(ObjectProperty::Power, Aggregate::Sum)
+                .times(2),
+            what: victim,
+            by: Some(source),
+        }),
+    );
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 2)
+        .when(two_creature_cards_in_your_graveyard())
+        .into()];
+    card
+}
+
+fn raft_security_officer() -> CardDefinition {
+    let target = TargetSpec::creature();
+    creature_card(
+        "msh.raft_security_officer",
+        "f9b9f9d6-b50c-4b29-80be-284ba773c70b",
+        "Raft Security Officer",
+        "{1}{W}",
+        &["Human", "Soldier"],
+        (1, 3),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                cost_modifications: vec![CostModification::reduce(CostSubject::This, 1)
+                    .if_targets(CostTarget::Matching {
+                        predicate: CardPredicate {
+                            max_power: Some(3),
+                            ..CardPredicate::creature()
+                        },
+                        per_counter: None,
+                    })],
+                effects: vec![on_target(
+                    target.clone(),
+                    vec![Effect::tap(ObjectSelector::Target(target))],
+                )],
+                ..Default::default()
+            }],
+            text_box: "{2}, {T}: Tap target creature. This ability costs {1} less to activate if it targets a creature with power 3 or less.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_scarlet_witch() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.the_scarlet_witch",
+        "407e8993-e56d-477d-ab85-d10a2522eab3",
+        "The Scarlet Witch",
+        "{2}{R}",
+        &["Mutant", "Warlock", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
+                    min_mana_value: Some(4),
+                    ..CardPredicate::instant_or_sorcery()
+                }),
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+            )
+            .into()],
+            text_box: "Instant and sorcery spells you cast with mana value 4 or greater cost {X} less to cast, where X is The Scarlet Witch's power.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn titania_rugged_rumbler() -> CardDefinition {
+    let pay = || {
+        PaymentCost::AnyOf(vec![
+            PaymentCost::Discard,
+            PaymentCost::Mana(ManaCost::parse("{2}")),
+        ])
+    };
+    let mut card = legendary_creature(
+        "msh.titania_rugged_rumbler",
+        "c281e0ee-155b-4022-b921-ebc391535aad",
+        "Titania, Rugged Rumbler",
+        "{2}{B/G}",
+        &["Human", "Villain"],
+        (5, 5),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Ward(pay())],
+            text_box: "As an additional cost to cast this spell, discard a card or pay {2}.\nWard—Discard a card or pay {2}. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player discards a card or pays {2}.)".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.additional_costs = vec![AdditionalCost::Pay(pay())];
+    card
+}
+
+fn truck_toss() -> CardDefinition {
+    let mut card = instant_spell(
+        "msh.truck_toss",
+        "60f02fbf-1416-48a3-bf94-f27509f6983a",
+        "Truck Toss",
+        "{2}{R}{R}",
+        "This spell costs {2} less to cast if you control a Vehicle.\nTruck Toss deals 4 damage to any target.",
+        vec![on_target(
+            TargetSpec::any_target(),
+            vec![Effect::deal_damage(
+                4,
+                ObjectSelector::Target(TargetSpec::any_target()),
+            )],
+        )],
+    );
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 2)
+        .when(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::subtype("Vehicle")).count(),
+            1,
+        ))
+        .into()];
+    card
+}
+
+fn visions_of_villainy() -> CardDefinition {
+    let mut card = instant_spell(
+        "msh.visions_of_villainy",
+        "f8f1e4f9-7415-437f-b694-ecbdd76db114",
+        "Visions of Villainy",
+        "{2}{B}",
+        "This spell costs {1} less to cast if you control a Villain.\nYou draw two cards and lose 2 life.",
+        vec![
+            Effect::draw_cards(2.into()),
+            Effect::LoseLife {
+                player: PlayerSelector::You,
+                amount: 2.into(),
+            },
+        ],
+    );
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 1)
+        .when(Condition::at_least(
+            ObjectSelector::each_you_control(villain()).count(),
+            1,
+        ))
+        .into()];
+    card
 }
