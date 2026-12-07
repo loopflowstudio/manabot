@@ -1388,11 +1388,32 @@ it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
 The private Torch Scene policy encodes programs longer than two tokens with
-a two-layer packed rotary Transformer by default. Set `encoder="gru"` for
-the contextual packed GRU. Programs of one or two tokens use the sum of their
-raw embeddings. Both encoders require positive `width` and `heads`, with
+a packed rotary Transformer (`program_depth=2` layers by default). Set
+`encoder="gru"` (or `"separate-gru"`) for the contextual packed GRU; non-Transformer
+encoders require `program_depth=2`. Programs of one or two tokens use the sum of
+their raw embeddings. Both encoders require positive `width` and `heads`, with
 `width` divisible by `heads`. Transformer head width must be even for rotary
 positions. CUDA BF16 training requires a head width divisible by eight.
+
+Three orthogonal `SceneConfig` fields control the depth, feed-forward width,
+and block backbone:
+
+- `program_depth`: positive integer number of program Transformer layers (default `2`).
+- `mlp_mult`: positive integer board feed-forward multiplier, or `None` (default)
+  to keep the historical `heads` multiplier on either backbone.
+- `backbone`: `"layernorm_relu"` (default) or `"rmsnorm_swiglu"`. Switching to
+  `"rmsnorm_swiglu"` replaces block and trunk `LayerNorm` with
+  `RMSNorm(..., eps=1e-5)`, replaces board and program ReLU MLPs with
+  parameter-matched `SwiGLU` (rounded to a multiple of 64), and uses `SiLU` in
+  the actor and critic hidden layers. Input stream norms (`printed_norm`,
+  `text_norm`, `column_norm`, `edge_norm`) stay `LayerNorm`, and the critic
+  keeps its FP32 `[pooled, viewer_player, turn]` count-weighted mean readout.
+
+Fresh `ScenePolicy` construction scales residual output projections by
+`1 / sqrt(2 * num_layers)` (`depth` for board blocks, `program_depth` for
+program blocks), keeps edge-message output projections zero-initialized, and
+initializes the final critic projection (`value[-1]`) with `gain=0.01` to match
+`score[-1]`.
 
 The default 20-column object layout
 reads power and toughness on the battlefield. Set `card_frames=True` to read
@@ -1405,12 +1426,23 @@ attention token. Both layouts include viewer-disclosed sideboard inventory.
 from manabot.backends.torch.scene_policy import ScenePolicy
 
 print(ScenePolicy().config)
-# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
+# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False, program_depth=2, mlp_mult=None, backbone='layernorm_relu')
+
+stabilized = ScenePolicy(
+    256,
+    4,
+    depth=8,
+    program_depth=4,
+    mlp_mult=4,
+    backbone="rmsnorm_swiglu",
+)
+print(stabilized.config.feedforward_dim, stabilized.config.program_feedforward_dim)
+# 704 320
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
 Paired evaluation can mix v11 and Scene seats or seat two Scene checkpoints
-with different layouts or program encoders. It chooses a common device (`cuda`,
+with different layouts, backbones, or program encoders. It chooses a common device (`cuda`,
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
@@ -1420,9 +1452,17 @@ All-Scene game receipts record the shared decision settings.
 Scene training starts with fresh weights and resumes from its rolling save.
 Pass the configuration as `SelfPlay.scene` with history-free observation
 settings.
-The checkpoint records `policy_input: "scene"`, decision settings, architecture,
+The checkpoint records `policy_input: "scene"`, decision settings, architecture
+(all `SceneConfig` fields plus `"actor": "relu" | "silu"` and
+`"critic": "count_weighted_relu" | "count_weighted_silu"`),
 learned word keys and ordered node columns. Older checkpoints identify their
-layout by the saved columns alone. Transformer checkpoints additionally record
+layout by the saved columns alone; checkpoints that omit `program_depth`,
+`mlp_mult`, or `backbone` from both `architecture` and `agent_hypers` load with
+the historical values (`2`, `None`, `"layernorm_relu"`), while half-present
+mismatches raise `ValueError`. `training_input` omits those pinned historical
+values (`program_depth=2`, `mlp_mult=None` or `== heads`,
+`backbone="layernorm_relu"`) so existing Scene configs keep identical hashes
+and compile cache keys. Transformer checkpoints additionally record
 `"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
 transformer checkpoints without that field are refused on load as
 `UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
