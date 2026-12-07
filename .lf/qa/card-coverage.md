@@ -39,11 +39,10 @@ an unknown name fails before anything is written.
   copy `managym/cards` into the scratch root in place of the symlink. Remove
   the only literal for a card in its set test file. Run `coverage.py report`
   and check for exit 1 and an `admitted_untested` line naming that file on stderr.
-- `refresh_printings.py` writes into `<root>/managym/cards/src`, so run it in a
+- `refresh_printings.py` writes into `<root>/managym/cards/src/printings`, so run it in a
   scratch root too (copy `scripts/cards`, `managym/cards/src` and
-  `managym/cards/tests`). Compare one set's membership by splitting column 2
-  of `boosters.tsv` on spaces; a line diff also shows other sets' Scryfall
-  drift, which is main's.
+  `managym/cards/tests`). Compare uncollated booster membership using column 4
+  of the printing records. A line diff also shows bulk-data drift.
 - `--set` accepts any case; an unknown code fails "Unknown target or authored
   set"; a non-target authored set (`lea`) prints Admitted/Tested only and
   refuses `--missing`.

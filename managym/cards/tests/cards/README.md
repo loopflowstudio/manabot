@@ -164,8 +164,8 @@ None
 - **Indexed** counts admitted cards found in the relevant index. Paper and
   Standard rows use `managym.set_cards([code])`. A `Limited (collation)` row
   joins the non-basic cards in `<set>-boosters.tsv` to definition keys through
-  `oracle_ids.tsv`. Uncollated main boosters and bonus sheets use
-  `boosters.tsv`. An uncollated host without a main-booster list shows
+  the printing records. Uncollated main boosters and bonus sheets use the
+  booster memberships in those records. An uncollated host without a main-booster list shows
   `booster_flags_unpopulated`.
 - **Collation gates (`CLOSED_LIMITED_SETS` and `--close <set>`):**
   `missing_collation`, `collation_missing_cards`, and
@@ -327,11 +327,13 @@ Checked-in per-set Play and Draft Booster tables live under
 Each file stores booster-scoped card metadata (`oracle_id`, booster-printing
 rarity, colors, `is_basic`, `is_land`) and exactly two booster definitions,
 `paper` and `arena` (`arena: "paper"` when the two collapse identically). Card
-admission joins `oracle_id -> key` through `managym/cards/src/oracle_ids.tsv`,
-so incremental card-batch PRs never churn `<set>.json` when newly authored cards
-are admitted via `refresh_printings.py`. Collated set codes are omitted from
-`managym/cards/src/boosters.tsv`; the engine reads their booster membership
-directly from `<set>.json`.
+admission joins `oracle_id -> key` through `managym/cards/src/printings/<set>.tsv`.
+Each row stores the definition key, Oracle ID, reprint sets and uncollated
+booster sets. Set lists use spaces, and `-` marks an empty list.
+`refresh_printings.py` also generates the compile-time shard list in
+`printings/sources.rs`. The refresh appends new cards and leaves unchanged
+files alone.
+For collated sets, the engine reads booster membership from the collation JSON.
 
 Rebuild a collation from the pinned MTGJSON v5 snapshot:
 

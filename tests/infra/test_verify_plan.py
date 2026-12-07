@@ -1719,24 +1719,27 @@ def test_snapshot_edits_select_native_divergence_and_python_snapshot_checks(
     assert plan.python == ("tests/env/test_game_snapshot.py",)
 
 
-@pytest.mark.parametrize("name", ("reprints.tsv", "boosters.tsv"))
+@pytest.mark.parametrize("name", ("msh.tsv", "sources.rs"))
 def test_card_printings_data_selects_catalog_without_a_python_build(
     card_checkout: Path, name: str
 ) -> None:
-    plan = verify_plan.build_plan(card_checkout, (f"managym/cards/src/{name}",))
+    path = f"managym/cards/src/printings/{name}"
+    plan = verify_plan.build_plan(card_checkout, (path,))
     assert selected_cards(plan).selections == (
         card_tests.CardTestSelection(
             "catalog", ("definitions", "scryfall"), whole=True
         ),
     )
+    assert verify_plan.PRINTING_CHECK in plan.rust
+    assert verify_plan.ORACLE_LEDGER in plan.rust
+    assert plan.gate_jobs == {path: ("rust", "integration")}
     assert plan.extension_command() is None
 
 
-def test_oracle_identity_and_classification_select_the_offline_guard(
+def test_oracle_classification_selects_the_offline_guard(
     card_checkout: Path,
 ) -> None:
     paths = (
-        "managym/cards/src/oracle_ids.tsv",
         "managym/tests/fixtures/oracle_rulings/msh.jsonl",
         "managym/tests/fixtures/oracle_rulings/msh.none.txt",
     )

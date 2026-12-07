@@ -15,11 +15,14 @@ def inventory(tmp_path):
         destination.write_text(content, encoding="utf-8")
         return destination
 
+    ids = {key: f"00000000-0000-0000-0000-{key:0>12}" for key in "abcd"}
     write(
-        census.PRINTINGS / "oracle_ids.tsv",
-        "# Scryfall Default Cards\nabc.bolt\ta\nabc.island\tb\nabc.new_mechanic\tc\nxyz.other\td\n",
+        census.PRINTINGS / "abc.tsv",
+        f"abc.island\t{ids['b']}\t-\t-\n"
+        f"abc.bolt\t{ids['a']}\t-\t-\n"
+        f"abc.new_mechanic\t{ids['c']}\t-\t-\n",
     )
-    write(census.PRINTINGS / "reprints.tsv", "xyz.other\tabc\n")
+    write(census.PRINTINGS / "xyz.tsv", f"xyz.other\t{ids['d']}\tabc\t-\n")
     write(census.LEDGER / "abc.jsonl", "")
     write(census.LEDGER / "abc.none.txt", "abc.island\nabc.new_mechanic\n")
     bulk = tmp_path / "rulings.jsonl.gz"
@@ -34,7 +37,7 @@ def inventory(tmp_path):
             file.write(
                 json.dumps(
                     {
-                        "oracle_id": oracle,
+                        "oracle_id": ids[oracle],
                         "published_at": when,
                         "comment": text,
                         "source": source,

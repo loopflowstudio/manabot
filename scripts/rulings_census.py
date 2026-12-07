@@ -15,12 +15,14 @@ import sys
 from tempfile import TemporaryDirectory
 
 if __package__:
+    from .cards.printing_records import read_printings
     from .external_census import name_key
 else:
+    from cards.printing_records import read_printings
     from external_census import name_key
 
 
-PRINTINGS = Path("managym/cards/src")
+PRINTINGS = Path("managym/cards/src/printings")
 FIXTURES = Path("managym/tests/fixtures")
 LEDGER = FIXTURES / "oracle_rulings"
 BULK_URL = "https://api.scryfall.com/bulk-data/rulings"
@@ -70,18 +72,6 @@ def rulings(
         if key not in by_card or published_at < by_card[key][0]:
             by_card[key] = published_at, comment
     return by_card
-
-
-def table(path: Path) -> dict[str, str]:
-    rows = {}
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if line.startswith("#"):
-            continue
-        key, sep, value = line.partition("\t")
-        if not sep or not key or not value or key in rows:
-            raise ValueError(f"{path}:{number}: invalid or duplicate table row")
-        rows[key] = value
-    return rows
 
 
 def ledger(root: Path):
@@ -143,22 +133,17 @@ def check(
     root: Path, path: Path, sets: list[str], dump_missing: bool, snapshot: str
 ) -> bool:
     report = sys.stderr if dump_missing else sys.stdout
-    catalog = table(root / PRINTINGS / "oracle_ids.tsv")
-    if len(set(catalog.values())) != len(catalog):
-        raise ValueError("duplicate Oracle IDs in oracle_ids.tsv")
-    reprints = table(root / PRINTINGS / "reprints.tsv") if sets else {}
+    catalog = read_printings(root / PRINTINGS)
     selected_sets = set(sets)
     scope = {
         card
-        for card in catalog
+        for card, row in catalog.items()
         if not selected_sets
-        or selected_sets.intersection(
-            [card.split(".", 1)[0], *reprints.get(card, "").split()]
-        )
+        or selected_sets.intersection([card.split(".", 1)[0], *row.reprints])
     }
     if not scope:
         raise ValueError(f"no built cards in scope: {', '.join(sets) or 'catalog'}")
-    card_by_oracle = {catalog[card]: card for card in scope}
+    card_by_oracle = {catalog[card].oracle_id: card for card in scope}
     expected = rulings(path, card_by_oracle)
     with_rulings = {card for card, _ in expected}
     expected_none = scope - with_rulings

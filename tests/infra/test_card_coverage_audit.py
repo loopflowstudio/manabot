@@ -3,12 +3,14 @@ from dataclasses import replace
 import gzip
 from itertools import combinations
 import json
+import os
 import sys
 from uuid import UUID
 
 import pytest
 
 from scripts.cards import coverage, coverage_records, limited_sheets, refresh_printings
+from scripts.cards.printing_records import Printing, read_printings
 
 
 def identity(index):
@@ -151,13 +153,12 @@ def cards_dir(tmp_path):
     )
     (tests / "fca.rs").write_text('helper("Relic");')
     (tests / "old.rs").write_text('helper("Guest");')
-    src = cards_dir / "src"
-    src.mkdir()
-    (src / "boosters.tsv").write_text("fin.hero\tfin\n")
-    (src / "oracle_ids.tsv").write_text(
-        f"fin.hero\t{identity(1)}\nfca.relic\t{identity(2)}\n"
-        f"fin.banned\t{identity(97)}\n"
+    printings = cards_dir / "src/printings"
+    printings.mkdir(parents=True)
+    (printings / "fin.tsv").write_text(
+        f"fin.hero\t{identity(1)}\t-\tfin\nfin.banned\t{identity(97)}\t-\t-\n"
     )
+    (printings / "fca.tsv").write_text(f"fca.relic\t{identity(2)}\t-\t-\n")
     return cards_dir
 
 
@@ -572,16 +573,20 @@ def test_refresh_requires_bulk_names_for_released_collation_cards(tmp_path):
     assert "fdn" not in future.booster
 
 
-def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypatch):
+def test_refresh_printings_joins_oracle_ids_reprints_and_uncollated_boosters(
+    tmp_path, monkeypatch
+):
     released = "2025-06-13"
     cards = [
         printing(11, 1, "Hero", "fin", released, booster=True),
         printing(12, 2, "Artificer", "bro", released, booster=True),
         printing(13, 3, "Artifact", "brr", released),
     ]
+    ancestor = printing(15, 4, "Ancestor", "bro", released)
     bulk = tmp_path / "cards.jsonl.gz"
     with gzip.open(bulk, "wt") as target:
-        target.writelines(json.dumps(row) + "\n" for row in cards)
+        reprint = printing(14, 1, "Hero", "vow", released)
+        target.writelines(json.dumps(row) + "\n" for row in [*cards, reprint, ancestor])
     directory = tmp_path / "collation"
     write_collation(directory, "fin", (identity(1), "Hero", False))
     sheets = (
@@ -605,14 +610,60 @@ def test_refresh_printings_keeps_only_uncollated_booster_rows(tmp_path, monkeypa
             ("fin.hero", "bro.artificer", "brr.artifact"), cards, strict=True
         )
     ]
+    out = tmp_path / "printings"
+    out.mkdir()
+    (out / "old.tsv").touch()
     refresh_printings.refresh(
-        bulk, collation_dir=directory, out_dir=tmp_path, definitions=definitions
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
     )
-    assert (tmp_path / "boosters.tsv").read_text().splitlines()[1:] == [
-        "bro.artificer\tbro",
-        "brr.artifact\tbro",
-    ]
-    assert f"fin.hero\t{identity(1)}\n" in (tmp_path / "oracle_ids.tsv").read_text()
+    assert read_printings(out) == {
+        "bro.artificer": Printing(identity(2), (), ("bro",)),
+        "brr.artifact": Printing(identity(3), (), ("bro",)),
+        "fin.hero": Printing(identity(1), ("vow",), ()),
+    }
+    assert {path.stem for path in out.glob("*.tsv")} == {"bro", "brr", "fin"}
+    sources = (out / "sources.rs").read_text()
+    assert sources.count("include_str!") == 3
+    assert '("fin", include_str!("fin.tsv"))' in sources
+    stable_mtime = 1_000_000_000
+    for path in out.iterdir():
+        os.utime(path, ns=(stable_mtime, stable_mtime))
+    refresh_printings.refresh(
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
+    )
+    assert all(path.stat().st_mtime_ns == stable_mtime for path in out.iterdir())
+    definitions.append(
+        {
+            "key": "bro.ancestor",
+            "scryfall_id": ancestor["id"],
+            "eligibility": "eligible",
+        }
+    )
+    before = (out / "bro.tsv").read_text()
+    refresh_printings.refresh(
+        bulk, collation_dir=directory, out_dir=out, definitions=definitions
+    )
+    assert (
+        out / "bro.tsv"
+    ).read_text() == before + f"bro.ancestor\t{identity(4)}\t-\t-\n"
+    assert (out / "sources.rs").stat().st_mtime_ns == stable_mtime
+
+
+@pytest.mark.parametrize(
+    ("set_code", "key", "message"),
+    [
+        ("fin", "fin.hero", "duplicate definition key"),
+        ("bro", "bro.hero", "duplicate Oracle ID"),
+    ],
+)
+def test_printing_reader_rejects_duplicate_merge_rows(
+    cards_dir, set_code, key, message
+):
+    directory = cards_dir / "src/printings"
+    with (directory / f"{set_code}.tsv").open("a") as shard:
+        shard.write(f"{key}\t{identity(1)}\t-\t-\n")
+    with pytest.raises(ValueError, match=message):
+        read_printings(directory)
 
 
 def test_rust_strings_count_helper_literals_and_ignore_comments():

@@ -729,7 +729,7 @@ their own ledger below.
 [Oracle rulings and cards audited with zero rulings](tests/fixtures/oracle_rulings/) ·
 [Scryfall bulk data](https://scryfall.com/docs/api/bulk-data)
 
-When adding cards, rebuild the extension and refresh the printing tables.
+When adding cards, rebuild the extension and refresh the printing records.
 The census joins each card's Oracle ID to Wizards' ruling text and prints
 JSONL stubs for missing rulings on stdout. The report and missing zero-ruling
 keys go to stderr. [Card-batch handoff checks](../docs/development.md#card-batch-handoff-checks)
@@ -789,11 +789,12 @@ stale rows: 0
 
 The offline guard checks row schema, unique identities (accepting any line order
 after a `merge=union` merge while rejecting duplicate keys), shared
-classifications, test references, and the Oracle ID map. It requires every
+classifications, and test references. It requires every
 catalog card to appear in exactly one ruling fixture and verifies the pinned
-counts for closed sets.
+counts for closed sets. The printing-record guard checks that every card
+has a record and a unique Oracle ID.
 [Ledger guard](tests/rules/oracle_rulings_ledger.rs) ·
-[Oracle ID map](cards/src/oracle_ids.tsv)
+[Printing records](cards/src/printings/)
 
 The census fetches a fresh Scryfall snapshot. Use `--rulings <path>` for local
 JSONL or gzip and repeat `--set` to scope an audit to specific sets. A changed
