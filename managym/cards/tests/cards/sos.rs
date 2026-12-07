@@ -1236,6 +1236,50 @@ fn emeritus_of_conflict_prepares_on_the_third_spell_and_bolts() {
     assert!(!is_prepared(&s, emeritus));
 }
 
+/// Its own cast counts toward "your third spell each turn".
+#[test]
+fn emeritus_of_conflict_counts_its_own_cast_as_the_first_spell() {
+    use crate::support::play::cast;
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre"]);
+    cast(&mut s, "Emeritus of Conflict");
+    settle(&mut s);
+    let emeritus = s.battlefield_permanents_named(0, "Emeritus of Conflict")[0];
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(!is_prepared(&s, emeritus), "second spell");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(is_prepared(&s, emeritus), "Emeritus plus two spells is the third");
+}
+
+/// Casting the prepared copy as the third spell unprepares it, and the cast
+/// trigger it caused prepares it again.
+#[test]
+fn emeritus_of_conflict_reprepares_when_its_bolt_is_the_third_spell() {
+    use crate::support::play::cast;
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Runeclaw Bear"]);
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    for _ in 0..3 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    assert!(is_prepared(&s, emeritus));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "GG");
+        cast(&mut s, "Runeclaw Bear");
+        settle(&mut s);
+    }
+    assert!(is_prepared(&s, emeritus));
+    let bolt = prepared_copy(&s, "Lightning Bolt").expect("still prepared");
+    s.set_player_mana_pool(0, "R");
+    cast_copy(&mut s, bolt, Some(Target::Player(PlayerId(1))));
+    s.assert_life(1, 17);
+    assert!(is_prepared(&s, emeritus), "the third spell prepares it again");
+    assert!(prepared_copy(&s, "Lightning Bolt").is_some());
+}
+
 #[test]
 fn prepare_triggers_on_a_spell_resolve_before_it_even_when_it_is_countered() {
     use crate::support::{
@@ -4244,6 +4288,47 @@ fn repartee_resolves_above_its_spell_and_ignores_later_target_changes() {
     assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 2);
 }
 
+/// The trigger is independent of its spell: countering the spell and removing
+/// its creature target before the trigger resolves does not stop it.
+#[test]
+fn repartee_resolves_after_its_spell_is_countered_and_its_target_dies() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::counters_of,
+        play::pass_until,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+
+    let mut s = response_priority_setup(&[
+        "Lecturing Scornmage",
+        "Runeclaw Bear",
+        "Lightning Bolt",
+        "Counterspell",
+    ]);
+    let scorn = s.force_permanent_on_battlefield(0, "Lecturing Scornmage");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 2, "Bolt and the trigger");
+
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    let kill = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "UURR");
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    cast_card(&mut s, kill);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(s.game().state.stack_objects.len(), 4);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Runeclaw Bear").is_empty());
+    assert_eq!(s.game().state.stack_objects.len(), 0);
+    assert_eq!(counters_of(&s, scorn, CounterKind::PlusOnePlusOne), 1);
+    s.assert_life(1, 20);
+}
+
 #[test]
 fn repartee_triggers_once_for_two_creature_targets_and_not_for_a_stack_copy() {
     use crate::support::{game::move_to_hand, inspect::counters_of, play::resolve_top};
@@ -4296,6 +4381,10 @@ fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
         .as_mut()
         .unwrap()
         .change_counters(CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[adm]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Fire, 3);
     s.game_mut().scenario_refresh_priority().unwrap();
     s.pass_priority();
     let downfall = move_from_library(&mut s, 1, "Hero's Downfall", ZoneType::Hand);
@@ -4308,6 +4397,7 @@ fn scolding_administrator_death_puts_its_counters_on_a_chosen_creature() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(counters_of(&s, ogre, CounterKind::Fire), 3, "every kind moves");
 }
 
 /// Counters annihilate before the death trigger, but it uses last-known
