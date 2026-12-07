@@ -11229,6 +11229,38 @@ fn super_soldier_serum_grants_its_bonuses_and_legendary_soldier() {
     assert!(keywords(&s, ogre).has(Keyword::Vigilance));
 }
 
+/// Serum makes each enchanted Gray Ogre legendary, so two of them trip the
+/// legend rule (CR 704.5j) and the controller keeps one.
+#[test]
+fn super_soldier_serum_on_two_same_named_creatures_trips_the_legend_rule() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, select_card},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Super-Soldier Serum", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_ne!(first, second);
+    for ogre in [first, second] {
+        cast(&mut s, "Super-Soldier Serum");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if ogre == first {
+            settle(&mut s);
+        } else {
+            resolve_top(&mut s);
+        }
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    let keep = card_of(&s, first);
+    let lose = card_of(&s, second);
+    select_card(&mut s, keep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lose), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [first]);
+}
+
 #[test]
 fn the_kingpin_of_crime_extort_drains_only_when_paid() {
     let mut s = five_color_unfunded_setup(&["The Kingpin of Crime", "Lightning Bolt"]);
@@ -12004,6 +12036,31 @@ fn worlds_within_worlds_swaps_creatures_for_hand_creatures_and_exiles_itself() {
             == 1,
         "Worlds Within Worlds exiles itself"
     );
+}
+
+/// A token exiled by Worlds Within Worlds ceases to exist and is not put into
+/// a hand with the exiled cards (CR 111.7).
+#[test]
+fn worlds_within_worlds_does_not_return_exiled_tokens() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::hand,
+        play::{cast, select_card},
+    };
+    let mut s = five_color_setup(&["Worlds Within Worlds", "Gray Ogre", "Typhoid Rats"]);
+    enter_battlefield(&mut s, "Gray Ogre");
+    s.game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    let rats = force_new_card_in_hand(&mut s, 0, "Typhoid Rats");
+    cast(&mut s, "Worlds Within Worlds");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, rats);
+    settle(&mut s);
+    // Gray Ogre returns to hand; the Cadet token does not; Rats left hand.
+    assert_eq!(hand(&s, 0).len(), 1, "only Gray Ogre returns");
+    assert!(s.battlefield_permanents_named(0, "Cadet").is_empty());
 }
 
 /// Cloak and Dagger enters with the opponent's Gray Ogre in play and a land,
