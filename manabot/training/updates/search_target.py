@@ -88,6 +88,22 @@ def cross_fitted_value(
     return float((pa @ b + pb @ a) / 2)
 
 
+def held_out_q_gain(
+    prior: FloatArray,
+    actions: list[int],
+    fit: FloatArray,
+    judge: FloatArray,
+    *,
+    alpha: float,
+    beta: float,
+) -> float:
+    """Compare the fitted policy to the restricted prior on disjoint judge worlds."""
+    base = prior[actions]
+    base /= base.sum()
+    policy = search_policy(prior, actions, fit.mean(axis=0), alpha=alpha, beta=beta)
+    return float((policy - base) @ judge.mean(axis=0))
+
+
 def search_target_quality(
     targets: Sequence[SearchTarget],
     *,
@@ -99,23 +115,22 @@ def search_target_quality(
     """Assess retained labels using independent world halves, not sampled moves."""
     agreements = overrides = override_agreements = reproducible_overrides = 0
     gap_se = []
-    kl = value_delta = 0.0
+    discarded_mass = []
+    kl = value_delta = gain = top_gain = 0.0
+    top_comparisons = 0
     entropy = dict.fromkeys(entropy_betas, 0.0)
     for target in targets:
         prior, actions, values = target.prior, target.actions, target.values
         q = values.mean(axis=0)
         policy = search_policy(prior, actions, q, alpha=alpha, beta=beta)
         raw_top, search_top = int(prior.argmax()), actions[int(policy.argmax())]
-        a, b = (
-            actions[
-                int(
-                    search_policy(
-                        prior, actions, half.mean(0), alpha=alpha, beta=beta
-                    ).argmax()
-                )
-            ]
-            for half in np.array_split(values, 2)
+        fit, judge = np.array_split(values, 2)
+        q_fit, q_judge = fit.mean(0), judge.mean(0)
+        fit_top, judge_top = (
+            int(search_policy(prior, actions, half, alpha=alpha, beta=beta).argmax())
+            for half in (q_fit, q_judge)
         )
+        a, b = actions[fit_top], actions[judge_top]
         agreements += a == b
         if search_top != raw_top:
             overrides += 1
@@ -127,6 +142,17 @@ def search_target_quality(
         top, second = np.argsort(-q, kind="stable")[:2]
         gap = values[:, top] - values[:, second]
         gap_se.append(gap.std(ddof=1) / np.sqrt(len(gap)))
+        discarded_mass.append(1 - prior[actions].sum())
+        gain += (
+            held_out_q_gain(prior, actions, fit, judge, alpha=alpha, beta=beta)
+            + held_out_q_gain(prior, actions, judge, fit, alpha=alpha, beta=beta)
+        ) / 2
+        if raw_top in actions:
+            raw_col = actions.index(raw_top)
+            top_gain += (
+                q_judge[fit_top] - q_judge[raw_col] + q_fit[judge_top] - q_fit[raw_col]
+            ) / 2
+            top_comparisons += 1
         kl += float(policy @ (np.log(policy) - np.log(prior[actions])))
         value_delta += abs(
             cross_fitted_value(prior, actions, values, alpha=alpha, beta=target_beta)
@@ -149,6 +175,15 @@ def search_target_quality(
         ),
         "reproducible_overrides": reproducible_overrides,
         "median_top_two_gap_se": float(np.median(gap_se)),
+        "mean_top_two_gap_se": float(np.mean(gap_se)),
+        "mean_discarded_prior_mass": float(np.mean(discarded_mass)),
+        "max_discarded_prior_mass": float(max(discarded_mass)),
+        "held_out_q_gain": gain / n,
+        **(
+            {"held_out_top_q_gain": top_gain / top_comparisons}
+            if top_comparisons
+            else {}
+        ),
         "kl_search_to_raw": kl / n,
         "abs_value_delta": value_delta / n,
         **{f"entropy_beta_{temp:g}": total / n for temp, total in entropy.items()},

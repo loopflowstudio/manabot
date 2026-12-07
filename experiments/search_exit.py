@@ -55,9 +55,13 @@ from manabot.policy.inference import PolicyEvaluator, V11Policy
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.sim.heuristic import HEURISTIC_VERSION
-from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from manabot.training.learning import DampedPolicyLearning
-from manabot.training.loops.search_exit import SearchExit, search_exit, search_exit_step
+from manabot.training.loops.search_exit import (
+    SearchExit,
+    SearchTeacher,
+    search_exit,
+    search_exit_step,
+)
 from manabot.training.loops.self_play import (
     CLOCKS,
     COLLECTION_SEED,
@@ -118,14 +122,14 @@ class Config(tla_trophy.Config):
     max_training_seconds: float | None = Field(
         default=ACTIVE_SECONDS, gt=0, allow_inf_nan=False
     )
-    search: LocalSearchConfig = LocalSearchConfig(
+    teacher: SearchTeacher = SearchTeacher(
         rollouts=64,
         depth=12,
         alpha=0.02,
         beta=0.02,
         prior_floor=0.01,
-        full_probability=0.25,
     )
+    search_probability: float = Field(default=0.25, gt=0, le=1)
     search_streams: int = Field(default=64, ge=1)
     batch_roots: int = Field(default=2048, ge=1)
     target_beta: float = Field(default=0.1, gt=0, allow_inf_nan=False)
@@ -185,7 +189,8 @@ def train(config: Config) -> None:
             search_exit(
                 SearchExit(
                     self_play=base,
-                    search=config.search,
+                    teacher=config.teacher,
+                    search_probability=config.search_probability,
                     search_streams=config.search_streams,
                     batch_roots=config.batch_roots,
                     target_learning=SearchTargetLearning(
@@ -235,16 +240,16 @@ def probe(config: Config) -> None:
             for update in run.steps("updates", to=len(cells)):
                 budget, (probability, games) = cells[update - 1]
                 streams = min(games, config.search_streams)
-                search = config.search.model_copy(
+                teacher = config.teacher.model_copy(
                     update={
                         "rollouts": budget,
                         "worlds": None,
-                        "full_probability": probability,
                     }
                 )
                 window = SearchExit(
                     self_play=base,
-                    search=search,
+                    teacher=teacher,
+                    search_probability=probability,
                     search_streams=streams,
                     batch_roots=None,
                     target_learning=SearchTargetLearning(
@@ -324,7 +329,7 @@ def training_jobs(
             fixture=True,
             updates=2 if arm == "exit-hybrid" else 1,
             max_training_seconds=None,
-            search=LocalSearchConfig(rollouts=4, depth=2, beta=0.02, prior_floor=0.01),
+            teacher=SearchTeacher(rollouts=4, depth=2, beta=0.02, prior_floor=0.01),
             search_streams=2,
             batch_roots=6,
         )

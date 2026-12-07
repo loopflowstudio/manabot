@@ -633,9 +633,10 @@ The live game plays an action sampled from the regularized search policy at
 `teacher.beta`. Unselected, gate-skipped, and failed-determinization decisions
 play their raw-policy sample. Each successful search stores the observation,
 prior, retained offer indices, and per-world scores. Once retained and pending
-roots reach `batch_roots` (or after the initial cohort finishes when
-`batch_roots=None`), the collector stops starting games, finishes live games
-through their final decision, and keeps labels only from completed games.
+roots reach `batch_roots`, the collector stops starting games and finishes live
+games through their final decision. Before the quota, a stream starts another
+game only when its completed game contributed labels. With `batch_roots=None`,
+the collector runs just the initial cohort.
 `exit/search_fallbacks` counts unsuccessful determinizations, prefix-overflow
 counters track truncated root and rollout action offers, and the base recipe's
 `GameErrorPolicy` handles game failures.
@@ -665,9 +666,9 @@ counts and timings only.
 
 With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
 canonical self-play updates on the same Adam. Only the RL updates train the
-critic head. ExIt ramps the learning rate over at most `warmup_updates`
-minibatches of the first generation. Subsequent hybrid steps share the warmed
-optimizer.
+critic head. If ExIt takes the first optimizer step, it ramps the learning rate
+over at most `warmup_updates` minibatches. Subsequent hybrid steps share the
+warmed optimizer.
 
 ### Active-time stopping, fallbacks and accounting
 
