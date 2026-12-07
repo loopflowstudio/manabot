@@ -24,6 +24,8 @@ from manabot.eval.forge.protocol import (
 )
 from manabot.eval.forge.run import main
 from manabot.eval.forge.setup import JAR, _extract, launch_files
+from manabot.eval.forge.translate import DecisionMetrics, translate
+from managym import ActionEnum, ActionSpaceEnum, GameSetup, PlayerConfig
 
 
 @pytest.mark.parametrize(
@@ -209,6 +211,176 @@ def test_ordinary_single_blocks_do_not_delegate_combat_damage(tmp_path: Path) ->
     assert receipt["games"] == {"wins": 1, "losses": 1, "draws": 0, "timeout_draws": 0}
     assert receipt["fallback_breakdown"] == []
     assert receipt["translation_errors"] == 0
+
+
+@pytest.mark.parametrize(
+    ("source_name", "land", "mana_cost", "counter_count"),
+    [
+        ("Felidar Savior", "Plains", 4, 1),
+        ("Apothecary Stomper", "Blossoming Sands", 6, 2),
+    ],
+)
+def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
+    tmp_path: Path,
+    source_name: str,
+    land: str,
+    mana_cost: int,
+    counter_count: int,
+) -> None:
+    try:
+        launch_files()
+    except RuntimeError as error:
+        pytest.skip(str(error))
+
+    deck = [
+        DeckCard(name=land, count=22),
+        DeckCard(name="Hinterland Sanctifier", count=6),
+        DeckCard(name=source_name, count=6),
+        DeckCard(name="Moment of Triumph", count=6),
+    ]
+    opponent = [
+        DeckCard(name="Island", count=20),
+        DeckCard(name="Aegis Turtle", count=20),
+    ]
+    setup = GameSetup(
+        [
+            PlayerConfig(name, {card.name: card.count for card in cards})
+            for name, cards in [("A", deck), ("B", opponent)]
+        ],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+    expected_modes = [0] if source_name == "Apothecary Stomper" else []
+    accepted_order = None
+    selected_target = None
+    observed_order = False
+    resolved_counter = False
+
+    def respond(prompt: Decision) -> Reply:
+        nonlocal accepted_order, selected_target, observed_order, resolved_counter
+        _assert_viewer_safe(prompt)
+        position = prompt.position
+        cards = {card.id: card for card in position.cards}
+        if accepted_order is not None:
+            stacked = [
+                item
+                for item in position.stack
+                if item.kind == "trigger" and item.source is not None
+            ]
+            if [item.source.id for item in stacked] == accepted_order:
+                observed_order = True
+                assert stacked[-1].announced.target_groups == [
+                    [Ref(kind="card", id=selected_target)]
+                ]
+                assert stacked[-1].announced.modes == expected_modes
+        if selected_target in cards:
+            resolved_counter |= (
+                counter_count in cards[selected_target].counters.values()
+            )
+
+        if prompt.method == "mulliganKeepHand":
+            return Reply(action="keep")
+        if prompt.method == "orderAndPlaySimultaneousSa":
+            waiting = position.pending_triggers
+            targeted = next(
+                (
+                    i
+                    for i, trigger in enumerate(waiting)
+                    if trigger.source is not None
+                    and cards[trigger.source.id].name == source_name
+                ),
+                None,
+            )
+            if targeted is None or len(waiting) < 2:
+                return Reply(action="fallback")
+            picked_target = False
+
+            def choose(_env, observation):
+                nonlocal picked_target
+                space = observation.action_space
+                if space.action_space_type == ActionSpaceEnum.ORDER_TRIGGERS:
+                    return targeted if not picked_target else 0
+                if space.action_space_type == ActionSpaceEnum.MODAL:
+                    return next(
+                        i
+                        for i, action in enumerate(space.actions)
+                        if action.action_type == ActionEnum.CHOOSE_MODE
+                        and action.mode_index == 0
+                    )
+                kind = (
+                    ActionEnum.DECLINE_CHOICE
+                    if picked_target
+                    else ActionEnum.CHOOSE_TARGET
+                )
+                index = next(
+                    i
+                    for i, action in enumerate(space.actions)
+                    if action.action_type == kind
+                )
+                picked_target = True
+                return index
+
+            reply = translate(prompt, setup, choose, DecisionMetrics(), seed=42)
+            assert reply.action == "place_triggers", reply
+            assert reply.triggers[0].index == targeted
+            assert reply.triggers[0].announced.modes == expected_modes
+            (group,) = reply.triggers[0].announced.target_groups
+            (target,) = group
+            if accepted_order is None:
+                selected_target = target.id
+                accepted_order = [
+                    waiting[trigger.index].source.id
+                    for trigger in reversed(reply.triggers)
+                ]
+            return reply
+        if prompt.method == "chooseSpellAbilityToPlay":
+            if position.stack:
+                return Reply(action="pass")
+            has_sanctifier = any(
+                card.name == "Hinterland Sanctifier"
+                and card.zone == "Battlefield"
+                and card.controller == position.viewer
+                for card in cards.values()
+            )
+            untapped_lands = sum(
+                card.name == land
+                and card.zone == "Battlefield"
+                and card.controller == position.viewer
+                and not card.tapped
+                for card in cards.values()
+            )
+            # Keep an instant and open mana so Forge publishes priority with both triggers stacked.
+            can_observe_stack = untapped_lands > mana_cost and any(
+                card.name == "Moment of Triumph" and card.zone == "Hand"
+                for card in cards.values()
+            )
+            for i, option in enumerate(prompt.options):
+                if (
+                    option.kind == "land"
+                    or option.name == "Hinterland Sanctifier"
+                    or (
+                        accepted_order is None
+                        and has_sanctifier
+                        and can_observe_stack
+                        and option.name == source_name
+                    )
+                ):
+                    return Reply(action="play", choices=[i], announced=Announced())
+            return Reply(action="pass")
+        return Reply(action="fallback")
+
+    with forge_worker(tmp_path / "forge.log") as play:
+        result = play(GameRequest(seed=42, seat=0, decks=(deck, opponent)), respond)
+    assert result.outcome in ("win", "loss", "draw")
+    assert result.translation_errors == 0
+    assert accepted_order is not None
+    assert observed_order
+    assert resolved_counter
+    assert not any(
+        fallback.method == "orderAndPlaySimultaneousSa"
+        and fallback.reason != "policy_declined"
+        for fallback in result.fallbacks
+    )
 
 
 def test_forge_plays_cast_announcements_using_dual_land_mana(tmp_path: Path) -> None:

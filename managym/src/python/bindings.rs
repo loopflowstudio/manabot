@@ -3001,6 +3001,15 @@ fn _external_announced(env: &PyEnv, stack_id: u32) -> PyResult<(usize, Vec<usize
     crate::agent::env::external_announced(&env, stack_id).map_err(map_agent_err)
 }
 
+#[pyfunction]
+fn _external_placed_triggers(env: &PyEnv) -> PyResult<Option<Vec<(u32, u32)>>> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    Ok(crate::agent::env::external_placed_triggers(&env))
+}
+
 #[derive(Debug, Default)]
 struct PreparedBranchLeaseCounters {
     current: AtomicUsize,
@@ -5364,6 +5373,10 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.setattr(
         "_external_announced",
         wrap_pyfunction!(_external_announced, m)?,
+    )?;
+    m.setattr(
+        "_external_placed_triggers",
+        wrap_pyfunction!(_external_placed_triggers, m)?,
     )?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     m.setattr(

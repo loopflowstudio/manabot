@@ -47,8 +47,9 @@ public final class BridgeRunner {
     record Request(String type, long seed, int seat, List<List<DeckCard>> decks, String forge_mc) {}
     record Prompt(String type, String method, PositionSerializer.Position position,
                   List<PositionSerializer.Option> options, int min, int max) {}
+    record TriggerPlay(int index, PositionSerializer.Announced announced) {}
     record Reply(String type, String action, List<Integer> choices, PositionSerializer.Announced announced,
-                 String reason) {}
+                 List<TriggerPlay> triggers, String reason) {}
     record Fallback(String method, String card, String phase, String reason) {}
     record Result(String type, String outcome, int turns, int bridged_decisions, int auto_pass_no_options,
                   List<Fallback> fallbacks, int translation_errors, int delegated_payments,
@@ -110,9 +111,14 @@ public final class BridgeRunner {
         private int delegatedPayments;
 
         Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max) {
+            return ask(viewer, method, options, min, max, List.of());
+        }
+
+        Reply ask(Player viewer, String method, List<PositionSerializer.Option> options, int min, int max,
+                  List<PositionSerializer.PendingTrigger> pending) {
             try {
                 socket.setSoTimeout(DECISION_TIMEOUT_MS);
-                send(new Prompt("decision", method, PositionSerializer.capture(viewer), options, min, max));
+                send(new Prompt("decision", method, PositionSerializer.capture(viewer, pending), options, min, max));
                 var reply = read(Reply.class);
                 if (reply == null || !"reply".equals(reply.type()) || reply.action() == null
                         || reply.choices() == null) {

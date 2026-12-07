@@ -136,6 +136,55 @@ def test_fiery_annihilation_reply_preserves_optional_target_clause(
     ]
 
 
+def test_translates_targeted_mode_for_waiting_trigger(positions):
+    raw = positions["stack"].model_dump()
+    raw.update(method="orderAndPlaySimultaneousSa", options=[])
+    for card in raw["position"]["cards"]:
+        if card["id"] == 68:
+            card.update(
+                name="Apothecary Stomper", types="Creature", power=4, toughness=4
+            )
+    stomper = {"kind": "card", "id": 68}
+    raw["position"]["pending_triggers"] = [
+        {
+            "source": stomper,
+            "ability": {
+                "kind": "trigger",
+                "printed": True,
+                "trigger_mode": "enters",
+                "cost": None,
+                "target_group_count": 0,
+            },
+            "target_groups": [],
+            "mode_count": 2,
+        }
+    ]
+    deck = {card.name: card.count for card in smoke_fdn_deck()}
+    viewer_deck = {**deck, "Forest": deck["Forest"] - 1, "Apothecary Stomper": 1}
+    setup = GameSetup(
+        [PlayerConfig("A", deck), PlayerConfig("B", viewer_deck)],
+        decklists="closed",
+        mana_payment=("auto", "auto"),
+    )
+
+    def choose(_env, observation):
+        return next(
+            i
+            for i, action in enumerate(observation.action_space.actions)
+            if action.action_type == ActionEnum.CHOOSE_TARGET
+            or (action.action_type == ActionEnum.CHOOSE_MODE and action.mode_index == 0)
+        )
+
+    reply = translate(
+        Decision.model_validate(raw), setup, choose, DecisionMetrics(), seed=42
+    )
+    assert reply.action == "place_triggers", reply
+    (trigger,) = reply.triggers
+    assert trigger.index == 0
+    assert trigger.announced.modes == [0]
+    assert trigger.announced.target_groups == [[Ref.model_validate(stomper)]]
+
+
 def test_ambiguous_cast_is_not_resolved_by_option_order(positions, setup):
     prompt = positions["stack"]
     duplicate = prompt.model_copy(update={"options": prompt.options * 2})

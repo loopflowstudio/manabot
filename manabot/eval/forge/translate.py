@@ -5,7 +5,14 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 import logging
 
-from manabot.eval.forge.protocol import Announced, Decision, Ref, Reply, TargetGroup
+from manabot.eval.forge.protocol import (
+    Announced,
+    Decision,
+    Ref,
+    Reply,
+    TargetGroup,
+    TriggerPlay,
+)
 from managym import (
     Action,
     ActionEnum as A,
@@ -18,13 +25,23 @@ from managym import (
     StackObjectKindEnum,
     StackTarget,
 )
-from managym._managym import _build_external_position, _external_announced
+from managym._managym import (
+    _build_external_position,
+    _external_announced,
+    _external_placed_triggers,
+)
 
 Choose = Callable[[Env, Observation], int]
 PublicIds = dict[str, dict[int, int]]
 # Bound local continuation work even when the engines disagree about progress.
 MAX_SUBDECISIONS = 256
 _PRIORITY = "chooseSpellAbilityToPlay"
+_TRIGGER_PLACEMENT = {
+    "orderAndPlaySimultaneousSa",
+    "orderSimultaneousSa",
+    "playTrigger",
+    "chooseTargetsFor",
+}
 _CAST_ROUTES = {"hand": 1, "flashback": 4}
 _COMBAT = {
     "declareAttackers": (S.DECLARE_ATTACKER, A.DECLARE_ATTACKER),
@@ -401,6 +418,45 @@ def _priority(
     raise CannotTranslate("continuation_limit")
 
 
+def _place_triggers(
+    prompt: Decision,
+    env: Env,
+    observation: Observation,
+    ids: PublicIds,
+    choose: Choose,
+) -> Reply:
+    waiting = prompt.position.pending_triggers
+    for _ in range(MAX_SUBDECISIONS):
+        placed = _external_placed_triggers(env)
+        if placed is not None:
+            if len(placed) != len(waiting):
+                raise CannotTranslate("incomplete_trigger_placement")
+            stack = {item.stack_object_id: item for item in observation.stack_objects}
+            if any(stack_id not in stack for _, stack_id in placed):
+                raise CannotTranslate("incomplete_trigger_placement")
+            return Reply(
+                action="place_triggers",
+                triggers=[
+                    TriggerPlay(
+                        index=occurrence,
+                        announced=_announced(
+                            env, stack[stack_id], waiting[occurrence].target_groups, ids
+                        ),
+                    )
+                    for occurrence, stack_id in placed
+                ],
+            )
+
+        kind = observation.action_space.action_space_type
+        if kind not in (S.ORDER_TRIGGERS, S.CHOOSE_TARGET, S.MODAL):
+            raise CannotTranslate("unsupported_trigger_continuation")
+        index, action = _choose(choose, env, observation, prompt.position.viewer)
+        if action.division_amount is not None:
+            raise CannotTranslate("unsupported_trigger_continuation")
+        observation = _step(env, index)
+    raise CannotTranslate("continuation_limit")
+
+
 def _combat(
     prompt: Decision,
     env: Env,
@@ -541,7 +597,13 @@ def translate(
         and prompt.min == 0
     ):
         return Reply(action="select")
-    if prompt.method not in {_PRIORITY, "mulliganKeepHand", *_COMBAT, *_SELECTION}:
+    if prompt.method not in {
+        _PRIORITY,
+        "mulliganKeepHand",
+        *_COMBAT,
+        *_SELECTION,
+        *_TRIGGER_PLACEMENT,
+    }:
         return Reply(action="fallback", reason="unsupported_prompt")
     try:
         env, ids, loss = _build_external_position(
@@ -550,6 +612,13 @@ def translate(
         observation = env.decision_observation()
     except AgentError as error:
         logging.getLogger(__name__).debug("%s: %s", prompt.method, error)
+        if prompt.method in _TRIGGER_PLACEMENT and str(error) in {
+            "external position: unmatched pending trigger",
+            "external position: no pending trigger decision",
+        }:
+            return Reply(
+                action="fallback", reason=str(error).split(": ", 1)[1].replace(" ", "_")
+            )
         metrics.native_translation_errors += 1
         return Reply(action="fallback", reason="position_rejected")
     metrics.rebuilt_prompts += 1
@@ -573,6 +642,8 @@ def translate(
                 metrics,
                 setup.mana_payment[prompt.position.viewer] == "manual",
             )
+        if prompt.method in _TRIGGER_PLACEMENT:
+            return _place_triggers(prompt, env, observation, ids, choose)
         if prompt.method in _COMBAT:
             return _combat(prompt, env, observation, ids, choose, metrics)
         if prompt.method == "mulliganKeepHand":

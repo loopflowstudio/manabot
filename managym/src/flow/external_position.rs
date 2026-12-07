@@ -24,6 +24,7 @@ use crate::{
         game::{Game, GameProcedure},
         opening::OpeningHands,
         proposed_event::ZoneEntry,
+        trigger::{PendingTrigger, TriggerId},
         turn::{StepKind, TurnState, PHASE_STEPS},
     },
     state::{
@@ -159,6 +160,15 @@ fn valid_modes(rule: Option<&Modes>, announced: &Announced) -> bool {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+struct WaitingTrigger {
+    source: Option<Ref>,
+    ability: AbilityRef,
+    target_groups: Vec<TargetGroup>,
+    mode_count: Option<usize>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 struct Attack {
     attacker: Ref,
     defender: Ref,
@@ -179,6 +189,8 @@ pub struct ExternalPosition {
     stack: Vec<StackItem>,
     resolving: Option<StackItem>,
     combat: Vec<Attack>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pending_triggers: Vec<WaitingTrigger>,
 }
 
 #[derive(Deserialize)]
@@ -196,7 +208,7 @@ struct MenuOption {
     _cast_route: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct TargetGroup {
     #[serde(rename = "min")]
@@ -233,6 +245,37 @@ pub struct PositionIdMap {
 pub struct PositionLoss {
     pub opaque_stack_ids: Vec<u32>,
     pub truncated: bool,
+}
+
+/// Placement receipts for the occurrences supplied by the referee.
+#[derive(Clone, Debug)]
+pub(crate) struct ExternalTriggerBatch {
+    count: u64,
+    placed: Vec<(u32, u32)>,
+}
+
+impl ExternalTriggerBatch {
+    pub(crate) fn record(&mut self, occurrence: TriggerId, stack: PublicId) {
+        if occurrence.0 < self.count {
+            self.placed.push((occurrence.0 as u32, stack.0));
+        }
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn finished(&self, game: &Game) -> Option<Vec<(u32, u32)>> {
+        let waiting = game
+            .state
+            .trigger_placement
+            .as_ref()
+            .is_some_and(|placement| {
+                placement
+                    .remaining
+                    .iter()
+                    .chain(&placement.placing)
+                    .any(|trigger| trigger.id.0 < self.count)
+            });
+        (!waiting).then(|| self.placed.clone())
+    }
 }
 
 pub type PositionPublicIds = BTreeMap<&'static str, BTreeMap<u32, u32>>;
@@ -415,6 +458,7 @@ impl Game {
             || position.cards.len() > MAX_CARDS
             || position.stack.len() > MAX_CARDS
             || position.combat.len() > MAX_CARDS
+            || position.pending_triggers.len() > MAX_CARDS
             || options.len() > MAX_CARDS
             || min > max
             || max > MAX_CARDS
@@ -697,7 +741,22 @@ impl Game {
                 }
             }
         }
-        let space = game.external_action_space(&method, viewer, min, max, looked)?;
+        let space = if matches!(
+            method.as_str(),
+            "orderAndPlaySimultaneousSa"
+                | "orderSimultaneousSa"
+                | "playTrigger"
+                | "chooseTargetsFor"
+        ) {
+            game.install_external_triggers(&position.pending_triggers, &map, viewer)?;
+            game.flush_triggers()
+                .ok_or_else(|| invalid("no pending trigger decision"))?
+        } else {
+            if !position.pending_triggers.is_empty() {
+                return Err(invalid("unexpected pending trigger batch"));
+            }
+            game.external_action_space(&method, viewer, min, max, looked)?
+        };
         game.refresh_visible_cards();
         if space.actions.is_empty() || space.player != Some(viewer) {
             return Err(invalid(format!(
@@ -708,6 +767,46 @@ impl Game {
         game.publish_action_space(space);
         game.assert_stack_consistent();
         Ok((game, map, loss))
+    }
+
+    fn install_external_triggers(
+        &mut self,
+        waiting: &[WaitingTrigger],
+        map: &PositionIdMap,
+        viewer: PlayerId,
+    ) -> Result<(), AgentError> {
+        let unmatched = || invalid("unmatched pending trigger");
+        let mut pending = Vec::with_capacity(waiting.len());
+        for (index, trigger) in waiting.iter().enumerate() {
+            let source = map.card(trigger.source.ok_or_else(unmatched)?)?.0;
+            let zone = self.state.zones.zone_of(source).ok_or_else(unmatched)?;
+            let definition_id = self.state.source_base(source).0;
+            let face = &default_content_pack()
+                .definition(definition_id)
+                .ok_or_else(unmatched)?
+                .printed;
+            if trigger.ability.target_group_count != trigger.target_groups.len() {
+                return Err(unmatched());
+            }
+            let ability_index = trigger
+                .ability
+                .pending_trigger(face, trigger.mode_count, zone)
+                .ok_or_else(unmatched)?;
+            pending.push(PendingTrigger::new(
+                TriggerId(index as u64),
+                viewer,
+                AbilitySource::exact(source),
+                ability_index,
+            ));
+        }
+        let count = pending.len() as u64;
+        *self.state.trigger_enqueue_counter_mut() = count;
+        *self.state.pending_triggers_mut() = pending;
+        self.external_trigger_batch = Some(Box::new(ExternalTriggerBatch {
+            count,
+            placed: Vec::with_capacity(waiting.len()),
+        }));
+        Ok(())
     }
 
     fn external_activation_offer(&self, option: &MenuOption, map: &PositionIdMap) -> Option<usize> {
@@ -1605,6 +1704,88 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn external_position_orders_and_targets_waiting_triggers() {
+        let make = || {
+            let mut decision = fixture().remove("stack").unwrap();
+            let mut setup = setup();
+            decision.method = "orderAndPlaySimultaneousSa".into();
+            decision.options.clear();
+            for (id, name) in [(68, "Felidar Savior"), (71, "Vampire Spawn")] {
+                let card = decision
+                    .position
+                    .cards
+                    .iter_mut()
+                    .find(|card| card.id == id)
+                    .unwrap();
+                card.name = Some(name.into());
+                card.types = "Creature".into();
+                card.power = Some(2);
+                card.toughness = Some(3);
+                setup.players[1].deck.main.insert(name.into(), 1);
+            }
+            *setup.players[1].deck.main.get_mut("Forest").unwrap() -= 2;
+            decision.position.pending_triggers = serde_json::from_value(serde_json::json!([
+                {
+                    "source": {"kind": "card", "id": 71},
+                    "ability": {"kind": "trigger", "printed": true, "trigger_mode": "enters",
+                        "target_group_count": 0},
+                    "target_groups": [],
+                    "mode_count": null,
+                },
+                {
+                    "source": {"kind": "card", "id": 68},
+                    "ability": {"kind": "trigger", "printed": true, "trigger_mode": "enters",
+                        "target_group_count": 1},
+                    "target_groups": [{"min": 0, "max": 2, "candidates": [{"kind": "card", "id": 71}]}],
+                    "mode_count": null,
+                }
+            ])).unwrap();
+            (decision, setup)
+        };
+        let (decision, setup) = make();
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let order = game.action_space().unwrap();
+        assert_eq!(order.kind, ActionSpaceKind::OrderTriggers);
+        assert!(matches!(
+            order.actions[1],
+            Action::ChooseTrigger {
+                trigger_id: TriggerId(1),
+                ..
+            }
+        ));
+        game.step(1).unwrap();
+        let targets = game.action_space().unwrap();
+        assert_eq!(targets.kind, ActionSpaceKind::ChooseTarget);
+        let choose_creature = targets
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::ChooseTarget { .. }))
+            .unwrap();
+        game.step(choose_creature).unwrap();
+        let [_, felidar, spawn] = game.state.stack_objects.as_slice() else {
+            panic!("the chosen trigger and then the forced trigger should be stacked");
+        };
+        assert_eq!(
+            game.external_trigger_batch.as_ref().unwrap().placed,
+            [(1, felidar.id().0), (0, spawn.id().0)]
+        );
+        assert_eq!(
+            felidar.targets(),
+            [Target::Permanent(ids.cards[&71].1.unwrap())]
+        );
+        assert!(spawn.targets().is_empty());
+
+        let (mut decision, setup) = make();
+        decision.position.pending_triggers[0].ability.printed = false;
+        assert_eq!(
+            Game::from_external_position(decision, &setup, 42)
+                .unwrap_err()
+                .0,
+            "external position: unmatched pending trigger"
+        );
     }
 
     #[test]

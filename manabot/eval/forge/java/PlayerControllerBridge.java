@@ -1,4 +1,5 @@
 import forge.LobbyPlayer;
+import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilCost;
 import forge.ai.PlayerControllerAi;
@@ -44,6 +45,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     private Play selectedPlay;
     private Play castingPlay;
     private boolean passAfterRejection;
+    private boolean stockTriggerBatch;
 
     PlayerControllerBridge(Game game, Player player, LobbyPlayer lobby, BridgeRunner.Decisions decisions) {
         super(game, player, lobby);
@@ -79,6 +81,13 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     private List<GameEntity> targetMenu(SpellAbility part) {
         return part.getTargetRestrictions().getAllCandidates(part).stream()
             .filter(entity -> PositionSerializer.visibleRef(entity, player) != null).toList();
+    }
+
+    private List<PositionSerializer.TargetGroup> targetGroups(SpellAbility ability) {
+        return PositionSerializer.targetingParts(ability).stream().map(part ->
+            new PositionSerializer.TargetGroup(part.getMinTargets(), part.getMaxTargets(),
+                targetMenu(part).stream().map(PositionSerializer::ref).toList())
+        ).toList();
     }
 
     private static String castRoute(Card card, SpellAbility ability) {
@@ -146,7 +155,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
     }
 
     private List<TargetChoices> announcedTargets(SpellAbility ability, PositionSerializer.Announced announced) {
-        var preview = ability.copy(player);
+        // WrappedAbility.copy(Player) shares the wrapper's delegate.
+        var preview = triggerBody(ability).copy(player);
         if (preview.getApi() == ApiType.Charm) {
             if (preview.hasParam("Chooser") || preview.hasParam("Optional") || preview.hasParam("Random")
                     || preview.isEntwine()) {
@@ -175,7 +185,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
             var part = parts.get(i);
             var group = announced.target_groups().get(i);
             part.resetTargets();
-            if (group == null || group.size() < part.getMinTargets() || group.size() > part.getMaxTargets()) {
+            if (group == null || part.isDividedAsYouChoose()
+                    || group.size() < part.getMinTargets() || group.size() > part.getMaxTargets()) {
                 return null;
             }
             // Later clauses can depend on targets selected in earlier clauses.
@@ -217,10 +228,7 @@ final class PlayerControllerBridge extends PlayerControllerAi {
                     continue;
                 }
                 abilities.add(ability);
-                var groups = PositionSerializer.targetingParts(ability).stream().map(part ->
-                    new PositionSerializer.TargetGroup(part.getMinTargets(), part.getMaxTargets(),
-                        targetMenu(part).stream().map(PositionSerializer::ref).toList())
-                ).toList();
+                var groups = targetGroups(ability);
                 options.add(new PositionSerializer.Option(
                     ability.isLandAbility() ? "land" : ability.isSpell() ? "spell" : "ability",
                     PositionSerializer.ref(card), null, name(card), groups,
@@ -272,12 +280,8 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         } else {
             castingPlay = play;
             try {
-                played = playWithRollback(ability, play.targets().isEmpty() ? null : cast -> {
-                    var parts = PositionSerializer.targetingParts(cast);
-                    for (int i = 0; i < play.targets().size(); i++) {
-                        parts.get(i).setTargets(play.targets().get(i));
-                    }
-                });
+                played = playWithRollback(ability, play.targets().isEmpty() ? null
+                    : cast -> installTargets(cast, play.targets()));
             } finally {
                 castingPlay = null;
             }
@@ -569,37 +573,156 @@ final class PlayerControllerBridge extends PlayerControllerAi {
         return super.confirmReplacementEffect(replacement, sa, affected, question);
     }
 
+    private static SpellAbility triggerBody(SpellAbility ability) {
+        return ability instanceof WrappedAbility wrapped ? wrapped.getWrappedAbility() : ability;
+    }
+
+    private static boolean hasTriggerChoice(SpellAbility ability) {
+        return ability.getApi() == ApiType.Charm || !PositionSerializer.targetingParts(ability).isEmpty();
+    }
+
+    private static void installTargets(SpellAbility ability, List<TargetChoices> targets) {
+        var parts = PositionSerializer.targetingParts(ability);
+        for (int i = 0; i < targets.size(); i++) {
+            parts.get(i).setTargets(targets.get(i));
+        }
+    }
+
+    private static void installTrigger(Play play) {
+        var ability = triggerBody(play.ability());
+        if (ability.getApi() == ApiType.Charm) {
+            var choices = ability.<AbilitySub>getAdditionalAbilityList("Choices");
+            var modes = new ArrayList<AbilitySub>();
+            for (int index : play.modes()) {
+                modes.add(choices.get(index));
+            }
+            ability.setSubAbility(null);
+            CharmEffect.chainAbilities(ability, modes);
+            ability.setChosenList(modes);
+        }
+        installTargets(ability, play.targets());
+    }
+
+    private List<Play> triggerBatch(String method, List<SpellAbility> abilities) {
+        var source = abilities.get(0).getHostCard();
+        var pending = new ArrayList<PositionSerializer.PendingTrigger>();
+        for (var ability : abilities) {
+            var body = triggerBody(ability);
+            if (ability.isCopied() && ability.isMayChooseNewTargets()) {
+                unsupported("chooseNewTargetsForCopy", ability);
+                return null;
+            }
+            if (!ability.isTrigger() || ability.isCopied() || !player.equals(ability.getActivatingPlayer())
+                    || (!"chooseTargetsFor".equals(method) && ability.hasParam("TargetingPlayer"))
+                    || !ability.getPayCosts().isFree() || ability.getXManaCostPaid() != null
+                    || ability.getAllTargetChoices().stream().anyMatch(targets -> !targets.isEmpty())
+                    || (body.getChosenList() != null && !body.getChosenList().isEmpty())) {
+                unsupported(method, ability);
+                return null;
+            }
+            var card = ability.getHostCard();
+            if (name(card) == null) {
+                fallback(method, card, "unmatched_pending_trigger");
+                return null;
+            }
+            var groups = targetGroups(body);
+            var modes = body.getAdditionalAbilityList("Choices");
+            pending.add(new PositionSerializer.PendingTrigger(
+                PositionSerializer.visibleRef(card, player),
+                PositionSerializer.abilityRef(ability, card, groups.size()), groups,
+                ability.getApi() == ApiType.Charm && modes != null ? modes.size() : null));
+        }
+        var reply = decisions.ask(player, method, List.of(), 0, 0, pending);
+        if (!"place_triggers".equals(reply.action()) || reply.triggers() == null
+                || reply.triggers().size() != abilities.size()) {
+            fallback(method, source, declineReason(reply));
+            return null;
+        }
+        var seen = new HashSet<Integer>();
+        var plays = new ArrayList<Play>();
+        for (var trigger : reply.triggers()) {
+            int index = trigger.index();
+            var announced = trigger.announced();
+            if (index < 0 || index >= abilities.size() || !seen.add(index) || announced == null
+                    || announced.kicked() || announced.x() != null || announced.modes() == null
+                    || announced.target_groups() == null) {
+                fallback(method, source, "rejected_reply");
+                return null;
+            }
+            var ability = abilities.get(index);
+            var targets = announcedTargets(ability, announced);
+            if (targets == null) {
+                fallback(method, ability.getHostCard(), "rejected_reply");
+                return null;
+            }
+            plays.add(new Play(ability, targets, announced.modes()));
+        }
+        return plays;
+    }
+
     @Override
     public List<SpellAbility> orderSimultaneousSa(List<SpellAbility> abilities) {
-        if (abilities.size() > 1) {
-            decisions.fallback(player, "orderSimultaneousSa", null, "unsupported_prompt");
+        if (!stockTriggerBatch && abilities.size() > 1) {
+            if (abilities.stream().noneMatch(PlayerControllerBridge::hasTriggerChoice)) {
+                var plays = triggerBatch("orderSimultaneousSa", abilities);
+                if (plays != null) {
+                    decisions.accepted();
+                    return plays.stream().map(Play::ability).toList();
+                }
+            } else {
+                unsupported("orderSimultaneousSa", abilities.get(0));
+            }
         }
         return super.orderSimultaneousSa(abilities);
     }
 
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> abilities) {
-        for (var ability : abilities) {
-            if (ability.isCopied() && ability.isMayChooseNewTargets() && !ability.getAllTargetChoices().isEmpty()) {
-                decisions.fallback(player, "chooseNewTargetsForCopy", name(ability.getHostCard()), "unsupported_prompt");
-            } else if (ability.isTrigger() && !ability.isCopied()) {
-                noteStockTrigger("orderAndPlaySimultaneousSa", ability);
+        String method = "orderAndPlaySimultaneousSa";
+        if (abilities.size() > 1 || abilities.stream().anyMatch(PlayerControllerBridge::hasTriggerChoice)) {
+            var plays = triggerBatch(method, abilities);
+            if (plays != null) {
+                // Validate the entire batch before touching Forge's pending abilities.
+                plays.forEach(PlayerControllerBridge::installTrigger);
+                boolean placed = true;
+                for (var play : plays) {
+                    placed &= ComputerUtil.playStack(play.ability(), player, getGame());
+                }
+                if (placed) {
+                    decisions.accepted();
+                } else {
+                    fallback(method, abilities.get(0).getHostCard(), "illegal_declaration");
+                }
+                return;
             }
         }
-        super.orderAndPlaySimultaneousSa(abilities);
+        boolean wasStock = stockTriggerBatch;
+        stockTriggerBatch = true;
+        try {
+            super.orderAndPlaySimultaneousSa(abilities);
+        } finally {
+            stockTriggerBatch = wasStock;
+        }
     }
 
     @Override
     public boolean playTrigger(Card card, WrappedAbility trigger, boolean mandatory) {
-        noteStockTrigger("playTrigger", trigger);
-        return super.playTrigger(card, trigger, mandatory);
-    }
-
-    private void noteStockTrigger(String method, SpellAbility trigger) {
-        // Stock AI chooses targets here without calling chooseTargetsFor unless TargetingPlayer is set.
-        if (!PositionSerializer.targetingParts(trigger).isEmpty() && !trigger.hasParam("TargetingPlayer")) {
-            decisions.fallback(player, method, name(trigger.getHostCard()), "unsupported_trigger_targets");
+        if (mandatory && hasTriggerChoice(trigger)) {
+            var plays = triggerBatch("playTrigger", List.of(trigger));
+            if (plays != null) {
+                installTrigger(plays.get(0));
+                boolean played = ComputerUtil.playNoStack(trigger.getActivatingPlayer(), trigger, getGame(), true);
+                if (played) {
+                    decisions.accepted();
+                } else {
+                    fallback("playTrigger", card, "illegal_declaration");
+                }
+                return played;
+            }
+        } else if (hasTriggerChoice(trigger)) {
+            unsupported("playTrigger", trigger);
         }
+        return super.playTrigger(card, trigger, mandatory);
     }
 
     @Override
@@ -619,7 +742,17 @@ final class PlayerControllerBridge extends PlayerControllerAi {
 
     @Override
     public boolean chooseTargetsFor(SpellAbility sa) {
-        unsupported("chooseTargetsFor", sa);
+        var body = triggerBody(sa);
+        if (sa.isTrigger() && player.equals(body.getTargetingPlayer()) && body.getApi() != ApiType.Charm) {
+            var plays = triggerBatch("chooseTargetsFor", List.of(sa));
+            if (plays != null) {
+                installTrigger(plays.get(0));
+                decisions.accepted();
+                return true;
+            }
+        } else {
+            unsupported("chooseTargetsFor", sa);
+        }
         return super.chooseTargetsFor(sa);
     }
 

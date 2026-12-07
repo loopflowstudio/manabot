@@ -197,6 +197,13 @@ pub fn external_announced(
     ))
 }
 
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn external_placed_triggers(env: &Env) -> Option<Vec<(u32, u32)>> {
+    let game = env.game.as_ref()?;
+    game.external_trigger_batch.as_ref()?.finished(game)
+}
+
 #[derive(Debug)]
 pub struct Env {
     game: Option<Game>,

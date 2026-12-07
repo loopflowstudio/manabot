@@ -850,6 +850,10 @@ impl Game {
             inherited_from: trigger.inherited_from,
             acquired: trigger.acquired,
         }));
+        #[cfg(any(test, feature = "python"))]
+        if let Some(batch) = &mut self.external_trigger_batch {
+            batch.record(trigger.id, id);
+        }
         self.presentation_placing(trigger.id);
         self.emit(GameEvent::AbilityTriggered {
             source_object: trigger.source_identity.object(),

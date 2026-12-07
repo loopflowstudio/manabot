@@ -4,7 +4,9 @@ use super::{valid_modes, Announced, StackKind};
 use crate::{
     agent::ability_description::cost_description,
     state::{
-        ability::{ContextRead, TargetRequirement, TriggerCondition, TriggerEvent, TurnStep},
+        ability::{
+            ContextRead, TargetRequirement, TriggerCondition, TriggerEvent, TriggerRule, TurnStep,
+        },
         card::{ActivatedAbilityDefinition, PrintedCharacteristics},
         zone::ZoneType,
     },
@@ -136,6 +138,48 @@ impl AbilityRef {
         candidates.next().is_none().then_some(index)
     }
 
+    fn trigger_slot(
+        &self,
+        face: &PrintedCharacteristics,
+        matches: impl Fn(TriggerRule<'_>) -> bool,
+    ) -> Option<usize> {
+        if !self.printed || self.kind != StackKind::Trigger {
+            return None;
+        }
+        let mode = self.trigger_mode.as_deref()?;
+        let mut candidates = face.abilities.iter().enumerate().filter(|(_, ability)| {
+            let rule = ability.trigger_rule();
+            matches!(rule.event, TriggerEvent::Condition(condition) if event_matches(condition, mode))
+                && matches(rule)
+        });
+        let (index, _) = candidates.next()?;
+        candidates.next().is_none().then_some(index)
+    }
+
+    pub fn pending_trigger(
+        &self,
+        face: &PrintedCharacteristics,
+        mode_count: Option<usize>,
+        zone: ZoneType,
+    ) -> Option<usize> {
+        let index = self.trigger_slot(face, |rule| {
+            rule.modes().map(|modes| modes.modes.len()) == mode_count
+                && rule.target_requirements(None).len() == self.target_group_count
+        })?;
+        let rule = face.abilities[index].trigger_rule();
+        if rule.modes().is_some_and(|modes| modes.unchosen)
+            || !provenance_complete(
+                |read| rule.reads(read),
+                matches!(zone, ZoneType::Battlefield | ZoneType::Stack),
+                false,
+                false,
+            )
+        {
+            return None;
+        }
+        Some(index)
+    }
+
     pub fn resolve<'a>(
         &'a self,
         face: &'a PrintedCharacteristics,
@@ -149,59 +193,32 @@ impl AbilityRef {
         {
             return None;
         }
-        let mut candidates = match kind {
-            StackKind::Ability => self
-                .activations(face)
-                .filter(|(_, ability)| {
-                    announced.modes.is_empty()
-                        && clauses_match(&ability.target_requirements(), announced)
-                })
-                .map(|(index, ability)| ResolvedAbility::Activated(index, ability))
-                .collect::<Vec<_>>(),
-            StackKind::Trigger => {
-                let mode = self.trigger_mode.as_deref()?;
-                face.abilities
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, ability)| {
-                        let rule = ability.trigger_rule();
-                        let TriggerEvent::Condition(condition) = rule.event else {
-                            return false;
-                        };
-                        event_matches(condition, mode)
-                            && valid_modes(rule.modes(), announced)
-                            && clauses_match(
-                                &rule.target_requirements(Some(&announced.modes)),
-                                announced,
-                            )
-                    })
-                    .map(|(index, _)| ResolvedAbility::Triggered(index))
-                    .collect()
-            }
-            StackKind::Spell => return None,
-        };
-        if candidates.len() != 1 {
-            return None;
-        }
-
         // Identify the candidate before checking provenance. Discarding an
         // unreconstructible candidate first could make a different slot unique.
-        let candidate = candidates.pop()?;
+        let candidate = match kind {
+            StackKind::Ability => {
+                let mut candidates = self.activations(face).filter(|(_, ability)| {
+                    announced.modes.is_empty()
+                        && clauses_match(&ability.target_requirements(), announced)
+                });
+                let (index, ability) = candidates.next()?;
+                if candidates.next().is_some() {
+                    return None;
+                }
+                ResolvedAbility::Activated(index, ability)
+            }
+            StackKind::Trigger => ResolvedAbility::Triggered(self.trigger_slot(face, |rule| {
+                valid_modes(rule.modes(), announced)
+                    && clauses_match(&rule.target_requirements(Some(&announced.modes)), announced)
+            })?),
+            StackKind::Spell => return None,
+        };
         let reads = |read: ContextRead| match candidate {
             ResolvedAbility::Activated(_, ability) => read.in_effects(&ability.effects),
             ResolvedAbility::Triggered(index) => face.abilities[index]
                 .trigger_rule()
                 .reads_for_modes(read, Some(&announced.modes)),
         };
-        let unsupported = [
-            ContextRead::PaidCost,
-            ContextRead::SourceCastPayment,
-            ContextRead::Remembered,
-            ContextRead::TriggeringObject,
-            ContextRead::TriggeringEventValue,
-            ContextRead::TriggeringSpellManaSources,
-            ContextRead::SourceAttachment,
-        ];
         let source_present = match candidate {
             ResolvedAbility::Activated(_, ability) => zone == Some(ability.zone.zone()),
             ResolvedAbility::Triggered(_) => {
@@ -218,20 +235,43 @@ impl AbilityRef {
             ),
             ResolvedAbility::Triggered(_) => (false, false),
         };
-        let needs_x = activates_with_x || reads(ContextRead::AnnouncedX);
-        (!unsupported.into_iter().any(reads)
-            && !retains_activation
-            && (source_present
-                || ![
-                    ContextRead::SourceObject,
-                    ContextRead::SourceLki,
-                    ContextRead::SourcePower,
-                ]
-                .into_iter()
-                .any(reads))
-            && (announced.x.is_some() || !needs_x))
-            .then_some(candidate)
+        (!retains_activation
+            && provenance_complete(
+                reads,
+                source_present,
+                announced.x.is_some(),
+                activates_with_x,
+            ))
+        .then_some(candidate)
     }
+}
+
+fn provenance_complete(
+    reads: impl Fn(ContextRead) -> bool,
+    source_present: bool,
+    has_x: bool,
+    requires_x: bool,
+) -> bool {
+    ![
+        ContextRead::PaidCost,
+        ContextRead::SourceCastPayment,
+        ContextRead::Remembered,
+        ContextRead::TriggeringObject,
+        ContextRead::TriggeringEventValue,
+        ContextRead::TriggeringSpellManaSources,
+        ContextRead::SourceAttachment,
+    ]
+    .into_iter()
+    .any(&reads)
+        && (source_present
+            || ![
+                ContextRead::SourceObject,
+                ContextRead::SourceLki,
+                ContextRead::SourcePower,
+            ]
+            .into_iter()
+            .any(&reads))
+        && (has_x || !(requires_x || reads(ContextRead::AnnouncedX)))
 }
 
 fn clauses_match(clauses: &[TargetRequirement], announced: &Announced) -> bool {

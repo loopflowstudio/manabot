@@ -40,10 +40,12 @@ final class PositionSerializer {
         List<Integer> mana_pool, int cards_drawn, int spells_cast, int life_gained, int life_lost
     ) {}
     record StackItem(int id, String kind, Integer controller, Ref source, Announced announced, AbilityRef ability) {}
+    record PendingTrigger(Ref source, AbilityRef ability, List<TargetGroup> target_groups, Integer mode_count) {}
     record Attack(Ref attacker, Ref defender, List<Ref> blockers, boolean blocked) {}
     record Position(
         int viewer, int turn, String phase, Integer active_player, Integer priority_player,
-        List<Seat> seats, List<VisibleCard> cards, List<StackItem> stack, StackItem resolving, List<Attack> combat
+        List<Seat> seats, List<VisibleCard> cards, List<StackItem> stack, StackItem resolving, List<Attack> combat,
+        List<PendingTrigger> pending_triggers
     ) {}
 
     static final List<ZoneType> PUBLIC_ZONES = List.of(
@@ -195,7 +197,7 @@ final class PositionSerializer {
         );
     }
 
-    static Position capture(Player viewer) {
+    static Position capture(Player viewer, List<PendingTrigger> pending) {
         var game = viewer.getGame();
         var phase = game.getPhaseHandler();
         var seats = new ArrayList<Seat>();
@@ -253,6 +255,6 @@ final class PositionSerializer {
             }
         }
         return new Position(viewer.getId(), phase.getTurn(), phase.getPhase() == null ? null : phase.getPhase().name(),
-            seat(phase.getPlayerTurn()), seat(phase.getPriorityPlayer()), seats, cards, stack, resolving, combat);
+            seat(phase.getPlayerTurn()), seat(phase.getPriorityPlayer()), seats, cards, stack, resolving, combat, pending);
     }
 }

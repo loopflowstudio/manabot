@@ -451,6 +451,7 @@ impl ExternalPosition {
             stack,
             resolving: None,
             combat,
+            pending_triggers: Vec::new(),
         })
     }
 }

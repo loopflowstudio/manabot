@@ -112,6 +112,18 @@ class StackItem(Wire):
     ability: AbilityRef | None = None
 
 
+class PendingTrigger(Wire):
+    source: Ref | None
+    ability: AbilityRef
+    target_groups: list[TargetGroup]
+    mode_count: int | None
+
+
+class TriggerPlay(Wire):
+    index: int
+    announced: Announced
+
+
 class Attack(Wire):
     attacker: Ref
     defender: Ref
@@ -130,6 +142,7 @@ class ExternalPosition(Wire):
     stack: list[StackItem]
     resolving: StackItem | None
     combat: list[Attack]
+    pending_triggers: list[PendingTrigger] = Field(default_factory=list)
 
 
 class Option(Wire):
@@ -153,9 +166,12 @@ class Decision(Wire):
 
 class Reply(Wire):
     type: Literal["reply"] = "reply"
-    action: Literal["play", "pass", "fallback", "keep", "mulligan", "select"]
+    action: Literal[
+        "play", "pass", "fallback", "keep", "mulligan", "select", "place_triggers"
+    ]
     choices: list[int] = Field(default_factory=list)
     announced: Announced | None = None
+    triggers: list[TriggerPlay] = Field(default_factory=list)
     reason: str | None = None
 
 
