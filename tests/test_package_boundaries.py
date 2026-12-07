@@ -377,7 +377,9 @@ def test_checkpoint_evaluation_and_collection_own_backend_forwards() -> None:
             "backends/torch/collection.py": "CollectionScope.",
             "backends/torch/placement.py": "load_forward.",
         },
-        "host_forward": {"backends/inference.py": "load_evaluator."},
+        "host_forward": {
+            "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
+        },
         "load_forward": {
             "backends/inference.py": ("load_evaluator.", "load_scene_evaluator.")
         },
