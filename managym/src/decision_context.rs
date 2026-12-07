@@ -730,24 +730,20 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) => match payment.reserved_remaining() {
-                    Some((_, count)) => {
-                        reservation_instruction = format!(
-                            "Choose a permanent to sacrifice; {count} still owed, including this one. Each selection is reserved until the announced payment completes."
-                        );
-                        ("additional_cost", reservation_instruction.as_str())
-                    }
-                    None => ("additional_cost", "Choose an additional cost. A sacrifice selection is reserved until the announced payment completes."),
-                },
-                CostComponent::ReturnToHand(_) => match payment.reserved_remaining() {
-                    Some((_, count)) => {
-                        reservation_instruction = format!(
-                            "Choose a permanent to return to its owner's hand. {count} still owed, including this one. Each selection is reserved until the announced payment completes."
-                        );
-                        ("additional_cost", reservation_instruction.as_str())
-                    }
-                    None => ("additional_cost", "Choose a permanent to return to its owner's hand. The selection is reserved until the announced payment completes."),
-                },
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => {
+                    let verb = if matches!(payment.owed[0], CostComponent::Sacrifice(..)) {
+                        "sacrifice"
+                    } else {
+                        "return to its owner's hand"
+                    };
+                    let balance = payment.reserved_remaining().map_or_else(String::new, |(_, count)| {
+                        format!(" {count} still owed, including this one.")
+                    });
+                    reservation_instruction = format!(
+                        "Choose a permanent to {verb}.{balance} Each selection is reserved until the announced payment completes."
+                    );
+                    ("additional_cost", reservation_instruction.as_str())
+                }
                 CostComponent::Reveal(_) =>
                     ("additional_cost", "Choose a matching card from your hand to reveal."),
                 CostComponent::Forage { .. } =>

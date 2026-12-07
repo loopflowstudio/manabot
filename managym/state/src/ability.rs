@@ -5854,18 +5854,8 @@ impl Effect {
         }
     }
 
-    /// "Exile [what] face down. You may look at that card for as long as it
-    /// remains exiled", linked to this permanent.
-    pub fn exile_face_down_to_look_at(what: ObjectSelector) -> Vec<Effect> {
-        Self::exile_face_down_with_viewer(what, ExileViewer::You)
-    }
-
-    /// Hideaway's linked face-down exile and look-at permission (CR 702.75a).
-    pub fn exile_face_down_hideaway(what: ObjectSelector) -> Vec<Effect> {
-        Self::exile_face_down_with_viewer(what, ExileViewer::SourceController)
-    }
-
-    fn exile_face_down_with_viewer(what: ObjectSelector, viewer: ExileViewer) -> Vec<Effect> {
+    /// Exile a card face down with this source and grant the printed look-at permission.
+    pub fn exile_face_down_to_look_at(what: ObjectSelector, viewer: ExileViewer) -> Vec<Effect> {
         vec![
             Effect::Move {
                 unrevealed: false,

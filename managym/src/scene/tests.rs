@@ -77,15 +77,30 @@ fn hand_card(game: &mut Game, player: PlayerId, name: &str) -> ObjectId {
         .unwrap()
 }
 
+fn gain_control_until_end_of_turn(game: &mut Game, controller: PlayerId, object: ObjectId) {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{ability::PlayerSelector, effect::EffectDuration},
+    };
+    let mut frame = EffectFrame::new(
+        controller,
+        vec![Effect::GainControl {
+            player: PlayerSelector::You,
+            what: ObjectSelector::Selected,
+            duration: EffectDuration::EndOfTurn,
+        }],
+    );
+    frame.selected.push(object);
+    game.run_frame(frame);
+}
+
 #[test]
 fn scene_and_text_show_reserved_returns_until_payment_completes() {
     use crate::{
         agent::continuation::kind,
-        flow::decision::EffectFrame,
         state::{
-            ability::{PaymentCost, PlayerSelector},
+            ability::PaymentCost,
             card::{AdditionalCost, CardType, SacrificeCost},
-            effect::EffectDuration,
             predicate::CardPredicate,
         },
     };
@@ -111,16 +126,7 @@ fn scene_and_text_show_reserved_returns_until_payment_completes() {
         .unwrap();
     let [stolen, owned] = [stolen, owned].map(|id| game.permanent_object(id).unwrap());
     let [stolen_card, owned_card] = [stolen, owned].map(|id| game.state.card_of(id).unwrap());
-    let mut steal = EffectFrame::new(
-        payer,
-        vec![Effect::GainControl {
-            player: PlayerSelector::You,
-            what: ObjectSelector::Selected,
-            duration: EffectDuration::EndOfTurn,
-        }],
-    );
-    steal.selected.push(stolen);
-    game.run_frame(steal);
+    gain_control_until_end_of_turn(&mut game, payer, stolen);
     game.state
         .mana_pool_mut(payer)
         .add(&Mana::parse("2R"), None);
@@ -490,8 +496,7 @@ fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
             observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
-        flow::decision::EffectFrame,
-        state::{ability::PlayerSelector, effect::EffectDuration, player::DecklistDisclosure},
+        state::player::DecklistDisclosure,
     };
 
     let [owner, thief] = [PlayerId(0), PlayerId(1)];
@@ -567,16 +572,7 @@ fn scene_hideaway_shares_the_exiled_card_with_each_controller() {
     assert_visible(&mut departed, owner, true);
     assert_visible(&mut departed, thief, false);
 
-    let mut steal = EffectFrame::new(
-        thief,
-        vec![Effect::GainControl {
-            player: PlayerSelector::You,
-            what: ObjectSelector::Selected,
-            duration: EffectDuration::EndOfTurn,
-        }],
-    );
-    steal.selected.push(source);
-    game.run_frame(steal);
+    gain_control_until_end_of_turn(&mut game, thief, source);
     assert_eq!(
         game.state.permanents[land].as_ref().unwrap().controller,
         thief

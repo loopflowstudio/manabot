@@ -2058,14 +2058,12 @@ Effect::GrantPlay {
   its controller cast the exiled card during their turn with flash and mana
   of any type. Prepared follows the source's current controller.
   `WhileSourceFunctions` also requires a phased-in source with its abilities.
-  `FaceDownExile` controls who can see a face-down exiled card via
-  `Effect::MayLookAtWhileExiled`: `ExileViewer::You` fixes permission to the
-  resolving player (such as Jacob Hauken), while `ExileViewer::SourceController`
-  (Hideaway, CR 702.75a, authored with `Effect::exile_face_down_hideaway`)
-  grants permission to the player who resolved Hideaway and to each player who
-  controls that exiling appearance while the card is in exile. Each player
-  keeps permission for that exiled appearance after losing control or after
-  the source leaves the battlefield (CR 406.3).
+  `FaceDownExile` records who may look at an exiled card. Use
+  `Effect::exile_face_down_to_look_at` with `ExileViewer::You` for Jacob
+  Hauken or `ExileViewer::SourceController` for Hideaway. Hideaway grants
+  access to the resolving player and each controller of that source while
+  the card is exiled. Each viewer retains access if control changes or the
+  source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
   cleaved casts. `TransformedBack` admits the back face of a transforming
@@ -2080,30 +2078,13 @@ Effect::GrantPlay {
   records exile on leaving the stack.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
-  `CastFrom::Objects(ObjectSelector)` is the single path for exact cards still
-  in exile or a graveyard—such as Chandra, Torch of Defiance exiling the top
-  card with `ObjectSelector::Moved` or Quistis targeting a graveyard card—and
-  Scene and text execution views read each offered card's live zone directly.
-  `CastFrom::ExiledWithSource { owner }` filters linked exiled cards (CR 607)
-  by owner relative to the casting player: `Actor::You` for "cards you own
-  exiled with this" (Boiling Rock Rioter) and `Actor::AnyPlayer` for "the
-  exiled card" regardless of owner (Clive's Hideaway).
-
-```rust
-Effect::MayCast(CastWindow {
-    play_lands: true,
-    any_number: true,
-    ..CastWindow::new(CastFrom::ExiledWithSource {
-        owner: Actor::AnyPlayer,
-    })
-    .free()
-})
-```
-
-Paired with `Effect::exile_face_down_hideaway`, a player who steals Clive's
-Hideaway and controls four legendary creatures sees the face-down card and can
-play it even though the opponent owns it.
-[Chandra, Torch of Defiance](../managym/cards/src/kld.rs) · [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
+  Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
+  execution text read each card's live zone. For linked exile (CR 607),
+  `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
+  caster. Boiling Rock Rioter uses `Actor::You` for “cards you own.”
+  Clive's Hideaway uses `Actor::AnyPlayer`, so a new controller with four
+  legendary creatures can play the former controller's card.
+  [Boiling Rock Rioter](../managym/cards/src/tla.rs) · [Clive's Hideaway](../managym/cards/src/fin.rs)
 
 ### Cost modifications
 

@@ -267,14 +267,10 @@ impl<'game> Projection<'game> {
             OfferedCards::Zone(zone) => ZoneSet::single(*zone),
             OfferedCards::Objects(objects) => {
                 let mut zones = ZoneSet::EMPTY;
-                for object in objects {
-                    if let Some(zone @ (ZoneType::Exile | ZoneType::Graveyard)) =
-                        self.game.state.zones.zone_of(*object)
-                    {
-                        zones = zones.union(ZoneSet::single(zone));
-                        if let Some(&card) = self.cards.get(object) {
-                            self.context.push((answer(AnswerLabel::From), card));
-                        }
+                for (object, zone) in self.game.live_cast_objects(objects) {
+                    zones = zones.union(ZoneSet::single(zone));
+                    if let Some(&card) = self.cards.get(&object) {
+                        self.context.push((answer(AnswerLabel::From), card));
                     }
                 }
                 zones
@@ -1830,37 +1826,24 @@ impl<'game> Projection<'game> {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
                     }
-                    CostComponent::Sacrifice(cost, toward) => {
-                        self.ask_term = Some(AskTerm::Sacrifice);
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+                        let (term, action, toward) =
+                            if let CostComponent::Sacrifice(_, toward) = &payment.owed[0] {
+                                (AskTerm::Sacrifice, TextTerm::Sacrifice, *toward)
+                            } else {
+                                (
+                                    AskTerm::ReturnToHand,
+                                    TextTerm::ReturnToHand,
+                                    Toward::Printed,
+                                )
+                            };
+                        self.ask_term = Some(term);
                         self.ask_text = program(&(&cost.predicate, cost.another, toward))?;
                         self.remaining =
                             payment.reserved_remaining().map(|(_, count)| count as i32);
                         self.payment_subject(*player, payment)?;
-                        let (mana, _) = payment.mana();
-                        let after_sacrifice = pips(mana)?;
-                        return self.offers(actions, |view, action| match action {
-                            Action::SelectCard { object, .. } => Ok((
-                                literal(Some(TextTerm::Sacrifice.word()), after_sacrifice.clone()),
-                                Some(view.card(*object)?),
-                            )),
-                            _ => Err(unsupported(action)),
-                        });
-                    }
-                    CostComponent::ReturnToHand(cost) => {
-                        self.ask_term = Some(AskTerm::ReturnToHand);
-                        self.ask_text = program(&(&cost.predicate, cost.another, Toward::Printed))?;
-                        self.remaining =
-                            payment.reserved_remaining().map(|(_, count)| count as i32);
-                        self.payment_subject(*player, payment)?;
-                        let (mana, _) = payment.mana();
-                        let after_return = pips(mana)?;
-                        return self.offers(actions, |view, action| match action {
-                            Action::SelectCard { object, .. } => Ok((
-                                literal(Some(TextTerm::ReturnToHand.word()), after_return.clone()),
-                                Some(view.card(*object)?),
-                            )),
-                            _ => Err(unsupported(action)),
-                        });
+                        let take = literal(Some(action.word()), pips(payment.mana().0)?);
+                        return self.select_cards(actions, take, None);
                     }
                     CostComponent::Tap(cost, toward) => {
                         self.payment_subject(*player, payment)?;

@@ -2,8 +2,8 @@
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, ArithmeticOp, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind,
-    DamageRecipientFilter, EntryCounters, HistoryTurn, KeywordAction, LinkedExile, Modes,
-    ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
+    DamageRecipientFilter, EntryCounters, ExileViewer, HistoryTurn, KeywordAction, LinkedExile,
+    Modes, ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalCost, AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -10682,7 +10682,8 @@ fn triple_triad() -> CardDefinition {
 }
 
 fn clives_hideaway() -> CardDefinition {
-    let mut hideaway = Effect::exile_face_down_hideaway(ObjectSelector::Selected);
+    let mut hideaway =
+        Effect::exile_face_down_to_look_at(ObjectSelector::Selected, ExileViewer::SourceController);
     hideaway.push(Effect::put_in_library(
         ObjectSelector::Unselected,
         LibraryEnd::BottomRandom,

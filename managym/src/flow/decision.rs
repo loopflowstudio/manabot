@@ -4947,6 +4947,19 @@ impl Game {
             || !self.resolution_land_candidates(player, offer).is_empty()
     }
 
+    /// Exact appearances a resolution cast window can still offer, in selector order.
+    pub(crate) fn live_cast_objects<'a>(
+        &'a self,
+        objects: &'a [ObjectId],
+    ) -> impl Iterator<Item = (ObjectId, ZoneType)> + 'a {
+        objects
+            .iter()
+            .filter_map(|&object| match self.state.zones.zone_of(object) {
+                Some(zone @ (ZoneType::Exile | ZoneType::Graveyard)) => Some((object, zone)),
+                _ => None,
+            })
+    }
+
     fn resolution_offered_objects(&self, player: PlayerId, offer: &CastOffer) -> Vec<ObjectId> {
         let mut objects: Vec<ObjectId> = match &offer.cards {
             OfferedCards::Zone(zone) => self
@@ -4954,15 +4967,9 @@ impl Game {
                 .zone_cards(*zone, player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
-            OfferedCards::Objects(objects) => objects
-                .iter()
-                .copied()
-                .filter(|object| {
-                    matches!(
-                        self.state.zones.zone_of(*object),
-                        Some(ZoneType::Exile | ZoneType::Graveyard)
-                    )
-                })
+            OfferedCards::Objects(objects) => self
+                .live_cast_objects(objects)
+                .map(|(object, _)| object)
                 .collect(),
             OfferedCards::ExiledWith { source, owner } => self
                 .state
