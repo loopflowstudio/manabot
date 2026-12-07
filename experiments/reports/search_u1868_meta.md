@@ -8,7 +8,7 @@ That is a paired gain of 12.5 percentage points over sampled u1868 against
 native-v4, with gains in both sets. The core comparison used 32 fresh deals
 per set on a shared L40S. Intervals bootstrap whole deals.
 
-| Candidate | Opponent | TLA | FDN | Pooled score [95% CI] | Paired gain [95% CI], pp |
+| Candidate | Opponent | TLA (preliminary) | FDN (preliminary) | Pooled score [95% CI] | Paired gain [95% CI], pp |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sampled u1868 | Native-v4 | 63.3% | 59.4% | 61.3% [55.9, 66.8] | — |
 | Greedy u1868 | Native-v4 | 71.9% | 62.5% | 67.2% [62.1, 72.3] | +5.9 [+0.8, +11.3] |
@@ -31,11 +31,13 @@ L40S rental ran more search shards concurrently than the original confirmation.
 On the same 64 deals, end-of-turn led greedy by 6.6 pp [0.4, 12.5], the
 96-rollout arm by 0.8 pp [−5.1, 6.6], and the 32-world β = 0.02 arm by
 3.1 pp [−3.9, 9.8]. FDN favored both fixed-depth search arms. The
-end-of-turn candidate remains the benchmark reference because it scored
-highest across both anchors at lower mean latency than either fixed-depth
-control in the observed L40S runs.
+end-of-turn candidate remains the benchmark reference on the strength of its
+lead against native-v4 and similar head-to-head score to the 96-rollout arm.
+On the allocation screen's shared rental, end-of-turn and depth 12 averaged
+0.183 s and 0.179 s per decision. End-of-turn had a 56% higher p95 (0.748 s vs
+0.479 s).
 
-| Candidate | TLA | FDN | Pooled score [95% CI] | Mean / p95 decision s |
+| Candidate | TLA (preliminary) | FDN (preliminary) | Pooled score [95% CI] | Mean / p95 decision s |
 | --- | ---: | ---: | ---: | ---: |
 | Greedy u1868 | 54.7% | 53.9% | 54.3% [50.8, 57.8] | 0.029 / 0.031 |
 | 96 total rollouts, β = 0.02 | 59.4% | 60.9% | 60.2% [56.2, 64.1] | 0.303 / 0.705 |
@@ -86,8 +88,9 @@ main sequencing contained the most first divergences against native-v4.
 
 Each arm used the same 24 fresh deals per set and the same Blackwell rental.
 The ungated reference used end-of-turn at β = 0.05 with 32 worlds per offer.
-Intervals bootstrap the 48 deals. The contested-or-wide and turn-four jobs
-joined as slots freed, so concurrency varied within the rental.
+The table is preliminary, with intervals bootstrapped over 48 deals. The
+contested-or-wide and turn-four jobs joined as slots freed, so concurrency
+varied within the rental.
 
 | Searched decisions | TLA | FDN | Pooled score [95% CI] | Paired difference [95% CI], pp | Mean / p95 decision s |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -99,7 +102,9 @@ joined as slots freed, so concurrency varied within the rental.
 | Combat and stack only | 54.2% | 51.0% | 52.6% [49.5, 56.2] | −6.2 [−11.5, −1.5] | 0.063 / 0.344 |
 
 The gates overlap. A difference measures turning search off outside that
-gate as a whole.
+gate as a whole. Gated-off decisions sample the prior, so the measured
+differences include lost sharpening (greedy alone gained 5.9 pp against
+native-v4 and 4.3 pp against sampled u1868).
 
 The mana gate scored **72.3% [67.6, 77.3]** against native-v4 on the original
 64 L40S deals. Its paired gain over sampled u1868 was +10.9 pp [5.5, 16.8].
@@ -115,8 +120,8 @@ Carry **β = 0.05** into the allocation and depth comparisons. With 32 worlds
 per retained offer and depth 12, it won 80 of 128 games against sampled u1868
 across 16 TLA and 16 FDN deals. Its paired lead over β = 0.02 was 2.3 percentage
 points [−3.1, +7.8], and its lead over greedy u1868 was 7.8 points [+0.8, +15.6].
-TLA favored β = 0.05 and FDN favored β = 0.02, so the pooled result selects a
-setting to carry forward to fresh deals.
+TLA favored β = 0.05 and FDN favored β = 0.02. The preliminary pooled result
+selected the setting to carry forward to fresh deals.
 
 | Candidate vs sampled u1868 | TLA | FDN | Pooled win rate [95% whole-deal CI] |
 | --- | ---: | ---: | ---: |
@@ -150,7 +155,7 @@ mean decision time. End-of-turn still raised p95 latency by 56% over depth 12,
 which matters for an interactive preset.
 
 All arms use β = 0.05 and play sampled u1868 on 16 deals per set. Intervals
-bootstrap whole deals. These are screen results.
+bootstrap whole deals. These are preliminary screen results.
 
 | Arm | TLA | FDN | Pooled win rate [95% CI] | Paired lift vs depth 12 [95% CI], pp | Mean / p95 decision s |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -169,7 +174,8 @@ The tree calibration ran at 1.81× mean and 2.01× p95 latency relative to depth
 12. Raising the world count from 32 to 128 cost 2.04× mean latency for two
 more wins.
 
-Direct duels use the same 32 screen deals with both seats searching.
+The preliminary direct duels use the same 32 screen deals with both seats
+searching.
 End-of-turn beat depth 12 at slightly lower mean latency and 1.40× p95.
 Against depth 24 it scored 47.7% at roughly half the mean latency. The
 full-turn cycle took 2.22× the mean latency of depth 12 and scored 51.6% in
@@ -197,24 +203,18 @@ At end-of-turn, the independent halves agreed on 94.5% of searched TLA
 roots and 96.1% of searched FDN roots, up from 85.4% and 85.5% at depth 12.
 End-of-turn spent 14.7% and 14.3% of decision time on late main sequencing.
 Late combat averaged +0.042 and +0.038 in held-out signed value lift per
-eligible root at 6.8% and 9.3% of decision time. The selective gates will test
-whether those buckets translate into live wins.
+eligible root at 6.8% and 9.3% of decision time.
 
 ## Settings for the follow-up benchmarks
 
-Use the all-search end-of-turn arm as the candidate in the clean Forge
-benchmark (`d65f06`). Keep sampled u1868 as the matched control. The original
-96-rollout, β = 0.02 arm provides continuity with the first Forge comparison.
+Use `END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` as the candidate
+in the clean Forge benchmark (`d65f06`). It searches every eligible root with
+β = 0.05, 32 worlds per retained offer and a 48-ply cap. Keep sampled u1868 as
+the matched control. The original 96-rollout, β = 0.02 arm provides continuity
+with the first Forge comparison.
 Measure the candidate on the same live and rebuilt native-v4 controls to
 account for the reconstruction gap. For interactive play, compare presets
 under a p95 latency budget before adopting the end-of-turn cutoff.
-
-```python
-SearchArm(
-    algorithm="flat_mirror",
-    params={"beta": 0.05, "worlds": 32, "turns": 1, "depth": 48},
-)
-```
 
 For optimistic turn-plan reuse (`374c5e`), start a fresh search at precombat
 main after the draw, at combat declarations, and after an opponent adds
@@ -254,8 +254,8 @@ u1868 also searches. Each cutoff meets fixed depths 12 and 24 at the same
 beta and 32 worlds per retained offer, on the 16 screen deals per set.
 We expect end-of-turn to stay closer to depth 12 in latency and a longer
 turn cycle to cost more on late turns. The panels reuse the allocation
-screen deals, so strength still needs fresh confirmation. Per-shard caps
-allow up to USD 8.40 on Blackwell within the USD 20 study cap.
+screen deals. Per-shard caps allow up to USD 8.40 on Blackwell within the
+USD 20 study cap.
 
 Fresh confirmation holds β = 0.05, 32 worlds per retained offer and the
 end-of-turn cutoff with a 48-ply cap. It covers 32 new deals per set
@@ -291,8 +291,7 @@ choices more consequential. This comparison shares the USD 20 study cap.
 - On December 7, hosted Etude quoted USD 2.45 for a six-shard L40S allocation
   pack. The provisioner had last run at 23:02 UTC on December 6. All 12
   queued shards for revision `c711596668` were canceled at zero attempts and
-  USD 0.00. Allocation, depth, tree latency, and fresh confirmation are
-  pending. The hosted ceiling is USD 18.25, reserving room for the beta
+  USD 0.00. The hosted ceiling was USD 18.25, reserving room for the beta
   screen under the USD 20 study cap.
 - On December 7 the mini-heart controller showed USD 1.68 committed
   against the USD 20 study cap and parsed all 16 allocation requests from revision

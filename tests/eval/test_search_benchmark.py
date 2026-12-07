@@ -944,7 +944,7 @@ def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypat
         for arm in search_u1868_meta.comparisons("gates")
         if arm.label == "no-mana-payment"
     )
-    assert reference_arm.params == {"beta": 0.05, "worlds": 32, "depth": 48, "turns": 1}
+    assert reference_arm is search.END_OF_TURN_SEARCH
     assert gate_arm.params == {**reference_arm.params, "gate": "no_mana_payment"}
 
     def deal(seed, score, seconds, timing_issue=None):

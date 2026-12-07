@@ -33,6 +33,7 @@ from manabot.eval.agents import resident_policies
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.root_attribution import attribute_root
 from manabot.eval.search_benchmark import (
+    END_OF_TURN_SEARCH,
     RAW,
     DealResult,
     SearchArm,
@@ -210,7 +211,7 @@ def comparisons(wave: str) -> tuple[Comparison, ...]:
     winner = (
         SearchArm.model_validate_json(winner_override)
         if winner_override
-        else turn_boundary(0.05, "end-of-turn")
+        else END_OF_TURN_SEARCH
     )
     if wave == "confirm":
         candidates = {

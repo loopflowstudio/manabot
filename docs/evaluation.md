@@ -986,9 +986,10 @@ mid    stack_response  11  18.2%  16.8%  22.2%   11.1%  +0.048  0.64       2.1  
 mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8     +0 / -0
 ```
 
-- **Turn-boundary rollouts:** The allocation screen also compares
-  `params={"worlds": 32, "beta": 0.05, "turns": 1, "depth": 48}` and the
-  two-turn variant with `turns=2` and `depth=64`. Each branch stops at the
+- **Turn-boundary rollouts.** Use `manabot.eval.search_benchmark.END_OF_TURN_SEARCH`
+  as the u1868 benchmark reference. It uses β = 0.05, 32 worlds per retained
+  offer, one native turn advance and a 48-ply cap. The allocation screen also
+  tested a two-turn variant with a 64-ply cap. Each branch stops at the
   first decision with native turn number at least the root turn plus `turns`,
   at game end, or at the ply cap. Nonterminal leaves use the signed critic
   value at that decision. `attribute` shows the mean of each searched root's
