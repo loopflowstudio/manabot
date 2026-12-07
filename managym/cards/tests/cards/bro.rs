@@ -755,3 +755,21 @@ fn loran_destroys_an_artifact_on_entry_then_taps_for_a_shared_draw() {
     assert_eq!(hand(&s, 0).len(), mine + 1);
     assert_eq!(hand(&s, 1).len(), theirs + 1);
 }
+
+/// With no artifact or enchantment to destroy, Loran's entry trigger puts no
+/// target on the stack and the game proceeds (CR 603.3d).
+#[test]
+fn loran_with_no_artifact_or_enchantment_enters_without_a_target() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Loran of the Third Path", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Loran of the Third Path");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Loran of the Third Path").len(),
+        1
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
