@@ -3494,6 +3494,19 @@ mod tests {
     use managym::state::card::Keyword;
 
     #[test]
+    fn hare_apparent_rabbit_entries_visit_no_trigger_sources() {
+        let recipe = recipe("hare-apparent", 16);
+        let (_, mut trigger) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "resolution")
+            .unwrap();
+        let pass = nth_action(&mut trigger, "resolve", 0).unwrap();
+        benchmark_layers::reset();
+        trigger.step(pass as i64).unwrap();
+        assert_eq!(benchmark_layers::snapshot().trigger_sources, 0);
+    }
+
+    #[test]
     fn authority_taps_every_ogre_returned_together() {
         for size in [4, 8, 16] {
             let root = build(&recipe("authority-entry", size));
