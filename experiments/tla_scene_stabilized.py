@@ -39,8 +39,8 @@ BLACKWELL_USD_PER_HOUR = Decimal("2.69")
 L40S_USD_PER_HOUR = Decimal("1.09")
 STARTUP_HOURS = Decimal("0.25")
 PARITY_USD = Decimal("6.10")
-PROBE_USD = Decimal("3.40")
-SCREEN_USD = Decimal("7.98")
+PROBE_USD = Decimal("7.20")
+SCREEN_USD = Decimal("23.40")
 SCORING_USD_PER_RENTAL = Decimal("2.50")
 
 
@@ -78,7 +78,7 @@ PROBE = replace(
     updates=200,
     checkpoint_every=25,
     seeds=(SEED,),
-    max_hours=work_hours(PROBE_USD, L40S_USD_PER_HOUR),
+    max_hours=work_hours(PROBE_USD, BLACKWELL_USD_PER_HOUR),
     max_usd=PROBE_USD / len(PROBE_ARMS),
     max_attempts=1,
 )

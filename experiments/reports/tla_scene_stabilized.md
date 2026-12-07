@@ -6,33 +6,28 @@ The probe measures whether depth-scaled residuals, a small critic readout,
 independent critic clipping, and RMSNorm with SwiGLU restore healthy training
 updates. The screen varies program depth, board depth, or width around
 w256l8-p4. All arms use the same TLA training population and seed 40902. The
-study caps hosted training, parity, and scoring at USD 25. One training seed
+study caps hosted training, parity, and scoring at USD 35. One training seed
 leaves seed variance unmeasured, and shared GPU contention can affect elapsed
 training time.
 
-On December 7, 2026, hosted Etude accepted the resized standalone CUDA parity
-window. It still rejected both training cohorts. The RunPod offers lacked a
-GPU memory capacity, so Etude quoted only one exclusive job per host when
-given short diagnostic windows with enough dollars for a solo run. The
-packed budgets require all four probe arms or all six screen arms to fit on
-one host. The two-tournament scoring windows also require packing. The USD
-25 limit has zero committed. CUDA parity, probe diagnostics, and strength
-results are pending.
+On December 7, 2026, Etude refreshed RunPod offers with verified GPU memory.
+The RTX PRO 6000 was available and L40S had no capacity, so parity and both
+training cohorts use RTX PRO 6000.
 
-| Window | RunPod supply | Job hours | Window cap | Hosted quote |
-| --- | --- | ---: | ---: | --- |
-| CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 accepted |
-| Four probe arms | `rp-l40s-s6` | 2.86 | $3.40 | $0.85 per arm refused |
-| Six screen arms | `rp-pro6000-s8` | 2.71 | $7.98 | $1.33 per arm refused |
-| Three scoring windows | `rp-l40s-s6` | 2.04 each | $7.50 | Pending checkpoints and packed capacity |
-| Total | | | **$24.98** | |
+| Window | RunPod supply | Job hours | Window cap |
+| --- | --- | ---: | ---: |
+| CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 |
+| Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 |
+| Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 |
+| Scoring | `rp-l40s-s6` | 2.04 each | $2.50 per window |
 
 The windows use $2.69/hour on the RTX PRO 6000 and $1.09/hour on L40S,
-including a 15-minute startup reserve. Before submitting parity, verify
-that the two supplies advertise usable GPU memory and that each training
-quote places its whole cohort together. At the reference six-slot v11 pace
-of 48.5 seconds/update, the screen window allows roughly 200 updates before
-job overhead. The Scene arms' pace on this revision is unmeasured.
+with 15 minutes reserved for startup. At the reference six-slot v11 pace
+of 48.5 seconds/update, u500 takes about 6.74 active hours. The 8.44-hour
+screen window gives slower arms room up to about 60 seconds/update.
+Use the settled spend after each stage to check the balance for the next.
+Training windows together cap at $30.60, leaving $4.40 under the study limit
+for settled parity spend and scoring.
 
 ## Run the study
 
@@ -54,7 +49,7 @@ host for each matched cohort. Let `--rent` select the delivery store.
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
   --stage parity --job cuda-collection-parity --rent rp-pro6000-s8 --quote
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
-  --stage probe --rent rp-l40s-s6 --quote
+  --stage probe --rent rp-pro6000-s8 --quote
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
   --stage screen --rent rp-pro6000-s8 --quote
 ```
@@ -72,8 +67,9 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
    clip fraction, value loss, warm update time, and errors to choose the
    screen settings. After the probe stops, quote and run both 32-deal
    native-v4 scores together with `--stage evaluate --rent rp-l40s-s6`.
-   They provide a coarse check for regressions. Wait for both before
-   submitting the screen.
+   They provide a coarse check for regressions when there is capacity and
+   enough budget for the screen quote as well. With no scoring capacity,
+   use the training diagnostics to choose the screen settings.
 3. Launch with `--stage screen`. The defaults use LayerNorm/ReLU, global
    clipping, and the standing learning rate. Pass
    `--screen-backbone rmsnorm_swiglu`, `--separate-critic-clip`, or

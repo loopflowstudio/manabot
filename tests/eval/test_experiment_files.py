@@ -542,9 +542,13 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
         ),
     )
     assert {request.seed for request in screen} == {40902}
-    training = (parity, *probe_jobs, *screen)
-    assert all(request.job.max_hours >= 2 for request in training)
-    assert sum(request.job.max_usd for request in training) == Decimal("17.48")
+    assert parity.job.max_hours >= 2
+    assert {request.job.max_hours for request in probe_jobs} == {2.42}
+    # The packed screen gives every arm time for 500 updates at about 60 s/update.
+    assert {request.job.max_hours for request in screen} == {8.44}
+    assert sum(request.job.max_usd for request in (*probe_jobs, *screen)) == Decimal(
+        "30.60"
+    )
     configs = {
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in screen
