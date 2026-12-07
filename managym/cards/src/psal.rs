@@ -4,7 +4,7 @@ use managym_state::{
         Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRequirement,
         TargetSpec, TriggerCondition, TriggerSubject,
     },
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics, Restriction},
     effect::Modification,
     mana::ManaCost,
     predicate::CardPredicate,
@@ -37,7 +37,7 @@ fn frenzied_goblin() -> CardDefinition {
                         cost: PaymentCost::Mana(ManaCost::parse("{R}")),
                         if_paid: vec![Effect::until_end_of_turn(
                             ObjectSelector::Target(TargetSpec::creature()),
-                            Modification::CantBlock,
+                            Modification::Restriction(Restriction::CantBlock),
                         )],
                         if_declined: vec![],
                     }],

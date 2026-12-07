@@ -18,7 +18,10 @@ use crate::state::{
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
-    card::{CardType, Keyword, Keywords},
+    card::{
+        CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
+        ReplacementEffect, Restriction, StaticAbility,
+    },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
@@ -3437,6 +3440,9 @@ fn continuous_description_in(
                 trigger_program_description_in(triggering, program)
             )
         }
+        Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered => {
+            format!("{subject} can't be countered{until}")
+        }
         Modification::GrantStatic(ability) => {
             format!("{subject} gains a static ability: {ability:?}{until}")
         }
@@ -3470,28 +3476,47 @@ fn continuous_description_in(
                 amount(toughness)
             )
         }
-        Modification::CantBeBlocked => format!("{subject} can't be blocked{until}"),
-        Modification::CantBlock => format!("{subject} can't block{until}"),
+        Modification::Restriction(kind) => match kind {
+            Restriction::CantActivateNonmanaAbilities => {
+                format!("{subject}'s nonmana abilities can't be activated{until}")
+            }
+            Restriction::CantAttackOrBlock => format!("{subject} can't attack or block{until}"),
+            Restriction::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
+                format!("{subject} doesn't untap during its controller's next untap step")
+            }
+            Restriction::DoesntUntap => {
+                format!("{subject} doesn't untap during its controller's untap step{until}")
+            }
+            Restriction::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
+            Restriction::CantBeBlocked => format!("{subject} can't be blocked{until}"),
+            Restriction::CantBeBlockedByMoreThanOne => {
+                format!("{subject} can't be blocked by more than one creature{until}")
+            }
+            Restriction::MinBlockers(count) => {
+                format!("{subject} can't be blocked except by {count} or more creatures{until}")
+            }
+            Restriction::CantBeAttackedByMoreThanOne => {
+                format!("{subject} can't be attacked by more than one creature each combat{until}")
+            }
+            Restriction::AttacksEachCombat => {
+                format!("{subject} attacks each combat if able{until}")
+            }
+            Restriction::CantBlock => format!("{subject} can't block{until}"),
+            Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
+            Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
+            Restriction::CantAttack => format!("{subject} can't attack{until}"),
+            Restriction::CantActivateAbilities => {
+                format!("{subject}'s activated abilities can't be activated{until}")
+            }
+            Restriction::MustBeBlocked => format!("{subject} must be blocked if able{until}"),
+            Restriction::MustBeBlockedByAllAble => format!(
+                "All creatures able to block {}{until} do so",
+                subject.to_lowercase()
+            ),
+        },
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
         Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
-        Modification::DoesntUntap if duration == EffectDuration::ControllersNextUntapStep => {
-            format!("{subject} doesn't untap during its controller's next untap step")
-        }
-        Modification::DoesntUntap => {
-            format!("{subject} doesn't untap during its controller's untap step{until}")
-        }
-        Modification::CantBecomeUntapped => format!("{subject} can't become untapped{until}"),
-        Modification::CantActivateAbilities => {
-            format!("{subject}'s activated abilities can't be activated{until}")
-        }
-        Modification::MustBeBlocked => format!("{subject} must be blocked if able{until}"),
-        Modification::MustBeBlockedByAllAble => {
-            format!(
-                "All creatures able to block {}{until} do so",
-                subject.to_lowercase()
-            )
-        }
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }
@@ -3499,45 +3524,8 @@ fn continuous_description_in(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
         ),
-        Modification::PreventCombatDamage => format!(
-            "Prevent all combat damage that would be dealt to {}{until}",
-            subject.to_lowercase()
-        ),
-        Modification::EntersWithCounters { kind, count } => format!(
-            "{subject} enters with additional {} counters: {}",
-            kind.name(),
-            base(&Some((**count).clone()))
-        ),
-        Modification::DoubleDamageReceived => format!(
-            "Damage that would be dealt to {} or a permanent {} would be doubled{until}",
-            match affected {
-                ObjectSelector::You => "you",
-                _ => "that player",
-            },
-            match affected {
-                ObjectSelector::You => "you control",
-                _ => "they control",
-            },
-        ),
-        Modification::PreventDamageTo(permanents) => {
-            let whose = match affected {
-                ObjectSelector::You => "you control",
-                _ => "they control",
-            };
-            format!(
-                "Prevent all damage that would be dealt to {} {whose}{until}",
-                predicate_description(permanents, "permanents")
-            )
-        }
-        Modification::PreventDamageDealtBy => format!(
-            "Prevent all damage that would be dealt by {}{until}",
-            subject.to_lowercase()
-        ),
-        Modification::ExileIfWouldDie => {
-            format!(
-                "If {} would die{until}, exile it instead",
-                subject.to_lowercase()
-            )
+        Modification::Replacement(replacement) => {
+            continuous_replacement_description(triggering, affected, replacement, &subject, until)
         }
         Modification::KeepUnspentMana(color) => format!(
             "{subject} don't lose unspent {} mana as steps and phases end{until}",
@@ -3552,7 +3540,6 @@ fn continuous_description_in(
             }
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
-        Modification::CantBeCountered => format!("{subject} can't be countered{until}"),
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",
@@ -3614,7 +3601,51 @@ fn continuous_description_in(
             }
         }
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
-        Modification::MultiplyTokens(multiplier) => {
+    }
+}
+
+fn continuous_replacement_description(
+    triggering: TriggerText,
+    affected: &ObjectSelector,
+    replacement: &ReplacementEffect,
+    subject: &str,
+    until: &str,
+) -> String {
+    let (player, control) = if *affected == ObjectSelector::You {
+        ("you", "you control")
+    } else {
+        ("that player", "they control")
+    };
+    match replacement {
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
+            "Prevent all damage that would be dealt by {}{until}",
+            subject.to_lowercase()
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, recipient: DamageRecipient::This, combat, .. } => {
+            let combat = if *combat == Some(true) { "combat " } else { "" };
+            format!("Prevent all {combat}damage that would be dealt to {}{until}", subject.to_lowercase())
+        }
+        ReplacementEffect::ModifyDamage {
+            transform: DamageTransform::PreventAll,
+            recipient: DamageRecipient::Matching { permanents: Some(permanents), .. },
+            ..
+        } => format!(
+            "Prevent all damage that would be dealt to {} {control}{until}",
+            predicate_description(permanents, "permanents")
+        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
+            "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
+        ),
+        ReplacementEffect::EntersWithCounters { kind, count, .. } => format!(
+            "{subject} enters with additional {} counters: {}",
+            kind.name(),
+            value_description(triggering, count)
+        ),
+        ReplacementEffect::GraveyardInstead { to: Redirect::Exile, .. } => format!(
+            "If {} would die{until}, exile it instead",
+            subject.to_lowercase()
+        ),
+        ReplacementEffect::MultiplyTokens { multiplier } => {
             let times = match multiplier {
                 2 => "twice".to_string(),
                 n => format!("{n} times"),
@@ -3629,6 +3660,7 @@ fn continuous_description_in(
                 None => format!("If {rule}"),
             }
         }
+        _ => format!("{subject} has {}{until}", replacement.name()),
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
-use crate::state::card::{Keyword, Keywords, StaticAbility};
+use crate::state::card::{Keyword, Keywords, Restriction, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
 use std::borrow::Cow;
@@ -286,7 +286,8 @@ impl<'a> CoupledPayment<'a> {
         if game.state.effects.iter().any(|effect| {
             !matches!(
                 effect.modification,
-                Modification::DoesntUntap | Modification::CantBecomeUntapped
+                Modification::Restriction(Restriction::DoesntUntap)
+                    | Modification::Restriction(Restriction::CantBecomeUntapped)
             )
         }) || game.functioning_command_objects(None).next().is_some()
         {

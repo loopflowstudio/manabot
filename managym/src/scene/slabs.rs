@@ -13,7 +13,7 @@ const _: () = assert!(size_of::<FloatBlock>() == size_of::<[f32; FLOATS_PER_BLOC
 
 /// Each array occupies whole blocks so both its base and its offset are aligned.
 #[derive(Default)]
-pub(crate) struct FloatSlab(Vec<FloatBlock>);
+pub struct FloatSlab(Vec<FloatBlock>);
 
 impl FloatSlab {
     pub fn for_arrays(arrays: impl IntoIterator<Item = (usize, usize)>) -> Self {
@@ -37,6 +37,7 @@ impl FloatSlab {
         self.0.len() * FLOATS_PER_BLOCK
     }
 
+    #[cfg(feature = "python")]
     pub fn raw_parts(&mut self) -> (*mut f32, usize) {
         (self.0.as_mut_ptr().cast(), self.element_count())
     }
@@ -59,7 +60,7 @@ impl DerefMut for FloatSlab {
     }
 }
 
-pub(crate) struct Array {
+pub struct Array {
     pub name: String,
     pub dtype: usize,
     pub start: usize,
@@ -67,15 +68,11 @@ pub(crate) struct Array {
 }
 
 #[derive(Default)]
-pub(crate) struct Prepared {
+pub struct Slabs {
     pub arrays: Vec<Array>,
     pub floats: FloatSlab,
     pub indexes: Vec<i64>,
     pub masks: Vec<u8>,
-    pub fact_lengths: Vec<usize>,
-    pub effect_lengths: Vec<usize>,
-    pub definitions: Option<Vec<i64>>,
-    pub legal_support: bool,
 }
 
 // Keep rows of each dtype together through the Python buffer and device copy.
@@ -96,7 +93,7 @@ macro_rules! slab {
     };
 }
 
-impl Prepared {
+impl Slabs {
     slab!(index, indexes, 1, i64);
     slab!(mask, masks, 2, u8);
 
@@ -109,12 +106,6 @@ impl Prepared {
             shape: shape.to_vec(),
         });
         start
-    }
-
-    pub fn schedule(&mut self, name: &str, tokens: usize, sequences: usize) {
-        self.index(format!("{name}/gather"), &[tokens], 0);
-        self.index(format!("{name}/unpack"), &[tokens], 0);
-        self.index(format!("{name}/restore"), &[sequences], 0);
     }
 
     pub fn put_indexes(&mut self, name: impl Into<String>, values: &[i64]) {

@@ -491,7 +491,7 @@ snapshot (`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) used by the offli
 catalog and Oracle text checks.
 [Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
 
-Canonical match state hashes (`MATCH_STATE_HASH_VERSION = 51`) serialize stable
+Canonical match state hashes (`MATCH_STATE_HASH_VERSION = 52`) serialize stable
 card keys and bind only the definitions referenced by the state, so adding
 unrelated cards leaves unaffected state digests, Academy fixtures, conformance
 receipts, and tactics admissions unchanged. Retained recordings and snapshot
@@ -2422,10 +2422,11 @@ route sets the combat state used by damage, observations and block triggers.
 [Block triggers and effect-added blockers (CR 509.3)](../docs/engine.md#block-triggers-and-effect-added-blockers)
 
 Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restriction::CantBlock)`)
-and duration-limited `Modification::CantBlock` effects exclude the creature from
-eligible blockers and report `PermanentRestriction::CantBlock` once per source in
-permanent details; attacker-specific `BlockRestriction::CantBlock(predicate)`
-requires a nonempty predicate and filters only matching attacker–blocker pairs.
+and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
+exclude the creature from eligible blockers and report
+`PermanentRestriction::CantBlock` once per source in permanent details;
+attacker-specific `BlockRestriction::CantBlock(predicate)` requires a nonempty
+predicate and filters only matching attacker–blocker pairs.
 [Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
 
 ### Reading creature types and counted bonuses

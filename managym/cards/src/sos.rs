@@ -13,7 +13,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         EntryScope, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticContinuous, StaticScope,
+        ReplacementEffect, Restriction, StaticAbility, StaticContinuous, StaticScope,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -3322,7 +3322,7 @@ Whenever this creature deals combat damage to a player, you draw a card and lose
             abilities: vec![
                 repartee(vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )]),
                 Ability::Triggered {
                     condition: TriggerCondition::DealsCombatDamage {

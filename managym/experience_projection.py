@@ -310,6 +310,7 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
     for effect in effects:
         values: dict[str, Any] = {
             "modification": effect.modification,
+            "description": effect.description,
             "power": effect.power,
             "toughness": effect.toughness,
             "amount": effect.amount,

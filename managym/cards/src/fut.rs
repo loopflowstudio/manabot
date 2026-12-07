@@ -108,7 +108,11 @@ fn rites_of_flourishing() -> CardDefinition {
                 }]
                 .into(),
             }],
-            statics: vec![StaticAbility::AdditionalLandPlayEachPlayer],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::AnyPlayer,
+                modification: Box::new(Modification::AdditionalLandPlay),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
