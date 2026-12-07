@@ -1,0 +1,32 @@
+{
+  "name": "remove_the_reach_blocker",
+  "category": "lethal",
+  "note": "Remove the reach blocker with Firebending Lesson so both flyers can connect.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "Firebending Lesson": 1, "First-Time Flyer": 1, "Mountain": 37},
+    "villain": {"Otter-Penguin": 1, "Plains": 37, "Walltop Sentries": 1, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Firebending Lesson"],
+      "battlefield": [{"name": "Mountain"}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 2}}, {"name": "First-Time Flyer"}]
+    },
+    "villain": {
+      "battlefield": [{"name": "Walltop Sentries", "damage": 1}, {"name": "Otter-Penguin"}, {"name": "Water Tribe Rallier", "damage": 1}],
+      "life": 6
+    }
+  },
+  "prelude": [
+    {"kind": "cast", "card": "Firebending Lesson"}
+  ],
+  "win": [
+    {"kind": "target", "side": "villain", "card": "Walltop Sentries"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+  ],
+  "traps": [
+    [{"kind": "target", "side": "hero", "card": "Cat-Owl"}]
+  ],
+  "win_by": 1
+}

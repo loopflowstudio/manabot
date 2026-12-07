@@ -1,0 +1,150 @@
+{
+  "name": "save_the_small_blocker",
+  "category": "combat_tricks",
+  "note": "Pump the blocking Soldier so all of the trampler's five damage must go into the block. Putting the growth on the Kids lets one point get through.",
+  "decks": {
+    "hero": {
+      "Earth Kingdom Soldier": 1,
+      "Forest": 37,
+      "Giant Growth": 1,
+      "Glider Kids": 1
+    },
+    "villain": {
+      "Badgermole": 1,
+      "Plains": 39
+    }
+  },
+  "setup": {
+    "hero": {
+      "life": 1,
+      "hand": [
+        "Giant Growth"
+      ],
+      "battlefield": [
+        {
+          "name": "Glider Kids"
+        },
+        {
+          "name": "Earth Kingdom Soldier"
+        },
+        {
+          "name": "Forest"
+        }
+      ]
+    },
+    "villain": {
+      "life": 5,
+      "battlefield": [
+        {
+          "name": "Badgermole",
+          "tapped": true,
+          "counters": {
+            "plus_one_plus_one": 1
+          }
+        }
+      ]
+    }
+  },
+  "prelude": [
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "decline"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "attack",
+      "card": "Badgermole"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "block",
+      "card": "Earth Kingdom Soldier",
+      "attacker": "Badgermole"
+    },
+    {
+      "kind": "decline"
+    }
+  ],
+  "tactic_steps": 2,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Giant Growth"
+    },
+    {
+      "kind": "target",
+      "side": "hero",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "pass"
+    },
+    {
+      "kind": "play_land",
+      "card": "Forest"
+    },
+    {
+      "kind": "attack",
+      "card": "Earth Kingdom Soldier"
+    },
+    {
+      "kind": "attack",
+      "card": "Glider Kids"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Giant Growth"
+      },
+      {
+        "kind": "target",
+        "card": "Glider Kids",
+        "side": "hero"
+      }
+    ],
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ],
+  "win_by": 3
+}

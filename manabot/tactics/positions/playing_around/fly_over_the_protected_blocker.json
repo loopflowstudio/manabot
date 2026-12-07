@@ -1,0 +1,77 @@
+{
+  "name": "fly_over_the_protected_blocker",
+  "category": "playing_around",
+  "note": "Give Water Tribe Rallier flying with Yip Yip! to clear the blocker. Iroh's Demonstration spends the white mana, and a hidden Octopus Form can save the Enthusiasts.",
+  "decks": {
+    "hero": {
+      "Iroh's Demonstration": 1,
+      "Mountain": 1,
+      "Plains": 36,
+      "Water Tribe Rallier": 1,
+      "Yip Yip!": 1
+    },
+    "villain": {
+      "Avatar Enthusiasts": 1,
+      "Island": 38,
+      "Octopus Form": 1
+    }
+  },
+  "setup": {
+    "hero": {
+      "hand": [
+        "Yip Yip!",
+        "Iroh's Demonstration"
+      ],
+      "battlefield": [
+        {
+          "name": "Plains"
+        },
+        {
+          "name": "Mountain"
+        },
+        {
+          "name": "Water Tribe Rallier"
+        }
+      ]
+    },
+    "villain": {
+      "life": 2,
+      "battlefield": [
+        {
+          "name": "Island"
+        },
+        {
+          "name": "Avatar Enthusiasts"
+        }
+      ]
+    }
+  },
+  "villain_hidden_cards": 1,
+  "tactic_steps": 1,
+  "win": [
+    {
+      "kind": "cast",
+      "card": "Yip Yip!"
+    },
+    {
+      "kind": "attack",
+      "card": "Water Tribe Rallier"
+    }
+  ],
+  "traps": [
+    [
+      {
+        "kind": "cast",
+        "card": "Iroh's Demonstration"
+      }
+    ]
+  ],
+  "win_by": 1,
+  "allow_prefixes": [
+    [
+      {
+        "kind": "pass"
+      }
+    ]
+  ]
+}

@@ -1,4 +1,5 @@
 //! Mirrodin.
+use managym_cards_shared::seething_song_printed;
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
@@ -21,8 +22,18 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         fireshrieker(),
         leonin_skyhunter(),
         gilded_lotus(),
+        seething_song(),
         viridian_joiner(),
     ]
+}
+
+fn seething_song() -> CardDefinition {
+    CardDefinition {
+        key: "mrd.seething_song",
+        scryfall_id: "9213d580-7953-455f-abbe-99d3db2705cf",
+        printed: seething_song_printed(),
+        ..Default::default()
+    }
 }
 
 fn gilded_lotus() -> CardDefinition {
