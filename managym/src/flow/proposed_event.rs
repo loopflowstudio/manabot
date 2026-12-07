@@ -647,6 +647,11 @@ pub struct ReplacementCandidate {
     /// left (last-known information); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_definition: Option<CardDefId>,
+    /// Controller of the resolved continuous effect that placed this
+    /// replacement on an object, so "you" resolves to that controller rather
+    /// than the entering object's controller (CR 608.2h).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) effect_controller: Option<PlayerId>,
 }
 
 impl ReplacementCandidate {
@@ -664,6 +669,7 @@ impl ReplacementCandidate {
             effect,
             printed: true,
             source_definition: None,
+            effect_controller: None,
         }
     }
 
@@ -716,6 +722,7 @@ impl ReplacementCandidate {
             effect,
             printed: false,
             source_definition: record.source,
+            effect_controller: Some(record.controller),
         }
     }
 
@@ -3512,15 +3519,15 @@ impl Game {
         }
         // Counters a resolved effect added to this permanent spell.
         entries.extend(self.state.effects.on(object).filter_map(
-            |record| match record.modification {
+            |record| match &record.modification {
                 Modification::EntersWithCounters { kind, count } => {
                     Some(ReplacementCandidate::effect_replacement(
                         object,
                         record,
                         ReplacementEffect::EntersWithCounters {
                             on: EntryScope::This,
-                            kind,
-                            count: EffectValue::Fixed(count),
+                            kind: *kind,
+                            count: (**count).clone(),
                             condition: None,
                         },
                     ))
@@ -3952,14 +3959,22 @@ impl Game {
                 ReplacementEffect::EntersWithCounters { kind, count, .. },
             ) => {
                 let source = candidate.source();
-                let controller = (source != *object_id)
-                    .then(|| self.source_controller(source))
-                    .flatten()
+                let controller = candidate
+                    .effect_controller
+                    .or_else(|| {
+                        (source != *object_id)
+                            .then(|| self.source_controller(source))
+                            .flatten()
+                    })
                     .unwrap_or_else(|| self.entry_controller(*object_id, entry));
                 let frame = entry.replacement_frame(controller, source);
                 // Only the entering object's own replacement reads its prospective choice.
                 let asker = match &entry.chosen {
-                    Some(chosen) if source == *object_id => Asker::Entering(source, chosen),
+                    Some(chosen)
+                        if source == *object_id && candidate.effect_controller.is_none() =>
+                    {
+                        Asker::Entering(source, chosen)
+                    }
                     _ => Asker::Frame(&frame),
                 };
                 let amount = self.effect_value_in(count, &frame, None, asker);

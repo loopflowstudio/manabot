@@ -740,14 +740,14 @@ def _lens_readout(db: "DuckDBPyConnection", member: str, match_key: str) -> list
         select arm, seed, training_seconds, continuations, n, {gap}, {se},
                critic_reads, roots, failed_pilot_rollouts, pilot_rollouts,
                failed_scoring_rollouts, scoring_rollouts, pack_sha256
-        from value_lens lens
-        where run = ? and match = ? and slice = ? and exists (
+        from value_lens lens join runs r using (run)
+        where (lens.run = ? or r.name = ?) and lens.match = ? and slice = ? and exists (
             select 1 from matches m
             where m.run = lens.run and m.match = lens.match and m.state = 'done'
         )
         order by arm, seed, continuations
         """,
-        [member, match_key, "contested midgame (T2-7)"],
+        [member, member, match_key, "contested midgame (T2-7)"],
     ).fetchall()
     lines = []
     for (

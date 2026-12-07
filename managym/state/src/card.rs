@@ -428,6 +428,10 @@ pub enum StaticScope {
     /// "Equipped creature" / "enchanted creature": the exact creature the
     /// source Equipment or Aura is attached to.
     Attached,
+    /// "[predicate] attached to this permanent" (Cloud, Midgar Mercenary's
+    /// "an Equipment attached to it"): any permanent matching `predicate`
+    /// currently attached to the source permanent, regardless of controller.
+    AttachedToThis(Box<CardPredicate>),
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
@@ -1104,6 +1108,7 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
             | Effect::DrainLife { .. }
             | Effect::LoseLife { .. }
             | Effect::DealDamageToPlayer { .. }
+            | Effect::CreateDelayedTrigger { .. }
             | Effect::PutCounters {
                 on: ObjectSelector::This,
                 ..
@@ -1367,7 +1372,6 @@ impl ActivatedAbilityDefinition {
             || self.loyalty_cost().is_some()
             || self.tap_cost().is_some() && self.sacrifice().is_some()
             || self.has_graveyard_exile_cost()
-            || self.pays_with(&ObjectSelector::This, How::Exiled)
             || self.pays_with(&ObjectSelector::This, How::Returned)
             || self.discards_source()
             || self.discards_card()
@@ -1377,7 +1381,7 @@ impl ActivatedAbilityDefinition {
         {
             return None;
         }
-        let finite = self.sacrifices_source()
+        let finite = self.source_departure().is_some()
             || self.taps_source()
             || self.is_use_limited()
             || self.tap_cost().is_some_and(|cost| cost.count > 0)
@@ -1587,6 +1591,18 @@ impl ActivatedAbilityDefinition {
         self.pays_with(&ObjectSelector::This, How::Sacrificed)
     }
 
+    /// How paying the cost removes the source permanent from the battlefield
+    /// (sacrificed, exiled, or returned to hand).
+    pub fn source_departure(&self) -> Option<How> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::Object {
+                what: ObjectSelector::This,
+                how: how @ (How::Sacrificed | How::Exiled | How::Returned),
+            } => Some(*how),
+            _ => None,
+        })
+    }
+
     /// "Exile [the permanent granting this ability]".
     pub fn exiles_grantor(&self) -> bool {
         self.pays_with(&ObjectSelector::Grantor, How::Exiled)
@@ -1613,15 +1629,7 @@ impl ActivatedAbilityDefinition {
     /// Whether paying the cost removes the source permanent from the
     /// battlefield (sacrificed, exiled, or returned to hand).
     pub fn source_leaves(&self) -> bool {
-        self.costs.iter().any(|cost| {
-            matches!(
-                cost,
-                PaymentCost::Object {
-                    what: ObjectSelector::This,
-                    how: How::Sacrificed | How::Exiled | How::Returned,
-                }
-            )
-        })
+        self.source_departure().is_some()
     }
 
     /// For a known mana ability, does activation change anything besides

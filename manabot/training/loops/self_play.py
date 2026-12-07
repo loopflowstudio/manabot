@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Protocol, cast
 from urllib.parse import quote
 from uuid import uuid4
 
-from etude.records import RUNNING_HOURS, Clock
+from etude.records import RUNNING_HOURS, Clock, RunRecord
 from etude.stopping import Stopped
 from etude.train.records import Time
 from etude.train.state import RestoredState, SavedState, read_state
@@ -1489,7 +1489,7 @@ def run_training(
         rl_settings = settings.model_copy(
             update={"learning": learning.model_copy(update={"warmup_updates": 0})}
         )
-    declaration = run.files.run_file()
+    declaration = RunRecord.read(run.files.root)
     address = declaration.id if declaration is not None else None
     admission = training_admission(record_directory(run.out, address))
     saved = read_state(run.out / "state")
@@ -1693,7 +1693,7 @@ def run_training(
                 if run.should_stop:
                     raise Stopped()
 
-            # Etude 0.5 saves on its own cadence and update target. Time-bounded
+            # Etude saves on its own cadence and update target. Time-bounded
             # runs can end on any completed update, which must be recoverable.
             save_options = (
                 {"save_every": 1}

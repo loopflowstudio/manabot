@@ -413,7 +413,7 @@ print(json.dumps({
 _SCENE_ETUDE_PROBE = r"""
 from importlib import import_module
 from pathlib import Path
-from etude.controller.declarations import asked, read_experiment, read_training_jobs
+from etude.reconciler.declarations import asked, read_experiment, read_training_jobs
 from etude.jobs import EvalJob, ExperimentState
 
 path = Path("experiments/tla_scene_throughput.py")

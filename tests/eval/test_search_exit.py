@@ -7,7 +7,6 @@ from hashlib import sha256
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
-from etude.controller.declarations import asked, read_experiment
 from etude.eval.query import read_blobs, statsdb
 from etude.eval.records import (
     CheckpointPlayer,
@@ -21,6 +20,7 @@ from etude.eval.records import (
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
+from etude.reconciler.declarations import asked, read_experiment
 from etude.records import ArtifactRef
 import pytest
 import torch
