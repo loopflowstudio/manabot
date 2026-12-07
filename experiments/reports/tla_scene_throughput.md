@@ -1070,3 +1070,39 @@ Gray Ogre fixture (seed 609, width 16, one board layer). Both arms collected
 settings digests, raw and EMA weights, learner tensors, and sampling tensors
 matched exactly. The first arm also paid cold engine and framework costs, so
 its per-phase timings are a smoke receipt, not a throughput estimate.
+
+#### December 7 runtime program cache
+
+Keep runtime program encoding uncached. The trial held pooled vectors from the
+previous collection chunk, keyed by the full expanded program and span. It
+repacked only the misses and restored the original row order before scoring.
+Printing caching was unchanged. The 128- and 234-decision captures share 141 of
+the larger batch's 323 contextual spans. Those hits avoided 3,483 of 10,998
+contextual tokens, since a new span can still require encoding its full program.
+
+Paired CUDA BF16 replay on one L40S (`0e81c1d77f2f`, Torch `2.15.0+cu132`),
+using the retained Blackwell TLA captures and w384l8 m4 at each program depth.
+Each number is the median of four interleaved replays after discarding the
+first pair. The timer includes host preparation, device transfer, and runtime
+and printing program encoding for the 234-decision batch. It excludes the
+board scorer, action selection, and learning.
+
+| Previous chunk | p2 uncached → trial | p6 uncached → trial |
+| --- | ---: | ---: |
+| None | 47.22 → 47.40 ms | 79.56 → 79.65 ms |
+| 128-decision capture | 31.76 → 35.65 ms (+12.3%) | 49.15 → 53.25 ms (+8.4%) |
+| Identical 234-decision capture | 26.28 → 22.28 ms (−15.2%) | 35.61 → 23.06 ms (−35.3%) |
+
+On the same GPU, both depths passed cold, partial and warm collection-to-learner
+parity before and after a fused Adam step, then reopened the updated checkpoint.
+Across the full and regrouped cases, legal log-probability errors were at most
+0.000093 and critic errors at most 0.00319. The mixed-cache path lost time even
+with meaningful token reuse. The identical replay skips encoding but does not
+establish that full hits are common in live collection. Neither the capture
+replay nor the parity fixture measures packed training or the 1.15× target
+against a settled v11 control.
+
+Etude `scene_runtime_cache_probe/matched@40902` froze the trial and both captures
+in `770d5ef11bc8`. The probe was quoted at USD 0.53 with a USD 0.72 cap. Its
+outputs `p2.log`, `p6.log`, and `measure.log` contain the parity and paired
+timing receipts.
