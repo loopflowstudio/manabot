@@ -1,7 +1,7 @@
 //! Dominaria United.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
@@ -111,7 +111,11 @@ fn bite_down() -> CardDefinition {
                     ..Default::default()
                 })),
             ],
-            spell_effects: vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

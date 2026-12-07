@@ -801,6 +801,19 @@
       "Menace"
     ]
   },
+  "05b04b06-9271-4a28-a60e-287df0d1a4d1": {
+    "id": "05b04b06-9271-4a28-a60e-287df0d1a4d1",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Judgment Bolt",
+    "type_line": "Instant",
+    "mana_cost": "{3}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.",
+    "keywords": []
+  },
   "060966f9-5e56-4512-9ef3-2b216daf093c": {
     "id": "060966f9-5e56-4512-9ef3-2b216daf093c",
     "set": "tla",
@@ -1109,6 +1122,24 @@
     "oracle_text": "During your turn, this creature has first strike. (It deals combat damage before creatures without first strike.)\nDuring your turn, creatures you control with +1/+1 counters on them have first strike.",
     "keywords": []
   },
+  "076a8eca-ed73-4ee9-aab4-d9d43d394ee6": {
+    "id": "076a8eca-ed73-4ee9-aab4-d9d43d394ee6",
+    "set": "fin",
+    "layout": "normal",
+    "name": "G'raha Tia",
+    "type_line": "Legendary Creature — Cat Archer",
+    "mana_cost": "{4}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "5",
+    "oracle_text": "Reach\nThe Allagan Eye — Whenever one or more other creatures and/or artifacts you control die, draw a card. This ability triggers only once each turn.",
+    "keywords": [
+      "Reach",
+      "The Allagan Eye"
+    ]
+  },
   "076deb63-f7e2-498f-a66a-8a190370a3b3": {
     "id": "076deb63-f7e2-498f-a66a-8a190370a3b3",
     "set": "vow",
@@ -1323,6 +1354,21 @@
     "power": "2",
     "toughness": "2",
     "oracle_text": "Whenever you cast a noncreature spell, put a +1/+1 counter on this creature.",
+    "keywords": []
+  },
+  "08ab5220-e5c1-472e-8217-97fd60e1773c": {
+    "id": "08ab5220-e5c1-472e-8217-97fd60e1773c",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Scorpion Sentinel",
+    "type_line": "Artifact Creature — Robot Scorpion",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "4",
+    "oracle_text": "As long as you control seven or more lands, this creature gets +3/+0.",
     "keywords": []
   },
   "08be8c18-eca3-4960-b174-e4a78579ed63": {
@@ -1818,6 +1864,19 @@
     "keywords": [
       "Station"
     ]
+  },
+  "0ce05634-6c01-4941-a135-904cb4e33ac4": {
+    "id": "0ce05634-6c01-4941-a135-904cb4e33ac4",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Galuf's Final Act",
+    "type_line": "Instant",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Until end of turn, target creature gets +1/+0 and gains \"When this creature dies, put a number of +1/+1 counters equal to its power on up to one target creature.\"",
+    "keywords": []
   },
   "0cf81c9d-ddb2-470e-8a4a-590049713e95": {
     "id": "0cf81c9d-ddb2-470e-8a4a-590049713e95",
@@ -2331,6 +2390,21 @@
     "keywords": [
       "Double strike"
     ]
+  },
+  "0f5725aa-42bb-4dfd-9c15-135b38b33da3": {
+    "id": "0f5725aa-42bb-4dfd-9c15-135b38b33da3",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Torgal, A Fine Hound",
+    "type_line": "Legendary Creature — Wolf",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Whenever you cast your first Human creature spell each turn, that creature enters with an additional +1/+1 counter on it for each Dog and/or Wolf you control.\n{T}: Add one mana of any color.",
+    "keywords": []
   },
   "0f66511c-355f-4e8a-96fc-3afc7a315231": {
     "id": "0f66511c-355f-4e8a-96fc-3afc7a315231",
@@ -3172,6 +3246,24 @@
       }
     ]
   },
+  "13abd96c-d1af-43d0-b3a4-ac3db20e3b51": {
+    "id": "13abd96c-d1af-43d0-b3a4-ac3db20e3b51",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Demon Wall",
+    "type_line": "Artifact Creature — Demon Wall",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Defender\nMenace (This creature can't be blocked except by two or more creatures.)\nAs long as this creature has a counter on it, it can attack as though it didn't have defender.\n{5}{B}: Put two +1/+1 counters on this creature.",
+    "keywords": [
+      "Menace",
+      "Defender"
+    ]
+  },
   "13b70321-75bd-4d44-b9f6-5f062a5dda0f": {
     "id": "13b70321-75bd-4d44-b9f6-5f062a5dda0f",
     "set": "msh",
@@ -3296,6 +3388,21 @@
     "power": "2",
     "toughness": "1",
     "oracle_text": "This creature enters with a +1/+1 counter on it if you control a permanent with mana value 4 or greater.\nWhenever you cast a spell with mana value 4 or greater, put a +1/+1 counter on this creature.",
+    "keywords": []
+  },
+  "14379198-9a0a-4853-9d51-fb074a24b1c0": {
+    "id": "14379198-9a0a-4853-9d51-fb074a24b1c0",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ultros, Obnoxious Octopus",
+    "type_line": "Legendary Creature — Octopus",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWhenever you cast a noncreature spell, if at least eight mana was spent to cast it, put eight +1/+1 counters on Ultros.",
     "keywords": []
   },
   "1447ebce-7e48-4b21-a39c-740920538bdd": {
@@ -3905,6 +4012,19 @@
       "Menace"
     ]
   },
+  "1867b5cb-2bb0-4f49-b302-036fdffa2344": {
+    "id": "1867b5cb-2bb0-4f49-b302-036fdffa2344",
+    "set": "fin",
+    "layout": "normal",
+    "name": "You're Not Alone",
+    "type_line": "Instant",
+    "mana_cost": "{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead.",
+    "keywords": []
+  },
   "187fe54c-7d0c-4225-9d46-3affbead897d": {
     "id": "187fe54c-7d0c-4225-9d46-3affbead897d",
     "set": "tfin",
@@ -4030,6 +4150,21 @@
     "oracle_text": "Choose one —\n• Fulminous Forte deals 1 damage to each creature and planeswalker your opponents control.\n• Fulminous Forte deals 5 damage to target creature or planeswalker.",
     "keywords": []
   },
+  "19ad36d6-8bf4-490c-9980-b98a470af892": {
+    "id": "19ad36d6-8bf4-490c-9980-b98a470af892",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ride the Shoopuf",
+    "type_line": "Enchantment",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "oracle_text": "Landfall — Whenever a land you control enters, put a +1/+1 counter on target creature you control.\n{5}{G}{G}: This enchantment becomes a 7/7 Beast creature in addition to its other types.",
+    "keywords": [
+      "Landfall"
+    ]
+  },
   "19adde22-e5eb-4815-beb6-c520b3274cc9": {
     "id": "19adde22-e5eb-4815-beb6-c520b3274cc9",
     "set": "zen",
@@ -4125,6 +4260,23 @@
     "oracle_text": "This creature has firebending 2 as long as there's a Lesson card in your graveyard. (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\n{2}: This creature gets +1/+0 until end of turn.",
     "keywords": []
   },
+  "1a504dff-5857-4a61-ab99-616d5df7cf5a": {
+    "id": "1a504dff-5857-4a61-ab99-616d5df7cf5a",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Barret Wallace",
+    "type_line": "Legendary Creature — Human Rebel",
+    "mana_cost": "{3}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Reach\nWhenever Barret Wallace attacks, it deals damage equal to the number of equipped creatures you control to defending player.",
+    "keywords": [
+      "Reach"
+    ]
+  },
   "1a59d5b1-12d6-486b-bd29-ca371359addd": {
     "id": "1a59d5b1-12d6-486b-bd29-ca371359addd",
     "set": "fra",
@@ -4139,6 +4291,23 @@
     "keywords": [
       "Surveil",
       "Empower Jace"
+    ]
+  },
+  "1a67a991-1e52-4676-a2e3-2bc7aa943ab3": {
+    "id": "1a67a991-1e52-4676-a2e3-2bc7aa943ab3",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Adelbert Steiner",
+    "type_line": "Legendary Creature — Human Knight",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Lifelink\nAdelbert Steiner gets +1/+1 for each Equipment you control.",
+    "keywords": [
+      "Lifelink"
     ]
   },
   "1a85fe9d-ef18-46c4-88b0-cf2e222e30e4": {
@@ -4428,6 +4597,24 @@
     "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.\n{4}, {T}, Sacrifice this land: Draw a card.",
     "keywords": []
   },
+  "1caed9a8-b73b-470e-b9d8-8c3b7cac3eee": {
+    "id": "1caed9a8-b73b-470e-b9d8-8c3b7cac3eee",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Xande, Dark Mage",
+    "type_line": "Legendary Creature — Human Wizard",
+    "mana_cost": "{2}{U}{B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nXande gets +1/+1 for each noncreature, nonland card in your graveyard.",
+    "keywords": [
+      "Menace"
+    ]
+  },
   "1ccbf823-846f-4f09-9c67-1deebb5d1d92": {
     "id": "1ccbf823-846f-4f09-9c67-1deebb5d1d92",
     "set": "hob",
@@ -4523,6 +4710,21 @@
     "mana_cost": "{4}",
     "colors": [],
     "oracle_text": "This artifact enters tapped.\n{T}: Add X mana of any one color, where X is the greatest number of creatures you control that have a creature type in common.",
+    "keywords": []
+  },
+  "1dd61cf6-2fb5-4cff-ab00-7677ac85774c": {
+    "id": "1dd61cf6-2fb5-4cff-ab00-7677ac85774c",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Matoya, Archon Elder",
+    "type_line": "Legendary Creature — Human Warlock",
+    "mana_cost": "{2}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "4",
+    "oracle_text": "Whenever you scry or surveil, draw a card. (Draw after you scry or surveil.)",
     "keywords": []
   },
   "1ddfdd10-2a99-4376-abee-f868b0d5e7c1": {
@@ -6220,6 +6422,24 @@
       "Lifelink"
     ]
   },
+  "29606c49-e1a4-49c3-883b-9122c08bbbc7": {
+    "id": "29606c49-e1a4-49c3-883b-9122c08bbbc7",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Gaelicat",
+    "type_line": "Creature — Cat",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "Flying, vigilance\nAs long as you control two or more artifacts, this creature gets +2/+0.",
+    "keywords": [
+      "Flying",
+      "Vigilance"
+    ]
+  },
   "2970683e-e69c-42cb-a067-34abd56fb42b": {
     "id": "2970683e-e69c-42cb-a067-34abd56fb42b",
     "set": "sos",
@@ -6719,6 +6939,21 @@
     "keywords": [
       "Amass"
     ]
+  },
+  "2cf7e8a3-fad7-413d-b17c-7519a9cf5fb5": {
+    "id": "2cf7e8a3-fad7-413d-b17c-7519a9cf5fb5",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Cloud, Midgar Mercenary",
+    "type_line": "Legendary Creature — Human Soldier Mercenary",
+    "mana_cost": "{W}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "When Cloud enters, search your library for an Equipment card, reveal it, put it into your hand, then shuffle.\nAs long as Cloud is equipped, if a triggered ability of Cloud or an Equipment attached to it triggers, that ability triggers an additional time.",
+    "keywords": []
   },
   "2d076293-3b45-4878-8f67-978927cc1f68": {
     "id": "2d076293-3b45-4878-8f67-978927cc1f68",
@@ -8831,6 +9066,23 @@
       }
     ]
   },
+  "399bb699-e61d-4b41-b6e9-e594cbad6194": {
+    "id": "399bb699-e61d-4b41-b6e9-e594cbad6194",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Snow Villiers",
+    "type_line": "Legendary Creature — Human Rebel Monk",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "*",
+    "toughness": "3",
+    "oracle_text": "Vigilance\nSnow Villiers's power is equal to the number of creatures you control.",
+    "keywords": [
+      "Vigilance"
+    ]
+  },
   "39b35408-3728-4e1b-9f58-b0775df914d6": {
     "id": "39b35408-3728-4e1b-9f58-b0775df914d6",
     "set": "war",
@@ -9454,6 +9706,21 @@
     "toughness": "2",
     "oracle_text": "{4}{B}{B}, Exile this card from your graveyard: Create two 2/2 black Zombie creature tokens. Activate only as a sorcery.",
     "keywords": []
+  },
+  "3d3e926a-74af-4996-849f-d31e0fdedeae": {
+    "id": "3d3e926a-74af-4996-849f-d31e0fdedeae",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Nibelheim Aflame",
+    "type_line": "Sorcery",
+    "mana_cost": "{2}{R}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Choose target creature you control. It deals damage equal to its power to each other creature. If this spell was cast from a graveyard, discard your hand and draw four cards.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "keywords": [
+      "Flashback"
+    ]
   },
   "3d5f35ff-4146-4844-9da5-031461cc8c05": {
     "id": "3d5f35ff-4146-4844-9da5-031461cc8c05",
@@ -12098,6 +12365,25 @@
       "Menace"
     ]
   },
+  "4c617bcd-05f8-40c2-bb38-489bc863ce6b": {
+    "id": "4c617bcd-05f8-40c2-bb38-489bc863ce6b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Prompto Argentum",
+    "type_line": "Legendary Creature — Human Scout",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Haste\nSelfie Shot — Whenever you cast a noncreature spell, if at least four mana was spent to cast it, create a Treasure token.",
+    "keywords": [
+      "Selfie Shot",
+      "Treasure",
+      "Haste"
+    ]
+  },
   "4c7e3e2f-d7ac-4d40-ab84-cb7efe06a316": {
     "id": "4c7e3e2f-d7ac-4d40-ab84-cb7efe06a316",
     "set": "tla",
@@ -12368,6 +12654,23 @@
     ],
     "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
     "keywords": []
+  },
+  "4dced21f-478c-4500-9484-af5864dea5cc": {
+    "id": "4dced21f-478c-4500-9484-af5864dea5cc",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Gran Pulse Ochu",
+    "type_line": "Creature — Plant Beast",
+    "mana_cost": "{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "Deathtouch\n{8}: Until end of turn, this creature gets +1/+1 for each permanent card in your graveyard.",
+    "keywords": [
+      "Deathtouch"
+    ]
   },
   "4e2fc29c-0223-4b03-864f-eb9149abc921": {
     "id": "4e2fc29c-0223-4b03-864f-eb9149abc921",
@@ -13094,6 +13397,21 @@
       "Flying"
     ]
   },
+  "516940c7-c271-4f64-af75-c7ba98548382": {
+    "id": "516940c7-c271-4f64-af75-c7ba98548382",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Sahagin",
+    "type_line": "Creature — Merfolk Warrior",
+    "mana_cost": "{1}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "1",
+    "toughness": "3",
+    "oracle_text": "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature and it can't be blocked this turn.",
+    "keywords": []
+  },
   "51729f36-0a0c-47fb-a3bf-22afc78df7a4": {
     "id": "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
     "set": "usg",
@@ -13430,6 +13748,22 @@
       "Flying",
       "Training"
     ]
+  },
+  "534f98ee-7bc2-44d6-b49f-f57c051807d5": {
+    "id": "534f98ee-7bc2-44d6-b49f-f57c051807d5",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Jenova, Ancient Calamity",
+    "type_line": "Legendary Creature — Alien",
+    "mana_cost": "{2}{B}{G}",
+    "colors": [
+      "B",
+      "G"
+    ],
+    "power": "1",
+    "toughness": "5",
+    "oracle_text": "At the beginning of combat on your turn, put a number of +1/+1 counters equal to Jenova's power on up to one other target creature. That creature becomes a Mutant in addition to its other types.\nWhenever a Mutant you control dies during your turn, you draw cards equal to its power.",
+    "keywords": []
   },
   "5363c881-443d-43df-afd8-f81e1a1741a2": {
     "id": "5363c881-443d-43df-afd8-f81e1a1741a2",
@@ -14219,6 +14553,21 @@
       "Flying"
     ]
   },
+  "57d07ca0-5618-4a90-a605-ca14a193ce3b": {
+    "id": "57d07ca0-5618-4a90-a605-ca14a193ce3b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Magic Pot",
+    "type_line": "Artifact Creature — Goblin Construct",
+    "mana_cost": "{3}",
+    "colors": [],
+    "power": "1",
+    "toughness": "4",
+    "oracle_text": "When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\n{2}, {T}: Exile target card from a graveyard.",
+    "keywords": [
+      "Treasure"
+    ]
+  },
   "57d5e536-7774-4949-8127-727ae4d8fc80": {
     "id": "57d5e536-7774-4949-8127-727ae4d8fc80",
     "set": "mid",
@@ -14308,6 +14657,21 @@
     "power": "3",
     "toughness": "3",
     "oracle_text": "",
+    "keywords": []
+  },
+  "58ccdcfc-a669-480f-bded-4273cfaf2045": {
+    "id": "58ccdcfc-a669-480f-bded-4273cfaf2045",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Al Bhed Salvagers",
+    "type_line": "Creature — Human Artificer Warrior",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Whenever this creature or another creature or artifact you control dies, target opponent loses 1 life and you gain 1 life.",
     "keywords": []
   },
   "58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d": {
@@ -16753,6 +17117,24 @@
     "oracle_text": "+1: Look at the top four cards of your library. You may reveal a creature or land card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\n−3: Destroy target artifact, enchantment, or creature with flying.\n−8: You get an emblem with \"Creatures you control get +2/+2 and have vigilance, trample, and indestructible.\"",
     "keywords": []
   },
+  "6822144f-f0eb-4e10-a217-52cad36d2973": {
+    "id": "6822144f-f0eb-4e10-a217-52cad36d2973",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Minwu, White Mage",
+    "type_line": "Legendary Creature — Human Cleric",
+    "mana_cost": "{3}{W}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Vigilance, lifelink\nWhenever you gain life, put a +1/+1 counter on each Cleric you control.",
+    "keywords": [
+      "Lifelink",
+      "Vigilance"
+    ]
+  },
   "6829b20d-c2fa-41a6-89ca-f21c522d8866": {
     "id": "6829b20d-c2fa-41a6-89ca-f21c522d8866",
     "set": "tla",
@@ -18160,6 +18542,23 @@
     "oracle_text": "Target player draws three cards.",
     "keywords": []
   },
+  "70f47277-ca47-428a-808f-0fb32e820a71": {
+    "id": "70f47277-ca47-428a-808f-0fb32e820a71",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Blazing Bomb",
+    "type_line": "Creature — Elemental",
+    "mana_cost": "{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "1",
+    "toughness": "1",
+    "oracle_text": "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature.\nBlow Up — {T}, Sacrifice this creature: It deals damage equal to its power to target creature. Activate only as a sorcery.",
+    "keywords": [
+      "Blow Up"
+    ]
+  },
   "710302ca-c4be-4069-8ce1-f531414c74e9": {
     "id": "710302ca-c4be-4069-8ce1-f531414c74e9",
     "set": "fra",
@@ -19262,6 +19661,19 @@
     "power": "1",
     "toughness": "1",
     "oracle_text": "",
+    "keywords": []
+  },
+  "7661003c-bf83-46bb-bcc0-8fbf5819ffa8": {
+    "id": "7661003c-bf83-46bb-bcc0-8fbf5819ffa8",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Self-Destruct",
+    "type_line": "Instant",
+    "mana_cost": "{1}{R}",
+    "colors": [
+      "R"
+    ],
+    "oracle_text": "Target creature you control deals X damage to any other target and X damage to itself, where X is its power.",
     "keywords": []
   },
   "7687a201-0ecc-4739-86e3-3b4090d345a8": {
@@ -20667,6 +21079,24 @@
       }
     ]
   },
+  "7fb99393-d2b6-40a6-8de7-317efdc4c50b": {
+    "id": "7fb99393-d2b6-40a6-8de7-317efdc4c50b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Cid, Timeless Artificer",
+    "type_line": "Legendary Creature — Human Artificer",
+    "mana_cost": "{2}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Artifact creatures and Heroes you control get +1/+1 for each Artificer you control and each Artificer card in your graveyard.\nA deck can have any number of cards named Cid, Timeless Artificer.\nCycling {W}{U} ({W}{U}, Discard this card: Draw a card.)",
+    "keywords": [
+      "Cycling"
+    ]
+  },
   "7fd4d018-dcf3-4439-8445-02d66e44f7d3": {
     "id": "7fd4d018-dcf3-4439-8445-02d66e44f7d3",
     "set": "inv",
@@ -21427,6 +21857,24 @@
       "Vigilance"
     ]
   },
+  "849f5716-7211-4e93-a220-f88d49f937f4": {
+    "id": "849f5716-7211-4e93-a220-f88d49f937f4",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Golbez, Crystal Collector",
+    "type_line": "Legendary Creature — Human Wizard",
+    "mana_cost": "{U}{B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "1",
+    "toughness": "4",
+    "oracle_text": "Whenever an artifact you control enters, surveil 1.\nAt the beginning of your end step, if you control four or more artifacts, return target creature card from your graveyard to your hand. Then if you control eight or more artifacts, each opponent loses life equal to that card's power.",
+    "keywords": [
+      "Surveil"
+    ]
+  },
   "84a76e0f-49fc-4087-8859-98f4a4deacdf": {
     "id": "84a76e0f-49fc-4087-8859-98f4a4deacdf",
     "set": "mid",
@@ -22127,6 +22575,19 @@
     "mana_cost": "",
     "colors": [],
     "oracle_text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Hero spell or to activate an ability of a Hero source.\n{4}, {T}: Look at the top three cards of your library. You may reveal a Hero card from among them and put it into your hand. Put the rest on the bottom of your library in any order.",
+    "keywords": []
+  },
+  "896ee6e9-15a9-4974-b576-50f4759fac38": {
+    "id": "896ee6e9-15a9-4974-b576-50f4759fac38",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ether",
+    "type_line": "Artifact",
+    "mana_cost": "{3}{U}",
+    "colors": [
+      "U"
+    ],
+    "oracle_text": "{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
     "keywords": []
   },
   "8970a5d6-dcab-415a-851b-20e228ef7d16": {
@@ -24000,6 +24461,21 @@
     "oracle_text": "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand.",
     "keywords": []
   },
+  "94f7a441-bf2d-46fb-a7b6-9bd6137f86d9": {
+    "id": "94f7a441-bf2d-46fb-a7b6-9bd6137f86d9",
+    "set": "rav",
+    "layout": "normal",
+    "name": "Dark Confidant",
+    "type_line": "Creature — Human Wizard",
+    "mana_cost": "{1}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "At the beginning of your upkeep, reveal the top card of your library and put that card into your hand. You lose life equal to its mana value.",
+    "keywords": []
+  },
   "950ee302-5512-43c5-ac7c-b2b06f4177bf": {
     "id": "950ee302-5512-43c5-ac7c-b2b06f4177bf",
     "set": "fin",
@@ -24911,6 +25387,24 @@
     ],
     "oracle_text": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead.",
     "keywords": []
+  },
+  "9a8eb7e6-0c0b-42d0-aa90-2d3d29bc15aa": {
+    "id": "9a8eb7e6-0c0b-42d0-aa90-2d3d29bc15aa",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Omega, Heartless Evolution",
+    "type_line": "Legendary Artifact Creature — Robot",
+    "mana_cost": "{5}{G}{U}",
+    "colors": [
+      "G",
+      "U"
+    ],
+    "power": "8",
+    "toughness": "8",
+    "oracle_text": "Wave Cannon — When Omega enters, for each opponent, tap up to one target nonland permanent that opponent controls. Put X stun counters on each of those permanents and you gain X life, where X is the number of nonbasic lands you control. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    "keywords": [
+      "Wave Cannon"
+    ]
   },
   "9aef3ddb-9bb7-42c8-975b-b1917955a416": {
     "id": "9aef3ddb-9bb7-42c8-975b-b1917955a416",
@@ -25970,6 +26464,19 @@
     "oracle_text": "At the beginning of your upkeep, each player draws a card.\nWhenever an opponent draws a card, that player loses 1 life.",
     "keywords": []
   },
+  "a11cb85c-85dd-435c-8303-4d0d18bdb1e9": {
+    "id": "a11cb85c-85dd-435c-8303-4d0d18bdb1e9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Deadly Embrace",
+    "type_line": "Sorcery",
+    "mana_cost": "{3}{B}{B}",
+    "colors": [
+      "B"
+    ],
+    "oracle_text": "Destroy target creature an opponent controls. Then draw a card for each creature that died this turn.",
+    "keywords": []
+  },
   "a12ff7c3-6ae0-4098-9240-ff3fd16a5288": {
     "id": "a12ff7c3-6ae0-4098-9240-ff3fd16a5288",
     "set": "fin",
@@ -26074,6 +26581,21 @@
     "power": "3",
     "toughness": "3",
     "oracle_text": "{1}, Sacrifice another creature: The Ever-Changing 'Dane becomes a copy of the sacrificed creature, except it has this ability.",
+    "keywords": []
+  },
+  "a182bc66-bfda-4bf5-bd12-3de5dba60945": {
+    "id": "a182bc66-bfda-4bf5-bd12-3de5dba60945",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Loporrit Scout",
+    "type_line": "Creature — Rabbit Scout",
+    "mana_cost": "{2}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "3",
+    "toughness": "2",
+    "oracle_text": "Whenever another creature you control enters, this creature gets +1/+1 until end of turn.",
     "keywords": []
   },
   "a1a1834b-76c2-4496-b8c5-18b69ab34c4c": {
@@ -26295,6 +26817,25 @@
     ],
     "oracle_text": "Creatures you control with +1/+1 counters on them have base power and toughness 4/4, have flying, and are Angels in addition to their other types.",
     "keywords": []
+  },
+  "a292094a-674a-401f-8776-ba5ebe57c946": {
+    "id": "a292094a-674a-401f-8776-ba5ebe57c946",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Cloud of Darkness",
+    "type_line": "Legendary Creature — Avatar",
+    "mana_cost": "{2}{B}{G}{G}",
+    "colors": [
+      "B",
+      "G"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Flying\nParticle Beam — When Cloud of Darkness enters, target creature an opponent controls gets -X/-X until end of turn, where X is the number of permanent cards in your graveyard.",
+    "keywords": [
+      "Particle Beam",
+      "Flying"
+    ]
   },
   "a293db52-49f2-4a9c-8ee0-054d994b7299": {
     "id": "a293db52-49f2-4a9c-8ee0-054d994b7299",
@@ -26905,6 +27446,22 @@
       "G"
     ],
     "oracle_text": "Choose one —\n• Destroy target creature with flying.\n• Destroy target enchantment.",
+    "keywords": []
+  },
+  "a67793ef-ef80-4434-9c54-e3fd8a270bbe": {
+    "id": "a67793ef-ef80-4434-9c54-e3fd8a270bbe",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Tellah, Great Sage",
+    "type_line": "Legendary Creature — Human Wizard",
+    "mana_cost": "{3}{U}{R}",
+    "colors": [
+      "R",
+      "U"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.",
     "keywords": []
   },
   "a683f79b-0330-4fac-8279-6c0d888414b8": {
@@ -27780,6 +28337,22 @@
     "oracle_text": "({U/R} can be paid with either {U} or {R}.)\nWhen you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
     "keywords": []
   },
+  "aa851d68-a7a4-48c0-9cd7-d3d2e079f3a1": {
+    "id": "aa851d68-a7a4-48c0-9cd7-d3d2e079f3a1",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Tidus, Blitzball Star",
+    "type_line": "Legendary Creature — Human Warrior",
+    "mana_cost": "{1}{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Whenever an artifact you control enters, put a +1/+1 counter on Tidus.\nWhenever Tidus attacks, tap target creature an opponent controls.",
+    "keywords": []
+  },
   "aa8dbbb9-36a5-48e0-9e30-aeed0fb5d522": {
     "id": "aa8dbbb9-36a5-48e0-9e30-aeed0fb5d522",
     "set": "msh",
@@ -27953,6 +28526,24 @@
     "oracle_text": "Create a token that's a copy of target creature you control, except it has haste and \"At the beginning of the end step, sacrifice this token.\"\nFlashback {2}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
     "keywords": [
       "Flashback"
+    ]
+  },
+  "abd73e52-62f0-4e89-9dc6-90ff0bc2a9b7": {
+    "id": "abd73e52-62f0-4e89-9dc6-90ff0bc2a9b7",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Sephiroth, Planet's Heir",
+    "type_line": "Legendary Creature — Human Avatar Soldier",
+    "mana_cost": "{4}{U}{B}",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "Vigilance (Attacking doesn't cause this creature to tap.)\nWhen Sephiroth enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, put a +1/+1 counter on Sephiroth.",
+    "keywords": [
+      "Vigilance"
     ]
   },
   "abdb9d4e-e6ca-409b-b589-0cf71724340b": {
@@ -29829,6 +30420,21 @@
     "oracle_text": "This creature gets +1/+0 as long as you control another artifact.\n{2}{W}: Search your library for a card named Magitek Infantry, put it onto the battlefield tapped, then shuffle.",
     "keywords": []
   },
+  "b64e4475-f1c6-4d85-b42f-6d84d06855bb": {
+    "id": "b64e4475-f1c6-4d85-b42f-6d84d06855bb",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Ultimecia, Temporal Threat",
+    "type_line": "Legendary Creature — Human Warlock",
+    "mana_cost": "{4}{U}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "When Ultimecia enters, tap all creatures your opponents control.\nWhenever a creature you control deals combat damage to a player, draw a card.",
+    "keywords": []
+  },
   "b654da8c-8e93-4d2b-9b10-4b55241bcfbc": {
     "id": "b654da8c-8e93-4d2b-9b10-4b55241bcfbc",
     "set": "sos",
@@ -30684,6 +31290,21 @@
     "keywords": [
       "Flashback"
     ]
+  },
+  "bc10d648-4053-460f-bc52-9c20477bf6de": {
+    "id": "bc10d648-4053-460f-bc52-9c20477bf6de",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Gigantoad",
+    "type_line": "Creature — Frog",
+    "mana_cost": "{3}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "4",
+    "toughness": "4",
+    "oracle_text": "As long as you control seven or more lands, this creature gets +2/+2.",
+    "keywords": []
   },
   "bc2ec498-54eb-41a7-bdf2-8772430e177f": {
     "id": "bc2ec498-54eb-41a7-bdf2-8772430e177f",
@@ -31862,6 +32483,23 @@
     "oracle_text": "{T}, Pay 1 life: Add {R} or {W}.\n{1}, {T}, Sacrifice this land: Draw a card.",
     "keywords": []
   },
+  "c38c98bb-74c9-460f-9997-ea5c5f922347": {
+    "id": "c38c98bb-74c9-460f-9997-ea5c5f922347",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Queen Brahne",
+    "type_line": "Legendary Creature — Human Noble",
+    "mana_cost": "{2}{R}",
+    "colors": [
+      "R"
+    ],
+    "power": "2",
+    "toughness": "1",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever Queen Brahne attacks, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"",
+    "keywords": [
+      "Prowess"
+    ]
+  },
   "c397a298-bf7f-49d7-a26a-206ccf9e8120": {
     "id": "c397a298-bf7f-49d7-a26a-206ccf9e8120",
     "set": "hob",
@@ -32049,6 +32687,23 @@
     "colors": [],
     "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.",
     "keywords": []
+  },
+  "c44e0ad6-9f44-4e4c-8c3b-3ee99409a740": {
+    "id": "c44e0ad6-9f44-4e4c-8c3b-3ee99409a740",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Rosa, Resolute White Mage",
+    "type_line": "Legendary Creature — Human Noble Cleric",
+    "mana_cost": "{3}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "3",
+    "oracle_text": "Reach (This creature can block creatures with flying.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. It gains lifelink until end of turn. (Damage dealt by the creature also causes you to gain that much life.)",
+    "keywords": [
+      "Reach"
+    ]
   },
   "c4554f5b-791b-48f6-bf54-ad28699e1beb": {
     "id": "c4554f5b-791b-48f6-bf54-ad28699e1beb",
@@ -34616,6 +35271,23 @@
       "Changeling"
     ]
   },
+  "d5273db4-6214-41e4-825a-612fca8bbe03": {
+    "id": "d5273db4-6214-41e4-825a-612fca8bbe03",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Cactuar",
+    "type_line": "Creature — Plant",
+    "mana_cost": "{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "Trample\nAt the beginning of your end step, if this creature didn't enter the battlefield this turn, return it to its owner's hand.",
+    "keywords": [
+      "Trample"
+    ]
+  },
   "d5523659-98a8-4ae2-9ec7-d77e7352c374": {
     "id": "d5523659-98a8-4ae2-9ec7-d77e7352c374",
     "set": "vow",
@@ -34995,6 +35667,23 @@
     "oracle_text": "Flying\nWhenever this creature attacks, untap target artifact or creature.",
     "keywords": [
       "Flying"
+    ]
+  },
+  "d818d574-2832-4a7a-a13b-aa6e695fdaa5": {
+    "id": "d818d574-2832-4a7a-a13b-aa6e695fdaa5",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Bartz and Boko",
+    "type_line": "Legendary Creature — Human Bird",
+    "mana_cost": "{3}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "4",
+    "toughness": "3",
+    "oracle_text": "Affinity for Birds (This spell costs {1} less to cast for each Bird you control.)\nWhen Bartz and Boko enters, each other Bird you control deals damage equal to its power to target creature an opponent controls.",
+    "keywords": [
+      "Affinity"
     ]
   },
   "d822b9ad-a787-4355-88c2-07ae2bd3a78e": {
@@ -35464,6 +36153,19 @@
     "oracle_text": "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast an Ally spell or activate an ability of an Ally source.\n{5}, {T}: Create a 1/1 white Ally creature token.",
     "keywords": []
   },
+  "da6d9529-3cb0-4adc-8209-b9b02db3bf54": {
+    "id": "da6d9529-3cb0-4adc-8209-b9b02db3bf54",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Slash of Light",
+    "type_line": "Instant",
+    "mana_cost": "{1}{W}",
+    "colors": [
+      "W"
+    ],
+    "oracle_text": "Slash of Light deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.",
+    "keywords": []
+  },
   "dad6afc9-8505-4cdd-bf79-e9ba4670f2bb": {
     "id": "dad6afc9-8505-4cdd-bf79-e9ba4670f2bb",
     "set": "fra",
@@ -35497,6 +36199,23 @@
     "oracle_text": "Firebending 2 (Whenever this creature attacks, add {R}{R}. This mana lasts until end of combat.)\nWhen Azula enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.\nDuring your turn, you may cast cards exiled with Azula and you may cast them as though they had flash. Mana of any type can be spent to cast those spells.",
     "keywords": [
       "Firebending"
+    ]
+  },
+  "db01c222-8795-47e9-a789-e7f749a3ee7d": {
+    "id": "db01c222-8795-47e9-a789-e7f749a3ee7d",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Jumbo Cactuar",
+    "type_line": "Creature — Plant",
+    "mana_cost": "{5}{G}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "1",
+    "toughness": "7",
+    "oracle_text": "10,000 Needles — Whenever this creature attacks, it gets +9999/+0 until end of turn.",
+    "keywords": [
+      "10,000 Needles"
     ]
   },
   "db1c7a71-3d01-4f2a-9b25-2a19bb0d1a56": {
@@ -36632,6 +37351,24 @@
     "oracle_text": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
     "keywords": []
   },
+  "e3998132-5746-4dde-9529-97d3ad7d7361": {
+    "id": "e3998132-5746-4dde-9529-97d3ad7d7361",
+    "set": "fin",
+    "layout": "normal",
+    "name": "The Prima Vista",
+    "type_line": "Legendary Artifact — Vehicle",
+    "mana_cost": "{4}{U}",
+    "colors": [
+      "U"
+    ],
+    "power": "5",
+    "toughness": "3",
+    "oracle_text": "Flying\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, The Prima Vista becomes an artifact creature until end of turn.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "keywords": [
+      "Flying",
+      "Crew"
+    ]
+  },
   "e3afedb1-bf9d-4e31-9700-433514cc29b1": {
     "id": "e3afedb1-bf9d-4e31-9700-433514cc29b1",
     "set": "fra",
@@ -37454,6 +38191,23 @@
     ],
     "oracle_text": "When this enchantment enters and at the beginning of your upkeep, you lose 1 life and create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you attack, put X +1/+1 counters on target attacking creature, where X is the number of permanents you've sacrificed this turn. If X is three or more, that creature gains lifelink until end of turn.",
     "keywords": []
+  },
+  "e86328b6-ded2-41df-8b6e-4a770e7b171e": {
+    "id": "e86328b6-ded2-41df-8b6e-4a770e7b171e",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Aerith Gainsborough",
+    "type_line": "Legendary Creature — Human Cleric",
+    "mana_cost": "{2}{W}",
+    "colors": [
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Lifelink\nWhenever you gain life, put a +1/+1 counter on Aerith Gainsborough.\nWhen Aerith Gainsborough dies, put X +1/+1 counters on each legendary creature you control, where X is the number of +1/+1 counters on Aerith Gainsborough.",
+    "keywords": [
+      "Lifelink"
+    ]
   },
   "e87f3a26-c2e5-47c7-b19d-bc01cb794805": {
     "id": "e87f3a26-c2e5-47c7-b19d-bc01cb794805",
@@ -38450,6 +39204,22 @@
     "oracle_text": "Zuko's Offense deals 2 damage to any target.",
     "keywords": []
   },
+  "eff984b2-6ea9-4471-91c5-99c47f87f10b": {
+    "id": "eff984b2-6ea9-4471-91c5-99c47f87f10b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Shantotto, Tactician Magician",
+    "type_line": "Legendary Creature — Dwarf Wizard",
+    "mana_cost": "{1}{U}{R}",
+    "colors": [
+      "R",
+      "U"
+    ],
+    "power": "0",
+    "toughness": "4",
+    "oracle_text": "Whenever you cast a noncreature spell, Shantotto gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 4 or more, draw a card.",
+    "keywords": []
+  },
   "f00d33dd-4eb2-4446-9813-1923d8e2d2f3": {
     "id": "f00d33dd-4eb2-4446-9813-1923d8e2d2f3",
     "set": "lea",
@@ -38492,6 +39262,21 @@
     "power": "3",
     "toughness": "2",
     "oracle_text": "When this creature enters, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\n{T}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery.",
+    "keywords": []
+  },
+  "f02ce338-4fe2-44b0-a896-3ed7e6c874a3": {
+    "id": "f02ce338-4fe2-44b0-a896-3ed7e6c874a3",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Shambling Cie'th",
+    "type_line": "Creature — Mutant Horror",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "3",
+    "toughness": "3",
+    "oracle_text": "This creature enters tapped.\nWhenever you cast a noncreature spell, you may pay {B}. If you do, return this card from your graveyard to your hand.",
     "keywords": []
   },
   "f02cf94c-94d3-4c4c-a7ae-b4d48ef5b14e": {
@@ -39977,6 +40762,24 @@
       "Vigilance"
     ]
   },
+  "f8c86be0-e1b3-4a78-9254-238dd936914b": {
+    "id": "f8c86be0-e1b3-4a78-9254-238dd936914b",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Kain, Traitorous Dragoon",
+    "type_line": "Legendary Creature — Human Knight",
+    "mana_cost": "{2}{B}",
+    "colors": [
+      "B"
+    ],
+    "power": "2",
+    "toughness": "4",
+    "oracle_text": "Jump — During your turn, Kain has flying.\nWhenever Kain deals combat damage to a player, that player gains control of Kain. If they do, you draw that many cards, create that many tapped Treasure tokens, then lose that much life.",
+    "keywords": [
+      "Jump",
+      "Treasure"
+    ]
+  },
   "f8f1e4f9-7415-437f-b694-ecbdd76db114": {
     "id": "f8f1e4f9-7415-437f-b694-ecbdd76db114",
     "set": "msh",
@@ -40092,6 +40895,24 @@
     "keywords": [
       "Surveil",
       "Treasure"
+    ]
+  },
+  "f9e64cb6-48f7-41d3-99e7-4b0bc3b33fd7": {
+    "id": "f9e64cb6-48f7-41d3-99e7-4b0bc3b33fd7",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Judge Magister Gabranth",
+    "type_line": "Legendary Creature — Human Advisor Knight",
+    "mana_cost": "{W}{B}",
+    "colors": [
+      "B",
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature or artifact you control dies, put a +1/+1 counter on Judge Magister Gabranth.",
+    "keywords": [
+      "Menace"
     ]
   },
   "fa0554fc-9448-4ae2-8712-4f4f7af3c7b4": {
@@ -40303,6 +41124,25 @@
       }
     ]
   },
+  "fb781323-2746-405d-a9b2-e778c037a6e9": {
+    "id": "fb781323-2746-405d-a9b2-e778c037a6e9",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Tifa Lockhart",
+    "type_line": "Legendary Creature — Human Monk",
+    "mana_cost": "{1}{G}",
+    "colors": [
+      "G"
+    ],
+    "power": "1",
+    "toughness": "2",
+    "oracle_text": "Trample\nLandfall — Whenever a land you control enters, double Tifa Lockhart's power until end of turn.",
+    "keywords": [
+      "Trample",
+      "Double",
+      "Landfall"
+    ]
+  },
   "fb96ee86-5139-472a-9c4b-8a8a4280fc7e": {
     "id": "fb96ee86-5139-472a-9c4b-8a8a4280fc7e",
     "set": "msh",
@@ -40437,6 +41277,25 @@
     "toughness": "1",
     "oracle_text": "",
     "keywords": []
+  },
+  "fbdb68cc-5516-481a-94c5-59f6c69b8a17": {
+    "id": "fbdb68cc-5516-481a-94c5-59f6c69b8a17",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Hope Estheim",
+    "type_line": "Legendary Creature — Human Wizard",
+    "mana_cost": "{W}{U}",
+    "colors": [
+      "U",
+      "W"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Lifelink\nAt the beginning of your end step, each opponent mills X cards, where X is the amount of life you gained this turn.",
+    "keywords": [
+      "Lifelink",
+      "Mill"
+    ]
   },
   "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7": {
     "id": "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
@@ -40833,6 +41692,25 @@
         "mana_cost": "{B}{B}",
         "oracle_text": "Target player draws two cards and loses 2 life."
       }
+    ]
+  },
+  "fe86e41b-b0f6-4aa1-8827-c095c721f304": {
+    "id": "fe86e41b-b0f6-4aa1-8827-c095c721f304",
+    "set": "fin",
+    "layout": "normal",
+    "name": "Black Waltz No. 3",
+    "type_line": "Legendary Creature — Wizard",
+    "mana_cost": "{2}{B}{R}",
+    "colors": [
+      "B",
+      "R"
+    ],
+    "power": "2",
+    "toughness": "2",
+    "oracle_text": "Flying, deathtouch\nWhenever you cast a noncreature spell, Black Waltz No. 3 deals 2 damage to each opponent.",
+    "keywords": [
+      "Deathtouch",
+      "Flying"
     ]
   },
   "fea27aa7-7fcf-4198-b03a-5034a03ba81f": {

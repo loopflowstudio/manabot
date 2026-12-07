@@ -1853,8 +1853,6 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   reads within the placed clauses and outside `ForEachTarget`.
 - Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
   A spell or activation using it needs one mandatory stack target.
-- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
-  exactly one target in the second.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
