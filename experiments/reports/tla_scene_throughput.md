@@ -1045,3 +1045,28 @@ measure the combined training rate after enabling both defaults.
 
 Etude confirmed the last machine was deleted at 01:44 UTC and estimated
 USD 1.79 for it, about USD 2.13 across the three probes.
+
+#### December 6 host preparation replay
+
+The Scene preparer now assembles node columns and rebases graph joins across
+the selected chunk, instead of building one prepared graph per decision and
+then concatenating them. It reads only selected native value slices and still
+interns program and printing references in decision order. Collection and
+learning use the same implementation.
+
+An interleaved host-only replay on an Apple M4 Max compared against the
+bulk-integer preparer at `e9c328c7a3`. All 37 prepared arrays, dtypes and
+checked schedule metadata matched on each of the eight Blackwell captures
+from the receipt above. Median preparation time fell from 39.00 to 25.55 ms
+at 234 rows (−34.5%) and from 32.29 to 22.37 ms at 128 rows (−30.7%). It
+fell by 14.9–39.2% at 4–64 rows, and was unchanged at two rows (2.09 vs
+2.07 ms). The replay measures host preparation, excluding transfer and model
+execution. Keep the vectorized default. Combined Blackwell throughput and the
+gap to a settled v11 control are still unmeasured.
+
+A separate paired CPU smoke ran a complete two-stream update of the tiny
+Gray Ogre fixture (seed 609, width 16, one board layer). Both arms collected
+185 decisions across two games and took 41 optimizer steps. Game outcome and
+settings digests, raw and EMA weights, learner tensors, and sampling tensors
+matched exactly. The first arm also paid cold engine and framework costs, so
+its per-phase timings are a smoke receipt, not a throughput estimate.

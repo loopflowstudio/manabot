@@ -94,25 +94,31 @@ def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) 
 
 
 @torch.no_grad()
-def test_scene_execution_chunk_scatters_to_native_offer_slots() -> None:
+def test_scene_execution_chunk_scatters_reordered_and_repeated_offers() -> None:
     scene = _scene(priority_root(("Opt",), ("Island", "Island")))
-    packed = PackedScenes.from_scenes([scene])
+    unrelated = _scene(priority_root(("Gray Ogre",), ("Mountain",)))
+    packed = PackedScenes.from_scenes([scene, unrelated, scene])
     edges = packed.edges.copy()
-    offered = edges["offered"]
+    bounds = packed.row(2).bounds
+    offered = edges["offered"][bounds["edge_start"] : bounds["edge_end"]]
     live = offered >= 0
     assert live.sum() > 1
     offered[live] = offered[live][::-1]
     reordered = replace(packed, edges=edges)
-    rows = SceneRows((packed.row(0), reordered.row(0)), 64)
+    rows = SceneRows(
+        (reordered.row(2), reordered.row(0), packed.row(2), reordered.row(2)), 64
+    )
     policy = ScenePolicy(32, 4, depth=1)
     enable_messages(policy)
     prepared = on_device(policy.prepare(rows), "cpu")
     logits, values = policy.forward_distribution(prepared)
     assert logits[0].unique().numel() > 2
     count = int(live.sum())
-    torch.testing.assert_close(logits[0, :count], logits[1, :count].flip(0))
+    torch.testing.assert_close(logits[0, :count], logits[3, :count])
+    torch.testing.assert_close(logits[1, :count], logits[2, :count])
+    torch.testing.assert_close(logits[1, :count], logits[0, :count].flip(0))
     assert torch.count_nonzero(logits[:, count:]) == 0
-    torch.testing.assert_close(values[0], values[1])
+    torch.testing.assert_close(values, values[0].expand_as(values))
 
 
 @torch.no_grad()

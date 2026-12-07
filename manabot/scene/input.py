@@ -8,7 +8,7 @@ printed programs share contextual encoding, including referenced printings.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields
 from functools import cache, cached_property
 from itertools import accumulate
 from typing import NamedTuple
@@ -407,14 +407,10 @@ class SceneGraph[A]:
 
 
 @dataclass(frozen=True)
-class SceneNodes[A](SceneGraph[A]):
+class SceneInput[A](SceneGraph[A]):
     viewer_player: int
     turn: int
     actions: tuple[int, ...]
-
-
-@dataclass(frozen=True)
-class SceneInput[A](SceneNodes[A]):
     programs: ProgramTable[A]
 
 
@@ -440,119 +436,128 @@ class PreparedScene[A](Prepared[A]):
     bucket_needs: None = None
 
 
-def prepare_nodes[A](
-    scene: SceneRow,
-    vocabulary: Vocabulary,
-    ranges: ProgramRanges,
-    array: Callable[[np.ndarray], A],
-    *,
-    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
-) -> SceneNodes[A]:
-    def indices(values: list[int] | np.ndarray) -> A:
-        return array(np.array(values, dtype=np.int64))
+def prepare_graph(
+    scenes: Sequence[SceneRow], vocabulary: Vocabulary, ranges: ProgramRanges
+) -> tuple[SceneBatch[np.ndarray], np.ndarray]:
+    """Assemble selected scenes in order, including repeated rows and mixed owners."""
+    if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
+        raise ValueError("Scene rows and vocabulary have different card frame layouts")
+    node_rows = [scene.nodes for scene in scenes]
+    edge_rows = [scene.edges for scene in scenes]
+    node_lengths = tuple(map(len, node_rows))
+    node_offsets = np.fromiter(accumulate(node_lengths, initial=0), dtype=np.int64)
+    games = np.arange(len(scenes), dtype=np.int64)
+    node_games = np.repeat(games, node_lengths)
+    edge_games = np.repeat(games, list(map(len, edge_rows)))
+    nodes = np.concatenate(node_rows)
+    edges = np.concatenate(edge_rows)
 
-    batch = scene.batch
-    nodes = scene.nodes
-    node_kinds = list(zip(nodes["kind"].tolist(), nodes["value"].tolist(), strict=True))
-    by_kind: dict[Word, list[int]] = {kind: [] for kind in vocabulary.columns}
-    node_text, text_node, printed_text = [], [], []
-    printings = nodes["definition"].tolist()
-    starts = nodes["program_start"].tolist()
-    ends = nodes["program_end"].tolist()
-    for i, (kind, definition, start, end) in enumerate(
-        zip(node_kinds, printings, starts, ends, strict=True)
-    ):
-        refs = (
-            [
-                ranges.native_reference(batch, p)
-                for p in batch.node_programs[start:end].tolist()
-            ]
-            if start != end
-            else []
+    # The native writer appends each scene's values consecutively. Copy only
+    # those slices, never the rest of an owner retained by a learner row.
+    starts = [int(row["value_start"][0]) for row in node_rows]
+    values = [
+        scene.batch.values[start : row["value_end"][-1]]
+        for scene, row, start in zip(scenes, node_rows, starts, strict=True)
+    ]
+    value_bases = np.fromiter(accumulate(map(len, values), initial=0), np.int64)[:-1]
+    value_starts = nodes["value_start"] + (value_bases - starts)[node_games]
+    raw_values = np.concatenate(values)
+
+    node_kind = np.empty(len(nodes), dtype=np.int64)
+    value_nodes, node_values = [], []
+    words = vocabulary.catalog.words
+    player_kind, viewer_column = vocabulary.viewer_column
+    for kind, readings in vocabulary.columns.items():
+        code, value = kind
+        selected = np.flatnonzero((nodes["kind"] == code) & (nodes["value"] == value))
+        node_kind[selected] = words[kind]
+        value_nodes.append(selected)
+        raw = raw_values[value_starts[selected, None] + np.arange(len(readings))]
+        node_values.append(read_node_values(raw.astype(np.float32), readings))
+        if kind == player_kind:
+            viewers = selected[raw[:, viewer_column] != 0]
+    if sum(map(len, value_nodes)) != len(nodes):
+        raise ValueError("Scene node kind is absent from the vocabulary layout")
+
+    # Intern text in scene order. A node's printing follows its runtime
+    # programs, then edges contribute spans, literals and labels in that order.
+    node_text, printed_text = [], []
+    edge_span, edge_literal, edge_label = [], [], []
+    for scene, ns, es in zip(scenes, node_rows, edge_rows, strict=True):
+        batch = scene.batch
+        first = ns["program_start"][0]
+        refs = batch.node_programs[first : ns["program_end"][-1]].tolist()
+        start = 0
+        for end, definition in zip(
+            (ns["program_end"] - first).tolist(), ns["definition"].tolist(), strict=True
+        ):
+            if start != end:
+                node_text.extend(
+                    ranges.native_reference(batch, p) for p in refs[start:end]
+                )
+                start = end
+            printed_text.append(ranges.printing(definition) if definition >= 0 else 0)
+        edge_span.extend(
+            0 if p < 0 else ranges.native_reference(batch, p, (start, end))
+            for p, start, end in zip(
+                es["program"].tolist(),
+                es["start"].tolist(),
+                es["end"].tolist(),
+                strict=True,
+            )
         )
-        node_text.extend(refs)
-        text_node.extend([i] * len(refs))
-        by_kind[kind].append(i)
-        printed_text.append(ranges.printing(definition))
+        edge_literal.extend(
+            ranges.native_reference(batch, p) for p in es["literal"].tolist()
+        )
+        edge_label.extend(
+            ranges.reference(((k, v),)) if k else 0
+            for k, v in zip(
+                es["label_kind"].tolist(), es["label_value"].tolist(), strict=True
+            )
+        )
 
-    edges = scene.edges
+    origins = node_offsets[edge_games]
     offered = edges["offered"] >= 0
     offer_edges = np.flatnonzero(offered)
-    # Convert native columns in bulk before Python program and word lookups.
-    # Native spans address the holder's complete program. Pool the indicated
-    # token states after encoding that program, including any surrounding text.
-    edge_span = [
-        0 if program < 0 else ranges.native_reference(batch, program, (start, end))
-        for program, start, end in zip(
-            edges["program"].tolist(),
-            edges["start"].tolist(),
-            edges["end"].tolist(),
-            strict=True,
-        )
-    ]
-    edge_literal = [
-        ranges.native_reference(batch, row) for row in edges["literal"].tolist()
-    ]
-    values = []
-    for kind, readings in vocabulary.columns.items():
-        selected = by_kind[kind]
-        if selected:
-            value_starts = nodes["value_start"][selected, None]
-            # Native nodes of each kind have the width declared by its layout.
-            raw = batch.values[value_starts + np.arange(len(readings))].astype(
-                np.float32
-            )
-        else:
-            raw = np.empty((0, len(readings)), dtype=np.float32)
-        values.append(node_features(raw, readings))
-    player_kind, viewer_column = vocabulary.viewer_column
-    words = vocabulary.catalog.words
-    viewer_player = next(
-        row
-        for row in by_kind[player_kind]
-        if batch.values[nodes["value_start"][row] + viewer_column]
-    )
-    return SceneNodes(
-        node_text=indices(node_text),
-        text_node=indices(text_node),
-        node_kind=indices([words[kind] for kind in node_kinds]),
-        node_count=array(nodes["count"].copy()),
-        printed_text=indices(printed_text),
-        value_nodes=tuple(indices(selected) for selected in by_kind.values()),
-        node_values=tuple(values),
-        edge_source=indices(edges["source"]),
-        edge_target=indices(edges["target"]),
-        edge_span=indices(edge_span),
-        edge_label=indices(
-            [
-                ranges.reference(((kind, value),)) if kind else 0
-                for kind, value in zip(
-                    edges["label_kind"].tolist(),
-                    edges["label_value"].tolist(),
-                    strict=True,
-                )
-            ]
+    graph = SceneBatch(
+        node_text=np.asarray(node_text, dtype=np.int64),
+        text_node=np.repeat(
+            np.arange(len(nodes), dtype=np.int64),
+            nodes["program_end"] - nodes["program_start"],
         ),
-        edge_literal=indices(edge_literal),
-        edge_kind=indices(
+        node_kind=node_kind,
+        node_count=nodes["count"].copy(),
+        printed_text=np.asarray(printed_text, dtype=np.int64),
+        value_nodes=tuple(value_nodes),
+        node_values=tuple(node_values),
+        edge_source=edges["source"] + origins,
+        edge_target=edges["target"] + origins,
+        edge_span=np.asarray(edge_span, dtype=np.int64),
+        edge_label=np.asarray(edge_label, dtype=np.int64),
+        edge_literal=np.asarray(edge_literal, dtype=np.int64),
+        edge_kind=np.asarray(
             [
                 words[k, v]
                 for k, v in zip(
                     edges["kind"].tolist(), edges["value"].tolist(), strict=True
                 )
-            ]
+            ],
+            dtype=np.int64,
         ),
-        edge_slot=array(edges["slot"].astype(np.float32) / 128),
-        edge_offered=array(offered),
-        offer_edges=indices(offer_edges),
-        viewer_player=viewer_player,
-        turn=scene.turn,
-        actions=tuple(edges["offered"][offer_edges].tolist()),
+        edge_slot=edges["slot"].astype(np.float32) / 128,
+        edge_offered=offered,
+        offer_edges=offer_edges,
+        node_offsets=node_offsets,
+        node_lengths=node_lengths,
+        node_games=node_games,
+        viewer_players=viewers,
+        turns=node_offsets[:-1] + [scene.turn for scene in scenes],
     )
+    return graph, edges["offered"][offer_edges]
 
 
 def pack_nodes[A](
-    scenes: Sequence[SceneNodes[A]],
+    scenes: Sequence[SceneInput[A]],
     concatenate: Callable[[tuple[A, ...]], A],
     indices: Callable[[np.ndarray], A],
 ) -> SceneBatch[A]:
@@ -628,36 +633,24 @@ def prepare[A](
         batch = PackedScenes.from_scenes(native)
         packed = (batch.row(i) for i in range(len(native)))
     rows = [scene if isinstance(scene, SceneRow) else next(packed) for scene in scenes]
-    nodes, table = bind_rows(
-        rows,
-        vocabulary,
-        array,
-        encoder=encoder,
-        node_features=lambda values, readings: array(
-            read_node_values(values, readings)
-        ),
-        prepare_cards=prepare_cards,
-    )
-    return [SceneInput(**vars(node), programs=table) for node in nodes]
-
-
-def bind_rows[A](
-    scenes: Sequence[SceneRow],
-    vocabulary: Vocabulary,
-    array: Callable[[np.ndarray], A],
-    *,
-    encoder: Encoder,
-    node_features: Callable[[np.ndarray, tuple[ColumnReading, ...]], A],
-    prepare_cards: bool = True,
-) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
-    if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
-        raise ValueError("Scene rows and vocabulary have different card frame layouts")
     ranges = ProgramRanges(encoder, vocabulary.catalog)
-    nodes = tuple(
-        prepare_nodes(scene, vocabulary, ranges, array, node_features=node_features)
-        for scene in scenes
-    )
-    return nodes, ranges.table(array, prepare_cards=prepare_cards)
+    graphs = [prepare_graph((row,), vocabulary, ranges) for row in rows]
+    table = ranges.table(array, prepare_cards=prepare_cards)
+    graph_fields = fields(SceneGraph)
+
+    def move(value: np.ndarray | tuple[np.ndarray, ...]) -> A | tuple[A, ...]:
+        return tuple(map(array, value)) if isinstance(value, tuple) else array(value)
+
+    return [
+        SceneInput(
+            **{field.name: move(getattr(graph, field.name)) for field in graph_fields},
+            viewer_player=int(graph.viewer_players[0]),
+            turn=int(graph.turns[0]),
+            actions=tuple(slots.tolist()),
+            programs=table,
+        )
+        for graph, slots in graphs
+    ]
 
 
 def read_node_values(
@@ -677,40 +670,16 @@ def prepare_rows(
 ) -> PreparedScene[np.ndarray]:
     rows.check_action_support()
     counts = rows.action_counts
-    nodes, programs = bind_rows(
-        rows.scenes,
-        vocabulary,
-        np.asarray,
-        encoder=encoder,
-        node_features=lambda values, _readings: values,
-        prepare_cards=prepare_cards,
-    )
-    legal = np.arange(rows.action_capacity) < counts[:, None]
-    offer_slots = np.fromiter(
-        (
-            i * rows.action_capacity + slot
-            for i, scene in enumerate(nodes)
-            for slot in scene.actions
-        ),
-        dtype=np.int64,
-        count=int(counts.sum()),
-    )
-    graph = pack_nodes(nodes, np.concatenate, np.asarray)
-    # Packing preserves selection order for both the stored values and their
-    # joins. Apply the readings once per live kind across the execution chunk.
-    graph = replace(
-        graph,
-        node_values=tuple(
-            read_node_values(values, readings)
-            for values, readings in zip(
-                graph.node_values, vocabulary.columns.values(), strict=True
-            )
-        ),
+    ranges = ProgramRanges(encoder, vocabulary.catalog)
+    graph, slots = prepare_graph(rows.scenes, vocabulary, ranges)
+    offer_slots = (
+        graph.node_games[graph.edge_source[graph.offer_edges]] * rows.action_capacity
+        + slots
     )
     return PreparedScene(
         len(rows),
-        legal,
+        np.arange(rows.action_capacity) < counts[:, None],
         graph,
-        programs,
+        ranges.table(np.asarray, prepare_cards=prepare_cards),
         offer_slots,
     )
