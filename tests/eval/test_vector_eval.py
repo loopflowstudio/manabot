@@ -714,6 +714,10 @@ def test_scene_and_v11_share_paired_tla_games(
         assert len(seats) == 2
         assert all(seat["device"] == device for seat in seats.values())
         assert sum(seat["layout"] is None for seat in seats.values()) == 1
+        assert all(
+            seat["compiled"] == (mlx and seat["layout"] is None)
+            for seat in seats.values()
+        )
         assert all(row["valid"] for row in vector.tables["plays"])
         assert min(seen.values()) > 1 and set(seen) == {"scene", "v11"}
 

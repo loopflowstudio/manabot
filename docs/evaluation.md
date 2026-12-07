@@ -462,9 +462,10 @@ synchronization, readback and mask phases where the backend exposes them.
 CUDA event durations and transfer counts sit beside the host timers. Use
 unprofiled runs for the games/hour comparison and separate profiled runs for
 phase and transfer diagnostics. Paired Etude results record the resolved
-layout, precision, device and backend for each checkpoint seat in
+layout, precision, compilation, device and backend for each checkpoint seat in
 `Result.execution`. Scene uses its native graph rows (`PreparedScene`) through
-`load_scene_evaluator` on Torch or MLX (with `layout=None`).
+`load_scene_evaluator` on Torch or MLX (with `layout=None`). MLX Scene seats
+record `compiled=true` for the bucketed board scorer.
 
 The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
 records the managed and standalone measurements and their host load.

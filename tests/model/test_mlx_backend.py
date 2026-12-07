@@ -160,6 +160,67 @@ def test_metal_scene_caches_card_rules_across_games_and_skips_critic(
     ]
 
 
+def test_metal_scene_reuses_board_traces_across_graph_shapes(tmp_path: Path) -> None:
+    import mlx.core as mx
+
+    from manabot.backends.inference import load_scene_evaluator
+    from manabot.backends.mlx.scene_policy import Board, MLXScenePolicy
+
+    torch.manual_seed(609)
+    reference = ScenePolicy(30, 5, depth=2)
+    enable_messages(reference)
+    path = tmp_path / "scene.safetensors"
+    save_scene_policy(
+        reference, reference.observation_space, path, player_configs=None, extra=None
+    )
+    cast = reordered_opt_rows().select(slice(0, 2))
+    opening = SceneRows.from_scene(
+        _scene(
+            priority_root(
+                ("Opt", "Unsummon", "Consider"), ("Island", "Island", "Hill Giant")
+            )
+        ),
+        64,
+    )
+    rows = SceneRows.concatenate((cast, opening))
+
+    compile_board = mx.compile
+    traces = []
+
+    def count_traces(score_board):
+        def trace(board: Board, values: bool):
+            traces.append((*board.counts.shape, board.binding.shape[0], values))
+            return score_board(board, values)
+
+        return compile_board(trace)
+
+    with patch.object(mx, "compile", side_effect=count_traces):
+        evaluator = load_scene_evaluator(path, "float32", device="mlx")
+    assert evaluator.execution.compiled
+    assert isinstance(evaluator.policy, MLXScenePolicy)
+    with patch.object(mx, "compile", side_effect=lambda score: score):
+        eager = evaluator.policy.host_forward(Profiler(enabled=False))
+
+    batches = [
+        evaluator.policy.prepare(rows.select(selection))
+        for selection in ([0, 1], [1, 2], [0, 1, 2], [1, 1], [0, 1])
+    ]
+    first, second, *_ = batches
+    assert first.graph.node_lengths != second.graph.node_lengths
+    assert len(first.graph.edge_source) != len(second.graph.edge_source)
+    assert len(first.graph.offer_edges) != len(second.graph.offer_edges)
+    assert tuple(map(len, first.graph.value_nodes)) != tuple(
+        map(len, second.graph.value_nodes)
+    )
+    for batch in batches:
+        scores, critic = evaluator.run(batch, True)
+        expected_scores, expected_critic = eager(batch, True)
+        np.testing.assert_allclose(scores, expected_scores, atol=1e-4, rtol=1e-4)
+        np.testing.assert_allclose(critic, expected_critic, atol=1e-4, rtol=1e-4)
+
+    assert traces == [(2, 24, 8, True), (4, 24, 16, True), (2, 16, 8, True)]
+
+
 def test_metal_scene_rebinds_words_and_rejects_invalid_weights(tmp_path: Path) -> None:
     from manabot.backends.mlx.arrays import to_numpy
     from manabot.backends.mlx.checkpoint import assemble_scene

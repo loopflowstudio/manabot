@@ -2,8 +2,11 @@
 
 Runtime programs share one token table. Printed card rules use a resident
 vector per definition, and only cache misses enter the program encoder.
+The board scorer traces padded nodes and edges independently of the input
+programs, node kinds and legal actions.
 """
 
+from collections.abc import Callable
 from typing import NamedTuple
 
 import mlx.core as mx
@@ -49,6 +52,20 @@ class Edges(NamedTuple):
     binding: mx.array
     forward_weight: mx.array
     reverse_weight: mx.array
+
+
+class Board(NamedTuple):
+    nodes: mx.array
+    counts: mx.array
+    edge_indices: mx.array  # source, target, offered
+    binding: mx.array
+    value_indices: mx.array  # viewer, turn
+
+
+def _board_capacity(size: int) -> int:
+    # Round up in strides of eight, doubling the stride every octave above 32.
+    step = 1 << max(3, (size - 1).bit_length() - 2)
+    return max(step, ((size + step - 1) // step) * step)
 
 
 def _message_weights(
@@ -349,36 +366,55 @@ class MLXScenePolicy(nn.Module):
         inputs = mx.concatenate((pooled, nodes[viewer], nodes[turn]), axis=-1)
         return self.value(inputs).squeeze(-1)
 
-    def _forward(
-        self, batch: PreparedScene[np.ndarray], values: bool
-    ) -> tuple[mx.array, mx.array | None]:
+    def _prepare_board(self, batch: PreparedScene[np.ndarray]) -> Board:
         scene = batch.graph
         programs = self._programs(batch.programs)
         encoded = self._encode_nodes(scene, programs)
         binding = self._encode_bindings(scene, programs)
 
-        length = max(scene.node_lengths)
+        game_capacity = 1 << (batch.batch - 1).bit_length()
+        length = _board_capacity(max(scene.node_lengths))
         games = scene.node_games
         # Place packed nodes in dense per-game lanes, keeping row zero for the sink.
         live = 1 + np.arange(len(games)) + (games * length - scene.node_offsets[games])
-        rows = _indices(live)
         nodes = mx.zeros(
-            (1 + batch.batch * length, self.config.width), dtype=encoded.dtype
+            (1 + game_capacity * length, self.config.width), dtype=encoded.dtype
         )
-        nodes[rows] = encoded
-        counts = mx.zeros(len(nodes), dtype=mx.float32)
-        counts[rows] = mx.array(scene.node_count, dtype=mx.float32)
-        board_counts = counts[1:].reshape(batch.batch, length)
-        mask = mx.log(board_counts[:, None, None, :]).astype(nodes.dtype)
-        source, target = (
-            _indices(live[scene.edge_source]),
-            _indices(live[scene.edge_target]),
+        nodes[_indices(live)] = encoded
+        counts = np.zeros((game_capacity, length), dtype=np.float32)
+        counts.flat[live - 1] = scene.node_count
+        # Dummy games need one valid attention key and a nonzero pooling divisor.
+        counts[batch.batch :, 0] = 1
+
+        edge_count = len(scene.edge_source)
+        edge_capacity = _board_capacity(edge_count)
+        edge_indices = np.zeros((3, edge_capacity), dtype=np.int32)
+        edge_indices[0, :edge_count] = live[scene.edge_source]
+        edge_indices[1, :edge_count] = live[scene.edge_target]
+        edge_indices[2, :edge_count] = scene.edge_offered
+        value_indices = np.zeros((2, game_capacity), dtype=np.int32)
+        value_indices[0, : batch.batch] = live[scene.viewer_players]
+        value_indices[1, : batch.batch] = live[scene.turns]
+        return Board(
+            nodes,
+            mx.array(counts),
+            mx.array(edge_indices),
+            mx.pad(binding, ((0, edge_capacity - edge_count), (0, 0))),
+            mx.array(value_indices),
         )
-        offered = _indices(scene.edge_offered)
+
+    def _score_board(
+        self, board: Board, values: bool
+    ) -> tuple[mx.array, mx.array | None]:
+        nodes = board.nodes
+        source, target, offered = board.edge_indices
+        # Padded edges send from and receive at the sink, which has zero weight.
+        counts = mx.concatenate((mx.zeros(1), board.counts.reshape(-1)))
+        mask = mx.log(board.counts[:, None, None, :]).astype(nodes.dtype)
         edges = Edges(
             source,
             target,
-            binding,
+            board.binding,
             _message_weights(target, source, offered, counts),
             _message_weights(source, target, offered, counts),
         )
@@ -386,30 +422,32 @@ class MLXScenePolicy(nn.Module):
             nodes = block(nodes, edges, mask)
         nodes = self.norm(nodes)
 
-        offers = _indices(scene.offer_edges)
-        first, second, bound = (
-            nodes[source[offers]],
-            nodes[target[offers]],
-            binding[offers],
-        )
+        first, second, bound = nodes[source], nodes[target], edges.binding
         logits = self.score(
             mx.concatenate((first, second, bound, first * bound), axis=-1)
-        )
-        scores = mx.zeros(batch.legal.size, dtype=mx.float32)
-        scores[_indices(batch.offer_slots)] = logits.reshape(-1).astype(mx.float32)
+        ).squeeze(-1)
         critic = (
-            self._values(
-                nodes,
-                board_counts,
-                _indices(live[scene.viewer_players]),
-                _indices(live[scene.turns]),
-            )
-            if values
-            else None
+            self._values(nodes, board.counts, *board.value_indices) if values else None
         )
+        return logits, critic
+
+    def _forward(
+        self,
+        batch: PreparedScene[np.ndarray],
+        values: bool,
+        score_board: Callable[[Board, bool], tuple[mx.array, mx.array | None]],
+    ) -> tuple[mx.array, mx.array | None]:
+        logits, critic = score_board(self._prepare_board(batch), values)
+        offers = _indices(batch.graph.offer_edges)
+        scores = mx.zeros(batch.legal.size, dtype=mx.float32)
+        scores[_indices(batch.offer_slots)] = logits[offers].astype(mx.float32)
+        if critic is not None:
+            critic = critic[: batch.batch]
         return scores.reshape(batch.legal.shape), critic
 
     def host_forward(self, profiler: Profiler) -> HostForward:
+        score_board = mx.compile(self._score_board)
+
         def run(
             batch: Prepared[np.ndarray], values: bool
         ) -> tuple[np.ndarray, np.ndarray | None]:
@@ -417,7 +455,7 @@ class MLXScenePolicy(nn.Module):
                 raise TypeError("Scene checkpoint requires prepared Scene rows")
             with mx.stream(mx.gpu):
                 with profiler.track("model"):
-                    logits, critic = self._forward(batch, values)
+                    logits, critic = self._forward(batch, values, score_board)
                 with profiler.track("sync"):
                     mx.eval(logits, critic, self._card_vectors)
             with profiler.track("readback"):

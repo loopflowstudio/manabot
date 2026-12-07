@@ -353,7 +353,11 @@ def load_scene_evaluator(
     return PolicyEvaluator(
         model,
         InferenceExecution(
-            "mlx" if device == "mlx" else "torch", device, precision, None
+            "mlx" if device == "mlx" else "torch",
+            device,
+            precision,
+            None,
+            compiled=device == "mlx",
         ),
         project,
         run,
