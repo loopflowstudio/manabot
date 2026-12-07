@@ -66,6 +66,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         arc_reactor(),
         avengers_under_siege(),
         armor_wars(),
+        world_war_hulk(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -3939,6 +3940,69 @@ fn armor_wars() -> CardDefinition {
                 ),
             ],
             text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} You may draw a card for each artifact you control. If you do, each opponent draws a card.\nII \u{2014} Artifact spells you cast this turn cost {1} less to cast.\nIII \u{2014} This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn world_war_hulk() -> CardDefinition {
+    let red_or_green_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        colors_any: vec![Color::Red, Color::Green],
+        ..Default::default()
+    };
+    let mine = || TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.world_war_hulk",
+        scryfall_id: "51524f8a-030c-4522-bfc0-d55c2c7c9326",
+        printed: PrintedCharacteristics {
+            name: "World War Hulk".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::NextSpellFree(Box::new(red_or_green_creature)),
+                    )],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![on_target(
+                        mine(),
+                        vec![Effect::put_counters(
+                            ObjectSelector::Target(mine()),
+                            CounterKind::PlusOnePlusOne,
+                            3,
+                        )],
+                    )],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![on_target(
+                        mine(),
+                        vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::Target(mine()),
+                                Modification::ModifyPt {
+                                    power: ObjectSelector::Target(mine())
+                                        .property(ObjectProperty::Power, Aggregate::Sum),
+                                    toughness: ObjectSelector::Target(mine())
+                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                                },
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::Target(mine()),
+                                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                            ),
+                        ],
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} You may cast the next red or green creature spell you cast this turn without paying its mana cost.\nII \u{2014} Put three +1/+1 counters on target creature you control.\nIII \u{2014} Double the power and toughness of target creature you control until end of turn. It gains trample until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

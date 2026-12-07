@@ -562,6 +562,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "NextCreatureCastFlash": (
             "the next creature card played can be played as though it had flash"
         ),
+        "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
         "SpellCost": "spells it casts cost a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",

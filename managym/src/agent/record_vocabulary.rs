@@ -632,7 +632,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
-            NextCreatureCastFlash, SpellCost, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            NextCreatureCastFlash, SpellCost, NextSpellFree, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,

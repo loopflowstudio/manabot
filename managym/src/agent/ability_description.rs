@@ -3544,6 +3544,10 @@ fn continuous_description_in(
         Modification::SpellCost(_) => {
             format!("spells {subject} cast cost a different amount{until}")
         }
+        Modification::NextSpellFree(predicate) => {
+            let spells = predicate_description(predicate, "spell");
+            format!("the next {spells} {subject} cast can be cast without paying its mana cost{until}")
+        }
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
                 EffectDuration::EndOfTurn => " this turn",

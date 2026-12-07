@@ -1660,6 +1660,15 @@ impl Game {
         if cast.spell(&self.state[object]).sneak_cost().is_some() {
             return Some(cast);
         }
+        // A free-cast grant is the one alternative cost offered to a spell
+        // with no cost choice of its own.
+        if self.free_cast_offered(player, object, cast) {
+            return if self.can_pay_cast(player, object, cast) {
+                None
+            } else {
+                Some(CastChoices { free: true, ..cast })
+            };
+        }
         let kicked = CastChoices {
             kicked: true,
             ..cast
@@ -1694,6 +1703,37 @@ impl Game {
         } else {
             Some(cast)
         }
+    }
+
+    /// The free-cast grants on `player` that cover this spell.
+    pub(crate) fn matching_free_cast_grants(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<crate::state::predicate::CardPredicate> {
+        self.next_spell_free_grants(player)
+            .into_iter()
+            .filter(|predicate| cast.matches_spell(self, object, predicate, Asker::Rules))
+            .collect()
+    }
+
+    /// Whether a grant lets `player` cast `object` without paying its mana
+    /// cost as the yes-or-no cost choice. A spell with another alternative
+    /// or optional cost choice keeps that choice (CR 118.9a).
+    pub(crate) fn free_cast_offered(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> bool {
+        if cast.free || cast.resolving || cast.spell(&self.state[object]).cast_option().is_some()
+        {
+            return false;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        !permission.is_some_and(|permission| permission.terms.cost.is_alternative())
+            && !self.matching_free_cast_grants(player, object, cast).is_empty()
     }
 
     /// Whether `object` has an alternative cost `player` may choose now: an
@@ -1772,7 +1812,11 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = cast.with_optional_cost(&self.state[object], pay);
+        let cast = if self.free_cast_offered(player, object, cast) {
+            CastChoices { free: pay, ..cast }
+        } else {
+            cast.with_optional_cost(&self.state[object], pay)
+        };
         self.begin_mode_selection(player, object, cast)
     }
 
@@ -2318,6 +2362,10 @@ impl Game {
         });
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
+        }
+        let spent = self.matching_free_cast_grants(player, object, cast);
+        if !spent.is_empty() {
+            self.end_next_spell_free(player, &spent);
         }
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {

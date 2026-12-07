@@ -10026,3 +10026,51 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     assert!(castable(&mut s, ring), "Sol Ring costs {{1}} less");
     assert!(!castable(&mut s, ogre), "nonartifact spells stay full price");
 }
+
+/// World War Hulk I: the next red or green creature spell is castable free,
+/// and any matching spell ends the grant even when its cost was paid (CR 601.2i).
+#[test]
+fn world_war_hulk_makes_only_the_next_red_or_green_creature_spell_free() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{castable, enter_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["World War Hulk", "Gray Ogre", "Gray Ogre", "Sol Ring"]);
+    enter_and_settle(&mut s, "World War Hulk");
+    s.set_player_mana_pool(0, "");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    assert!(!castable(&mut s, ring), "noncreature spells are not covered");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(castable(&mut s, first), "a red creature spell is free");
+    cast_card(&mut s, first);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(!castable(&mut s, second), "the grant ended with the first spell");
+}
+
+/// With the mana to pay, the free cast is a choice; paying anyway still uses
+/// up the grant.
+#[test]
+fn world_war_hulk_free_cast_is_a_choice_and_paying_still_ends_the_grant() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_card, castable, enter_and_settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["World War Hulk", "Gray Ogre", "Gray Ogre"]);
+    enter_and_settle(&mut s, "World War Hulk");
+    s.set_player_mana_pool(0, "2R");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, first);
+    assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Battlefield));
+    s.set_player_mana_pool(0, "");
+    let second = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    assert!(!castable(&mut s, second), "the paid cast used the grant up");
+}

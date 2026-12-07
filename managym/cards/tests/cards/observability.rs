@@ -451,6 +451,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::SpellCost",
             Seen::Via("its shared-effect row"),
         ),
+        Modification::NextSpellFree(_) => (
+            "Modification::NextSpellFree",
+            Seen::Via("its shared-effect row"),
+        ),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
             Seen::Via("its shared-effect row"),
@@ -580,6 +584,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::AdditionalLandPlay),
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
+        (true, Modification::NextSpellFree(Box::default())),
         (
             true,
             Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(

@@ -152,6 +152,10 @@ pub enum Modification<N = i32> {
     /// flash (Scout's Warning). Playing a creature card ends every such record,
     /// even at ordinary timing.
     NextCreatureCastFlash,
+    /// The next spell the player casts that matches the predicate may be cast
+    /// without paying its mana cost (World War Hulk). Casting any matching
+    /// spell ends every such record, whether or not the cost was waived.
+    NextSpellFree(Box<super::predicate::CardPredicate>),
     /// Rules effect on a player: spells they cast are priced by this
     /// modification while the record lasts (CR 601.2f).
     SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
@@ -324,6 +328,7 @@ impl<N> Modification<N> {
             },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
+            Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,

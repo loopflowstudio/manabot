@@ -236,6 +236,7 @@ impl BoardArithmeticProfile {
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)
+            | NextSpellFree(_)
             | CantBeCountered
             | SkipsCombatPhasesNextTurn
             | Hexproof

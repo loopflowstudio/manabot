@@ -351,9 +351,15 @@ impl Game {
                 object: object_id, ..
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
-            Action::PayCost { .. } => match &self.pending_choice {
+            Action::PayCost { player } => match &self.pending_choice {
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => {
-                    match cast.spell(&self.state[*object]).cast_option()? {
+                    let Some(option) = cast.spell(&self.state[*object]).cast_option() else {
+                        return self
+                            .matching_free_cast_grants(*player, *object, *cast)
+                            .first()
+                            .map(|_| "Cast without paying its mana cost".to_string());
+                    };
+                    match option {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
@@ -1307,7 +1313,7 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        (self.alternative_cost_available(player, object, cast)
+        ((self.alternative_cost_available(player, object, cast)
             && self.can_pay_cast(
                 player,
                 object,
@@ -1316,6 +1322,8 @@ impl Game {
                     ..cast
                 },
             ))
+            || (self.free_cast_offered(player, object, cast)
+                && self.can_pay_cast(player, object, CastChoices { free: true, ..cast })))
         .then_some(0)
     }
 
