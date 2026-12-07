@@ -2878,7 +2878,7 @@ impl Game {
                 permanent,
                 for_mana: true,
                 toward: None,
-                first_this_turn: false,
+                first_this_turn: !self.state.tapped_this_turn(permanent),
             };
             let fires = |event: &GameEvent| {
                 !self

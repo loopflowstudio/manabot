@@ -7416,6 +7416,34 @@ fn captain_america_ignores_a_second_attack_tap_in_one_turn() {
     assert!(tapped(&s, ogre), "already tapped once this turn");
 }
 
+/// A bare mana tap is offered only while Captain America would still untap the
+/// creature: on its first tap this turn (CR 701.26a), not after.
+#[test]
+fn captain_america_offers_the_float_only_on_a_creatures_first_tap() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+    };
+    for already_tapped in [false, true] {
+        let mut s = five_color_setup(&["Captain America, Living Legend", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Captain America, Living Legend");
+        let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elf);
+        if already_tapped {
+            let permanent = s.game_mut().state.permanents[elf].as_mut().unwrap();
+            permanent.tap();
+            permanent.tapped = false;
+        }
+        s.game_mut().mana_floats = [managym::state::player::ManaFloats::Usable; 2];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = has_action(
+            &s,
+            |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == elf),
+        );
+        assert_eq!(offered, !already_tapped, "already_tapped={already_tapped}");
+    }
+}
+
 /// Cards in player 0's hand once the game reaches `step` of their turn.
 fn hand_size_at_end_step(s: &mut crate::support::game::Scenario) -> usize {
     s.advance_to_step(StepKind::End);
