@@ -332,3 +332,73 @@ fn starling_grants_flying_to_another_creature() {
     let starling = permanent_named(&s, "Starling, Aerial Ally");
     assert!(keywords(&s, starling).has(Keyword::Flying));
 }
+
+/// Agent Venom draws and costs a life when another nontoken creature dies,
+/// but not when Venom itself dies.
+#[test]
+fn agent_venom_punishes_only_other_creature_deaths() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle},
+    };
+    for (victim, drawn, life) in [("Gray Ogre", 1, 19), ("Agent Venom", 0, 20)] {
+        let mut s = five_color_setup(&["Agent Venom", "Gray Ogre", "Lightning Bolt"]);
+        let venom = s.force_permanent_on_battlefield(0, "Agent Venom");
+        let target = if victim == "Agent Venom" {
+            venom
+        } else {
+            s.force_permanent_on_battlefield(0, victim)
+        };
+        let before = s.zone_size(0, ZoneType::Hand);
+        bolt(&mut s, target);
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + drawn, "{victim}");
+        s.assert_life(0, life);
+    }
+}
+
+/// Guy in the Chair's Web Support puts a counter on a Spider at sorcery speed
+/// only.
+#[test]
+fn guy_in_the_chair_web_support_is_sorcery_speed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Guy in the Chair", "Spider-Man, Web-Slinger"]);
+    let guy = s.force_permanent_on_battlefield(0, "Guy in the Chair");
+    crate::support::game::clear_summoning_sickness(&mut s, guy);
+    let spider = s.force_permanent_on_battlefield(0, "Spider-Man, Web-Slinger");
+    s.set_player_mana_pool(0, "2G");
+    assert!(offers_ability(&mut s, guy, 1), "main phase, empty stack");
+    activate(&mut s, guy, 1);
+    assert!(s.choose_target(Target::Permanent(spider)));
+    settle(&mut s);
+    let spider = permanent_named(&s, "Spider-Man, Web-Slinger");
+    assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 1);
+
+    let mut s = five_color_setup(&["Guy in the Chair", "Spider-Man, Web-Slinger"]);
+    let guy = s.force_permanent_on_battlefield(0, "Guy in the Chair");
+    crate::support::game::clear_summoning_sickness(&mut s, guy);
+    s.set_player_mana_pool(0, "2G");
+    s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+    assert!(!offers_ability(&mut s, guy, 1), "not a main phase");
+}
+
+/// Each of the five surveil lands pays either of its colors.
+#[test]
+fn surveil_lands_enter_tapped_and_pay_either_color() {
+    use crate::support::play::tapped_dual_land_pays_either_color;
+    for (name, colors) in [
+        ("Ominous Asylum", "BR"),
+        ("Savage Mansion", "RG"),
+        ("Sinister Hideout", "UB"),
+        ("Suburban Sanctuary", "GW"),
+        ("University Campus", "WU"),
+    ] {
+        tapped_dual_land_pays_either_color(name, colors, |_, _| {});
+    }
+}
