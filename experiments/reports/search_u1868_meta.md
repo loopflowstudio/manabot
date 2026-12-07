@@ -1,5 +1,37 @@
 # Where search helps the u1868 policy
 
+## Beta screen
+
+Carry **β = 0.05** into the allocation and depth comparisons. With 32 worlds
+per retained offer and depth 12, it won 80 of 128 games against sampled u1868
+across 16 TLA and 16 FDN deals. Its paired lead over β = 0.02 was 2.3 percentage
+points [−3.1, +7.8], and its lead over greedy u1868 was 7.8 points [+0.8, +15.6].
+TLA favored β = 0.05 and FDN favored β = 0.02, so the pooled result selects a
+setting to carry forward to fresh deals.
+
+| Candidate vs sampled u1868 | TLA | FDN | Pooled win rate [95% whole-deal CI] |
+| --- | ---: | ---: | ---: |
+| β = 0.02 | 54.7% | 65.6% | 60.2% [53.9, 66.4] |
+| β = 0.05 | 65.6% | 59.4% | 62.5% [57.0, 68.0] |
+| β = 0.10 | 54.7% | 57.8% | 56.2% [49.2, 63.3] |
+| β = 0.25 | 51.6% | 60.9% | 56.2% [50.0, 62.5] |
+| β = 0.50 | 54.7% | 57.8% | 56.2% [51.6, 60.9] |
+| Greedy u1868 | 53.1% | 56.2% | 54.7% [46.9, 61.7] |
+
+On the same 2,380 TLA and 2,063 FDN searched roots played at β = 0.02,
+replaying β = 0.05 reduced common-draw overrides from 30.2% to 18.7% on
+TLA and from 29.4% to 18.9% on FDN. Agreement between world halves rose
+from 79.1% to 86.3% on TLA and from 79.7% to 87.1% on FDN. The corresponding
+held-out Q lift went from +0.036 to +0.029 and from +0.038 to +0.032 in signed
+value units. The higher beta retains most of the measured rollout gain while
+changing fewer of the strong policy's choices.
+
+Roots with five or more retained offers accounted for 3.9% to 5.7% of pooled
+search time across the five betas. Carry the fixed allocation comparisons
+forward and leave successive halving out of this sweep.
+
+## Study design
+
 We expect fixed worlds per offer to improve search on wide combat and sequencing
 decisions, and a higher beta to preserve more of u1868's stronger prior. We will
 compare rollout allocation, beta, depth and tree search against sampled u1868 on
@@ -16,3 +48,19 @@ The total Etude spend cap is USD 20.
   pack with two hours and startup allowance. The six shards each reserve up to
   USD 1.05 on Blackwell, for up to USD 12.60 across both populations. Later
   waves are budgeted from settled launcher spend under the USD 20 cap.
+- Both packs used eager CUDA bf16, one evaluator worker and one native search
+  thread per shard, with scoring revision `dfa6e29340`. TLA launch
+  `7b27def423df` covered deals `380..395`. FDN launch `7192dd93bfd3` covered
+  deals `200..215`. All 192 arm-deals delivered 768 replay-verified legs with
+  zero truncations. Offline attribution reproduced every stored search choice
+  at its played beta across 21,389 searched roots. Etude reported approximately
+  USD 1.70 for the completed screen, with both rentals released.
+
+| Candidate | TLA held run | FDN held run |
+| --- | --- | --- |
+| β = 0.02 | `evals-811127fda593` | `evals-76c4fac0a5ab` |
+| β = 0.05 | `evals-1754cf3af3e8` | `evals-557529c3368f` |
+| β = 0.10 | `evals-d1e0dedda913` | `evals-6e630d095400` |
+| β = 0.25 | `evals-6b614d176b3e` | `evals-497983d84c93` |
+| β = 0.50 | `evals-3048a93d08d1` | `evals-5d0a1b7c970f` |
+| Greedy u1868 | `evals-a0b877df51a8` | `evals-d2f312a0068b` |
