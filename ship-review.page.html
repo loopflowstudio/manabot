@@ -1,0 +1,262 @@
+<h1>Ship Review — SOS 1: Secrets of Strixhaven Foundations</h1>
+
+<p><strong>Outcome:</strong> Ships <strong>60 new Secrets of Strixhaven (<code>sos</code>) cards</strong> and the SOS attack-life Pest token (<code>token.black_green_pest_attack</code>), advancing <code>sos</code> coverage from <strong>40/266 (15.0%) to 100/266 (37.6%)</strong> non-basic identities and closing all <strong>six signature SOS mechanics</strong> — <em>Prepared</em> (36/36), <em>Converge</em> (9/9), <em>Increment</em> (9/9), <em>Opus</em> (10/10), <em>Repartee</em> (12/12), and <em>Infusion</em> (12/12). Adds six shared engine/observation primitives, pins <code>sos</code> in both the Oracle rulings ledger (<strong>729</strong> rulings) and release-note mechanic rulings ledger (<strong>37</strong> rows), and preserves all four Engine Budget behavior digests with no search or step regression.</p>
+
+<p><strong>Two CI fixes to clear in <code>deliver</code> (neither is a rules defect):</strong> (1) <code>CI / Integration (ubuntu-latest, experiment)</code> failed 5 tactics tests because <code>500d44a6c</code> landed <code>manabot/tactics/admitted.json</code> (which hashes <code>managym.world_identity()["card_digest"]</code>) just before our sync; refreshing <code>admitted.json</code> clears it. (2) <code>CI / Integration (ubuntu-latest, model)</code> failed 1 of 1,610 tests (<code>tests/model/test_scene_replacements.py:105</code>) because <code>Fated Firepower</code> now intentionally emits both its counter program and the new <code>counter_put_this_turn</code> program for its entry fire counter. All other CI jobs — including <code>Rust Tests</code>, <code>Engine Budget</code>, <code>Protocol v1 Conformance</code>, <code>Academy UI</code>, <code>Academy Integration</code>, <code>Semantic Kernel Conformance</code>, and all 4 platform packages — passed.</p>
+
+<p><strong>Terminology note:</strong> <em>LKI</em> = last-known information (a card or permanent's characteristics right before leaving a zone, CR 608.2h); <em>SBA</em> = state-based actions (automatic rules checks like 0-toughness death or +1/+1 and -1/-1 counter annihilation); <em>interchangeability</em> = folding identical permanents and equivalent actions in search so rollouts don't branch on duplicate copies; <em>v11</em> = Managym's columnar observation batch format.</p>
+
+<h2>What Changes for You</h2>
+
+<ul>
+  <li><strong>60 playable SOS 1 cards</strong> in <code>managym/cards/src/sos.rs</code> (plus <code>token.black_green_pest_attack</code> in <code>managym/cards/src/tokens.rs</code>), backed by 86 directed tests in <code>managym/cards/tests/cards/sos.rs</code> and 100% Oracle/release-note ruling coverage for admitted SOS cards.</li>
+  <li><strong>Six SOS 1 large-board stress recipes</strong> in <code>managym/examples/bench_states/sos.rs</code> covering exponential <code>Colorstorm Stallion</code> copying, 8-card graveyard exile (<code>Emeritus of Ideation</code>), high-X <code>MoveCounters</code> (<code>Tester of the Tangential</code>), wide simultaneous token entry (<code>Spiritcall Enthusiast</code>), twobrid Converge payment (<code>Magmablood</code>/<code>Wildgrowth Archaic</code>), and repeated Infusion life-gain history invalidation.</li>
+  <li><strong>Generalized per-permanent counter turn history</strong> (<code>counters_put_this_turn</code>) exposed consistently across Rust observations, Python bindings, v11 facts (<code>FactKind::CounterPutThisTurn</code>), Experience v1 JSON schema, Academy TypeScript types, and text observations — while continuing to decode historical v11 archives written on <code>main</code>.</li>
+</ul>
+
+<p><strong>Try it:</strong></p>
+<pre><code>uv run --no-sync python scripts/cards/coverage.py report --set sos
+uv run --no-project python scripts/rulings_census.py --set sos --rulings .cache/scryfall/rulings.jsonl.gz
+(cd managym &amp;&amp; cargo test -p managym-cards --test sos)</code></pre>
+
+<p><strong>Real output at <code>44f0bef85</code>:</strong></p>
+<pre><code>## sos — Secrets of Strixhaven
+| Scope                   | List    | Total | Admitted | Indexed | Verified | Missing |
+|-------------------------|---------|------:|---------:|--------:|---------:|--------:|
+| Standard                | sos     |   266 |      100 |     100 |      100 |     166 |
+| Limited (Special Guests)| sos-spg |    10 |        0 |       0 |        0 |      10 |
+| Limited (bonus sheet)   | sos-soa |    65 |        7 |       0 |        7 |      58 |
+
+rulings_census.py --set sos:
+  scope: sos (105 cards: 88 with 729 rulings, 17 with none)
+  ledger rows: 726 tested, 0 ignored, 0 needs, 3 out-of-scope (0 missing, 0 stale)
+
+mechanic_rulings_ledger (sos):
+  converge 5/5 · flashback 6/6 · increment 5/5 · opus 1/1 · prepare 15/15 · repartee 2/2
+  paradigm 0/3 (2 needs ["paradigm"], 1 out-of-scope — deferred to SOS 4)</code></pre>
+
+<h2>How It Works</h2>
+
+<h3>1. Converge &amp; Spell Payment Propagation</h3>
+<p><code>PaymentReceipt</code> now flows into <code>ZoneEntry::replacement_frame</code> (enters-with-counters replacements) and <code>TargetContext</code> / <code>target_clause_filter</code> (announce-time and resolution-time mana-value bounds like <code>Sundering Archaic</code>). To support <code>Wildgrowth Archaic</code> without adding global turn-long ETB watchers or bloating persistent <code>Permanent.spell_entry</code>, <code>SpellOnStack</code> stores a boxed cold <code>extra_entry_counters</code> field that merges in <code>ZoneEntry::from_spell</code>, is never copied onto stack copies (CR 707.10), and drops if the spell leaves the stack (CR 400.7). Meanwhile, <code>payment_reads_spent_colors</code> checks active <code>SpellCast</code> watchers so multi-color spending options stay open when a Converge cast watcher is on board.</p>
+
+<lf-diff path="managym/state/src/stack_object.rs" lines="40-54">
+  <lf-note line="49">Cold boxed option (8 bytes when None); omitted from serde when absent, dropped on stack departure (CR 400.7), and not copied in prepare_copy (CR 707.10).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="248-298">
+  <lf-note line="253">Threads the cast PaymentReceipt into enters-with replacement frames; non-cast entries (reanimation, blink, token copies) keep an empty receipt (0 colors).</lf-note>
+  <lf-note line="290">Merges stack-bound grants (Wildgrowth Archaic) alongside mana-source entry counters on resolution.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="4746-4763">
+  <lf-note line="4756">Keeps distinct color-payment choices open whenever an active SpellCast watcher (e.g. Magmablood or Wildgrowth Archaic) reads ObjectProperty::ColorsSpent.</lf-note>
+</lf-diff>
+
+<h3>2. Moving Counters, Turn History &amp; Interchangeability</h3>
+<p><code>Effect::MoveCounters</code> implements CR 122.5 and CR 609.3 by clamping to available counters, no-oping on identical or missing permanents, and emitting removal plus placement as one <code>ProposedEvent::CounterChange</code> batch so counter replacements (like <code>Doubling Season</code>) and triggers (<code>Pensive Professor</code>) apply naturally. <code>TurnState.lore_counters_put_this_turn</code> generalizes to sorted, deduplicated <code>counters_put_this_turn: Vec&lt;(ObjectId, PlayerId, CounterKind)&gt;</code>, unifying <code>Condition::PutLoreCounterOnSourceThisTurn</code> into <code>Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }</code>.</p>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="2224-2280">
+  <lf-note line="2248">Clamps requested move count to available counters (CR 609.3) instead of failing the whole move when X exceeds available counters.</lf-note>
+  <lf-note line="2261">Routes both removal and placement through ProposedEvent::CounterChange so ModifyCounters replacements and PutsCountersOn triggers fire.</lf-note>
+</lf-diff>
+
+<p>Generalizing counter history initially broke interchangeability for ordinary creatures receiving +1/+1 counters (causing a <strong>+2.49%</strong> search regression and shifting all 4 Engine Budget digests). Removing unconditional <code>ReferenceCensus</code> marking and comparing <code>counters_put_entries</code> only for permanents whose abilities actually read counter-put history restored exact grouping and all four baseline digests:</p>
+
+<lf-diff path="managym/src/flow/interchangeable.rs" lines="2740-2758">
+  <lf-note line="2746">Guards per-object counter-put comparison behind reads_counters_put_this_turn(left_view) so ordinary +1/+1 counter creatures stay foldable in search.</lf-note>
+</lf-diff>
+
+<h3>3. Triggers, Simultaneous Entry Wrappers &amp; Departed Graveyard LKI</h3>
+<p>Four narrow engine additions close the remaining SOS 1 card semantics without card-specific hooks:</p>
+<ul>
+  <li><strong>Departed graveyard target LKI (<code>Reanimate</code>):</strong> When an earlier instruction moves a targeted graveyard card onto the battlefield, <code>Game::target_property</code> falls back to <code>retained_base</code> (printed mana value with X = 0, ignoring battlefield copy state — CR 608.2h / 202.3e).</li>
+  <li><strong>Simultaneous batch wrappers (<code>Spiritcall Enthusiast</code>):</strong> Extends <code>main</code>'s <code>GameEvent::Simultaneous</code> matching with <code>BatchEntryFilter</code> so <code>FromZone</code> and <code>WasCreated</code> wrappers filter individual entrants in a simultaneous commit, and checks delayed <code>Simultaneous</code> watchers.</li>
+  <li><strong><code>TurnStep::SecondMain</code> (<code>Scheming Silvertongue</code>):</strong> Maps already-emitted <code>StepKind::PostcombatMain</code> to <code>TurnStep::SecondMain</code>.</li>
+  <li><strong><code>YouCastThis</code> context (<code>Lumaret's Favor</code>):</strong> Binds <code>PendingTrigger.context = Some(Target::StackSpell(object))</code> and <code>PendingTrigger.spent</code> so self-copy cast triggers resolve cleanly via stack LKI even if the spell leaves the stack.</li>
+</ul>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="875-895">
+  <lf-note line="880">Non-panicking fallback for cards moved out of the graveyard earlier in the same resolution (Reanimate reading Clone's printed MV 4 instead of the copied creature's MV).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="2944-2990">
+  <lf-note line="2965">Peels FromZone and WasCreated into BatchEntryFilter when matching GameEvent::Simultaneous so simultaneous token creation triggers Spiritcall Enthusiast once.</lf-note>
+</lf-diff>
+
+<h3>4. Cross-Consumer Observation, Archive &amp; Wire Schema</h3>
+<p>Every consumer boundary carries the generalized <code>counters_put_this_turn</code> field cleanly without widening v11 array columns:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Layer</th>
+      <th>File &amp; Symbol</th>
+      <th>Contract / Compatibility</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Rust Engine</td>
+      <td><code>managym/src/flow/turn.rs</code> (<code>TurnState::counters_put_this_turn</code>)</td>
+      <td>Sorted, deduplicated <code>Vec&lt;(ObjectId, PlayerId, CounterKind)&gt;</code>; cleared on turn end; hashed in <code>CanonicalTurn</code>.</td>
+    </tr>
+    <tr>
+      <td>Observation &amp; Python</td>
+      <td><code>managym/src/agent/observation.rs</code>, <code>bindings.rs</code>, <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code></td>
+      <td><code>PermanentData.counters_put_this_turn: Vec&lt;String&gt;</code> (snake-case <code>CounterKind</code> names); additive getter/setter on <code>PyPermanent</code>.</td>
+    </tr>
+    <tr>
+      <td>v11 Batch Encoder &amp; Archives</td>
+      <td><code>observation_encoder.rs</code> (<code>FactKind::CounterPutThisTurn = 24</code>), <code>archive.rs</code></td>
+      <td>Appended as a fact row kind (no column-width change); <code>earlier_archive_layout</code> decodes <code>origin/main</code> archives cleanly (pinned in <code>test_observation_batch_archive.py</code>).</td>
+    </tr>
+    <tr>
+      <td>Experience v1 &amp; Academy UI</td>
+      <td><code>protocol/experience-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code></td>
+      <td>Optional <code>counters_put_this_turn?: string[]</code> on <code>LegacyPermanentView</code> / <code>PermanentState</code>; verified by CI <code>Protocol v1 Conformance</code> &amp; <code>Academy UI</code>.</td>
+    </tr>
+    <tr>
+      <td>Text &amp; Scene</td>
+      <td><code>manabot/semantic/text_observation.py</code>, <code>managym/src/scene/mod.rs</code></td>
+      <td>Projects counter-put facts into Scene tokens and text observations without altering pinned pilot v11 inputs.</td>
+    </tr>
+  </tbody>
+</table>
+
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="122-144">
+  <lf-note line="133">Resets fact KIND category size to pre-CounterPutThisTurn width and returns Ok(layout) immediately when an archive matches origin/main's schema.</lf-note>
+</lf-diff>
+
+<h3>5. Card Authoring Pattern (<code>managym/cards/src/sos.rs</code>)</h3>
+<p>All six SOS mechanics compose from orthogonal primitives rather than one-off card hooks. For example, all 9 Increment cards share one <code>increment()</code> builder that checks both <code>CardPredicate::creature()</code> (CR ruling #5) and <code>spent &gt; power || spent &gt; toughness</code> (CR ruling #4) in an intervening-if:</p>
+
+<lf-diff path="managym/cards/src/sos.rs" lines="1932-1964">
+  <lf-note line="1939">Enforces ruling #5: a noncreature permanent with Increment neither triggers nor resolves.</lf-note>
+</lf-diff>
+
+<h2>Engine Budget &amp; Performance</h2>
+
+<p><strong>CI Engine Budget (<code>PASS: within the recorded budget</code>, GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4 vCPU, paired candidate <code>44f0bef85</code> vs rebuilt reference <code data-no-check>780deb7b4</code>, 10% tolerance):</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Reference (<code data-no-check>780deb7b4</code>)</th>
+      <th>Candidate (<code>44f0bef85</code>)</th>
+      <th>Delta</th>
+      <th>Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games, 113,735 steps)</td>
+      <td>13,728.1/s</td>
+      <td><strong>13,596.7/s</strong></td>
+      <td>-0.96%</td>
+      <td>ok · digest match (<code data-no-check>4384023519714133525</code>)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (Search-64, seeds 1–3)</td>
+      <td>180.800 s</td>
+      <td><strong>177.812 s</strong></td>
+      <td><strong>-1.65%</strong> (faster)</td>
+      <td>ok · all 3 seed digests match</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>3.865 s</td>
+      <td><strong>3.803 s</strong></td>
+      <td><strong>-1.60%</strong> (faster)</td>
+      <td>ok · seed 1: 3.762s / seed 2: 3.803s / seed 3: 2.596s</td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Local uninstrumented release verification &amp; hot-path audit (<code>mini-heart</code> Apple M1, <code>3a6033d0e</code> vs base <code>9ed8bab7e</code>):</strong></p>
+<table>
+  <thead>
+    <tr>
+      <th>Benchmark</th>
+      <th>Base (<code>9ed8bab7e</code>)</th>
+      <th>Pre-opt (<code>0265ef934</code>)</th>
+      <th>Post-opt (<code>3a6033d0e</code>)</th>
+      <th>Digest Match</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games)</td>
+      <td>113,735 steps · 36.38B instr · 44.4 MB RSS</td>
+      <td>113,205 steps · 36.53B instr (+0.88%/step) · <strong>SHIFTED</strong></td>
+      <td>113,735 steps · 36.40B instr (<strong>+0.05%</strong>) · 45.5 MB RSS</td>
+      <td>Exact match (<code data-no-check>4384023519714133525</code>)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> (Search-64, seeds 1–3)</td>
+      <td>22,016 sims · 816.02B instr · 44.0 MB RSS</td>
+      <td>22,656 sims (+2.91%) · 836.34B instr (<strong>+2.49%</strong>) · <strong>SHIFTED</strong></td>
+      <td>22,016 sims · 814.71B instr (<strong>-0.16%</strong>) · 45.2 MB RSS</td>
+      <td>Exact match on all 3 seeds</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>Hot-path correlation:</strong> Fixing unconditional <code>counters_put_this_turn</code> marking in <code>interchangeable.rs</code> eliminated the entire +2.49% search regression and restored all four Engine Budget digests (confirmed on CI above: search total -1.65%, worst reply -1.60%). Gating <code>Simultaneous</code> batch checks on active indexed/delayed watchers kept batch-trigger overhead at 0.00% of samples. The -0.96% CI <code>bench_steps</code> throughput delta aligns with the local profile showing <code>PermanentData.counters_put_this_turn</code> at 0.22% of <code>bench_steps</code> (zero-alloc when empty) plus minor catalog growth — no regression to diagnose.</li>
+  <li><strong>Large-board SOS 1 stress scaling (<code>bench_states --sizes 4,8,16</code>):</strong> All 6 new recipes in <code>managym/examples/bench_states/sos.rs</code> scale linearly across <code>4, 8, 16</code> with no superlinear new-card path (<code>spiritcall-token-batch</code> adds an exact constant <code>+4</code> trigger sources over <code>hare-apparent</code>; <code>archaic-twobrid-converge</code> observe is flat at <code>0.021 ms</code>).</li>
+</ul>
+
+<h2>Trade-offs &amp; Security</h2>
+
+<ul>
+  <li><strong>Settled default — stack-bound entry counters over global ETB watchers:</strong> Storing <code>extra_entry_counters</code> as a cold <code>Option&lt;Box&lt;Counters&gt;&gt;</code> on <code>SpellOnStack</code> adds zero per-ETB cost for normal permanents, retires automatically when a spell leaves the stack (CR 400.7), and avoids copying onto stack copies (CR 707.10), instead of installing turn-long replacement watchers that scan every battlefield entry.</li>
+  <li><strong>Settled default — unifying lore and general counter turn history:</strong> Merging <code>Condition::PutLoreCounterOnSourceThisTurn</code> into <code>Condition::PutCounterOnSourceThisTurn { kind: Option&lt;CounterKind&gt; }</code> keeps one authoritative history store and one observation field (updating <code>Summon: Brynhildr</code> in <code>fin.rs</code>) rather than maintaining parallel lore and general counter vectors.</li>
+  <li><strong>Settled default — dynamic <code>Effect::Discard.count: EffectValue</code>:</strong> Generalizing <code>Discard.count</code> (skipped in serde when <code>Fixed(1)</code>) lets <code>Arcane Omens</code> emit one simultaneous CR 701.8 discard event for <code>ColorsSpentToCast</code> cards instead of approximating with <code>Effect::Repeat</code> (which would mis-fire per-discard triggers).</li>
+  <li><strong>Settled default — reusing <code>main</code>'s <code>GameEvent::Simultaneous</code>:</strong> After syncing <code>500d44a6c</code> (MSH 3), SOS 1's <code>EnterBatch</code> path was unified onto <code>main</code>'s <code>GameEvent::Simultaneous</code> rather than carrying two parallel batch-entry event variants.</li>
+  <li><strong>Security surface:</strong> No network, credential, authentication, or external-input execution boundaries are added. The only wire/persistence touchpoints are additive <code>counters_put_this_turn</code> fields and backward-compatible archive decoding in <code>archive.rs</code>, which fails closed on unknown schema hashes rather than misreading columns. No separate <code>lf security-review</code> is needed.</li>
+</ul>
+
+<h2>Outside Findings &amp; Open Choices</h2>
+
+<lf-component name="decision" id="f1" title="1. Refresh manabot/tactics/admitted.json for SOS 1 card_digest (CI failure)" recommendation="Fix here">
+  <p><strong>What failed:</strong> <code>CI / Integration (ubuntu-latest, experiment)</code> failed 5 tests in <code>tests/tactics/</code> (<code>test_tactics_admission.py</code>, <code>test_tactics_calibration.py</code>, <code>test_tactics_playing_around.py</code>) with <code>stale admission digest</code>. Commit <code>500d44a6c</code> landed <code>manabot/tactics/admitted.json</code> (115 tactics positions whose digests hash <code>managym.world_identity()["card_digest"]</code> at <code>manabot/tactics/admission.py:104</code>) immediately before our branch synced <code>main</code>.</p>
+  <p><strong>Practical cost &amp; effect:</strong> Pure regenerated fixture update (same class as <code>conformance/</code> and <code>managym/academy/fixtures/</code>); zero rules or position changes. Fix in <code>deliver</code> / <code>ci-fix</code> before merge via <code>uv run --no-sync python -m manabot.tactics validate --admit</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Narrow Fated Firepower counter lookup in test_scene_replacements.py (CI failure)" recommendation="Fix here">
+  <p><strong>What failed:</strong> <code>CI / Integration (ubuntu-latest, model)</code> failed 1 of 1,610 tests (<code>tests/model/test_scene_replacements.py::test_bolt_replacement_offers_bind_source_recipient_and_effect</code>) with <code>ValueError: too many values to unpack (expected 1)</code> at line 105. Because <code>Fated Firepower</code> entered with a fire counter this turn, <code>managym/src/scene/mod.rs:573-582</code> now intentionally emits both its counter program (<code>[CounterKind::fire, 1]</code>) and its counter-put history program (<code>[TextTerm::CounterPutThisTurn, CounterKind::fire]</code>).</p>
+  <p><strong>Practical cost &amp; effect:</strong> One-line test selector fix in <code>deliver</code> / <code>ci-fix</code> (filter out <code>text[0] == word("field", "counter_put_this_turn")</code> in <code>tests/model/test_scene_replacements.py:105-109</code>); Scene emission itself is intentional and required for <code>Fractal Tender</code> / <code>Summon: Brynhildr</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Remaining SOS set closure (166 cards, sos-spg/sos-soa, Limited collation)" recommendation="File Task">
+  <p><strong>What remains outside SOS 1:</strong> 166 remaining main-set <code>sos</code> cards (planned for SOS 2–4: composing/flashback/cost-reduction, structured choices/copies, and Paradigm/Elder Dragons/Planeswalkers), Limited sheets <code>sos-spg</code> (0/10) and <code>sos-soa</code> (7/65), the 7 pre-existing <code>missing_booster_index: sos-soa</code> Mystical Archive reprints (<code>Bulk Up</code>, <code>Abrade</code>, <code>Giant Growth</code>, <code>Zombify</code>, <code>Shared Roots</code>, <code>Burst Lightning</code>, <code>Feed the Swarm</code>), the 3 <code>paradigm</code> release-note rulings (2 <code>needs</code>, 1 <code>out-of-scope</code>), and MTGJSON <code>SOS.json.gz</code> booster collation once published.</p>
+  <p><strong>Practical cost &amp; effect:</strong> Keeping SOS 1 at 100/266 ships all six signature mechanics cleanly now; the remaining 166 cards and collation belong in dedicated SOS 2–4 follow-up Tasks.</p>
+  <button data-lf='{"kind":"task.create","title":"SOS 2: Secrets of Strixhaven composing, flashback, and history batch"}'>File SOS 2 Task</button>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Minor cross-set edge-case notes from plan.md" recommendation="Drop">
+  <ul>
+    <li><strong><code>Conciliator's Duelist</code> 0-target delayed trigger</strong> (<code>managym/cards/src/sos.rs</code>): choosing 0 targets on <code>up_to(1, ...)</code> registers a harmless no-op end-step delayed trigger with empty <code>remembered</code>, matching existing <code>fdn.rs</code> and <code>hob.rs</code> cards.</li>
+    <li><strong>Departed graveyard-card CDA power</strong> (<code>managym/src/flow/resolution.rs:880</code>): <code>retained_base</code> fallback reads printed power (<code>0</code> for <code>*/*</code> characteristic-defining abilities); irrelevant for <code>Reanimate</code> (which reads mana value).</li>
+    <li><strong><code>Effect::MoveCounters</code> vs. counter-prohibition statics</strong> (CR 122.5): handles <code>ModifyCounters</code> replacements today; add a can't-receive-counters check only when a <code>Solemnity</code>-style prohibition static is introduced.</li>
+  </ul>
+  <p><strong>Practical cost &amp; effect:</strong> None affect any admitted SOS card or CR witness; filing separate Tasks would add tracker noise with zero user-visible impact today.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Pre-existing engine hotspots outside SOS 1 scope" recommendation="Drop">
+  <p><strong>Already tracked elsewhere:</strong> Profiling during <code>card-perf</code> confirmed remaining top CPU hotspots are pre-existing global work already tracked under <code>64dd9a</code> (<code>layers::evaluate_board</code>, 15.7% of search), <code>MTG-783</code> / <code>MTG-723</code> (mana payment search), and <code>MTG-776</code> / <code>MTG-762</code> (observation catalog growth). No new Task needed.</p>
+</lf-component>
+
+<div data-choice="q1" data-label="1. Two CI follow-ups in deliver">
+  <p><strong>Question 1:</strong> Clear both CI failures in <code>deliver</code> / <code>ci-fix</code> before merging PR #879 (refresh <code>manabot/tactics/admitted.json</code> for SOS 1's <code>card_digest</code> and narrow the <code>Fated Firepower</code> program filter in <code>tests/model/test_scene_replacements.py:105</code>)?</p>
+  <button data-value="a">1a. Yes — fix both in deliver / ci-fix and merge PR #879 (Recommended)</button>
+  <button data-value="b">1b. Hold merge to decouple card_digest from tactics position_digest or change Scene counter_put_this_turn emission first</button>
+</div>
+
+<div data-choice="q2" data-label="2. Remaining SOS batches (SOS 2–4)">
+  <p><strong>Question 2:</strong> How should the remaining 166 SOS main-set cards, <code>sos-spg</code>/<code>sos-soa</code>, and Limited collation be tracked?</p>
+  <button data-value="a">2a. File SOS 2 as the next coverage Task and keep SOS 3–4 sequenced after it (Recommended)</button>
+  <button data-value="b">2b. Wait to file follow-up SOS Tasks until after PR #879 lands</button>
+</div>
