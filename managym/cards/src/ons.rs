@@ -4,7 +4,7 @@ use managym_state::payment::How;
 use managym_state::{
     ability::{
         Ability, Actor, Effect, ObjectClause, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        TriggerCondition, TriggerSubject, Whose,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, DamageRecipient,
@@ -93,8 +93,8 @@ fn gratuitous_violence() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}{R}{R}")),
             types: CardTypes::new([CardType::Enchantment]),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::matching(Actor::You, CardPredicate::creature()),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::matching(Whose::controlled_by(Actor::You), CardPredicate::creature()),
+                recipient: DamageRecipient::any(),
                 combat: None,
                 transform: DamageTransform::Double,
             }],
@@ -184,17 +184,15 @@ fn daunting_defender() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient {
-                    by: Actor::You,
-                    players: false,
-                    permanents: Some(CardPredicate {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::permanents(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..CardPredicate::subtype("Cleric")
-                    }),
-                    this: false,
-                    except_source: false,
-                },
+                    },
+                    false,
+                ),
                 combat: None,
                 transform: DamageTransform::Prevent(1),
             }],

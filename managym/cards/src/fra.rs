@@ -5697,8 +5697,8 @@ fn tomik_izzet_sparkmage() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::prowess()],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::You),
-                recipient: DamageRecipient::any(Actor::Opponent),
+                source: DamageSource::controlled_by(Actor::You),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
                 combat: Some(false),
                 transform: DamageTransform::add(1.into()),
             }],

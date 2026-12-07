@@ -2497,10 +2497,7 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             decision::{Decision, EffectFrame},
             proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
         },
-        state::{
-            ability::Actor,
-            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
-        },
+        state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
     };
 
     for (emblem, skip_trivial) in [(false, true), (true, false)] {
@@ -2531,8 +2528,8 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             (adder, DamageTransform::add(EffectValue::Fixed(1))),
         ] {
             game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::any(),
                 combat: Some(false),
                 transform,
             }];
@@ -4662,14 +4659,14 @@ fn retained_batch_combat_defers_every_hit_until_all_replacements_are_chosen() {
     let (mut root, first, second) = fixture(defender);
     for effect in [
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Prevent(1),
         },
         ReplacementEffect::ModifyDamage {
-            source: DamageSource::any(Actor::AnyPlayer),
-            recipient: DamageRecipient::any(Actor::You),
+            source: DamageSource::any(),
+            recipient: DamageRecipient::player_or_their_permanents(Actor::You),
             combat: None,
             transform: DamageTransform::Double,
         },

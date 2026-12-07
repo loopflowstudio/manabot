@@ -10,7 +10,7 @@ use managym_state::ability::{
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectClause,
     ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
     TargetRelation, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
-    TriggerSubject, TurnCount, TurnStep,
+    TriggerSubject, TurnCount, TurnStep, Whose,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -2140,8 +2140,8 @@ fn twinflame_tyrant() -> CardDefinition {
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::You),
-                recipient: DamageRecipient::any(Actor::Opponent),
+                source: DamageSource::controlled_by(Actor::You),
+                recipient: DamageRecipient::player_or_their_permanents(Actor::Opponent),
                 combat: None,
                 transform: DamageTransform::Double,
             }],
@@ -4775,15 +4775,13 @@ fn crystal_barricade() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
+                source: DamageSource::any(),
                 combat: Some(false),
-                recipient: DamageRecipient {
-                    by: Actor::You,
-                    players: false,
-                    permanents: Some(CardPredicate::creature()),
-                    this: false,
-                    except_source: true,
-                },
+                recipient: DamageRecipient::permanents(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate::creature(),
+                    true,
+                ),
                 transform: DamageTransform::PreventAll,
             }],
             statics: vec![StaticAbility::controller_has(Modification::Hexproof)],

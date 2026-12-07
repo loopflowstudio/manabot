@@ -6719,8 +6719,11 @@ fn kuja_genome_sorcerer() -> CardDefinition {
             toughness: Some(6),
             color_override: Some(Colors::from_iter([Color::Black, Color::Red])),
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::matching(Actor::You, CardPredicate::subtype("Wizard")),
-                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                source: DamageSource::matching(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate::subtype("Wizard"),
+                ),
+                recipient: DamageRecipient::any(),
                 combat: None,
                 transform: DamageTransform::Double,
             }],
@@ -9501,8 +9504,8 @@ fn diamond_weapon() -> CardDefinition {
             )
             .into()],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient::this(),
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
                 combat: Some(true),
                 transform: DamageTransform::PreventAll,
             }],
@@ -10201,14 +10204,13 @@ fn ancient_adamantoise() -> CardDefinition {
                 StaticAbility::KeepMarkedDamage,
             ],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
-                source: DamageSource::any(Actor::AnyPlayer),
-                recipient: DamageRecipient {
-                    by: Actor::You,
-                    players: true,
-                    permanents: Some(CardPredicate::default()),
-                    this: false,
-                    except_source: true,
-                },
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player_or_permanents(
+                    Actor::You,
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate::default(),
+                    true,
+                ),
                 combat: None,
                 transform: DamageTransform::RedirectToSource,
             }],
