@@ -1888,6 +1888,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromHand
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);

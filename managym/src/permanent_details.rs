@@ -41,6 +41,9 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::ExileFromGraveyard { count, .. } => {
             format!("Exile {count} cards from your graveyard")
         }
+        PaymentCost::ExileFromGraveyardSymbols { min_symbols, .. } => {
+            format!("Exile cards from your graveyard with {min_symbols} symbols")
+        }
         PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)

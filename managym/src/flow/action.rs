@@ -425,7 +425,8 @@ impl Game {
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
                     CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
-                    CostComponent::ExileFromGraveyard { .. } => {
+                    CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -479,7 +480,9 @@ impl Game {
                             counter_description(*kind)
                         )),
                         Some(
-                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                            CostComponent::Exile { .. }
+                            | CostComponent::ExileFromGraveyard { .. }
+                            | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
@@ -1565,6 +1568,17 @@ impl Game {
                 select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
+            CostComponent::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => {
+                let mut actions = select(self.graveyard_exile_objects(player, payment));
+                if *symbols >= *min_symbols {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Forage { .. } => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.forage_objects(player, payment)),

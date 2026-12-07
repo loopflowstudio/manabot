@@ -1262,6 +1262,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ReturnToHand(_)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)

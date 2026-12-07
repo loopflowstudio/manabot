@@ -1255,6 +1255,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "that spell is a {}",
             predicate_description(predicate, "spell")
         ),
+        Condition::TriggeringSpellCastFrom(zone) => {
+            format!("it was cast from {}", zone_phrase(*zone))
+        }
         Condition::TargetCardExiled(predicate) => format!(
             "a {} was exiled this way",
             predicate_description(predicate, "card")
@@ -2508,6 +2511,15 @@ fn payment_description(cost: &PaymentCost) -> String {
                 predicate_description(predicate, "card")
             )
         }
+        PaymentCost::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+        } => format!(
+            "any number of {} exiled from your graveyard with {min_symbols} or more {} mana symbols among their mana costs",
+            predicate_description(predicate, "cards"),
+            format!("{color:?}").to_lowercase()
+        ),
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::Reveal(predicate) => {

@@ -559,6 +559,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Forage { exiled: 1 },
         GetCounters(counter, 1),
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
+        ExileFromGraveyardSymbols {
+            predicate: creature(),
+            color: Color::Black,
+            min_symbols: 15,
+            symbols: 1,
+        },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -597,6 +603,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddCounters { kind: counter, count: 1 },
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
+        ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
     );
     witnesses!(out, CopyException;
         AddSubtypes(vec!["Wizard".into()]),

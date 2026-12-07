@@ -91,6 +91,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         namor_the_sub_mariner(),
         the_astonishing_ant_man(),
         spider_man_to_the_rescue(),
+        baron_helmut_zemo(),
         training_regimen(),
         vision_of_love(),
         undercover_skrull(),
@@ -9073,6 +9074,61 @@ fn spider_man_to_the_rescue() -> CardDefinition {
                 if_declined: Vec::new(),
             }])],
             text_box: "Flash\nReach, vigilance\nNo One Dies! \u{2014} When Spider-Man enters, you may tap him. When you do, another target nonattacking creature you control gains indestructible until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn baron_helmut_zemo() -> CardDefinition {
+    let black = || CardPredicate {
+        colors_any: vec![Color::Black],
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.baron_helmut_zemo",
+        "c2aadc25-7755-4bc8-a8af-b01d27eec364",
+        "Baron Helmut Zemo",
+        "{B}{B}{B}",
+        &["Human", "Noble", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    owner: Default::default(),
+                    who: Actor::You,
+                    predicate: black(),
+                    nth: None,
+                    targets: SpellTargetFilter::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::If {
+                    condition: Condition::TriggeringSpellCastFrom(ZoneType::Hand),
+                    then: vec![Effect::connive(ObjectSelector::This)],
+                    otherwise: Vec::new(),
+                }]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::ExileFromGraveyardSymbols {
+                    predicate: black(),
+                    color: Color::Black,
+                    min_symbols: 15,
+                }],
+                restrictions: ActivationRestrictions {
+                    once_each_turn: true,
+                    condition: Some(Condition::SourceMatches(CardPredicate {
+                        attacked_this_turn: true,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                effects: vec![Effect::MayCast(CastWindow {
+                    max_casts: Some(3),
+                    ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Paid(How::Exiled))).free()
+                })],
+                ..Default::default()
+            }],
+            text_box: "Whenever you cast a black spell from your hand, Baron Helmut Zemo connives.\nBoast \u{2014} Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards. You may cast up to three of the copies without paying their mana costs. (Activate only if this creature attacked this turn and only once each turn.)".into(),
             ..Default::default()
         },
     )

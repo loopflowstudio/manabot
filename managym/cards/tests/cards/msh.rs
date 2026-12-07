@@ -10287,8 +10287,7 @@ fn vision_of_love_draws_two_only_when_the_cost_is_paid() {
         let kept = staff.is_some_and(|p| s.game().state.permanents[p].is_some());
         let discarded = spare
             .is_some_and(|o| crate::support::inspect::zone_of(&s, o) == Some(ZoneType::Graveyard));
-        let _ = library_card;
-        (hand(&s, 0).len(), kept, discarded)
+            (hand(&s, 0).len(), kept, discarded)
     };
     assert_eq!(run(true, true, false), (0, true, false));
     assert_eq!(run(false, true, false), (2, false, false));
@@ -11221,4 +11220,125 @@ fn spider_man_to_the_rescue_taps_himself_to_shield_another_creature() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
     let spider = s.battlefield_permanents_named(0, "Spider-Man, To the Rescue")[0];
     assert!(s.game().state.permanents[spider].as_ref().unwrap().tapped);
+}
+
+/// A scenario with Baron Helmut Zemo ready to attack and `graveyard` in his
+/// controller's graveyard.
+fn zemo_scenario(graveyard: &[&str]) -> (Table, managym::state::game_object::PermanentId) {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::library_card,
+    };
+    let mut names = vec!["Baron Helmut Zemo"];
+    names.extend(graveyard);
+    let mut s = five_color_unfunded_setup(&names);
+    let zemo = s.force_permanent_on_battlefield(0, "Baron Helmut Zemo");
+    clear_summoning_sickness(&mut s, zemo);
+    for name in graveyard {
+        let card = library_card(&s, 0, name);
+        move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    }
+    (s, zemo)
+}
+
+fn zemo_attacks(s: &mut Table, zemo: managym::state::game_object::PermanentId) {
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with(s, zemo);
+    settle(s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// Boast needs an attack and fifteen black symbols among the graveyard's
+/// black cards; hybrid {U/B} and {B/G} pips count (CR 107.4e).
+#[test]
+fn zemo_boast_needs_fifteen_black_symbols_counting_hybrid() {
+    use crate::support::inspect::can_activate;
+    // 5 + 5 + 3 = 13 symbols: short.
+    let (mut s, zemo) = zemo_scenario(&["Zodiark, Umbral God", "Zodiark, Umbral God", "Hama, the Bloodbender"]);
+    assert!(!can_activate(&s, zemo), "boast before attacking");
+    zemo_attacks(&mut s, zemo);
+    assert!(!can_activate(&s, zemo), "13 black symbols are not enough");
+
+    // The hybrid {B/G}{B/G} Fiend Artisan makes 15.
+    let (mut s, zemo) = zemo_scenario(&[
+        "Zodiark, Umbral God",
+        "Zodiark, Umbral God",
+        "Hama, the Bloodbender",
+        "Fiend Artisan",
+    ]);
+    zemo_attacks(&mut s, zemo);
+    assert!(can_activate(&s, zemo));
+}
+
+/// Past fifteen symbols the payer may finish or keep exiling; every exiled
+/// card is copied, and at most three copies are cast free.
+#[test]
+fn zemo_boast_exiles_extra_cards_and_casts_up_to_three_copies_free() {
+    use crate::support::play::{activate, select_card};
+    let (mut s, zemo) = zemo_scenario(&[
+        "Zodiark, Umbral God",
+        "Zodiark, Umbral God",
+        "Zodiark, Umbral God",
+        "Fiend Artisan",
+        "Messenger Hawk",
+        "Pretending Poxbearers",
+        "Vindictive Warden",
+    ]);
+    zemo_attacks(&mut s, zemo);
+    activate(&mut s, zemo, 0);
+    // Identical cards are offered once, so pick the offered card by name.
+    let graveyard = |s: &Table, name: &str| {
+        s.action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } if s.game().state[*object].name == name => {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{name} offered"))
+    };
+    for _ in 0..3 {
+        assert!(!s.action_space().actions.iter().any(|a| matches!(a, Action::PayCost { .. })), "below 15");
+        let zodiark = graveyard(&s, "Zodiark, Umbral God");
+        select_card(&mut s, zodiark);
+    }
+    // Fifteen symbols: finishing is offered alongside more cards.
+    assert!(s.action_space().actions.iter().any(|a| matches!(a, Action::PayCost { .. })));
+    for name in ["Fiend Artisan", "Messenger Hawk", "Pretending Poxbearers"] {
+        let card = graveyard(&s, name);
+        select_card(&mut s, card);
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    eprintln!("FINISHED {:?}", s.action_space());
+    s.pass_priority();
+    s.pass_priority();
+    // Six cards exiled, six copies made; the window offers three casts.
+    let library = s.zone_size(0, managym::state::zone::ZoneType::Library);
+    for name in ["Fiend Artisan", "Messenger Hawk", "Pretending Poxbearers"] {
+        let copy = graveyard(&s, name);
+        select_card(&mut s, copy);
+    }
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(a, Action::SelectCard { .. })),
+        "a fourth copy cannot be cast"
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Library), library, "casting from exile does not connive");
+}
+
+/// Casting a black spell from hand connives: Zemo draws, then discards.
+#[test]
+fn zemo_connives_when_you_cast_a_black_spell_from_your_hand() {
+    use crate::support::{game::clear_summoning_sickness, play::cast};
+    let mut s = five_color_unfunded_setup(&["Baron Helmut Zemo", "Typhoid Rats", "Gray Ogre"]);
+    let zemo = s.force_permanent_on_battlefield(0, "Baron Helmut Zemo");
+    clear_summoning_sickness(&mut s, zemo);
+    s.set_player_mana_pool(0, "B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Typhoid Rats");
+    let library = s.zone_size(0, managym::state::zone::ZoneType::Library);
+    crate::support::play::resolve_until_priority(&mut s);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Library), library - 1, "Zemo connived: drew a card");
 }

@@ -978,6 +978,9 @@ pub enum Condition {
     /// Resolution only: the spell whose casting triggered the ability
     /// matches [predicate] ("If that spell is a Lesson").
     TriggeringSpellMatches(CardPredicate),
+    /// Resolution only: the spell whose casting triggered the ability was
+    /// cast (not copied) from `zone` ("cast a black spell from your hand").
+    TriggeringSpellCastFrom(ZoneType),
     /// The spell whose casting triggered the ability, as it is or last
     /// existed on the stack, was cast with mana an object matching
     /// [predicate] produced ("if mana from a Treasure was spent to cast
@@ -1225,7 +1228,8 @@ impl Condition {
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
-            | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
+            | Self::TriggeringSpellMatches(_)
+            | Self::TriggeringSpellCastFrom(_) => read == ContextRead::TriggeringObject,
             Self::TriggeringSpellManaFrom(_) => matches!(
                 read,
                 ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
@@ -1275,6 +1279,7 @@ impl Condition {
             Self::TriggeringSpellManaFrom(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
             }
+            Self::TriggeringSpellCastFrom(_) => Needs::FRAME.union(Needs::TRIGGERING),
             Self::TriggeringSpellMatches(predicate) => Needs::FRAME
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(predicate)),
@@ -2201,6 +2206,15 @@ pub enum PaymentCost {
         predicate: CardPredicate,
         count: u8,
     },
+    /// "Exile any number of [predicate] cards from your graveyard with
+    /// [N] or more [color] mana symbols among their mana costs" (CR 107.4e):
+    /// cards are chosen one at a time and the payer may stop once the chosen
+    /// cards hold `min_symbols`; all are exiled together.
+    ExileFromGraveyardSymbols {
+        predicate: CardPredicate,
+        color: Color,
+        min_symbols: u16,
+    },
 }
 
 impl PaymentCost {
@@ -2309,6 +2323,7 @@ impl PaymentCost {
             | Self::Reveal(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardSymbols { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::ReturnToHand(_)
