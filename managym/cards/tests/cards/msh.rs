@@ -7962,3 +7962,202 @@ fn mister_hyde_removes_the_chosen_kind_from_the_chosen_creature_and_draws() {
         }
     }
 }
+
+#[test]
+fn hydra_troopers_makes_a_tapped_villain_with_two_creature_cards_else_mills_two() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{permanent, tapped},
+    };
+    for filled in [true, false] {
+        let mut s = five_color_setup(&["HYDRA Troopers", "Gray Ogre", "Hill Giant"]);
+        if filled {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            plant_in_graveyard(&mut s, 0, "Hill Giant");
+        }
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Graveyard);
+        crate::support::play::cast(&mut s, "HYDRA Troopers");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let villains = s.battlefield_permanents_named(0, "Villain Token");
+        let after = s.zone_size(0, managym::state::zone::ZoneType::Graveyard);
+        if filled {
+            assert_eq!(villains.len(), 1);
+            assert!(tapped(&s, villains[0]));
+            assert_eq!(after, before);
+            let _ = permanent(&s, villains[0]);
+        } else {
+            assert!(villains.is_empty());
+            assert_eq!(after, before + 2);
+        }
+    }
+}
+
+#[test]
+fn ant_mans_army_makes_the_chosen_token() {
+    use crate::support::game::five_color_setup;
+    for (mode, name) in [(0, "Food Token"), (1, "Treasure Token")] {
+        let mut s = five_color_setup(&["Ant-Man's Army"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        crate::support::play::cast(&mut s, "Ant-Man's Army");
+        resolve_top(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn borough_backup_makes_two_heroes() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Borough Backup"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    crate::support::play::cast(&mut s, "Borough Backup");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 2);
+}
+
+#[test]
+fn herbie_draws_then_may_put_a_land_onto_the_battlefield_tapped() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, tapped},
+    };
+    let mut s = five_color_setup(&["H.E.R.B.I.E. Scout Unit"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+    let lands = s.battlefield_permanents_named(0, "Forest").len();
+    crate::support::play::cast(&mut s, "H.E.R.B.I.E. Scout Unit");
+    resolve_top(&mut s);
+    pass_until_action(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), lands + 1);
+    assert!(forests.iter().any(|&f| tapped(&s, f)));
+    assert!(!hand(&s, 0).contains(&forest));
+}
+
+#[test]
+fn rapid_rescue_mills_two_returns_a_permanent_and_gains_two() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Rapid Rescue", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let life = s.life(0);
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    crate::support::play::cast(&mut s, "Rapid Rescue");
+    resolve_top(&mut s);
+    settle_choosing_first_card(&mut s);
+    assert_eq!(s.life(0), life + 2);
+    assert!(crate::support::inspect::hand(&s, 0).len() >= hand_before);
+}
+
+#[test]
+fn restorative_technique_gains_life_and_fetches_a_tapped_basic() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Restorative Technique", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let life = s.life(0);
+    let lands = s.zone_size(0, managym::state::zone::ZoneType::Battlefield);
+    crate::support::play::cast(&mut s, "Restorative Technique");
+    for target in [
+        managym::state::game_object::Target::Player(PlayerId(0)),
+        managym::state::game_object::Target::Permanent(ogre),
+    ] {
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(target));
+    }
+    settle_choosing_first_card(&mut s);
+    assert_eq!(s.life(0), life + 2);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Battlefield), lands + 1);
+    assert_eq!(crate::support::inspect::counters(&s, ogre), 1);
+}
+
+/// Pass priority until an action matching `wanted` is offered.
+fn pass_until_action(s: &mut crate::support::game::Scenario, wanted: impl Fn(&Action) -> bool) {
+    for _ in 0..10 {
+        if has_action(s, &wanted) {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("no matching action offered");
+}
+
+/// Settle, taking the first offered card whenever a selection appears.
+fn settle_choosing_first_card(s: &mut crate::support::game::Scenario) {
+    for _ in 0..20 {
+        if has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
+            choose(s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        settle_step(s);
+        if s.action_space().kind == ActionSpaceKind::Priority && s.game().state.stack_objects.is_empty() {
+            return;
+        }
+    }
+}
+
+fn settle_step(s: &mut crate::support::game::Scenario) {
+    if !has_action(s, |a| matches!(a, Action::SelectCard { .. })) {
+        s.pass_priority();
+    }
+}
+
+#[test]
+fn aim_synthoids_surveils_two_on_entering() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["A.I.M. Synthoids"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    crate::support::play::cast(&mut s, "A.I.M. Synthoids");
+    resolve_top(&mut s);
+    s.game_mut().skip_trivial = false;
+    for _ in 0..10 {
+        if s.game().state.suspended_decision.is_some() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let decision = &s.game().state.suspended_decision.as_ref().unwrap().decision;
+    assert!(format!("{decision:?}").starts_with("Surveil"), "{decision:?}");
+}
+
+#[test]
+fn giant_sized_flying_ant_taps_or_untaps_a_nonland_permanent() {
+    use crate::support::{game::five_color_setup, inspect::tapped};
+    for (mode, tapped_after) in [(0, true), (1, false)] {
+        let mut s = five_color_setup(&["Giant-Sized Flying Ant", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = !tapped_after;
+        crate::support::play::cast(&mut s, "Giant-Sized Flying Ant");
+        resolve_top(&mut s);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle_with_targets(&mut s, &[managym::state::game_object::Target::Permanent(ogre)]);
+        assert_eq!(tapped(&s, ogre), tapped_after, "mode {mode}");
+    }
+}
+
+#[test]
+fn msh_basic_landcyclers_fetch_a_basic_land_from_hand() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::pass_until,
+    };
+    for name in ["Kree Sentinel", "Savage Land Dinosaur", "Borough Backup"] {
+        let mut s = five_color_setup(&[name]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand_before = crate::support::inspect::hand(&s, 0).len();
+        choose(&mut s, |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card));
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before, "{name}");
+    }
+}

@@ -115,6 +115,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(utility_lands_and_vehicles())
     .chain(cost_cards())
     .chain(events_cards())
+    .chain(composing_cards())
     .collect()
 }
 
@@ -6225,4 +6226,280 @@ fn the_serpent_society() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn composing_cards() -> Vec<CardDefinition> {
+    vec![
+        aim_synthoids(),
+        ant_mans_army(),
+        borough_backup(),
+        kree_sentinel(),
+        savage_land_dinosaur(),
+        giant_sized_flying_ant(),
+        herbie_scout_unit(),
+        hydra_troopers(),
+        rapid_rescue(),
+        restorative_technique(),
+    ]
+}
+
+const BASIC_LANDCYCLING_TEXT: &str = "Basic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)";
+
+fn basic_landcycling() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition::typecycling(ManaCost::parse("{2}"), CardPredicate::basic_land())
+}
+
+fn move_tapped(what: ObjectSelector, to: ZoneType) -> Effect {
+    let mut effect = Effect::move_to(what, to);
+    if let Effect::Move { tapped, .. } = &mut effect {
+        *tapped = true;
+    }
+    effect
+}
+
+fn aim_synthoids() -> CardDefinition {
+    let mut card = creature_card(
+        "msh.a_i_m_synthoids",
+        "f29dee50-ea7e-4a54-bc91-99928a8405e3",
+        "A.I.M. Synthoids",
+        "{2}",
+        &["Robot", "Villain"],
+        (1, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            text_box: "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn ant_mans_army() -> CardDefinition {
+    creature_card(
+        "msh.ant_mans_army",
+        "61a89566-06c1-404f-8217-e5276e2dc5a2",
+        "Ant-Man's Army",
+        "{2}{G}",
+        &["Insect"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![Effect::create_tokens("token.food", 1)],
+                    vec![Effect::create_tokens("token.treasure", 1)],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "When this creature enters, create a Food token or a Treasure token. (A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn borough_backup() -> CardDefinition {
+    CardDefinition {
+        key: "msh.borough_backup",
+        scryfall_id: "bb753ac8-67e1-44b0-b404-37f04c2b7438",
+        printed: PrintedCharacteristics {
+            name: "Borough Backup".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: sorcery(),
+            spell_effects: vec![Effect::create_tokens("token.hero_3_2_w_vigilance", 2)],
+            activated_abilities: vec![basic_landcycling()],
+            text_box: format!("Create two 3/2 white Hero creature tokens with vigilance.\n{BASIC_LANDCYCLING_TEXT}").into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kree_sentinel() -> CardDefinition {
+    let mut card = creature_card(
+        "msh.kree_sentinel",
+        "ba5e441d-d036-4080-9571-6cf76df7b452",
+        "Kree Sentinel",
+        "{4}{R}",
+        &["Kree", "Robot", "Villain"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            activated_abilities: vec![basic_landcycling()],
+            text_box: format!("Reach\n{BASIC_LANDCYCLING_TEXT}").into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn savage_land_dinosaur() -> CardDefinition {
+    creature_card(
+        "msh.savage_land_dinosaur",
+        "562bd376-3fba-4de0-b9fc-183004b03732",
+        "Savage Land Dinosaur",
+        "{4}{G}{G}",
+        &["Dinosaur"],
+        (7, 6),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            activated_abilities: vec![basic_landcycling()],
+            text_box: format!("Trample\n{BASIC_LANDCYCLING_TEXT}").into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn giant_sized_flying_ant() -> CardDefinition {
+    let nonland = || TargetSpec::permanent(CardPredicate::nonland());
+    creature_card(
+        "msh.giant_sized_flying_ant",
+        "da529bb3-725b-41aa-ac34-b4117ff5d95b",
+        "Giant-Sized Flying Ant",
+        "{3}{U}",
+        &["Insect"],
+        (3, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![on_target(nonland(), vec![Effect::tap(ObjectSelector::Target(nonland()))])],
+                    vec![on_target(nonland(), vec![Effect::untap(ObjectSelector::Target(nonland()))])],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "Flash\nFlying\nWhen this creature enters, choose one \u{2014}\n\u{2022} Tap target nonland permanent.\n\u{2022} Untap target nonland permanent.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn herbie_scout_unit() -> CardDefinition {
+    let mut card = creature_card(
+        "msh.h_e_r_b_i_e_scout_unit",
+        "3496d0d4-3fab-4ea4-8986-afe5a7155ec6",
+        "H.E.R.B.I.E. Scout Unit",
+        "{4}",
+        &["Robot", "Scout"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(1.into()),
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Hand),
+                    CardPredicate::card_type(CardType::Land),
+                    0,
+                    1.into(),
+                    vec![move_tapped(ObjectSelector::Selected, ZoneType::Battlefield)],
+                    vec![],
+                ),
+            ])],
+            text_box: "Flying\nWhen this creature enters, draw a card, then you may put a land card from your hand onto the battlefield tapped.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn hydra_troopers() -> CardDefinition {
+    creature_card(
+        "msh.hydra_troopers",
+        "40c202f1-6e0d-42f4-a41e-e0be3362d585",
+        "HYDRA Troopers",
+        "{2}{B}",
+        &["Human", "Soldier", "Villain"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::If {
+                condition: two_creature_cards_in_your_graveyard(),
+                then: vec![Effect::CreateToken {
+                    token: "token.villain".into(),
+                    count: 1.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+                otherwise: vec![Effect::MillCards {
+                    count: 2.into(),
+                    target: None,
+                    player: None,
+                }],
+            }])],
+            text_box: "When this creature enters, create a tapped 2/1 black Villain creature token with menace if there are two or more creature cards in your graveyard. Otherwise, mill two cards. (Put the top two cards of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rapid_rescue() -> CardDefinition {
+    CardDefinition {
+        key: "msh.rapid_rescue",
+        scryfall_id: "d739e636-681e-4423-84e3-91efd02b2c94",
+        printed: PrintedCharacteristics {
+            name: "Rapid Rescue".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: instant(),
+            spell_effects: vec![
+                Effect::MillCards {
+                    count: 2.into(),
+                    target: None,
+                    player: None,
+                },
+                Effect::select_cards(
+                    ObjectSelector::CardsThisWay,
+                    CardPredicate::permanent(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                ),
+                Effect::gain_life(2),
+            ],
+            text_box: "Mill two cards. You may put a permanent card from among the milled cards into your hand. You gain 2 life. (To mill two cards, put the top two cards of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn restorative_technique() -> CardDefinition {
+    let creature = || TargetSpec::creature();
+    CardDefinition {
+        key: "msh.restorative_technique",
+        scryfall_id: "dbe9102d-b92b-4c32-93f6-5b6dc0fa08e6",
+        printed: PrintedCharacteristics {
+            name: "Restorative Technique".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: sorcery(),
+            spell_effects: vec![
+                on_target(
+                    TargetSpec::player(),
+                    vec![Effect::ForPlayer {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                        effects: vec![
+                            Effect::gain_life(2),
+                            Effect::search_library(
+                                CardPredicate::basic_land(),
+                                1.into(),
+                                vec![move_tapped(ObjectSelector::Selected, ZoneType::Battlefield)],
+                            ),
+                        ],
+                    }],
+                ),
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+            ],
+            text_box: "Target player gains 2 life, then searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles. Put a +1/+1 counter on up to one target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
