@@ -2537,6 +2537,15 @@ impl Game {
                 },
                 |frame| frame.kicked,
             ),
+            Condition::PaidToward(toward) => frame.map_or_else(
+                || {
+                    source
+                        .and_then(|object| self.state.spell_entry(object))
+                        .and_then(|entry| entry.payment.as_ref())
+                        .is_some_and(|paid| paid.paid_toward(*toward))
+                },
+                |frame| frame.spent.paid_toward(*toward),
+            ),
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
                 !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
             }),

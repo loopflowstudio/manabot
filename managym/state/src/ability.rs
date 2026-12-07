@@ -889,6 +889,10 @@ pub enum Condition {
     },
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
+    /// The spell or the spell that became this permanent was cast and paid
+    /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
+    /// was never cast, so it paid nothing (CR 707.10).
+    PaidToward(Toward),
     /// The entering or resolving spell was cast (not a copy), optionally from
     /// a particular zone and/or a zone owned by `owner`.
     CastFrom {
@@ -1233,6 +1237,7 @@ impl Condition {
             Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo { attachment, .. } => Needs::FRAME.union(attachment.needs()),
             Self::Kicked
+            | Self::PaidToward(_)
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed

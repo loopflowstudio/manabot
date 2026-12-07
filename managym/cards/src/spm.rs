@@ -1,18 +1,26 @@
 //! Marvel’s Spider-Man.
 use managym_state::{
     ability::{
-        Effect, ObjectClause, ObjectSelector, PaymentCost, StackAbilityKind, TargetSpec,
+        Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        StackAbilityKind, TargetSpec,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
+        Keywords, EntryScope, PrintedCharacteristics, ReplacementEffect,
     },
     mana::ManaCost,
+    payment::{How, Toward},
+    permanent::CounterKind,
     predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![supportive_parents(), spider_man_web_slinger(), spider_sense()]
+    vec![
+        supportive_parents(),
+        spider_man_web_slinger(),
+        spider_sense(),
+        scarlet_spider_ben_reilly(),
+    ]
 }
 
 fn supportive_parents() -> CardDefinition {
@@ -79,6 +87,35 @@ fn spider_sense() -> CardDefinition {
                     ..TargetSpec::ability_matching(StackAbilityKind::Triggered)
                 }),
                 exile_if: None,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn scarlet_spider_ben_reilly() -> CardDefinition {
+    let text_box = "Web-slinging {R}{G} (You may cast this spell for {R}{G} if you also return a tapped creature you control to its owner's hand.)\nTrample\nSensational Save — If Scarlet Spider was cast using web-slinging, he enters with X +1/+1 counters on him, where X is the mana value of the returned creature.";
+    CardDefinition {
+        key: "spm.scarlet_spider_ben_reilly",
+        scryfall_id: "ee771581-f867-48d7-9ddb-897a1ffcdf0a",
+        printed: PrintedCharacteristics {
+            name: "Scarlet Spider, Ben Reilly".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{R}{G}"))],
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: ObjectSelector::Paid(How::Returned)
+                    .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                condition: Some(Condition::PaidToward(Toward::WebSlinging)),
             }],
             text_box: text_box.into(),
             ..Default::default()

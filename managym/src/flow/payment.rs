@@ -131,7 +131,7 @@ pub enum CostComponent {
     /// cost the sacrifice pays.
     Sacrifice(SacrificeCost, Toward),
     /// "Return a [predicate] you control to its owner's hand" (CR 118.3).
-    ReturnToHand(SacrificeCost),
+    ReturnToHand(SacrificeCost, Toward),
     /// Forage (CR 701.61a): sacrifice a Food, or exile
     /// three cards from the payer's graveyard, `exiled` of them chosen so
     /// far. The first card chosen commits to that branch; the chosen cards
@@ -207,11 +207,11 @@ impl CostComponent {
                 predicate_description(&cost.predicate, "a permanent")
             ),
             Self::Sacrifice(cost, _) => format!("Sacrifice {} permanents", cost.count),
-            Self::ReturnToHand(cost) if cost.count == 1 => format!(
+            Self::ReturnToHand(cost, _) if cost.count == 1 => format!(
                 "Return {} to its owner's hand",
                 predicate_description(&cost.predicate, "a permanent")
             ),
-            Self::ReturnToHand(cost) => {
+            Self::ReturnToHand(cost, _) => {
                 format!("Return {} permanents to their owner's hand", cost.count)
             }
             Self::Forage { .. } => "Forage".into(),
@@ -299,7 +299,7 @@ impl CostComponent {
             }
             PaymentCost::Sacrifice(cost) => vec![Self::Sacrifice(cost.clone(), Toward::Printed)],
             PaymentCost::ReturnToHand(cost) => {
-                vec![Self::ReturnToHand(cost.clone())]
+                vec![Self::ReturnToHand(cost.clone(), Toward::Printed)]
             }
             PaymentCost::Exile { what } => vec![Self::Exile { what: what.clone() }],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
@@ -685,7 +685,7 @@ impl<A> Payment<A> {
     pub(crate) fn reserved_remaining(&self) -> Option<(How, usize)> {
         let (how, toward, count) = match self.owed.first()? {
             CostComponent::Sacrifice(cost, toward) => (How::Sacrificed, *toward, cost.count),
-            CostComponent::ReturnToHand(cost) => (How::Returned, Toward::Printed, cost.count),
+            CostComponent::ReturnToHand(cost, toward) => (How::Returned, *toward, cost.count),
             _ => return None,
         };
         (count + self.receipt.contributed(how, toward).count() > 1).then_some((how, count))
@@ -884,7 +884,7 @@ impl Game {
         receipt: &PaymentReceipt,
     ) -> Vec<ObjectId> {
         match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => self
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => self
                 .sacrifice_candidates(player, &cost.predicate, Asker::Frame(frame))
                 .into_iter()
                 .filter_map(|id| self.permanent_object(id))
@@ -1010,8 +1010,8 @@ impl Game {
                 cost.count -= 1;
                 cost.count == 0
             }
-            CostComponent::ReturnToHand(cost) => {
-                receipt.contribute(object, How::Returned, Toward::Printed);
+            CostComponent::ReturnToHand(cost, toward) => {
+                receipt.contribute(object, How::Returned, *toward);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1102,7 +1102,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1669,7 +1669,7 @@ impl Game {
         let help = self.spell_help(player, object, cast, &cost);
         owed.push(CostComponent::Mana { cost, help });
         if web_slung {
-            owed.push(CostComponent::ReturnToHand(web_slinging_return()));
+            owed.push(CostComponent::ReturnToHand(web_slinging_return(), Toward::WebSlinging));
         }
         owed.extend(after_mana);
         owed
@@ -1848,7 +1848,7 @@ impl Game {
         if !payment.owes_mana()
             && !matches!(
                 payment.owed.first(),
-                Some(CostComponent::ExileFromGraveyard { .. } | CostComponent::ReturnToHand(_))
+                Some(CostComponent::ExileFromGraveyard { .. } | CostComponent::ReturnToHand(..))
             )
         {
             self.pending_choice = None;
@@ -2097,7 +2097,7 @@ impl Game {
                 payment.owed.remove(0);
             }
             component @ (CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)
+            | CostComponent::ReturnToHand(..)
             | CostComponent::RemoveCounters {
                 choosing_from: None,
                 ..
@@ -2745,7 +2745,7 @@ impl Game {
         payment: &Payment,
         component: &CostComponent,
     ) -> Vec<ObjectId> {
-        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) = component {
+        if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = component {
             return self
                 .sacrifice_payment_choices(player, payment, cost, None)
                 .filter_map(|permanent| self.permanent_object(permanent))

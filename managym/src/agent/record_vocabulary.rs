@@ -370,7 +370,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile, Teamwork,
+        Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, EventCause; Effect, Cost, TurnAction);
@@ -554,7 +554,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Reveal(predicate()),
         DiscardMatching(predicate()),
         Sacrifice(sacrifice(), toward),
-        ReturnToHand(sacrifice()),
+        ReturnToHand(sacrifice(), toward),
         Forage { exiled: 1 },
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
         Mana { cost: ManaCost::parse("{1}"), help },
@@ -881,6 +881,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Station",
                 "GraveyardExile",
                 "Teamwork",
+                "WebSlinging",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),

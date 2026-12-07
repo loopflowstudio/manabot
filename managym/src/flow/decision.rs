@@ -2831,7 +2831,7 @@ impl Game {
                 let player = payment.player;
                 if let Some(
                     CostComponent::Sacrifice(..)
-                    | CostComponent::ReturnToHand(_)
+                    | CostComponent::ReturnToHand(..)
                     | CostComponent::Exile { .. }
                     | CostComponent::ExileFromGraveyard { .. }
                     | CostComponent::RemoveCounters { .. }
@@ -3752,7 +3752,7 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }

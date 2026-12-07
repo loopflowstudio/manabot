@@ -5357,7 +5357,7 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => Some(cost),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(
@@ -5410,7 +5410,7 @@ impl Game {
         if payment.owed.iter().any(|cost| {
             matches!(
                 cost,
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_)
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..)
             )
         }) {
             return candidates

@@ -3355,6 +3355,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::CastFrom { .. }
                 | Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage => return false,
+                Condition::PaidToward(toward) => {
+                    return entry
+                        .permanent
+                        .spell_entry
+                        .as_ref()
+                        .and_then(|spell| spell.payment.as_ref())
+                        .is_some_and(|paid| paid.paid_toward(*toward))
+                }
                 Condition::Kicked => {
                     return entry
                         .permanent

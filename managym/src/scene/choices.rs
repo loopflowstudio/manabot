@@ -561,7 +561,7 @@ impl<'game> Projection<'game> {
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold(_)
             | CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)),
+            | CostComponent::ReturnToHand(..)),
         ) = payment.current()
         {
             return self.component_offers(component, actions);
@@ -1826,7 +1826,7 @@ impl<'game> Projection<'game> {
                     CostComponent::Mana { .. } | CostComponent::TapPays { .. } => {
                         return self.announced_mana_payment(*player, payment, actions);
                     }
-                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost) => {
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                         let (term, action, toward) =
                             if let CostComponent::Sacrifice(_, toward) = &payment.owed[0] {
                                 (AskTerm::Sacrifice, TextTerm::Sacrifice, *toward)

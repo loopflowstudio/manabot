@@ -50,7 +50,7 @@ pub enum How {
 }
 
 /// The part of the cost an object paid.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Toward {
     /// The spell's or ability's own stated cost.
     Printed,
@@ -78,6 +78,8 @@ pub enum Toward {
     GraveyardExile,
     /// The creature tapped to teamwork (CR 702.194a).
     Teamwork,
+    /// The tapped creature returned to hand to web-sling (CR 702.188a).
+    WebSlinging,
 }
 
 /// An object that paid part of a cost instead of, or beside, mana. `object`
@@ -227,6 +229,11 @@ impl PaymentReceipt {
             .iter()
             .filter(move |paid| paid.how == how && paid.toward == toward)
             .map(|paid| paid.object)
+    }
+
+    /// Whether any object paid toward `toward`.
+    pub fn paid_toward(&self, toward: Toward) -> bool {
+        self.contributions().iter().any(|paid| paid.toward == toward)
     }
 
     /// The objects that paid by being `how`, toward any part of the cost, in

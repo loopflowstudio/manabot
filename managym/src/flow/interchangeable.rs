@@ -1253,7 +1253,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(_)
+            | CostComponent::ReturnToHand(..)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::Reveal(_)

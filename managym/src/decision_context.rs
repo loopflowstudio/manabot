@@ -731,7 +731,7 @@ impl Game {
                     ("additional_cost", "Choose another untapped creature to tap to station. The ability puts charge counters equal to that creature's power on its source as it resolves."),
                 CostComponent::Tap(..) =>
                     ("additional_cost", "Choose an untapped permanent to tap as an activation cost."),
-                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(_) => {
+                CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => {
                     let verb = if matches!(payment.owed[0], CostComponent::Sacrifice(..)) {
                         "sacrifice"
                     } else {

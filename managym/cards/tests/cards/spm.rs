@@ -133,3 +133,38 @@ fn web_slinging_returns_a_tapped_creature_for_the_alternative_cost() {
     assert_eq!(top_spell(&s).spent.total(), 1);
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
+
+/// Sensational Save: cast with web-slinging, Scarlet Spider enters with
+/// counters equal to the returned creature's mana value; cast normally, none.
+#[test]
+fn scarlet_spider_enters_with_counters_only_when_web_slung() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, permanent_named},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&["Scarlet Spider, Ben Reilly", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spider = force_new_card_in_hand(&mut s, 0, "Scarlet Spider, Ben Reilly");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, spider), "web-slinging for {{R}}{{G}}");
+
+    cast_card(&mut s, spider);
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            break;
+        }
+        pay_rest(&mut s);
+    }
+    resolve_top(&mut s);
+    let id = permanent_named(&s, "Scarlet Spider, Ben Reilly");
+    let counters = s.game().state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .counter_count(CounterKind::PlusOnePlusOne);
+    assert_eq!(counters, 3, "Gray Ogre has mana value 3");
+}
