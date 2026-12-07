@@ -853,6 +853,81 @@ mod tests {
     }
 
     #[test]
+    fn quiet_counter_board_survives_mana_and_stack_writes_until_the_counter_changes() {
+        let player = PlayerId(0);
+        let mut game = quiet_board_with("Wall of Omens");
+        let mountain = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let card = game
+            .state
+            .latest_objects()
+            .find_map(|(id, card)| {
+                (card.owner == player && card.name == "Wall of Omens").then_some(id)
+            })
+            .unwrap();
+        let wall = game.move_object(card, ZoneType::Battlefield);
+        let wall = game.lookup_current_permanent(wall).unwrap();
+        game.collect_waiting_triggers();
+        assert!(game.flush_triggers().is_none());
+        let trigger = game.state.stack_objects.last().unwrap().id();
+
+        game.state
+            .change_counters(wall, CounterKind::PlusOnePlusOne, 1);
+        game.state.mark_damage(wall, 4, false);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(game.state.tap(mountain));
+        game.state
+            .mana_pool_mut(player)
+            .add(&crate::state::mana::Mana::parse("R"), None);
+        assert!(game.remove_stack_ability(trigger).is_some());
+        assert!(game.state.stable_sba.is_some());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        game.state
+            .change_counters(wall, CounterKind::PlusOnePlusOne, -1);
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(wall).is_none());
+    }
+
+    #[test]
+    fn quiet_board_rechecks_a_tap_dependent_layer() {
+        let mut game = quiet_board_with("Paradise Druid");
+        let druid = game
+            .scenario_force_battlefield(PlayerId(0), "Paradise Druid", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(game.state.tap(druid));
+        assert!(game.state.stable_sba.is_none());
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        assert!(!game
+            .characteristics(druid)
+            .keywords
+            .has(crate::state::card::Keyword::Hexproof));
+    }
+
+    #[test]
+    fn quiet_board_rechecks_an_aura_subtype_gained_in_layer_four() {
+        let player = PlayerId(0);
+        let mut game = quiet_board_with("Gray Ogre");
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+
+        let affected = game.affected_permanent(ogre).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::AddSubtypes(vec!["Aura".into()]),
+            EffectDuration::EndOfTurn,
+        );
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Changed);
+        assert!(game.permanent_object(ogre).is_none());
+    }
+
+    #[test]
     fn quiet_saga_is_sacrificed_when_its_last_chapter_leaves_the_stack() {
         use crate::flow::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
 

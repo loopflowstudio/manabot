@@ -601,8 +601,9 @@ impl LayerBoard {
     pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
         self.has_auras
             || !self.final_chapters.is_empty()
-            || self.has_layer_effects
-            || self.reads.any()
+            || self.reads.mana
+            || self.reads.tapped
+            || self.reads.history
             || self
                 .player_modifications
                 .iter()
@@ -960,9 +961,11 @@ impl Game {
                     control_changes.push((id, entry.controller));
                 }
                 if use_seed_summaries && entry.shares_seed_details {
+                    has_auras |= entry.seed.is_aura;
                     dynamic_activations |= entry.seed.has_dynamic_activations;
                     arithmetic.merge(entry.seed.arithmetic);
                 } else {
+                    has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
                     arithmetic.merge(BoardArithmeticProfile::of(
@@ -1014,7 +1017,6 @@ impl Game {
                     storied[entry.controller.0] = true;
                 }
                 legends += usize::from(entry.view.is_legendary);
-                has_auras = has_auras || entry.view.has_subtype("Aura");
                 if !entry.view.triggered_abilities.is_empty() {
                     if let Some(chapter) = entry.view.final_chapter() {
                         final_chapters.push((id, chapter));
