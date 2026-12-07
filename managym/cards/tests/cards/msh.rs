@@ -10255,7 +10255,7 @@ fn wakandan_drone_flock_scries_two_on_entering() {
 /// declining draws nothing.
 #[test]
 fn vision_of_love_draws_two_only_when_the_cost_is_paid() {
-    use crate::support::inspect::{hand, library_card};
+    use crate::support::inspect::hand;
     use managym::state::zone::ZoneType;
     // (decline, artifact on the battlefield, card in hand) -> (hand size, artifact left)
     let run = |decline: bool, artifact: bool, spare: bool| {
