@@ -190,6 +190,7 @@ fn meaningful_mutable_facts_change_the_hash() {
         Some(Arc::new(managym::flow::turn::CompletedTurn {
             active_player: PlayerId(0),
             casts: Default::default(),
+            unidentified: [0; 2],
             history: Default::default(),
         }));
     let without_previous_cast = previous_cast.state.deterministic_hash();

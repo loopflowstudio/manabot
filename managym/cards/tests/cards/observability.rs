@@ -763,7 +763,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 58] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 60] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -798,12 +798,14 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 58] {
     } = turn;
     let managym::flow::turn::TurnCasts {
         this_turn: _,
+        unidentified: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
         let managym::flow::turn::CompletedTurn {
             active_player: _,
             casts: _,
+            unidentified: _,
             history: _,
         } = previous;
     }
@@ -858,6 +860,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 58] {
             "casts.this_turn",
             Seen::Via("player_turn_state column 1 (PlayerData.spells_cast)"),
         ),
+        ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
@@ -865,6 +868,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 58] {
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
+        ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
             "history",

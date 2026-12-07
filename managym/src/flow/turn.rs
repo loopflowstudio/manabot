@@ -402,6 +402,11 @@ impl serde::Serialize for RecordedCast {
 pub struct TurnCasts {
     #[serde(rename = "spells_cast")]
     pub this_turn: [Vec<RecordedCast>; 2],
+    /// Count-only cast history from an outside referee. Never invent a
+    /// source for rules that test what was cast.
+    #[doc(hidden)]
+    #[serde(skip_serializing_if = "no_unidentified_casts")]
+    pub unidentified: [u32; 2],
     #[serde(flatten)]
     pub previous: Option<Arc<CompletedTurn>>,
 }
@@ -413,6 +418,12 @@ pub struct CompletedTurn {
     pub active_player: PlayerId,
     #[serde(rename = "previous_spells_cast", skip_serializing_if = "no_casts")]
     pub casts: [Vec<RecordedCast>; 2],
+    #[doc(hidden)]
+    #[serde(
+        rename = "previous_unidentified",
+        skip_serializing_if = "no_unidentified_casts"
+    )]
+    pub unidentified: [u32; 2],
     #[serde(
         rename = "previous_history",
         skip_serializing_if = "crate::state::is_zero"
@@ -422,6 +433,10 @@ pub struct CompletedTurn {
 
 fn no_casts(casts: &[Vec<RecordedCast>; 2]) -> bool {
     casts.iter().all(Vec::is_empty)
+}
+
+fn no_unidentified_casts(counts: &[u32; 2]) -> bool {
+    *counts == [0; 2]
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -593,7 +608,15 @@ impl TurnState {
 
     pub fn count(&self, player: PlayerId, turn: HistoryTurn, count: TurnCount) -> u32 {
         if count == TurnCount::SpellsCast {
-            return self.casts_for(player, turn).len() as u32;
+            let unidentified = match turn {
+                HistoryTurn::ThisTurn => self.casts.unidentified[player.0],
+                HistoryTurn::LastTurn => self
+                    .casts
+                    .previous
+                    .as_ref()
+                    .map_or(0, |last| last.unidentified[player.0]),
+            };
+            return unidentified.saturating_add(self.casts_for(player, turn).len() as u32);
         }
         self.histories(turn)
             .and_then(|histories| histories[player.0].count(count))
@@ -967,6 +990,7 @@ impl TurnState {
         let previous = CompletedTurn {
             active_player,
             casts: std::mem::take(&mut casts.this_turn),
+            unidentified: std::mem::take(&mut casts.unidentified),
             history,
         };
         casts.previous = Some(Arc::new(previous));

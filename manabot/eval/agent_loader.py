@@ -49,6 +49,7 @@ def load_with_precision(
     *,
     device: EvalTarget | None = None,
     layout: InferenceLayout | None = None,
+    compiled: bool = True,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
 ) -> Evaluator:
@@ -65,6 +66,7 @@ def load_with_precision(
         precision,
         device=target,
         layout=layout,
+        compiled=compiled,
         profiler=profiler,
         metrics=metrics,
     )
