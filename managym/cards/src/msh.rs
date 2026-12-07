@@ -4981,6 +4981,7 @@ fn events_cards() -> Vec<CardDefinition> {
         captain_america_living_legend(),
         avengers_assemble(),
         iron_man_master_of_machines(),
+        hulkling_burgeoning_bruiser(),
         knight_of_wundagore(),
         misty_knight_hero_for_hire(),
         mockingbird_ace_agent(),
@@ -5669,6 +5670,42 @@ fn iron_man_master_of_machines() -> CardDefinition {
     );
     card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
     card
+}
+
+fn hulkling_burgeoning_bruiser() -> CardDefinition {
+    let stat = |of: ObjectSelector, property| of.property(property, Aggregate::Sum);
+    let greater = |property| {
+        Condition::compare(
+            stat(ObjectSelector::Triggering, property),
+            CompareOp::Gt,
+            stat(ObjectSelector::This, property),
+        )
+    };
+    legendary_creature(
+        "msh.hulkling_burgeoning_bruiser",
+        "9018477f-a67b-4fa4-8661-11ab91fae863",
+        "Hulkling, Burgeoning Bruiser",
+        "{2}{G}",
+        &["Kree", "Skrull", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![{
+                let mut ability = Ability::when_enters(
+                    TriggerSubject::another_you_control(CardPredicate::creature()),
+                    vec![plus_one(ObjectSelector::This)],
+                );
+                let Ability::Triggered { intervening_if, .. } = &mut ability;
+                *intervening_if = Some(Condition::AnyOf(vec![
+                    greater(ObjectProperty::Power),
+                    greater(ObjectProperty::Toughness),
+                ]));
+                ability
+            }],
+            text_box: "Vigilance\nWhenever another creature you control enters, if it has greater power or toughness than Hulkling, put a +1/+1 counter on Hulkling.".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn red_guardian_super_soldier() -> CardDefinition {

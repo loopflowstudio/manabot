@@ -7606,6 +7606,34 @@ fn heroic_feast_bounds_its_targets_by_life_gained() {
     assert_eq!(counters(&s, second), 1);
 }
 
+/// Cast `entering` with Hulkling in play; return Hulkling's +1/+1 counters.
+fn hulkling_counters_after_casting(entering: &str) -> i32 {
+    use crate::support::{game::five_color_setup, inspect::counters, play::cast};
+    let mut s = five_color_setup(&["Hulkling, Burgeoning Bruiser", entering]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let hulkling = s.force_permanent_on_battlefield(0, "Hulkling, Burgeoning Bruiser");
+    cast(&mut s, entering);
+    resolve_top(&mut s);
+    settle(&mut s);
+    counters(&s, hulkling)
+}
+
+#[test]
+fn hulkling_grows_for_an_entering_creature_with_greater_power() {
+    assert_eq!(hulkling_counters_after_casting("Hill Giant"), 1);
+}
+
+#[test]
+fn hulkling_grows_for_an_entering_creature_with_greater_toughness_only() {
+    // Iron Man, Master of Machines is 1/4 against Hulkling's 2/3.
+    assert_eq!(hulkling_counters_after_casting("Iron Man, Master of Machines"), 1);
+}
+
+#[test]
+fn hulkling_ignores_an_entering_creature_with_neither_greater() {
+    assert_eq!(hulkling_counters_after_casting("Gray Ogre"), 0);
+}
+
 /// Answer each target prompt with the next wanted target, then settle.
 fn settle_with_targets(s: &mut crate::support::game::Scenario, wanted: &[managym::state::game_object::Target]) {
     for target in wanted {
