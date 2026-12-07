@@ -1806,7 +1806,6 @@ impl Game {
         let Some(rule) = spell.spell_modes() else {
             return ModeSelection::Complete;
         };
-        let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
         let mode_legal = |mode| self.spell_mode_legal(player, object, cast, rule, mode);
         match rule.fixed_for(cast.kicked) {
             Some(fixed) if chosen.is_empty() => {
@@ -1916,7 +1915,6 @@ impl Game {
         };
         let needs_choice =
             if let Some(rule) = rule.filter(|r| single_mode_pending(r, &chosen_modes)) {
-                let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
                 (0..rule.modes.len())
                     .any(|mode| self.spell_mode_legal(player, object, cast, rule, mode))
             } else {
@@ -2088,7 +2086,6 @@ impl Game {
         };
         let rule = cast.spell(&self.state[object]).spell_modes();
         let legal = if let Some(rule) = rule.filter(|r| single_mode_pending(r, chosen_modes)) {
-            let _payments = (!rule.costs.is_empty()).then(|| self.payment_scan());
             matches!(action, Action::ChooseMode { player: chooser, mode }
                 if chooser == player && *mode < rule.modes.len()
                     && self.spell_mode_legal(*player, *object, *cast, rule, *mode))
