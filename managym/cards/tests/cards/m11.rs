@@ -13,16 +13,48 @@ use managym::{flow::turn::StepKind, state::zone::ZoneType};
 
 #[test]
 fn diminish_changes_base_stats_without_erasing_pump() {
+    use crate::support::game::{set_counters, until_end_of_turn};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+
     let mut s = five_color_setup(&["Diminish", "Giant Growth", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    for spell in ["Giant Growth", "Diminish"] {
-        cast(&mut s, spell);
+    until_end_of_turn(
+        &mut s,
+        giant,
+        Modification::SetBasePt {
+            power: Some(5),
+            toughness: Some(5),
+        },
+    );
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(giant).pt(), (6, 6));
+
+    for (spells, intermediate) in [
+        (["Giant Growth", "Diminish"], (9, 9)),
+        (["Diminish", "Giant Growth"], (2, 2)),
+    ] {
+        let mut s = s.clone();
+        let [first, second] = spells;
+        cast(&mut s, first);
         assert!(s.choose_target(Target::Permanent(giant)));
         settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), intermediate);
+        cast(&mut s, second);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(giant).pt(), (5, 5));
+        until_end_of_turn(
+            &mut s,
+            giant,
+            Modification::SetBasePt {
+                power: Some(2),
+                toughness: Some(3),
+            },
+        );
+        assert_eq!(s.game().characteristics(giant).pt(), (6, 7));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
     }
-    assert_eq!(s.game().characteristics(giant).pt(), (4, 4));
-    s.advance_to_active_step(1, StepKind::Main);
-    assert_eq!(s.game().characteristics(giant).pt(), (3, 3));
 }
 
 #[test]

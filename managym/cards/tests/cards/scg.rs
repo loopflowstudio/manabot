@@ -5,7 +5,7 @@ fn stifle_counters_the_ability_and_the_sacrifice_stays_paid() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::{card_of, offered_targets, zone_of},
-        play::{activate, cast, cast_card, castable, select_card, settle},
+        play::{activate, cast, cast_card, castable, play_land, select_card, settle},
     };
     use managym::state::{
         game_object::{PlayerId, Target},
@@ -22,6 +22,9 @@ fn stifle_counters_the_ability_and_the_sacrifice_stays_paid() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let fodder = card_of(&s, ogre);
     let stifle = force_new_card_in_hand(&mut s, 0, "Stifle");
+    play_land(&mut s, "Island");
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(!castable(&mut s, stifle));
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert!(!castable(&mut s, stifle));

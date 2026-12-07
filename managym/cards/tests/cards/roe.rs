@@ -874,11 +874,10 @@ fn twin_the_enchanted_creatures_controller_activates_it() {
     assert!(twin_tokens(&s, "Gray Ogre").is_empty());
 }
 
-/// Consign to Memory counters the delayed exile trigger (CR 603.7), so
-/// the token stays.
+/// Countering the delayed exile trigger (CR 603.7) lets the token stay.
 #[test]
 fn twin_countering_the_delayed_trigger_keeps_the_token() {
-    let mut s = twin_setup();
+    let mut s = five_color_setup(&["Splinter Twin", "Gray Ogre", "Consign to Memory", "Stifle"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ogre);
     enchant_twin(&mut s, ogre);
@@ -894,17 +893,22 @@ fn twin_countering_the_delayed_trigger_keeps_the_token() {
         .map(|object| Target::StackAbility(object.id()))
         .expect("the delayed trigger is on the stack");
     s.set_player_mana_pool(1, "U");
-    let consign = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
-    s.pass_priority();
-    cast_card(&mut s, consign);
-    choose_mode(&mut s, 0);
-    assert!(s.choose_target(trigger));
-    settle(&mut s);
-    s.advance_to_active_step(1, StepKind::End);
-    settle(&mut s);
-    let token = twin_tokens(&s, "Gray Ogre");
-    assert_eq!(token.len(), 1);
-    assert!(keywords(&s, token[0]).has(Keyword::Haste));
+    for name in ["Consign to Memory", "Stifle"] {
+        let mut s = s.clone();
+        let counter = force_new_card_in_hand(&mut s, 1, name);
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        if name == "Consign to Memory" {
+            choose_mode(&mut s, 0);
+        }
+        assert!(s.choose_target(trigger));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::End);
+        settle(&mut s);
+        let token = twin_tokens(&s, "Gray Ogre");
+        assert_eq!(token.len(), 1);
+        assert!(keywords(&s, token[0]).has(Keyword::Haste));
+    }
 }
 
 /// A token copy of a Flesh Duplicate copies its vanishing 3 exception
