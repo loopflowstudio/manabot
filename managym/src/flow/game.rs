@@ -739,6 +739,10 @@ pub(crate) struct Revisions {
 pub struct TrackedState {
     state: GameState,
     revisions: Revisions,
+    /// A full SBA check found no work since the last rules write.
+    pub(super) sba_stable: bool,
+    /// Every token and spell copy was in its ordinary zone (or had ceased).
+    pub(super) transients_checked: bool,
     // Exact forks share immutable payment data. Replacing the state also
     // replaces its cached answers, even when two forks have equal revisions.
     pub(super) payment_sources: [std::sync::OnceLock<Arc<super::mana::ScannedSources>>; 2],
@@ -752,6 +756,8 @@ impl TrackedState {
         Self {
             state,
             revisions: Revisions::default(),
+            sba_stable: false,
+            transients_checked: false,
             help_taps: Default::default(),
             payment_sources: Default::default(),
             #[cfg(debug_assertions)]
@@ -772,6 +778,7 @@ impl TrackedState {
 
     #[inline(always)]
     fn note_write(&mut self) {
+        self.sba_stable = false;
         self.payment_sources = Default::default();
         self.help_taps.take();
         self.note_debug_write();
@@ -1362,6 +1369,9 @@ impl TrackedState {
         let object = appearance.id();
         self.note_write();
         let from_zone = self.state.zones.zone_of(object);
+        if object.slot() >= self.state.cards.len() {
+            self.transients_checked = false;
+        }
         if from_zone == Some(ZoneType::Library) {
             self.forget_library_appearance(self.state.objects[object.slot()].owner, object);
         }
@@ -1410,6 +1420,7 @@ impl Deref for TrackedState {
 
 impl DerefMut for TrackedState {
     fn deref_mut(&mut self) -> &mut GameState {
+        self.transients_checked = false;
         self.revisions.characteristics += 1;
         self.revisions.mana_pools += 1;
         self.revisions.tapped += 1;
