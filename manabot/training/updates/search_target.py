@@ -1,0 +1,194 @@
+"""Distill a search improvement from per-world scores, not from its acting policy."""
+
+from collections.abc import Sequence
+from contextlib import nullcontext
+from dataclasses import dataclass
+
+import numpy as np
+from pydantic import BaseModel, ConfigDict, Field
+import torch
+from torch import Tensor
+
+from manabot.backends.torch import rl
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.compile import eager_forward
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.policy import ActorCritic
+from manabot.policy.inference import InferenceLayout
+from manabot.policy.prepare import reference_distribution
+import managym
+from managym.search import FloatArray, regularized_update
+
+
+class SearchTargetLearning(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    target_beta: float = Field(default=0.1, gt=0)
+    outcome_blend: float = Field(default=0.5, ge=0, le=1)
+    value_coef: float = Field(default=0.5, ge=0)
+    logit_z_loss: float = Field(default=1e-4, ge=0)
+    tau: float = Field(default=0.01, ge=0)
+    epochs: int = Field(default=2, ge=1)
+
+
+@dataclass(frozen=True)
+class SearchTarget:
+    """A compact observation row and scores [worlds, searched actions]."""
+
+    observation: tuple[managym.ObservationBatch, int]
+    viewer: int
+    prior: FloatArray  # full legal support before pruning
+    actions: list[int]  # original offer indices, one per score column
+    values: FloatArray
+    played_action: int
+    outcome: int | None = None
+
+
+def search_policy(
+    prior: FloatArray, actions: list[int], q: FloatArray, *, alpha: float, beta: float
+) -> FloatArray:
+    """Return probabilities in score-column order.
+
+    A uniform magnet on the original legal support or on the retained support
+    differs by a constant in the objective, so only retained columns are needed.
+    """
+    base = prior[actions]
+    base /= base.sum()
+    return regularized_update(
+        base, q, np.full_like(base, 1 / len(base)), alpha=alpha, beta=beta
+    )
+
+
+def cross_fitted_value(
+    prior: FloatArray,
+    actions: list[int],
+    scores: FloatArray,
+    *,
+    alpha: float,
+    beta: float,
+) -> float:
+    """Score the distribution from one world half on the other half's Q."""
+    a, b = (half.mean(axis=0) for half in np.array_split(scores, 2))
+    pa = search_policy(prior, actions, a, alpha=alpha, beta=beta)
+    pb = search_policy(prior, actions, b, alpha=alpha, beta=beta)
+    return float((pa @ b + pb @ a) / 2)
+
+
+def search_target_loss(
+    logits: Tensor,
+    value: Tensor,
+    valid: Tensor,
+    policy_target: Tensor,
+    value_target: Tensor | None,
+    reference: Tensor | None,
+    learning: SearchTargetLearning,
+) -> tuple[Tensor, Tensor, Tensor]:
+    """Return loss, cross-entropy and MSE over the minibatch (all float32)."""
+    logs, partition = rl.policy_logs_and_partition(logits.float(), valid)
+    rl.require_finite("nonfinite_search_critic", value=value)
+    cross_entropy = -(policy_target * logs.masked_fill(~valid, 0)).sum(-1).mean()
+    loss = cross_entropy + learning.logit_z_loss * partition.square().mean()
+    if reference is not None:
+        loss = (
+            loss
+            + learning.tau
+            * rl.reverse_kl(logs, rl.reference_logs(reference, valid), valid).mean()
+        )
+    # Leave the critic disconnected, not just multiplied by zero. Adam can
+    # move parameters with zero gradients via momentum from earlier RL steps.
+    if value_target is None:
+        value_loss = logits.new_zeros((), dtype=torch.float32)
+    else:
+        value_loss = (value.float() - value_target).square().mean()
+        loss = loss + learning.value_coef * value_loss
+    return loss, cross_entropy, value_loss
+
+
+def update_search_target_iteration(
+    learner: Learner[ActorCritic],
+    targets: Sequence[SearchTarget],
+    learning: SearchTargetLearning,
+    rng: np.random.Generator,
+    *,
+    alpha: float,
+    learning_rate: float,
+    max_grad_norm: float,
+    minibatch_rows: int,
+    layout: InferenceLayout | None,
+) -> dict[str, float | int]:
+    """Derive detached targets once, then step Adam over shuffled minibatches."""
+    capacity = targets[0].observation[0].layout.limits.actions
+    policy = np.zeros((len(targets), capacity), dtype=np.float32)
+    value = np.empty(len(targets), dtype=np.float32) if learning.value_coef else None
+    beta = learning.target_beta
+    for row, target in enumerate(targets):
+        policy[row, target.actions] = search_policy(
+            target.prior,
+            target.actions,
+            target.values.mean(axis=0),
+            alpha=alpha,
+            beta=beta,
+        )
+        if value is not None:
+            if target.outcome is None:
+                raise ValueError("search targets require a completed game")
+            search_value = cross_fitted_value(
+                target.prior, target.actions, target.values, alpha=alpha, beta=beta
+            )
+            value[row] = (
+                1 - learning.outcome_blend
+            ) * search_value + learning.outcome_blend * target.outcome
+
+    totals = np.zeros(4, dtype=np.float64)
+    steps = 0
+    device = learner.device
+    for _ in range(learning.epochs):
+        order = rng.permutation(len(targets))
+        for start in range(0, len(targets), minibatch_rows):
+            indices = order[start : start + minibatch_rows]
+            rows = [targets[row].observation for row in indices]
+            batch = rows[0][0].gather(rows)
+            prepared = on_device(learner.agent.prepare(batch, layout=layout), device)
+            reference = (
+                torch.from_numpy(
+                    reference_distribution(batch, "action_type_uniform")
+                ).to(device)
+                if learning.tau
+                else None
+            )
+            policy_target = torch.from_numpy(policy[indices]).to(device)
+            value_target = (
+                torch.from_numpy(value[indices]).to(device)
+                if value is not None
+                else None
+            )
+            with (
+                eager_forward() if len(indices) == 1 else nullcontext(),
+                learner.forward_precision(),
+            ):
+                logits, scores = learner.agent(prepared)
+            loss, ce, mse = search_target_loss(
+                logits,
+                scores,
+                prepared.legal,
+                policy_target,
+                value_target,
+                reference,
+                learning,
+            )
+            norm = learner.step(loss, max_grad_norm, learning_rate=learning_rate)
+            totals += torch.stack(
+                [loss.detach(), ce.detach(), mse.detach(), norm]
+            ).tolist()
+            steps += 1
+    return {
+        **dict(
+            zip(
+                ("loss", "policy_ce", "value_mse", "gradient_norm"),
+                totals / steps,
+                strict=True,
+            )
+        ),
+        "optimizer_steps": steps,
+        "optimizer_exposures": len(targets) * learning.epochs,
+    }

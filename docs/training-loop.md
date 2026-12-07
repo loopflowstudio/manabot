@@ -705,9 +705,9 @@ when `updates` is reached first) and publishes the final checkpoint.
   completion play, and learning time, excluding setup and checkpoint I/O;
   cumulative wall seconds are logged beside it (`coordinates/wall_seconds`) so
   equal-compute studies can verify wall-to-active parity across arms.
-- **Equal thread allotment:** keep `rollout_values(threads=)` and stepping
-  threads matched to `pure-rl`'s `workers * threads` when comparing arms on the
-  same hardware slot.
+- **Equal thread allotment:** live play and search use the same native thread
+  budget as `pure-rl` (`SelfPlay.workers`). `SelfPlay.threads` sets Torch's
+  thread count separately.
 - **Fallbacks and errors:** a per-root `InfeasibleHypothesis`,
   `SamplingExhausted`, `AgentError`, or `SearchError` during determinization or
   world sampling falls back to the raw policy action, omits that root from the

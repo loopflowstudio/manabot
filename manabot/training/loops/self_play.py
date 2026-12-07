@@ -17,6 +17,7 @@ from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from functools import partial
+import math
 import os
 from pathlib import Path
 import random
@@ -26,7 +27,7 @@ from typing import Annotated, Any, Literal, Protocol
 from urllib.parse import quote
 from uuid import uuid4
 
-from etude.records import Clock
+from etude.records import RUNNING_HOURS, Clock
 from etude.train.records import Time
 from etude.train.state import RestoredState, SavedState, read_state
 from etude.train.tracking import TrainingRun
@@ -1397,6 +1398,7 @@ def self_play(
     run: TrainingRun,
     *,
     updates: int,
+    max_training_seconds: float | None = None,
     kind: str | None = None,
     recipe: str | None = None,
     snapshot_vector: SnapshotVector | SnapshotVectorFactory | None = None,
@@ -1404,7 +1406,7 @@ def self_play(
     snapshot_scorer: SnapshotScorer | None = None,
     capture_predicate: CapturePredicate | None = None,
 ) -> Path:
-    """Train to the target. A supplied bank seeds a fresh run.
+    """Train to the update target or active-time limit. A bank seeds a fresh run.
 
     Resume uses the saved roots and scheduler with the supplied runtime scorer.
     The collector releases cached handles before closing its vector.
@@ -1413,6 +1415,10 @@ def self_play(
     runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
+    if max_training_seconds is not None and (
+        not math.isfinite(max_training_seconds) or max_training_seconds <= 0
+    ):
+        raise ValueError("max_training_seconds must be positive and finite")
     declaration = run.files.run_file()
     address = declaration.id if declaration is not None else None
     admission = training_admission(record_directory(run.out, address))
@@ -1580,6 +1586,11 @@ def self_play(
                     deck_hypothesis_fit.save_trainer_state(belief_trainer, folder)
 
             run.save(export=export)
+            if (
+                max_training_seconds is not None
+                and counts.training_seconds >= max_training_seconds
+            ):
+                return publish_milestone()
             first_update = counts.updates + 1
             for update in run.steps("updates", to=updates):
                 row = step(
@@ -1608,6 +1619,7 @@ def self_play(
                     row["run/kind"] = kind
                 if recipe is not None:
                     row["run/recipe"] = recipe
+                row["coordinates/wall_seconds"] = 3600 * run.at(RUNNING_HOURS)
                 run.log(row, **clocks(counts))
                 log_corpus_outcomes(run, collector, **clocks(counts))
                 if (schedule := settings.deck_schedule) is not None:
@@ -1618,6 +1630,11 @@ def self_play(
                 run.save()
                 if is_checkpoint(settings, update):
                     publish_milestone()
+                if (
+                    max_training_seconds is not None
+                    and counts.training_seconds >= max_training_seconds
+                ):
+                    break
                 if (
                     settings.learner_transitions is not None
                     and counts.learner_transitions >= settings.learner_transitions
