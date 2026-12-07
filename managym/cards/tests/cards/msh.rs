@@ -8531,3 +8531,53 @@ fn multiversal_incursion_copies_each_nontoken_creature_without_legendary() {
         "the nonlegendary copy survives the legend rule"
     );
 }
+
+#[test]
+fn fin_fang_foom_copies_a_spell_that_targets_an_artifact_and_grows() {
+    use crate::support::{game::five_color_setup, inspect::zone_of, play::cast};
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Fin Fang Foom", "Disenchant", "Glider Staff", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let foom = s.force_permanent_on_battlefield(0, "Fin Fang Foom");
+    let staff = s.force_permanent_on_battlefield(1, "Glider Staff");
+    let staff_card = crate::support::inspect::card_of(&s, staff);
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(staff)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, staff_card), Some(ZoneType::Graveyard));
+    let c = s.game().characteristics(foom);
+    assert_eq!((c.power, c.toughness), (5, 7), "two +1/+1 counters");
+}
+
+#[test]
+fn fin_fang_foom_ignores_a_spell_that_targets_neither_artifact_nor_land() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Fin Fang Foom", "Lightning Bolt", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let foom = s.force_permanent_on_battlefield(0, "Fin Fang Foom");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(foom);
+    assert_eq!((c.power, c.toughness), (3, 5));
+}
+
+#[test]
+fn hellcat_returns_once_with_a_counter_no_abilities_and_haste() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Hellcat, Undying Vigilante", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let cat = s.force_permanent_on_battlefield(0, "Hellcat, Undying Vigilante");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(cat)));
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Hellcat, Undying Vigilante");
+    assert_eq!(back.len(), 1, "returned to the battlefield");
+    let c = s.game().characteristics(back[0]);
+    assert_eq!((c.power, c.toughness), (3, 3), "+1/+1 counter");
+    assert!(c.keywords.has(Keyword::Haste));
+    assert!(s.game().characteristics(back[0]).triggered_abilities.is_empty(), "lost her return ability");
+}

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, CastFrom, CastWindow, AttackedKind, CompareOp, Condition,
-        CopyTargets, Effect, EffectValue, Except, LibraryEnd, Modes, TriggerProgram, ObjectClause, ObjectProperty,
+        CopyTargets, Effect, EffectValue, EntryCounters, Except, LibraryEnd, Modes, TriggerProgram, ObjectClause, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
         WhenKicked, Whose,
@@ -6252,6 +6252,8 @@ fn composing_cards() -> Vec<CardDefinition> {
         origin_of_the_avengers(),
         rick_jones(),
         crimson_operative(),
+        fin_fang_foom(),
+        hellcat_undying_vigilante(),
         hex_magic(),
         i_am_iron_man(),
         multiversal_incursion(),
@@ -6949,6 +6951,87 @@ fn photon_blast_barrage() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn fin_fang_foom() -> CardDefinition {
+    legendary_creature(
+        "msh.fin_fang_foom",
+        "7777fac1-7bf5-4454-960d-26ec3183e392",
+        "Fin Fang Foom",
+        "{2}{R}{R}",
+        &["Alien", "Dragon", "Villain"],
+        (3, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::instant_or_sorcery(),
+                    nth: None,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::matching(
+                            Actor::AnyPlayer,
+                            CardPredicate {
+                                any_of: vec![
+                                    CardPredicate::card_type(CardType::Artifact),
+                                    CardPredicate::card_type(CardType::Land),
+                                ],
+                                ..Default::default()
+                            },
+                            false,
+                        )),
+                    },
+                    owner: Actor::AnyPlayer,
+                },
+                program: vec![
+                    Effect::CopyTriggeringObject,
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
+                ]
+                .into(),
+            }],
+            text_box: "Flying\nWhenever you cast an instant or sorcery spell that targets an artifact or land, copy that spell. You may choose new targets for the copy. Put two +1/+1 counters on Fin Fang Foom.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hellcat_undying_vigilante() -> CardDefinition {
+    legendary_creature(
+        "msh.hellcat_undying_vigilante",
+        "d7922c5f-d6ee-4b62-a537-3be5aa280e10",
+        "Hellcat, Undying Vigilante",
+        "{G}{G}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                program: vec![
+                    Effect::return_to_owner(
+                        ObjectSelector::This,
+                        false,
+                        Some(EntryCounters {
+                            kind: CounterKind::PlusOnePlusOne,
+                            count: 1.into(),
+                        }),
+                    ),
+                    Effect::indefinitely(ObjectSelector::Moved, Modification::LoseAllAbilities),
+                    Effect::indefinitely(
+                        ObjectSelector::Moved,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Haste\nWhen Hellcat dies, return her to the battlefield under her owner's control with a +1/+1 counter on her. She loses all abilities and gains haste.".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn crimson_operative() -> CardDefinition {
