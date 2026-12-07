@@ -153,8 +153,8 @@ impl Game {
 
     /// The definition `viewer` may learn for a battlefield permanent: what
     /// `observed_source_definition` publishes, plus the printing behind a
-    /// face-down permanent when the viewer may look at it (CR 708.5), while
-    /// turning it face up shows it, or after the game ends (CR 708.9).
+    /// face-down permanent for a viewer who may look at it (CR 708.5) or
+    /// while turning it face up shows it.
     pub(crate) fn observed_permanent_definition(
         &self,
         viewer: PlayerId,
@@ -163,9 +163,6 @@ impl Game {
         let object = &self.state[permanent.object];
         if !object.is_face_down() {
             return self.observed_source_definition(permanent.object);
-        }
-        if self.is_game_over() {
-            return object.retained_base().0.catalog_id();
         }
         // Announcing the special action shows the creature and its cost
         // before the controller chooses which mana to spend.

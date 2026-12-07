@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 import torch
 
-from experiments import search_ladder
+from experiments import search_ladder, search_u1868_meta
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as EngineMatch
 from manabot.eval import search_benchmark as search
@@ -820,6 +820,174 @@ def stored_result(
             ],
         },
         execution={"inference": inference, "search": execution or {}},
+    )
+
+
+def test_u1868_readers_pool_greedy_deals_without_split_world_evidence(tmp_path: Path):
+    from etude.eval.tournament import evaluating
+
+    for population, wins in (("tla", 3), ("fdn", 1)):
+        job = search_u1868_meta.jobs_for(
+            population,
+            "beta",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )[-1]
+        result = stored_result(
+            0.03, execution={"placement": "local", "threads": 1}, wins=wins
+        )
+        for row in result.tables["search_decisions"]:
+            row.update(
+                offer_id="fixture",
+                revision=row["seat"],
+                turn_phase="early",
+                decision_kind="main_sequencing",
+                turn_number=1,
+                retained_offers=2,
+                skipped=False,
+                action=0,
+                raw_action=1,
+                greedy_action=0,
+                seed="1",
+            )
+        with evaluating(
+            job.tournament,
+            experiment=search_u1868_meta.EXPERIMENT,
+            directory=tmp_path,
+            run=population,
+        ) as held:
+            held.store(held.matches[0], result)
+
+    records = search_u1868_meta.read_runs(tmp_path, ("tla", "fdn"), evidence=True)
+    assert all(len(record.decisions) == 4 for record in records)
+    assert all(
+        row["evidence"] is None
+        for record in records
+        for rows in record.decisions.values()
+        for row in rows
+    )
+    summary = search_u1868_meta.summarize(records)
+    assert "| TLA + FDN | beta-greedy | raw | 50.0%" in summary
+    assert "2/2 deals preliminary" in summary
+
+
+def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatch):
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    arms = {
+        comparison.label: comparison.arm
+        for comparison in search_u1868_meta.comparisons("allocation")
+    }
+    assert arms["end-of-turn"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 48,
+        "turns": 1,
+    }
+    assert arms["full-turn-cycle"].params == {
+        "beta": 0.05,
+        "worlds": 32,
+        "depth": 64,
+        "turns": 2,
+    }
+    environment = Environment(name="allocation", files="0" * 64)
+
+    def record(label, score, seconds):
+        return search_u1868_meta.SearchEvidence(
+            "fdn",
+            search.SearchRun(
+                name=label,
+                pass_id=f"allocation-{label}",
+                candidate=arms[label],
+                opponent=search.RAW,
+                checkpoint=search_u1868_meta.U1868_CHECKPOINT,
+                environment=environment,
+                deals=(search.DealResult(seed=1, score=score, times=(seconds, ())),),
+            ),
+            {},
+            {},
+        )
+
+    summary = search_u1868_meta.summarize(
+        [
+            record("end-of-turn", 0.75, (0.1, 0.3)),
+            record("worlds32", 0.5, (0.2, 0.6)),
+            record("depth24", 1, (0.3,)),
+        ]
+    )
+    row = next(
+        line for line in summary.splitlines() if "| allocation-end-of-turn |" in line
+    )
+    assert " | 75.0%" in row
+    assert " | +25.0%" in row
+    assert " | -25.0%" in row
+    assert row.endswith(" | 0.2000 / 0.2900 | 0.50× / 0.50× |")
+
+
+def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(
+    tmp_path, monkeypatch
+):
+    from etude.eval.tournament import evaluating
+
+    monkeypatch.setenv("MANABOT_SEARCH_BETA", "0.05")
+    run_ids = []
+    for population in search_u1868_meta.POPULATIONS:
+        jobs = search_u1868_meta.jobs_for(
+            population,
+            "horizons",
+            search.SearchDeployment(
+                population, search_u1868_meta.U1868_CHECKPOINT, "float32", "cpu"
+            ),
+            positions=search_u1868_meta.SCREEN[population][:1],
+        )
+        duels = set()
+        for job in jobs:
+            run = job.tournament.name
+            run_ids.append(run)
+            with evaluating(
+                job.tournament,
+                experiment=search_u1868_meta.EXPERIMENT,
+                directory=tmp_path,
+                run=run,
+            ) as held:
+                (match,) = held.matches
+                horizon, fixed = (
+                    search.SearchArm.model_validate(player.config)
+                    for player in match.players
+                )
+                assert fixed.algorithm == horizon.algorithm == "flat_mirror"
+                assert fixed.params == {
+                    "beta": 0.05,
+                    "worlds": 32,
+                    "depth": fixed.params["depth"],
+                }
+                assert horizon.params["worlds"] == 32
+                assert horizon.params["beta"] == 0.05
+                assert (
+                    horizon.params["depth"] == {1: 48, 2: 64}[horizon.params["turns"]]
+                )
+                duels.add((horizon.params["turns"], fixed.params["depth"]))
+                held.store(
+                    match,
+                    stored_result(
+                        0.2, execution={"placement": "local", "threads": 1}, wins=3
+                    ),
+                )
+        assert len(jobs) == 4
+        assert duels == {(1, 12), (1, 24), (2, 12), (2, 24)}
+
+    assert len(set(run_ids)) == 8
+    summary = search_u1868_meta.summarize(
+        search_u1868_meta.read_runs(tmp_path, run_ids, evidence=False)
+    )
+    assert (
+        "| TLA + FDN | horizons-end-of-turn-vs-depth12 | flat mirror depth 12 | 75.0%"
+        in summary
+    )
+    assert (
+        "| TLA + FDN | horizons-full-turn-cycle-vs-depth24 | flat mirror depth 24 | 75.0%"
+        in summary
     )
 
 
