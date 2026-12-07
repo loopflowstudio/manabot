@@ -867,13 +867,13 @@ def test_u1868_readers_pool_greedy_deals_without_split_world_evidence(tmp_path: 
             held.store(held.matches[0], result)
 
     records = search_u1868_meta.read_runs(tmp_path, ("tla", "fdn"), evidence=True)
-    assert all(len(record.decisions) == 4 for record in records)
-    assert all(
-        row["evidence"] is None
-        for record in records
-        for rows in record.decisions.values()
-        for row in rows
-    )
+    for record in records:
+        wins = 3 if record.population == "tla" else 1
+        assert len(record.legs) == 4
+        for (_, game), leg in record.legs.items():
+            assert leg.score == float(game < wins)
+            assert [row["seat"] for row in leg.decisions] == [0, 1]
+            assert all(row["evidence"] is None for row in leg.decisions)
     summary = search_u1868_meta.summarize(records)
     assert "| TLA + FDN | beta-greedy | raw | 50.0%" in summary
     assert "2/2 deals preliminary" in summary
@@ -911,8 +911,6 @@ def test_u1868_allocation_summary_pairs_turn_cutoffs_with_fixed_depth(monkeypatc
                 environment=environment,
                 deals=(search.DealResult(seed=1, score=score, times=(seconds, ())),),
             ),
-            {},
-            {},
         )
 
     summary = search_u1868_meta.summarize(
@@ -964,8 +962,6 @@ def test_u1868_gate_summary_uses_matching_strength_and_verified_timing(monkeypat
                 environment=environment,
                 deals=deals,
             ),
-            {},
-            {},
         )
 
     gate = record(
@@ -1011,8 +1007,6 @@ def test_u1868_pairs_heuristic_anchors_by_code_digest_across_declaration_commits
             environment=Environment(name="confirm", files="c" * 64),
             deals=(),
         ),
-        {},
-        {},
     )
     opponent = raw.run.opponent
     assert isinstance(opponent, Code)
@@ -1047,15 +1041,13 @@ def test_u1868_retry_fills_missing_deals_from_its_own_delivery():
             environment=Environment(name="confirm", files="a" * 64),
             deals=(complete, missing),
         ),
-        {(1, 0): [{"action": 1}]},
-        {(1, 0): 1.0},
+        {(1, 0): search_u1868_meta.LegEvidence(1.0, [{"action": 1}])},
     )
     delivered = search.DealResult(seed=2, run="retry", score=0.5)
     retry = replace(
         first,
         run=replace(first.run, deals=(delivered,)),
-        decisions={(2, 0): [{"action": 2}]},
-        scores={(2, 0): 0.0},
+        legs={(2, 0): search_u1868_meta.LegEvidence(0.0, [{"action": 2}])},
     )
 
     (merged,) = search_u1868_meta.merge_retries((first, retry))
@@ -1063,8 +1055,7 @@ def test_u1868_retry_fills_missing_deals_from_its_own_delivery():
         complete,
         replace(delivered, original_failure="no delivery"),
     )
-    assert merged.decisions == first.decisions | retry.decisions
-    assert merged.scores == first.scores | retry.scores
+    assert merged.legs == first.legs | retry.legs
 
 
 def test_u1868_horizons_play_both_fixed_depths_and_report_the_duel(

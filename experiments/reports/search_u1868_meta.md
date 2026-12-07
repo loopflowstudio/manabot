@@ -276,70 +276,32 @@ choices more consequential. This comparison shares the USD 20 study cap.
 
 ## Run notes
 
-- The beta screen reserves six slots per population. RunPod reported no L40S
-  capacity on December 7, 2026. Etude quoted USD 6.05 for a six-slot Blackwell
-  pack with two hours and startup allowance. The six shards each reserve up to
-  USD 1.05 on Blackwell, for up to USD 12.60 across both populations. Later
-  waves are budgeted from settled launcher spend under the USD 20 cap.
-- Both packs used eager CUDA bf16, one evaluator worker and one native search
-  thread per shard, with scoring revision `dfa6e29340`. TLA launch
-  `7b27def423df` covered deals `380..395`. FDN launch `7192dd93bfd3` covered
-  deals `200..215`. All 192 arm-deals delivered 768 replay-verified legs with
-  zero truncations. Offline attribution reproduced every stored search choice
-  at its played beta across 21,389 searched roots. Etude reported approximately
-  USD 1.70 for the completed screen, with both rentals released.
-- On December 7, hosted Etude quoted USD 2.45 for a six-shard L40S allocation
-  pack. The provisioner had last run at 23:02 UTC on December 6. All 12
-  queued shards for revision `c711596668` were canceled at zero attempts and
-  USD 0.00. The hosted ceiling was USD 18.25, reserving room for the beta
-  screen under the USD 20 study cap.
-- On December 7 the mini-heart controller showed USD 1.68 committed
-  against the USD 20 study cap and parsed all 16 allocation requests from revision
-  `dcc5e4d57d`. The source archive retained the 0.7.0 worker lock, and
-  the controller preserved the exact placement of all 12 completed beta
-  shards by run and attempt. RunPod reported no available machines for
-  either eight-shard Blackwell pack or a six-shard L40S fallback. Both
-  Blackwell packs have a combined cap of USD 16.80. The preflight ended
-  with zero submissions and zero new spend.
-- Later on December 7, mini-heart quoted both eight-shard Blackwell packs at
-  USD 6.05 each before admission. It admitted TLA from `a959e53cb7`, which
-  carries the same evaluation code and worker lock as `dcc5e4d57d`. All
-  eight shards started on `rp-pro6000-s8-8b858b74537c`, and the 0.7.0 reader
-  resolved all eight run and attempt pairs to `rp-pro6000-s8`. The controller
-  refused the FDN re-quote while TLA held the template's single rental.
-- TLA delivered 512/512 replay-verified legs with zero failures or truncations.
-  Etude confirmed rental release and reported an estimated USD 1.91 for the
-  finished pack. The controller showed approximately USD 3.60 committed for
-  the study before quoting FDN again at USD 6.05. FDN started on
-  `rp-pro6000-s8-d4bb18e1cd0e` from `bd91470caa`, with an identical scoring
-  tree and worker lock. The 0.7.0 reader resolved placement for all eight FDN
-  run and attempt pairs.
-- FDN also delivered 512/512 replay-verified legs with zero failures or
-  truncations. Etude confirmed rental release and reported an estimated
-  USD 1.86 for the finished pack. After both releases, Etude showed USD 5.46
-  estimated for the study to date, with zero reserved of the USD 20 cap.
-- The direct horizon duels used frozen revision `b40fdc55bb` on a shared
-  Blackwell at a USD 6.05 quote. All 512 legs replay-verified with zero
-  truncations. Etude confirmed rental release.
-- The six core confirmation shards used the same scoring revision on L40S
-  at a USD 2.45 quote. All 768 legs replay-verified with zero truncations.
-  After both rentals released, Etude showed an estimated USD 9.05 for the
-  study with zero reserved. RunPod reported no L40S capacity for the next
-  pack at admission. No control shard started.
-- The five selective gates and their all-search references used one shared
-  Blackwell with scoring revision `b40fdc55bb`. All 1,152 legs replay-verified.
-  Etude confirmed rental release.
-- The fresh controls used the same scoring revision on L40S. Warm greedy
-  runs replaced two cold attempts that reached their elapsed limits.
-  The TLA β = 0.02 attempts retained 22 and 27 verified deals. Their
-  same-rental retries filled the remaining 10 and five deals. All
-  1,280 legs in the final native-v4 panel replay-verified.
-- The 96-rollout TLA head-to-head attempt retained 23 valid deals. A follow-up
-  L40S delivery filled the nine missing deals. All 1,024 legs in the final
-  panel against sampled u1868 replay-verified.
-- The mana-gate native-v4 confirmation replay-verified all 256 legs on the
-  follow-up L40S. Etude confirmed all rentals were deleted and estimated
-  USD 11.76 for the study, with zero reserved against the USD 20 cap.
+Etude estimated **USD 11.76** against the USD 20 cap on December 7, 2026.
+All rentals were released, with zero spend reserved. All scoring used rented
+GPUs with eager CUDA bf16, one evaluator worker and one search thread per shard.
+
+| Stage | GPU | Replay-verified legs | Scoring revision |
+| --- | --- | ---: | --- |
+| Beta | Blackwell | 768 | `dfa6e29340` |
+| Allocation | Blackwell | 512 per set | TLA `a959e53cb7`, FDN `bd91470caa` (identical scoring code and worker lock) |
+| Direct horizon duels | Blackwell | 512 | `b40fdc55bb` from here onward |
+| Core confirmation | L40S | 768 | |
+| Selective gates and all-search references | Shared Blackwell | 1,152 | |
+| Completed fresh panels, including core arms | L40S | 1,280 vs native-v4, 1,024 vs sampled u1868 | |
+| Mana gate against native-v4 | Follow-up L40S | 256 | |
+
+The beta launches `7b27def423df` (TLA 380–395) and `7192dd93bfd3`
+(FDN 200–215) reproduced all 21,389 searched choices in offline replay.
+Hosted allocation requests at `c711596668` had zero attempts after the
+provisioner stalled. Mini-heart checked the 0.7.0 worker lock at `dcc5e4d57d`
+and admitted the two allocation packs sequentially on
+`rp-pro6000-s8-8b858b74537c` and `rp-pro6000-s8-d4bb18e1cd0e`.
+
+On L40S, warm greedy runs replaced two expired cold attempts. TLA retries
+against native-v4 filled 10 missing deals for the 96-rollout arm and five
+for the 32-world arm. A follow-up rental filled the nine missing TLA deals
+for 96 rollouts against sampled u1868. The tables below include both the
+original and retry IDs for those panels.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |

@@ -943,85 +943,40 @@ and the execution actually reported by the worker.
 
 ### Decision-bucket attribution and selective search
 
-Use fixed per-offer worlds (`params={"worlds": 32}`), selective decision-bucket
-gates (`params={"gate": "..."}`), and the greedy sharpening control
-(`SearchArm(algorithm="raw", params={"greedy": True})`) to separate search lift
-from rollout starvation and policy sharpening, then attribute lift across
-`turn_phase × decision_kind` buckets offline from stored root evidence:
+Use `END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` for the u1868
+reference. It searches 32 worlds per retained offer at β = 0.05. Each branch
+stops at game end, at the first decision after the native turn advances, or
+at 48 plies. At a nonterminal cutoff the critic supplies the value from the
+root viewer's perspective.
 
-```python
-from manabot.eval.search_benchmark import SearchArm
+Each root records its decision kind and turn phase. Phase uses the full-turn
+number `(turn_number + 1) // 2`, with mulligan at zero, early at T1–3, mid at
+T4–6, and late at T7+. Decision kinds are `combat`, `stack_response`,
+`main_sequencing`, `targeting_modes`, `mana_payment`, and `mulligan_other`.
+Set `SearchArm.params["gate"]` to `all` (default), `combat_and_stack`,
+`t4_plus`, `contested_or_wide`, `no_mana_payment`, or `main_sequencing_only`.
+The chooser checks the bucket before drawing worlds. Outside the gate it
+samples the raw prior with the decision seed and records `gate-skip`.
+Give each scheduled variant a distinct `pass_id` to keep tournament and
+shard names unique.
 
-RAW_GREEDY = SearchArm(algorithm="raw", params={"greedy": True})
-FLAT_W32 = SearchArm(
-    algorithm="flat_mirror",
-    params={"worlds": 32, "beta": 0.05, "depth": 12},
-)
-COMBAT_AND_STACK = SearchArm(
-    algorithm="flat_mirror",
-    params={"worlds": 32, "beta": 0.05, "depth": 12, "gate": "combat_and_stack"},
-)
-```
+Flat search records the full prior, retained action indices, mean Q on even
+and odd worlds, terminal fraction, and mean native turn at live leaves.
+Skipped decisions have an empty evidence cell. The `attribute` reader uses
+that evidence and the decision seed to replay each β. Its columns measure
 
-Pass a distinct `pass_id` per arm when scheduling multiple `flat_mirror`
-variants in one stage so tournament names and `MANABOT_SEARCH_SHARD` slots stay
-unique. To run an end-to-end local check or slice stored Etude deliveries by
-decision bucket and replay `beta` values offline:
+- **Override** against the raw draw and against the prior argmax.
+- **Held-out Q lift** of the even-world choice over the raw draw, both scored
+  on odd worlds. The root count includes only draws with both Q estimates.
+- **Agreement** between the even- and odd-world choices under the same draw.
+- **Horizon** in elapsed full turns at nonterminal leaves, alongside terminal
+  fraction and mean leaf plies by starting phase.
+- **Win flips** grouped by the first differing action on paired native-v4
+  legs. The overlapping selective gates measure the effect of actually
+  switching search off outside each gate.
 
-```bash
-uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population tla --deals 1
-uv run --extra evaluation python -m experiments.search_u1868_meta smoke --population fdn --deals 1
-uv run --extra artifacts --extra evaluation python -m experiments.search_u1868_meta attribute \
-  --input r2://manabot/jobs/search_u1868_meta --run <held-run>
-```
-
-`smoke` plays four replay-verified legs on a local CPU fixture and prints the
-per-bucket attribution table; `attribute` reads stored `search_decisions` rows
-from completed Etude runs without replaying games:
-
-```text
-phase  kind             n  skip%  time%  ovr%  argmax%  q_lift  agree  horizon_t  flips(+/-)
-early  combat          18  22.2%  14.1%  14.3%   14.3%  +0.021  0.71       2.4     +2 / -1
-mid    stack_response  11  18.2%  16.8%  22.2%   11.1%  +0.048  0.64       2.1     +3 / -0
-mid    mana_payment    24  79.2%   3.4%   0.0%    0.0%  +0.001  0.96       1.8     +0 / -0
-```
-
-- **Turn-boundary rollouts.** Use `manabot.eval.search_benchmark.END_OF_TURN_SEARCH`
-  as the u1868 benchmark reference. It uses β = 0.05, 32 worlds per retained
-  offer, one native turn advance and a 48-ply cap. The allocation screen also
-  tested a two-turn variant with a 64-ply cap. Each branch stops at the
-  first decision with native turn number at least the root turn plus `turns`,
-  at game end, or at the ply cap. Nonterminal leaves use the signed critic
-  value at that decision. `attribute` shows the mean of each searched root's
-  leaf plies by starting turn phase. The `horizons` wave plays each cutoff
-  directly against fixed depths 12 and 24 on the same screen deals.
-- **Decision buckets (`manabot/sim/search/decision_bucket.py`):** every root is
-  classified into `turn_phase ∈ {mulligan, early (T1–3), mid (T4–6), late (T7+)}`
-  (`full_turn = (turn_number + 1) // 2`, `0` for mulligan) and
-  `decision_kind ∈ {combat, stack_response, main_sequencing, targeting_modes, mana_payment, mulligan_other}`
-  matching `managym/src/agent/heuristic/prompt.rs`.
-- **Named selective gates:** `all`, `combat_and_stack`, `t4_plus`,
-  `contested_or_wide`, `no_mana_payment`, and `main_sequencing_only`. A gate
-  predicate runs on `ctx.bucket` before drawing worlds; when gated off,
-  `flat_mirror` returns `sample_search_target(ctx.prior, seed=ctx.seed)` with
-  `reason="gate-skip"` and `skipped=True` (matching `raw` rather than argmax
-  sharpening). Selective gates overlap, so their individual win-rate lifts do
-  not add up.
-- **Held-out metrics and offline `beta` replay:** searched roots record
-  `RootEvidence` (`actions`, `prior`, `q_even`, `q_odd`, `terminal_frac`,
-  `leaf_turns`) as a JSON column plus the decision `seed`. `prior` spans the
-  full legal policy prefix and the Q arrays follow `actions`, the retained
-  indices. Skipped roots have an empty evidence cell.
-  `attribute` computes held-out split-half `q_lift` by scoring the even-world
-  choice and the common raw draw on odd worlds. It reports the number of roots
-  where both estimates are available. Agreement is the fraction of even- and
-  odd-world choices that agree under the same draw. Effective horizon measures
-  elapsed full turns over nonterminal leaves, alongside the terminal
-  fraction. The table includes common-draw override rate
-  (`a_search != sample_search_target(prior, seed)` beside `!= argmax(prior)`),
-  first-divergence win flips on paired `native-v4` legs (descriptive only —
-  causal lift claims come from matched-deal selective-gate ablations), and exact
-  offline `beta` counterfactuals from the stored evidence.
+For CPU fixture commands and held-run examples, see the
+[experiment guide](../experiments/README.md#strong-policy-search-meta-sweep-and-attribution).
 
 ### Contract, calibration, and deal panels
 
