@@ -37,7 +37,12 @@ from manabot.eval.forge.seats import (
     checkpoint_seat,
     summarize_search,
 )
-from manabot.eval.forge.translate import Agreement, DecisionMetrics, translate
+from manabot.eval.forge.translate import (
+    Agreement,
+    DecisionMetrics,
+    PositionLoss,
+    translate,
+)
 from manabot.eval.probe_decks import FDN_POOLS, TLA_POOLS
 from manabot.eval.results import bootstrap_mean_interval
 from manabot.infra.confidence import wilson_interval
@@ -185,7 +190,7 @@ def play_forge(
                 setup = policy.setup(request, control=False)
                 metrics = DecisionMetrics()
                 search: list[TimedChoice] = []
-                choose_native = policy.open_game(rebuilt=True, rows=search)
+                choose_native = policy.open_game(rows=search)
                 rng = random.Random(seed % 2**64)
                 samples = random.Random(f"policy:{seed}")
                 game_deadline = perf_counter() + request.game_timeout_seconds
@@ -194,9 +199,13 @@ def play_forge(
                     # One socket prompt can expand to many native sub-decisions.
                     deadline = min(game_deadline, perf_counter() + SEARCH_SECONDS)
 
-                    def choose(env: Env, obs: Observation) -> int:
+                    def choose(env: Env, obs: Observation, loss: PositionLoss) -> int:
                         return choose_native(
-                            env, obs, samples.getrandbits(64), deadline=deadline
+                            env,
+                            obs,
+                            samples.getrandbits(64),
+                            deadline=deadline,
+                            loss=loss,
                         )
 
                     return translate(
@@ -229,9 +238,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--precision", choices=["auto", "float32", "bf16"], default="auto"
     )
     parser.add_argument("--search", choices=["none", "flat_mirror"], default="none")
-    parser.add_argument("--search-budget", type=int, default=96)
-    parser.add_argument("--search-depth", type=int, default=12)
-    parser.add_argument("--search-beta", type=float, default=0.02)
+    parser.add_argument("--search-budget", type=int)
+    parser.add_argument("--search-depth", type=int)
+    parser.add_argument("--search-beta", type=float)
     parser.add_argument("--search-threads", type=int, default=1)
     parser.add_argument("--game-seconds", type=int, default=600)
     parser.add_argument("--control", action="store_true")
@@ -261,22 +270,30 @@ def main(argv: Sequence[str] | None = None) -> None:
             parser.error(
                 "flat_mirror requires --checkpoint and --decklists open without --deterministic"
             )
-        if min(args.search_budget, args.search_depth, args.search_threads) < 1 or not (
-            isfinite(args.search_beta) and args.search_beta > 0
+        sizes = (args.search_budget, args.search_depth, args.search_threads)
+        if any(value is not None and value < 1 for value in sizes) or (
+            args.search_beta is not None
+            and (args.search_beta <= 0 or not isfinite(args.search_beta))
         ):
             parser.error(
                 "search budget, depth, threads and beta must be positive and finite"
             )
-        from manabot.eval.search_benchmark import SearchArm
+        from manabot.eval.search_benchmark import END_OF_TURN_SEARCH, SearchArm
 
+        params = END_OF_TURN_SEARCH.params | {
+            "gate": "no_mana_payment",
+            "threads": args.search_threads,
+        }
+        if args.search_budget is not None:
+            del params["worlds"]
+        if args.search_depth is not None:
+            params["depth"] = args.search_depth
+        if args.search_beta is not None:
+            params["beta"] = args.search_beta
         search = SearchArm(
-            algorithm="flat_mirror",
+            algorithm=END_OF_TURN_SEARCH.algorithm,
             budget=args.search_budget,
-            params={
-                "depth": args.search_depth,
-                "beta": args.search_beta,
-                "threads": args.search_threads,
-            },
+            params=params,
         )
     policy = (
         checkpoint_seat(

@@ -14,6 +14,7 @@ from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import Decision, GameRequest
 from manabot.eval.forge.run import main
 from manabot.eval.forge.seats import EvaluationSeat
+from manabot.eval.forge.translate import DecisionMetrics, translate
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
 from managym._managym import _build_external_position
@@ -40,7 +41,9 @@ def search_seat():
         ),
     )
     arm = search_benchmark.SearchArm(
-        algorithm="flat_mirror", budget=4, params={"depth": 2}
+        algorithm="flat_mirror",
+        budget=4,
+        params={"depth": 2, "turns": 1, "gate": "no_mana_payment"},
     )
     return EvaluationSeat(decklists="open", sampler=policy, search=arm)
 
@@ -60,11 +63,11 @@ def test_rebuilt_forge_opening_runs_physical_world_rollouts(search_seat):
     setup = EvaluationSeat(decklists="open").setup(
         GameRequest(seed=42, seat=0, decks=(deck, deck)), control=False
     )
-    env, _ = _build_external_position(prompt.model_dump_json(), setup, seed=42)
+    env, _, loss = _build_external_position(prompt.model_dump_json(), setup, seed=42)
     obs = env.decision_observation()
     before = env.state_digest()
     rows = []
-    slot = search_seat.open_game(rebuilt=True, rows=rows)(env, obs, 7)
+    slot = search_seat.open_game(rows=rows)(env, obs, 7, loss=loss)
     [(choice, elapsed)] = rows
     assert choice.reason == "search"
     assert choice.commands > 0 and elapsed > 0
@@ -72,7 +75,7 @@ def test_rebuilt_forge_opening_runs_physical_world_rollouts(search_seat):
     assert env.state_digest() == before
 
 
-def test_only_rebuilt_positions_gate_opaque_stack(search_seat):
+def test_live_and_rebuilt_executable_triggers_are_searched(search_seat):
     live = priority_root(
         ("Llanowar Elves", "Giant Growth"),
         ("Forest", "Forest"),
@@ -86,16 +89,51 @@ def test_only_rebuilt_positions_gate_opaque_stack(search_seat):
     )
     assert len(obs.action_space.actions) > 1
     rows = []
-    search_seat.open_game(rows=rows)(live, obs, 7)
-    rebuilt, _ = _build_external_position(live, seed=17)
-    search_seat.open_game(rebuilt=True, rows=rows)(
-        rebuilt, rebuilt.decision_observation(), 7
+    choose = search_seat.open_game(rows=rows)
+    choose(live, obs, 7)
+    rebuilt, _, loss = _build_external_position(live, seed=17)
+    assert not loss.opaque_stack_ids and not loss.truncated
+    choose(rebuilt, rebuilt.decision_observation(), 7, loss=loss)
+    assert [choice.reason for choice, _ in rows] == ["search", "search"]
+
+
+@pytest.mark.parametrize("reason", ["opaque-stack", "truncated-continuation"])
+def test_forge_passes_rebuild_loss_to_the_search_seat(search_seat, reason):
+    captured = (
+        Path(__file__).resolve().parents[2]
+        / "managym/tests/fixtures/forge_positions.json"
     )
-    assert [choice.reason for choice, _ in rows] == ["search", "opaque-stack"]
-    assert rows[1][0].commands == 0
+    raw = json.loads(captured.read_text())["stack"]
+    trigger = {
+        "id": 999,
+        "kind": "trigger",
+        "controller": 0,
+        "source": None,
+        "announced": raw["position"]["stack"][0]["announced"],
+    }
+    if reason == "opaque-stack":
+        raw["position"]["stack"].insert(0, trigger)
+    else:
+        raw["position"]["resolving"] = trigger
+    prompt = Decision.model_validate(raw)
+    deck = smoke_fdn_deck()
+    setup = EvaluationSeat(decklists="open").setup(
+        GameRequest(seed=42, seat=0, decks=(deck, deck)), control=False
+    )
+    rows = []
+    choose = search_seat.open_game(rows=rows)
+    translate(
+        prompt,
+        setup,
+        lambda env, obs, loss: choose(env, obs, 7, loss=loss),
+        DecisionMetrics(),
+        seed=42,
+    )
+    assert rows
+    assert all(choice.skipped and choice.reason == reason for choice, _ in rows)
 
 
-def test_manual_payment_gates_both_positions(search_seat):
+def test_manual_payment_uses_the_selective_gate(search_seat):
     env = Env(42, skip_trivial=False)
     deck = {"Forest": 20, "Llanowar Elves": 10, "Giant Growth": 10}
     actor = reset_to_first_main(
@@ -117,9 +155,8 @@ def test_manual_payment_gates_both_positions(search_seat):
         int(A.PAY_COST),
     }
     rows = []
-    for rebuilt in (False, True):
-        search_seat.open_game(rebuilt=rebuilt, rows=rows)(env, obs, 7)
-    assert [choice.reason for choice, _ in rows] == ["delegated-payment"] * 2
+    search_seat.open_game(rows=rows)(env, obs, 7)
+    assert [choice.reason for choice, _ in rows] == ["gate-skip"]
 
 
 @pytest.mark.parametrize("reason", ["search-timeout", "search-unavailable:fixture"])
@@ -160,3 +197,42 @@ def test_cli_rejects_search_outside_the_open_stochastic_regime(tmp_path, capsys,
         )
     assert error.value.code == 2
     assert "requires --checkpoint and --decklists open" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("budget", [None, 4])
+def test_cli_seats_the_confirmed_search_arm(tmp_path, monkeypatch, budget):
+    arm = None
+
+    def checkpoint(_path, *, decklists, search, **_kwargs):
+        nonlocal arm
+        arm = search
+        return EvaluationSeat(decklists=decklists)
+
+    monkeypatch.setattr("manabot.eval.forge.run.checkpoint_seat", checkpoint)
+    monkeypatch.setattr("manabot.eval.forge.run.play_control", lambda *a, **k: {})
+    main(
+        [
+            "--control",
+            "--seat",
+            "checkpoint",
+            "--checkpoint",
+            "fixture.safetensors",
+            "--search",
+            "flat_mirror",
+            "--decklists",
+            "open",
+            "--out",
+            str(tmp_path / "out.json"),
+            *([] if budget is None else ["--search-budget", str(budget)]),
+        ]
+    )
+    assert arm.algorithm == "flat_mirror"
+    assert arm.budget == budget
+    assert arm.params == {
+        "beta": 0.05,
+        "depth": 48,
+        "turns": 1,
+        "gate": "no_mana_payment",
+        "threads": 1,
+        **({"worlds": 32} if budget is None else {}),
+    }

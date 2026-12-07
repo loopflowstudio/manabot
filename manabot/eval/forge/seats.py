@@ -16,7 +16,7 @@ from manabot.env.match import Match
 from manabot.eval.agent_loader import EvalTarget, resolve_eval_precision, select_device
 from manabot.eval.agents import Sampler, local_checkpoint_ref, policy_cache
 from manabot.eval.forge.protocol import GameRequest
-from manabot.eval.forge.translate import Choose
+from manabot.eval.forge.translate import Choose, PositionLoss
 from manabot.infra.config import MatchConfig, ModelConfig
 from manabot.policy.checkpoint import read_metadata
 from manabot.policy.game_input import (
@@ -26,20 +26,19 @@ from manabot.policy.game_input import (
 )
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
-from manabot.sim.search.flat_mirror import SearchChoice
+from manabot.sim.search.decision_bucket import classify_decision
+from manabot.sim.search.flat_mirror import ROOT_FLOOR, SearchChoice
 from managym import (
     WORLD_SETUP,
-    ActionEnum,
     Env,
     GameSetup,
     Heuristic,
     Observation,
     PlayerConfig,
-    StackObjectKindEnum,
 )
 from managym.decision import DecisionFrame
 from managym.disclosure import DecklistDisclosure
-from managym.search import SearchError
+from managym.search import SearchError, restrict_prior
 
 if TYPE_CHECKING:
     from manabot.eval.search_benchmark import SearchArm
@@ -50,13 +49,22 @@ type TimedChoice = tuple[SearchChoice, float]
 
 class NativeChoice(Protocol):
     def __call__(
-        self, env: Env, observation: Observation, seed: int, /, *, deadline: float = inf
+        self,
+        env: Env,
+        observation: Observation,
+        seed: int,
+        /,
+        *,
+        deadline: float = inf,
+        loss: PositionLoss | None = None,
     ) -> int: ...
 
 
 def summarize_search(rows: Sequence[TimedChoice]) -> dict:
     skipped = Counter(
-        dict.fromkeys(("floor-skip", "opaque-stack", "delegated-payment"), 0)
+        dict.fromkeys(
+            ("floor-skip", "gate-skip", "opaque-stack", "truncated-continuation"), 0
+        )
     )
     skipped.update(choice.reason for choice, _ in rows if choice.skipped)
     work = [choice for choice, _ in rows if not choice.skipped]
@@ -96,17 +104,20 @@ class EvaluationSeat:
     device: EvalTarget | None = None
     search: SearchArm | None = None
 
-    def open_game(
-        self, *, rebuilt: bool = False, rows: list[TimedChoice] | None = None
-    ) -> NativeChoice:
+    def open_game(self, *, rows: list[TimedChoice] | None = None) -> NativeChoice:
         sampler = self.sampler
         if self.search is not None:
             assert sampler is not None
-            return _search_choice(sampler, self.search, rebuilt=rebuilt, rows=rows)
+            return _search_choice(sampler, self.search, rows=rows)
         heuristic = heuristic_seat() if sampler is None else None
 
         def choose(
-            env: Env, observation: Observation, seed: int, *, deadline: float = inf
+            env: Env,
+            observation: Observation,
+            seed: int,
+            *,
+            deadline: float = inf,
+            loss: PositionLoss | None = None,
         ) -> int:
             if sampler is not None:
                 return sampler.choose_native(env, observation, seed)
@@ -224,7 +235,6 @@ def _search_choice(
     sampler: Sampler,
     arm: SearchArm,
     *,
-    rebuilt: bool,
     rows: list[TimedChoice] | None,
 ) -> NativeChoice:
     # Keep Etude scheduling and training imports off raw play and CLI help.
@@ -242,14 +252,27 @@ def _search_choice(
     overflow = space.config.action_overflow
     threads = arm.positive_int("threads", 1)
 
-    def choose(env: Env, obs: Observation, seed: int, *, deadline: float = inf) -> int:
+    def choose(
+        env: Env,
+        obs: Observation,
+        seed: int,
+        *,
+        deadline: float = inf,
+        loss: PositionLoss | None = None,
+    ) -> int:
         started = perf_counter()
-        choice = at_root(env, obs, seed, min(deadline, started + SEARCH_SECONDS))
+        choice = at_root(env, obs, seed, min(deadline, started + SEARCH_SECONDS), loss)
         if rows is not None:
             rows.append((choice, perf_counter() - started))
         return choice.action
 
-    def at_root(env: Env, obs: Observation, seed: int, deadline: float) -> SearchChoice:
+    def at_root(
+        env: Env,
+        obs: Observation,
+        seed: int,
+        deadline: float,
+        loss: PositionLoss | None,
+    ) -> SearchChoice:
         actions = obs.action_space.actions
         if len(actions) > space.config.max_actions:
             return SearchChoice(
@@ -261,22 +284,29 @@ def _search_choice(
             slot = sampler.sample(np.log(prior), np.ones(len(prior), dtype=bool), seed)
             return SearchChoice(slot, reason, skipped=True)
 
-        if all(
-            a.action_type in (ActionEnum.TAP_FOR_COST, ActionEnum.PAY_COST)
-            and not a.announces_x
-            and not a.pays_directly
-            for a in actions
-        ):
-            return skip("delegated-payment")
-        if rebuilt and any(
-            s.kind != StackObjectKindEnum.SPELL for s in obs.stack_objects
-        ):
-            return skip("opaque-stack")
+        if loss is not None:
+            if loss.truncated:
+                return skip("truncated-continuation")
+            if loss.opaque_stack_ids:
+                return skip("opaque-stack")
         try:
             check_deadline(deadline)
             frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+            _, retained = restrict_prior(prior, ROOT_FLOOR)
+            bucket = classify_decision(
+                obs, retained_offers=len(retained), max_prior=float(prior.max())
+            )
             context = decision_context(
-                env, frame, evaluator, layout, prior, seed, deadline, overflow, threads
+                env,
+                frame,
+                evaluator,
+                layout,
+                prior,
+                seed,
+                deadline,
+                overflow,
+                threads,
+                bucket,
             )
             choice = flat_mirror_choice(context, arm)
             check_deadline(deadline)

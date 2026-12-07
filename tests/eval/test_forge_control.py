@@ -88,7 +88,11 @@ def test_checkpoint_seat_uses_saved_native_settings_and_choices(tmp_path, monkey
 
     choose = seat.open_game()
     reply = translate(
-        prompt, setup, lambda e, o: choose(e, o, 123), DecisionMetrics(), seed=42
+        prompt,
+        setup,
+        lambda e, o, loss: choose(e, o, 123, loss=loss),
+        DecisionMetrics(),
+        seed=42,
     )
     picked = obs.action_space.actions[choose(env, obs, 456)]
     assert reply.action == ("keep" if picked.mode_index == 0 else "mulligan")

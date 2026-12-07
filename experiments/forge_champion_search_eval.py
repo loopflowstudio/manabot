@@ -93,18 +93,7 @@ def play(config: ForgeScore) -> None:
                 "open" if arm in ("raw-open", "search") else "closed",
             ]
             if arm == "search":
-                seat += [
-                    "--search",
-                    "flat_mirror",
-                    "--search-budget",
-                    "96",
-                    "--search-depth",
-                    "12",
-                    "--search-beta",
-                    "0.02",
-                    "--search-threads",
-                    "1",
-                ]
+                seat += ["--search", "flat_mirror"]
             name = f"{config.deck_suite.split('-')[0]}-{arm}-{matchup}"
             print(f"Playing {name}: {config.pairs} pairs", flush=True)
             subprocess.run(
@@ -163,39 +152,26 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
             max_attempts=1,
         )
         for name, suite, pairs, control, arms, hours, usd in (
-            (
-                "fdn-search-forge",
-                "fdn-trophies",
-                50,
-                False,
-                ("raw-open", "search"),
-                2.0,
-                "2.00",
+            *(
+                (
+                    f"{set_name}-clean-{policy}-{opponent}",
+                    f"{set_name}-trophies",
+                    50,
+                    opponent == "control",
+                    arms,
+                    hours,
+                    usd,
+                )
+                for set_name in ("fdn", "tla")
+                for policy, opponent, arms, hours, usd in (
+                    ("raw", "forge", BASELINES, 2.0, "2.00"),
+                    ("raw", "control", BASELINES, 2.0, "2.00"),
+                    ("search", "forge", ("search",), 2.0, "2.00"),
+                    ("search", "control", ("search",), 3.5, "3.00"),
+                )
             ),
             (
-                "fdn-search-control",
-                "fdn-trophies",
-                50,
-                True,
-                ("raw-open", "search"),
-                3.5,
-                "3.00",
-            ),
-            (
-                "fdn-search-forge-recovery",
-                "fdn-trophies",
-                50,
-                False,
-                ("search",),
-                2.0,
-                "2.00",
-            ),
-            ("tla-raw-forge", "tla-trophies", 50, False, BASELINES, 2.0, "2.00"),
-            ("tla-raw-control", "tla-trophies", 50, True, BASELINES, 2.0, "2.00"),
-            ("tla-search-forge", "tla-trophies", 50, False, ("search",), 2.0, "2.00"),
-            ("tla-search-control", "tla-trophies", 50, True, ("search",), 3.5, "3.00"),
-            (
-                "random-forge",
+                "random-clean-forge",
                 "random-pools",
                 30,
                 False,
@@ -204,7 +180,7 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
                 "2.50",
             ),
             (
-                "random-control",
+                "random-clean-control",
                 "random-pools",
                 30,
                 True,

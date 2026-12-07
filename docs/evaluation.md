@@ -2009,27 +2009,26 @@ one run do not establish opening-deal equality across different arms.
 | `--deck-suite` | `smoke-fdn` repeats an offline Foundations deck. `fdn-trophies` and `tla-trophies` sample distinct held-out human mains from the pinned FDN and TLA corpora. `random-pools` alternates FDN and TLA, building a deterministic two-color main from 23 screened held-out spells and 17 basic lands apportioned by mana requirements. |
 | `--precision` | `auto` (the checkpoint's recommended evaluation precision), `float32`, or `bf16`. |
 | `--search` | `none` (default) or `flat_mirror`. Search requires a compatible checkpoint and open decklists, and does not accept `--deterministic`. |
-| `--search-budget` | Rollout budget per searched decision (default `96`). |
-| `--search-depth` | Maximum rollout depth in plies (default `12`). |
-| `--search-beta` | Regularization weight (default `0.02`). |
+| `--search-budget` | Optional total rollout budget per searched decision. By default each retained offer gets `32` worlds. |
+| `--search-depth` | Maximum rollout depth in plies (default `48`). Search also stops at the next turn boundary. |
+| `--search-beta` | Regularization weight (default `0.05`). |
 | `--search-threads` | Native rollout threads per call (default `1`). |
 | `--game-seconds` | Per-game wall-clock limit in Forge and the native control (default `600`, valid range `1..3600`). The Foundations pilot used `120` seconds. Report timeout counts next to win rates. |
 
-The search arm uses `gate="floor"`, `root_floor=0.01` and a 25-second
-deadline, shared across all native sub-decisions of a Forge prompt and
-below Forge's 30-second socket timeout. The floor gate takes the highest-prior
-action when only one clears the floor. Other eligibility skips and search
-failures use the raw policy without delegating to Forge AI.
-`search.skipped_reasons` distinguishes prior gates (`floor-skip` and
-`single-retained`), `opaque-stack`, `delegated-payment`, `action-overflow`,
-`search-timeout` and `search-unavailable:<reason>`.
+The search arm uses the [u1868 end-of-turn settings](../experiments/reports/search_u1868_meta.md)
+with the `no_mana_payment` gate and a root prior floor of `0.01`. Native
+sub-decisions within one Forge prompt share a 25-second decision clock.
+The floor gate takes the highest-prior action when only one clears the floor.
+Other skips and search failures use the raw policy. `search.skipped_reasons`
+distinguishes prior gates (`floor-skip` and `single-retained`), the mana-payment
+gate (`gate-skip`), `action-overflow`, `search-timeout` and
+`search-unavailable:<reason>`.
 
-Forge and the control's rebuilt arm skip search on `opaque-stack` only when
-`_build_external_position` reports genuine rebuild loss (opaque stack item IDs
-or a truncated root continuation). The live arm can search its real stack, so
-the rebuilt-minus-live gap includes the cost of that gate and any other
-reconstruction losses. All arms skip manual payment sub-decisions. The control
-reports search telemetry separately for live and rebuilt.
+Forge and the rebuilt control also record `opaque-stack` when the bridge
+reports unresolved stack abilities, and `truncated-continuation` when the
+bridge omits the rest of a resolving effect. Executable rebuilt stack abilities
+remain eligible for search. The native control reports search telemetry
+separately for live and rebuilt play.
 
 An illustrative search receipt, not a benchmark result:
 
@@ -2041,14 +2040,14 @@ An illustrative search receipt, not a benchmark result:
   "game_seconds": 600,
   "search_arm": {
     "algorithm": "flat_mirror",
-    "budget": 96,
-    "params": {"depth": 12, "beta": 0.02, "threads": 1}
+    "budget": null,
+    "params": {"worlds": 32, "turns": 1, "depth": 48, "beta": 0.05, "gate": "no_mana_payment", "threads": 1}
   },
   "search": {
     "decisions": 118,
     "searched": 34,
     "skipped": 84,
-    "skipped_reasons": {"floor-skip": 71, "opaque-stack": 9, "delegated-payment": 4},
+    "skipped_reasons": {"floor-skip": 71, "gate-skip": 9, "opaque-stack": 3, "truncated-continuation": 1},
     "commands": 31820,
     "root_branches": 3264,
     "truncated_decisions": 12,

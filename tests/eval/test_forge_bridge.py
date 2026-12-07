@@ -338,7 +338,7 @@ def test_forge_places_simultaneous_triggers_with_native_order_and_targets(
                 return Reply(action="fallback")
             picked_target = False
 
-            def choose(_env, observation):
+            def choose(_env, observation, _loss):
                 nonlocal picked_target
                 space = observation.action_space
                 if space.action_space_type == ActionSpaceEnum.ORDER_TRIGGERS:
@@ -470,7 +470,7 @@ def test_forge_confirms_optional_library_trigger_from_its_native_choice(
             assert resolving is not None and resolving.kind == "trigger"
             assert all(item.id != resolving.id for item in prompt.position.stack)
 
-            def choose(_env, observation):
+            def choose(_env, observation, _loss):
                 space = observation.action_space
                 assert space.action_space_type == ActionSpaceEnum.MODAL
                 mode = int(confirmations == 0)
@@ -669,7 +669,7 @@ def test_forge_replays_run_away_together_target_pair(
                 reply = translate(
                     prompt,
                     setup,
-                    lambda _env, obs: next(
+                    lambda _env, obs, _loss: next(
                         i
                         for i, action in enumerate(obs.action_space.actions)
                         if action.action_type == ActionEnum.PRIORITY_PASS_PRIORITY

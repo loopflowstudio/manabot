@@ -1,9 +1,9 @@
 # Does search help the champion against Forge?
 
 We expect the u1868 champion to gain more from `flat_mirror` in native live
-games than in Forge. Reconstructing a Forge decision loses some rule state,
-including executable stack abilities, so the policy searches fewer positions
-and its rollouts may be less faithful. We will measure search minus raw with
+games than in Forge. Reconstructing a Forge decision can leave stack abilities
+opaque or truncate a resolving effect. Those losses reduce the positions
+eligible for search. We will measure search minus raw with
 open decklists, the same champion, eager CUDA bf16, a 600-second game clock,
 and identical schedules against Forge 2.0.16 and native-v4. The native control
 also rebuilds positions before choosing, which helps separate reconstruction
@@ -54,17 +54,25 @@ Etude confirmed delivery and the L4 was deleted on December 7 UTC. The
 settled launcher charge for the new Foundations runs was $0.95, including
 the failed Forge search and its recovery.
 
-## TLA and random-pool schedule
+## Foundations and TLA rerun on the rebuilt bridge
 
-The TLA matrix uses the same 50-pair schedule size, seed and settings as the
-new Foundations arms. All 873 held-out trophy mains passed deck screening
+The December 7 rerun uses the [Forge bridge with executable stack abilities](https://github.com/loopflowstudio/manabot/pull/891)
+and the [confirmed u1868 search arm](search_u1868_meta.md). Search uses beta
+0.05, 32 worlds per retained offer, the next turn boundary with a depth cap of
+48, the `no_mana_payment` gate, and one rollout thread. We expect more of the
+native live search gain to carry over to Forge as rebuilt positions become
+more faithful. The new jobs replay all baselines and search arms under the
+same bridge, 600-second clock, and 50-pair trophy schedule starting at seed
+`60401` in each set. The $15 cap includes the initial Foundations spend.
+
+All 873 held-out TLA trophy mains passed deck screening
 against Managym and Forge 2.0.16, covering 300 distinct cards. No Forge script
 contained a TODO or FIXME marker in the audit. `Destined Confrontation` was
 the only card with Forge's `AI:RemoveDeck` tag. Deck eligibility does not
 establish prompt fidelity. We will use the actual fallback, legal-option and
 translation counts to assess that.
 
-The random-pool slice plays 15 FDN and 15 TLA two-color decks, both seats per
+The random-pool slice, if budget allows, plays 15 FDN and 15 TLA two-color decks, both seats per
 deck, with 23 screened spells and 17 basics. All four arms play Forge.
 The raw-open and search arms also play the native reconstruction control. This
 slice is a preliminary check on generalization beyond human trophy decks.

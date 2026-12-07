@@ -2297,7 +2297,7 @@ mod tests {
         card.name = Some("Uncatalogued Elf".into());
         card.token = true;
         decision.position.seats[card.owner].library_size += 1;
-        let (mut game, ids) = Game::from_external_position(decision, &setup(), 42).unwrap();
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup(), 42).unwrap();
         let object = ids.cards[&2].0;
         let permanent = game.state.permanent_of(object).unwrap();
         game.move_object(object, ZoneType::Graveyard);

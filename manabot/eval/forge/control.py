@@ -216,7 +216,7 @@ def _reconstructed_choice(
     _measure_input_loss(obs, rebuilt, counts)
     _measure_stack_ability_agreement(obs, rebuilt, ids, loss.opaque_stack_ids, counts)
     joined = _join(env, obs, rebuilt, ids)
-    rebuilt_slot = choose(branch, rebuilt, sample_seed)
+    rebuilt_slot = choose(branch, rebuilt, sample_seed, loss=loss)
     return counts.compare(
         obs, live_slot, rebuilt_slot, len(rebuilt.action_space.actions), joined
     )
@@ -306,7 +306,7 @@ def _declare(
         if declarer is None or declarer in declarations:
             break
         slot = (
-            choose(branch, row, _combat_seed(batch_seed, declarer))
+            choose(branch, row, _combat_seed(batch_seed, declarer), loss=loss)
             if len(actions) > 1
             else 0
         )
@@ -373,7 +373,7 @@ def _game(
     live = partial(
         policy.open_game(rows=None if reconstruct else search), deadline=deadline
     )
-    rebuilt = partial(policy.open_game(rebuilt=True, rows=search), deadline=deadline)
+    rebuilt = partial(policy.open_game(rows=search), deadline=deadline)
     opponent = heuristic_seat()
     rng = random.Random(seed & U64_MASK)
     counts = Decisions()
