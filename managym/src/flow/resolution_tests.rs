@@ -954,7 +954,12 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 Entry::Spell,
                 controller,
                 vec![
-                    Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                    Effect::DealDamage {
+                        amount: ObjectSelector::Affected
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        what: ObjectSelector::ClauseTarget(1),
+                        by: Some(ObjectSelector::ClauseTarget(0)),
+                    },
                     Effect::gain_life(7),
                 ],
                 vec![Target::Permanent(attacker), Target::Permanent(victim)],

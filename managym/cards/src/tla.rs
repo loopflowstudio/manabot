@@ -922,7 +922,11 @@ fn allies_at_last() -> CardDefinition {
             name: "Allies at Last".into(),
             mana_cost: Some(ManaCost::parse("{2}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
             targeting: vec![
                 TargetRequirement {
                     min: 0,
@@ -7531,7 +7535,11 @@ fn rocky_rebuke() -> CardDefinition {
             name: "Rocky Rebuke".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::ClauseTarget(1),
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
             targeting: vec![
                 TargetRequirement::one(TargetSpec::creature_you_control()),
                 TargetRequirement::one(TargetSpec::creature_opponent_controls()),

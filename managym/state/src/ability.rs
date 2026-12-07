@@ -3649,10 +3649,6 @@ pub enum Effect {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exile_if: Option<CardPredicate>,
     },
-    /// Allies at Last: all chosen targets except the last each deal damage
-    /// equal to their power to the last target. Targeting is declared on
-    /// the card (`PrintedCharacteristics::targeting`).
-    TargetCreaturesDealPowerDamageToLastTarget,
     /// Earthbend N: each land `what` names becomes a 0/0
     /// creature with haste that's still a land; put `count` +1/+1 counters
     /// on it. A delayed trigger returns it to the battlefield tapped when
@@ -5232,7 +5228,6 @@ impl Effect {
             | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
-            | Effect::TargetCreaturesDealPowerDamageToLastTarget
             | Effect::Attach { .. } => None,
         }
     }

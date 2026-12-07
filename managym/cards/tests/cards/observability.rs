@@ -596,7 +596,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::PreventDamageDealtBy),
         permanent(Modification::EntersWithCounters {
             kind: CounterKind::PlusOnePlusOne,
-            count: 1.into(),
+            count: Box::new(1.into()),
         }),
     ]
 }
@@ -1097,9 +1097,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Learn => "Effect::Learn",
         Effect::Modal(_) => "Effect::Modal",
         Effect::CounterUnlessPays { .. } => "Effect::CounterUnlessPays",
-        Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-            "Effect::TargetCreaturesDealPowerDamageToLastTarget"
-        }
         Effect::Earthbend { .. } => "Effect::Earthbend",
         Effect::AddMana { .. } => "Effect::AddMana",
         Effect::ForEachTarget { .. } => "Effect::ForEachTarget",
@@ -1143,7 +1140,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 114;
+const EFFECT_VARIANTS: usize = 113;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1386,7 +1383,6 @@ fn effect_witnesses() -> Vec<Effect> {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },
-        Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {
             count: EffectValue::Fixed(1),
             what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -7709,10 +7705,7 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
 #[test]
 fn felling_blow_catalog_tokens_describe_both_instructions() {
     let tokens = tokens_of(&card_definition("Felling Blow"));
-    for variant in [
-        "Effect::PutCounters",
-        "Effect::TargetCreaturesDealPowerDamageToLastTarget",
-    ] {
+    for variant in ["Effect::PutCounters", "Effect::DealDamage"] {
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(variant))),
             "{variant}"
