@@ -404,8 +404,9 @@ pub struct TurnCasts {
     pub this_turn: [Vec<RecordedCast>; 2],
     /// Count-only cast history from an outside referee. Never invent a
     /// source for rules that test what was cast.
+    #[doc(hidden)]
     #[serde(skip_serializing_if = "no_unidentified_casts")]
-    pub(super) unidentified: [u32; 2],
+    pub unidentified: [u32; 2],
     #[serde(flatten)]
     pub previous: Option<Arc<CompletedTurn>>,
 }
@@ -417,11 +418,12 @@ pub struct CompletedTurn {
     pub active_player: PlayerId,
     #[serde(rename = "previous_spells_cast", skip_serializing_if = "no_casts")]
     pub casts: [Vec<RecordedCast>; 2],
+    #[doc(hidden)]
     #[serde(
         rename = "previous_unidentified",
         skip_serializing_if = "no_unidentified_casts"
     )]
-    unidentified: [u32; 2],
+    pub unidentified: [u32; 2],
     #[serde(
         rename = "previous_history",
         skip_serializing_if = "crate::state::is_zero"
