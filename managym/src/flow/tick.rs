@@ -8,7 +8,7 @@ use crate::{
         combat_actions::AttackObligation,
         decision::{EffectFrame, FrameCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
-        game::{Game, GameOutcome, GameProcedure},
+        game::{Game, GameOutcome},
         priority::LoopSample,
         proposed_event::EventBinding,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
@@ -795,7 +795,7 @@ impl Game {
         });
         self.state.priority_mut().loop_watch = Some(watch);
         if looped {
-            self.state.procedure = GameProcedure::Finished(GameOutcome::Draw {
+            self.finish_game(GameOutcome::Draw {
                 mandatory_loop: true,
             });
         }
