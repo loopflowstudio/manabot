@@ -1448,8 +1448,13 @@ beside its reconstruction-control gap.
   mirrored deals are verified). Terminal draws score `0.5`; games hitting the
   `120s` per-game timeout are recorded as `timeout_draws` and excluded from
   `win_rate` rather than scored as draws.
-- **Known losses and host bounds.** Per-decision reconstruction drops seat A's
-  own library order and scry/surveil knowledge between turns. Single-game
+- **Known losses and host bounds.** Reconstruction keeps the current inspected
+  cards in a scry or surveil prompt, but drops earlier known-card knowledge,
+  library order, event and decision history, and the identities behind aggregate
+  spell-cast counts. An activated or triggered ability already on Forge's stack
+  retains its source, controller, and targets, but not its executable effect.
+  A position with an unknown card reference or ambiguous spell modes or target
+  clauses is rejected rather than reconstructed by guesswork. Single-game
   swapped seats only (no Bo3 sideboarding or Etude replay storage). The
   persistent JVM runs with `-Xmx1536m`, `30s` per-decision socket timeout,
   `workers=1` locally, no `Sentry.init` (zero outbound network traffic during

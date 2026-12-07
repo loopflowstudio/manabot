@@ -12,6 +12,9 @@ pub mod decision;
 pub mod decision_group;
 pub mod effects;
 mod enduring_story;
+#[cfg(any(test, feature = "python"))]
+#[doc(hidden)]
+pub mod external_position;
 pub mod event;
 pub mod functioning_abilities;
 pub mod game;

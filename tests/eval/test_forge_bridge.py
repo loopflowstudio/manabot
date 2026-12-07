@@ -77,7 +77,10 @@ def _assert_viewer_safe(prompt: Decision) -> None:
 
 def test_captured_forge_positions_omit_hidden_zones() -> None:
     raw = json.loads(
-        Path(__file__).with_name("data").joinpath("forge_positions.json").read_text()
+        (
+            Path(__file__).resolve().parents[2]
+            / "managym/tests/fixtures/forge_positions.json"
+        ).read_text()
     )
     assert set(raw) == {"opening", "stack", "declareAttackers", "declareBlockers"}
     for capture in raw.values():

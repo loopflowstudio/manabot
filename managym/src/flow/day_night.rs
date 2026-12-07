@@ -18,7 +18,10 @@
 
 use crate::{
     flow::{event::GameEvent, game::Game, zones::TransformCause},
-    state::{ability::DayNight, card::Keyword},
+    state::{
+        ability::{DayNight, HistoryTurn, TurnCount},
+        card::Keyword,
+    },
 };
 
 impl Game {
@@ -27,10 +30,13 @@ impl Game {
     /// cast two or more, it becomes day. The game's first turn has no
     /// previous turn.
     pub(crate) fn check_day_night_at_untap(&mut self) {
-        let Some(previous) = self.state.turn.casts.previous.as_ref() else {
+        let Some(previous) = self.state.turn.last_turn_player() else {
             return;
         };
-        let spells = previous.casts[previous.active_player.0].len();
+        let spells = self
+            .state
+            .turn
+            .count(previous, HistoryTurn::LastTurn, TurnCount::SpellsCast);
         match self.state.turn.day_night {
             Some(DayNight::Day) if spells == 0 => self.set_day_night(DayNight::Night),
             Some(DayNight::Night) if spells >= 2 => self.set_day_night(DayNight::Day),
