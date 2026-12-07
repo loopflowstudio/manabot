@@ -2363,6 +2363,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
+        StaticAbility::PayLifeForMana { .. } => witnessed("StaticAbility::PayLifeForMana", Seen::Actions("black mana can be paid with life"), "K'rrik, Son of Yawgmoth", "c19", "krrik_substitutes_life_for_black_spell_pips"),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
@@ -2677,6 +2678,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: None,
         },
         StaticAbility::SpendAnyManaToCast(creature()),
+        StaticAbility::PayLifeForMana {
+            color: Color::Black,
+        },
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {
             named: "Humble Merchant".into(),
@@ -4739,6 +4743,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         sacrifice => [column(Relation, relation::KIND)],
         cost => [column(Relation, relation::HAS_COST), Columns(Relation, relation::MANA_WHITE, 7)],
         hybrid => [Columns(Relation, relation::HYBRID_FIRST, 2)],
+        phyrexian => [Rows("kind 5 payment pip with its color and a zero second option")],
+        phyrexian_any => [Rows("kind 5 payment pip with both options encoded as zero")],
         mana_remaining => [column(Relation, relation::MANA_REMAINING)],
         lesson => [column(Relation, relation::RESTRICTED)],
         waterbend => [column(Relation, relation::WATERBEND)],
