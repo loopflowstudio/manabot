@@ -2860,6 +2860,8 @@ fn old_fat_spider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::Opponent,
                     spell: None,
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -4283,6 +4285,7 @@ fn pinecone_strike() -> CardDefinition {
             min: 1,
             up_to: Some(2.into()),
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -5147,6 +5150,7 @@ fn gollum_riddle_master() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

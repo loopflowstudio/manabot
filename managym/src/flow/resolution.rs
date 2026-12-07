@@ -4211,8 +4211,10 @@ impl Game {
                     });
                 self.search_and_exile_named(frame.controller, owner, name, None, false)
             }
-            Effect::OptionalManaPaymentX { if_paid } => Some(Decision::ChoosePaymentX {
+            Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
+                min: *min,
+                max: *max,
                 if_paid: if_paid.clone(),
             }),
             Effect::EachPlayerMay { effects } => Some(Decision::EachPlayerMay {
@@ -4517,6 +4519,22 @@ impl Game {
                     chosen: Vec::new(),
                 })
             }
+            Effect::AddCounterOfEachKind { what } => {
+                let batch = if let Some(slots) = frame.slots(what) {
+                    let targets = slots
+                        .map(|slot| slot.target)
+                        .filter(|target| self.target_is_present(*target));
+                    self.one_more_of_each_counter_kind(targets, frame.controller)
+                } else {
+                    let targets = self
+                        .selected_permanents(what, frame)
+                        .into_iter()
+                        .map(Target::Permanent);
+                    self.one_more_of_each_counter_kind(targets, frame.controller)
+                };
+                frame.batch = Some(batch);
+                None
+            }
             Effect::Surveil { count } => {
                 frame.this_way.clear();
                 if *count > 0 {
@@ -4758,7 +4776,28 @@ impl Game {
                     .last()?;
                 // Even declining this offer leaves evidence about the next draw.
                 self.state.library_order_pins_mut(player).insert(object);
-                OfferedCards::LibraryTop(object)
+                OfferedCards::Library(vec![object])
+            }
+            CastFrom::LookLibraryTop(count) => {
+                let count = usize::try_from(self.effect_value(count, frame)).unwrap_or(0);
+                let looked: Vec<ObjectId> = self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, player)
+                    .iter()
+                    .rev()
+                    .take(count)
+                    .copied()
+                    .collect();
+                if looked.is_empty() {
+                    return None;
+                }
+                // Even declining this offer leaves evidence about those cards.
+                self.state
+                    .library_order_pins_mut(player)
+                    .extend(looked.iter().copied());
+                leftover = Leftover::Bottom(looked.clone());
+                OfferedCards::Library(looked)
             }
             CastFrom::EachLibraryTop => {
                 let mut objects = Vec::new();
@@ -4810,7 +4849,9 @@ impl Game {
             predicate: window.predicate.clone(),
             below,
             budget,
-            remaining: (!window.any_number).then_some(1),
+            remaining: window
+                .max_casts
+                .or_else(|| (!window.any_number).then_some(1)),
             free: window.free,
             leave_stack: window.leave_stack,
             if_none_cast: window.if_none_cast.clone(),

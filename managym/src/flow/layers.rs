@@ -844,7 +844,10 @@ impl ReadSet {
         self.fields |= fields;
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter.is_some();
-        self.state.history |= p.entered_this_turn || p.dealt_damage_this_turn;
+        self.state.history |= p.entered_this_turn
+            || p.dealt_damage_this_turn
+            || p.has_dealt_damage_this_turn
+            || p.counter_put_by_you_this_turn.is_some();
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -1047,6 +1050,8 @@ impl ReadSet {
             Condition::SourceTapped => self.state.tapped = true,
             Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
+            | Condition::PermanentEnteredThisTurn(_)
+            | Condition::AttackedWithThisTurn(_)
             | Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
@@ -3453,6 +3458,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_card_types: None,
                 legendary_name_you_control: None,
                 power: None,
+                controller: Some(self.controller(id)),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4466,6 +4472,27 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// Whether `by` put a `kind` counter on the permanent this turn.
+    fn counter_put_by(&self, by: PlayerId, kind: crate::state::permanent::CounterKind) -> bool {
+        match self {
+            Self::Live { game, object, .. } => {
+                game.state.turn.put_counter_on(by, *object, Some(kind))
+            }
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    /// Whether the live permanent dealt damage this turn; departed objects
+    /// never match.
+    fn has_dealt_damage_this_turn(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => {
+                game.live_permanent(*id).damage_history.dealt_this_turn()
+            }
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     fn entered_this_turn(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game
@@ -4535,6 +4562,12 @@ impl CharacteristicView<'_> {
                     if game.state.turn.attack_count(object) > 0))
                 && (!p.tapped || self.tapped)
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
+                && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
+                && p.counter_put_by_you_this_turn.is_none_or(|kind| {
+                    source
+                        .and_then(|source| source.controller)
+                        .is_some_and(|you| self.derived.counter_put_by(you, kind))
+                })
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {

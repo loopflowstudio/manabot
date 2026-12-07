@@ -696,6 +696,7 @@ fn modal_trigger_excludes_impossible_mode_and_drops_impossible_announcement_in_a
             min: 1,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
         }),
@@ -1871,6 +1872,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         min: 0,
         up_to: None,
         unchosen: false,
+        unchosen_this_turn: false,
         when_kicked: None,
         costs: Vec::new(),
     });
