@@ -1,7 +1,6 @@
 """Block-bootstrap mean intervals for paired evaluation scores."""
 
 from collections.abc import Sequence
-from math import sqrt
 
 import numpy as np
 import numpy.typing as npt
@@ -15,17 +14,6 @@ class RateInterval(BaseModel):
     mean: float
     lower: float
     upper: float
-
-
-def wilson_interval(wins: float, total: int, z: float = 1.96) -> tuple[float, float]:
-    """Wilson score interval for wins, with a half point per terminal draw."""
-    if total <= 0:
-        return (0.0, 1.0)
-    rate = wins / total
-    denom = 1.0 + z**2 / total
-    center = (rate + z**2 / (2 * total)) / denom
-    margin = z * sqrt((rate * (1 - rate) + z**2 / (4 * total)) / total) / denom
-    return max(0.0, center - margin), min(1.0, center + margin)
 
 
 def bootstrap_mean_interval(

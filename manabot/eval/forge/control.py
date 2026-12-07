@@ -10,7 +10,7 @@ from manabot.eval.forge.decks import ScheduledPair
 from manabot.eval.forge.protocol import SeatId
 from manabot.eval.forge.seats import EvaluationSeat, NativeChoice, heuristic_seat
 from manabot.eval.forge.translate import MAX_SUBDECISIONS, PublicIds
-from manabot.eval.results import wilson_interval
+from manabot.infra.confidence import wilson_interval
 from managym import Action, ActionSpaceEnum, AgentError, Env, GameSetup, Observation
 from managym._managym import _build_external_position
 

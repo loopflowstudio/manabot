@@ -27,7 +27,7 @@ import numpy as np
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, shared_space
-from manabot.eval.results import wilson_interval
+from manabot.infra.confidence import wilson_interval
 from manabot.infra.config import (
     MatchConfig,
     RewardConfig,

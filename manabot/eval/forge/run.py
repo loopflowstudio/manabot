@@ -18,7 +18,8 @@ from manabot.eval.forge.decks import ScheduledPair, smoke_fdn_deck, trophy_main_
 from manabot.eval.forge.protocol import Decision, GameRequest, Reply, Result, SeatId
 from manabot.eval.forge.seats import EvaluationSeat, checkpoint_seat
 from manabot.eval.forge.translate import Agreement, DecisionMetrics, translate
-from manabot.eval.results import bootstrap_mean_interval, wilson_interval
+from manabot.eval.results import bootstrap_mean_interval
+from manabot.infra.confidence import wilson_interval
 from managym import Env, Observation
 
 _SCORE = {"win": 1.0, "loss": 0.0, "draw": 0.5}
