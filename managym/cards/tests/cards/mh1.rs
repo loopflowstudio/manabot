@@ -352,3 +352,50 @@ fn yawgmoth_sacrifices_for_counters_and_proliferates_chosen_objects() {
     assert_eq!(counters_of(&s, fodder_opp, CounterKind::Stun), 1);
     assert_eq!(hand(&s, 0).len(), cards);
 }
+
+/// Protection from Humans keeps Humans' abilities off Yawgmoth: Bruse Tarl's
+/// entry trigger may target Bruse but not Yawgmoth (CR 702.16b).
+#[test]
+fn yawgmoth_cannot_be_targeted_by_a_human() {
+    use crate::support::play::{pass_until, spend_colorless};
+    let mut s = five_color_setup(&["Yawgmoth, Thran Physician", "Bruse Tarl, Boorish Herder"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    cast(&mut s, "Bruse Tarl, Boorish Herder");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(yawgmoth)));
+    assert!(!targets.is_empty(), "Bruse can still target itself");
+}
+
+/// When Yawgmoth's only target becomes illegal, the ability does nothing:
+/// no counter, and no card drawn (CR 608.2b); the costs stay paid.
+#[test]
+fn yawgmoth_draws_nothing_when_its_sole_target_becomes_illegal() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, until_end_of_turn},
+        inspect::{counters_of, hand},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        permanent::CounterKind,
+    };
+    let mut s = five_color_unfunded_setup(&["Yawgmoth, Thran Physician", "Gray Ogre", "Craw Wurm"]);
+    let yawgmoth = s.force_permanent_on_battlefield(0, "Yawgmoth, Thran Physician");
+    clear_summoning_sickness(&mut s, yawgmoth);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let cards = hand(&s, 0).len();
+    activate(&mut s, yawgmoth, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    until_end_of_turn(
+        &mut s,
+        wurm,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[fodder].is_none(), "cost stays paid");
+    assert_eq!(counters_of(&s, wurm, CounterKind::MinusOneMinusOne), 0);
+    assert_eq!(hand(&s, 0).len(), cards);
+}
