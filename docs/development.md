@@ -1088,8 +1088,9 @@ views and assert they match.
 A mechanic that no state reaches gets a state: add a cohort recipe under
 `managym/examples/bench_states/` from defined cards, with the shape that
 makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
-and directed tests in the cohort file. Add one entry to `cohorts!` in
-`managym/examples/bench_states.rs` for a new cohort. Keep existing entries in
+and directed tests in the cohort file. Append one entry to `cohorts!` in
+`managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
+keep independent additions through `merge=union`. Keep existing entries in
 order so combined workload digests stay comparable.
 
 A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)

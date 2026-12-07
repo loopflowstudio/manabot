@@ -218,21 +218,7 @@ macro_rules! cohorts {
     };
 }
 
-// The order is used for --list, --recipes, and the combined workload digest.
-cohorts! {
-    spg => "bench_states/spg.rs",
-    msh => "bench_states/msh.rs",
-    msh_connive => "bench_states/msh_connive.rs",
-    msh_batch => "bench_states/msh_batch.rs",
-    msh_history => "bench_states/msh_history.rs",
-    fin => "bench_states/fin.rs",
-    fin_casting => "bench_states/fin_casting.rs",
-    fin_faces => "bench_states/fin_faces.rs",
-    fin_equipment => "bench_states/fin_equipment.rs",
-    fin_history => "bench_states/fin_history.rs",
-    hob_history => "bench_states/hob_history.rs",
-    sos => "bench_states/sos.rs",
-}
+include!("bench_states/cohorts.rs");
 
 fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
     STATES.iter().copied().chain(
