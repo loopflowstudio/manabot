@@ -561,6 +561,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 TurnStep::Combat => "combat",
                 TurnStep::End => "end step",
                 TurnStep::EndOfCombat => "end of combat step",
+                TurnStep::SecondMain => "second main phase",
             };
             format!("At the beginning of {whose} {step}")
         }
@@ -996,8 +997,14 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
-        Condition::PutLoreCounterOnSourceThisTurn => {
-            "you put a lore counter on this permanent this turn".into()
+        Condition::PutCounterOnSourceThisTurn { kind: None } => {
+            "you put a counter on this permanent this turn".into()
+        }
+        Condition::PutCounterOnSourceThisTurn { kind: Some(kind) } => {
+            format!(
+                "you put a {} counter on this permanent this turn",
+                counter_description(*kind)
+            )
         }
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
@@ -2106,6 +2113,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
+                ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::Keywords(_) => "keywords".into(),
                 ObjectProperty::Colors => "colors".into(),
                 ObjectProperty::BasicLandTypes => "basic land types".into(),
@@ -2151,6 +2159,9 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Aggregate::Min => format!("the least {count}{noun} among {objects}"),
                 Aggregate::Sum if *property == ObjectProperty::ManaSpent => {
                     format!("the mana spent to cast {objects}")
+                }
+                Aggregate::Sum if *property == ObjectProperty::ColorsSpent => {
+                    format!("the number of colors of mana spent to cast {objects}")
                 }
                 // "this permanent's power": power and toughness belong to one
                 // creature, so the single-object reads take a possessive.
@@ -2765,9 +2776,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             text
         }
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
+        AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
+        MoveCounters { from, to, kind, count } => format!("Move {} {} counters from {} onto {}", value_description(triggering, count), counter_description(*kind), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
@@ -2875,9 +2888,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
-        Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
+        Discard { what: ObjectSelector::You, count: EffectValue::Fixed(1) } => "Discard a card".into(),
         Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
-        Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
+        Discard { what, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", selector_subject(triggering, what)),
+        Discard { what, count } => format!("{} discards {} cards", selector_subject(triggering, what), value_description(triggering, count)),
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
@@ -3128,7 +3142,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { cost, x, exile_if } => format!("Counter the spell unless its controller pays {}{}{}",payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_ref())),
-        TargetCreaturesDealPowerDamageToLastTarget => "Each chosen creature except the last target deals damage equal to its power to the last target".into(),
         Earthbend { count, what } => { let count = value_description(triggering, count); format!("Earthbend {count} {}: it becomes a 0/0 creature with haste that's still a land; put {count} +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped",selector_description(triggering, what)) },
         AddOneColorManaValue { amount, chosen_color, creature_purposes, restriction } => {
             let color = if *chosen_color { "the chosen color" } else { "any one color" };
@@ -3428,7 +3441,7 @@ fn continuous_description_in(
         Modification::EntersWithCounters { kind, count } => format!(
             "{subject} enters with additional {} counters: {}",
             kind.name(),
-            base(&Some(count.clone()))
+            base(&Some((**count).clone()))
         ),
         Modification::DoubleDamageReceived => format!(
             "Damage that would be dealt to {} or a permanent {} would be doubled{until}",

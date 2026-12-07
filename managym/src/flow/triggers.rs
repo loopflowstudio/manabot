@@ -140,6 +140,26 @@ fn trigger_abilities<'a>(
         )
 }
 
+/// Per-entry filters peeled from wrappers (`FromZone`, `WasCreated`) when
+/// matching a `Simultaneous` batch event.
+#[derive(Clone, Copy, Default)]
+struct BatchEntryFilter {
+    from: Option<ZoneType>,
+    was_created: bool,
+}
+
+impl BatchEntryFilter {
+    fn combine(self, inner: Self) -> Option<Self> {
+        if matches!((self.from, inner.from), (Some(a), Some(b)) if a != b) {
+            return None;
+        }
+        Some(Self {
+            from: self.from.or(inner.from),
+            was_created: self.was_created || inner.was_created,
+        })
+    }
+}
+
 /// The object whose trigger is matched against an event: its controller,
 /// whether it was present for the event, and the ability set the trigger
 /// belongs to (CR 607.5), when it has one a linked exile could share.
@@ -149,6 +169,7 @@ struct TriggerOwner {
     controller: PlayerId,
     present: bool,
     set: Option<AbilitySet>,
+    entry_filter: BatchEntryFilter,
 }
 
 /// The event member bound by a per-object ability, or the matching members
@@ -437,6 +458,7 @@ pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
         StepKind::BeginningOfCombat => Some(TurnStep::Combat),
         StepKind::End => Some(TurnStep::End),
         StepKind::EndOfCombat => Some(TurnStep::EndOfCombat),
+        StepKind::PostcombatMain => Some(TurnStep::SecondMain),
         _ => None,
     }
 }
@@ -485,6 +507,10 @@ pub(crate) struct TriggerIndex {
 impl TriggerIndex {
     fn watches(&self, kind: EventKind) -> bool {
         self.kinds.intersects(EventKinds::of(kind))
+    }
+
+    pub(super) fn objects_for(&self, kind: EventKind) -> impl Iterator<Item = ObjectId> + '_ {
+        self.sources(EventKinds::of(kind)).map(|entry| entry.object)
     }
 
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
@@ -1079,7 +1105,14 @@ impl Game {
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
-            if sources.is_empty() {
+            let has_delayed = self.state.delayed_triggers.iter().any(|t| {
+                matches!(
+                    &t.event,
+                    DelayedTriggerEvent::Whenever(condition)
+                        if condition_event_kinds(condition).contains(EventKind::Simultaneous)
+                )
+            });
+            if sources.is_empty() && !has_delayed {
                 continue;
             }
             for commit in events.split(|event| matches!(event, GameEvent::BatchBreak)) {
@@ -1225,7 +1258,7 @@ impl Game {
                 if source.discarded && !trigger_functions_in_hand(condition) {
                     continue;
                 }
-                let Some((leaf, once)) =
+                let Some((leaf, once, entry_filter)) =
                     self.match_trigger_wrappers(condition, event, source.object, source.controller)
                 else {
                     continue;
@@ -1254,6 +1287,7 @@ impl Game {
                             AbilitySet::Printed(face) => Self::printed_set(face),
                             acquired => acquired,
                         }),
+                        entry_filter,
                     },
                     training_attackers,
                     &mut |leaf, member| {
@@ -1463,6 +1497,24 @@ impl Game {
                         trigger.spent = spell.payment.clone().unwrap_or_default();
                     }
                 }
+                GameEvent::Simultaneous { events }
+                    if events.iter().any(|inner| {
+                        matches!(
+                            inner,
+                            GameEvent::CardMoved {
+                                object_id,
+                                to: ZoneType::Battlefield,
+                                ..
+                            } if *object_id == source_object
+                        )
+                    }) =>
+                {
+                    if let Some(spell) = self.state.spell_entry(source_object) {
+                        trigger.kicked = spell.kicked;
+                        trigger.x = i32::from(spell.x);
+                        trigger.spent = spell.payment.clone().unwrap_or_default();
+                    }
+                }
                 _ => {}
             }
             self.state.pending_triggers_mut().push(trigger);
@@ -1481,6 +1533,7 @@ impl Game {
             object: source_object,
             controller: source_controller,
             present: source_was_on_battlefield,
+            entry_filter,
             ..
         } = owner;
         let matches_subject = |subject: &TriggerSubject, id| {
@@ -1495,7 +1548,7 @@ impl Game {
                     if !condition_event_kinds(alternative).contains(event.kind()) {
                         continue;
                     }
-                    let Some((leaf, _)) = self.match_trigger_wrappers(
+                    let Some((leaf, _, inner_filter)) = self.match_trigger_wrappers(
                         alternative,
                         event,
                         source_object,
@@ -1503,11 +1556,17 @@ impl Game {
                     ) else {
                         continue;
                     };
+                    let Some(combined_filter) = entry_filter.combine(inner_filter) else {
+                        continue;
+                    };
                     let mut matched = false;
                     self.collect_occurrences(
                         leaf,
                         event,
-                        owner,
+                        TriggerOwner {
+                            entry_filter: combined_filter,
+                            ..owner
+                        },
                         training_attackers,
                         &mut |leaf, member| {
                             if !matched {
@@ -1805,6 +1864,19 @@ impl Game {
                 if let GameEvent::Simultaneous { events } = event {
                     if events.iter().any(|inner| {
                         !self.entry_triggers_suppressed(inner)
+                            && entry_filter
+                                .from
+                                .is_none_or(|zone| self.event_origin(inner) == Some(zone))
+                            && (!entry_filter.was_created
+                                || matches!(
+                                    inner,
+                                    GameEvent::CardMoved {
+                                        object_id,
+                                        from: None,
+                                        ..
+                                    } if self.state.objects.provenance(*object_id)
+                                        .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)
+                                ))
                             && self.trigger_condition_fires(condition, owner, inner)
                     }) {
                         emit(condition, TriggerMember::Event);
@@ -2306,7 +2378,7 @@ impl Game {
                         continue;
                     }
                     let source_object = trigger.source_object();
-                    let Some((leaf, _once)) = self.match_trigger_wrappers(
+                    let Some((leaf, _once, entry_filter)) = self.match_trigger_wrappers(
                         condition,
                         event,
                         source_object,
@@ -2340,6 +2412,7 @@ impl Game {
                             controller: trigger.controller,
                             present: false,
                             set: None,
+                            entry_filter,
                         },
                         training_attackers,
                         &mut |leaf, member| {
@@ -2576,6 +2649,10 @@ impl Game {
         };
         let object = *object;
         let caster = *caster;
+        let spent = self
+            .spell_on_stack(object)
+            .map(|spell| spell.spent.clone())
+            .unwrap_or_default();
         let fired: Vec<_> = self.state[object]
             .abilities
             .iter()
@@ -2591,27 +2668,32 @@ impl Game {
                 {
                     return None;
                 }
-                let (_, once) = self.match_trigger_wrappers(condition, event, object, caster)?;
+                let (_, once, _) = self.match_trigger_wrappers(condition, event, object, caster)?;
                 let key = AbilityKey::printed(object, self.state[object].definition_id, index);
+                let context = ability
+                    .trigger_rule()
+                    .reads(ContextRead::TriggeringObject)
+                    .then_some(Target::StackSpell(object));
                 if self.once_each_turn_spent(key)
                     || intervening_if.as_ref().is_some_and(|condition| {
-                        !self.check_intervening_if(condition, caster, object, None)
+                        !self.check_intervening_if(condition, caster, object, context)
                     })
                 {
                     return None;
                 }
-                Some((index, once.then_some(key)))
+                Some((index, once.then_some(key), context))
             })
             .collect();
         let source = AbilitySource::new(object, self.state.live(object));
-        for (index, key) in fired {
+        for (index, key, context) in fired {
             if let Some(key) = key {
                 self.spend_once_each_turn(key);
             }
             let id = self.next_trigger_id();
-            self.state
-                .pending_triggers_mut()
-                .push(PendingTrigger::new(id, caster, source, index));
+            let mut trigger = PendingTrigger::new(id, caster, source, index);
+            trigger.context = context;
+            trigger.spent = spent.clone();
+            self.state.pending_triggers_mut().push(trigger);
         }
         let Some(spell) = self.spell_on_stack(object) else {
             return;
@@ -2678,7 +2760,7 @@ impl Game {
                     if !self.trigger_condition_functions(object, full) {
                         continue;
                     }
-                    let Some((leaf, once)) =
+                    let Some((leaf, once, entry_filter)) =
                         self.match_trigger_wrappers(condition, event, object, owner)
                     else {
                         continue;
@@ -2704,6 +2786,7 @@ impl Game {
                             controller: owner,
                             present: source_present,
                             set: Some(Self::printed_set(self.state[object].definition_id)),
+                            entry_filter,
                         },
                         training_attackers,
                         &mut |_, _| matched = true,
@@ -2965,8 +3048,10 @@ impl Game {
         event: &GameEvent,
         object: ObjectId,
         controller: PlayerId,
-    ) -> Option<(&'a TriggerCondition, bool)> {
+    ) -> Option<(&'a TriggerCondition, bool, BatchEntryFilter)> {
         let mut once = false;
+        let mut entry_filter = BatchEntryFilter::default();
+        let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
         let permanent = || {
             self.state
                 .permanent_of(object)
@@ -2981,14 +3066,27 @@ impl Game {
                         .is_some_and(|entry| entry.payment.is_some()),
                 ),
                 TriggerCondition::FromZone { zone, condition } => {
-                    (condition, self.event_origin(event) == Some(*zone))
+                    if is_enter_batch {
+                        let ok = entry_filter.from.is_none_or(|prev| prev == *zone);
+                        entry_filter.from = Some(*zone);
+                        (condition, ok)
+                    } else {
+                        (condition, self.event_origin(event) == Some(*zone))
+                    }
                 }
-                TriggerCondition::WasCreated { condition } => (
-                    condition,
-                    matches!(event, GameEvent::CardMoved { object_id, from: None, .. }
-                        if self.state.objects.provenance(*object_id)
-                            .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)),
-                ),
+                TriggerCondition::WasCreated { condition } => {
+                    if is_enter_batch {
+                        entry_filter.was_created = true;
+                        (condition, true)
+                    } else {
+                        (
+                            condition,
+                            matches!(event, GameEvent::CardMoved { object_id, from: None, .. }
+                                if self.state.objects.provenance(*object_id)
+                                    .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)),
+                        )
+                    }
+                }
                 TriggerCondition::Prepared { condition } => (
                     condition,
                     matches!(event, GameEvent::SpellCast { object_id, .. }
@@ -3010,14 +3108,14 @@ impl Game {
                 }
                 TriggerCondition::InGraveyard { .. } => return None,
                 TriggerCondition::AnyOf(_) => {
-                    return Some((condition, once || condition.once_each_turn()));
+                    return Some((condition, once || condition.once_each_turn(), entry_filter));
                 }
                 leaf => {
                     debug_assert!(
                         leaf.inner().is_none(),
                         "unhandled trigger wrapper: {leaf:?}"
                     );
-                    return Some((leaf, once));
+                    return Some((leaf, once, entry_filter));
                 }
             };
             if !enabled {
@@ -3041,6 +3139,7 @@ impl Game {
             controller: source_controller,
             present: source_was_on_battlefield,
             set,
+            ..
         } = owner;
         match (condition, event) {
             (

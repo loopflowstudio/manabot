@@ -2295,7 +2295,10 @@ impl Game {
             self.push_object_effect(
                 object,
                 player,
-                Modification::EntersWithCounters { kind, count: 1 },
+                Modification::EntersWithCounters {
+                    kind,
+                    count: Box::new(managym_state::ability::EffectValue::Fixed(1)),
+                },
             );
         }
         // CR 601.2i — the spell, on the stack since 601.2a, becomes cast.
@@ -2956,6 +2959,7 @@ impl Game {
             AbilitySource::new(object, None),
             super::resolution::TargetingSource::printed(player, face),
             0,
+            PaymentReceipt::none(),
             false,
         )
         .filter(move |target| *target != Target::StackSpell(object))

@@ -1348,7 +1348,7 @@ publishers with these exact fields:
 | Field | Engine | Training |
 |---|---|---|
 | PyPI project | `managym` | `manabot` |
-| Repository owner | `loopflowstudio` | `loopflowstudio` |
+| Repository owner | `manabot-community` | `manabot-community` |
 | Repository name | `manabot` | `manabot` |
 | Workflow filename | `release.yml` | `release.yml` |
 | Environment | `pypi` | `pypi` |

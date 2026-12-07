@@ -45,7 +45,7 @@ use crate::{
             ObjectLki, PermanentId, PlayerId, PublicId, Target,
         },
         mana::{Color, ManaCost},
-        payment::{How, Toward},
+        payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, Counters},
         predicate::{CardPredicate, SourceRelation},
         stack_object::{
@@ -251,6 +251,7 @@ struct GameValueEnv<'a> {
     slot: Option<ResolutionTarget>,
     asker: Asker<'a>,
     affected_printing: Option<&'a PrintedCharacteristics>,
+    affected_object: Option<ObjectId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
 }
 
@@ -270,6 +271,7 @@ impl<'a> GameValueEnv<'a> {
             slot: None,
             asker: Asker::if_present(source),
             affected_printing: None,
+            affected_object: None,
             cast_spell: None,
         }
     }
@@ -284,6 +286,7 @@ impl<'a> GameValueEnv<'a> {
             slot: None,
             asker: Asker::Frame(frame),
             affected_printing: None,
+            affected_object: None,
             cast_spell: None,
         }
     }
@@ -313,6 +316,10 @@ impl<'a> GameValueEnv<'a> {
                 None,
             )
         })
+    }
+
+    fn matches_affected_object(&self, of: &ObjectSelector, object: ObjectId) -> bool {
+        super::value::matches_selection(of, &|predicate| self.matches(object, predicate))
     }
 
     fn source_permanent(&self) -> Option<PermanentId> {
@@ -529,12 +536,16 @@ impl<'a> GameValueEnv<'a> {
 impl ValueEnv for GameValueEnv<'_> {
     fn bindings(&self) -> ValueNeeds {
         if self.frame.is_some() {
-            return ValueNeeds::RESOLUTION;
+            return if self.affected_object.is_some() {
+                ValueNeeds::RESOLUTION.union(ValueNeeds::AFFECTED)
+            } else {
+                ValueNeeds::RESOLUTION
+            };
         }
         ValueNeeds {
             source: self.source.is_some(),
             triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some(),
+            affected: self.affected_printing.is_some() || self.affected_object.is_some(),
             cast_spell: self.cast_spell.is_some(),
             frame: false,
         }
@@ -550,6 +561,16 @@ impl ValueEnv for GameValueEnv<'_> {
         let live_or_lki = |object| game.object_property_or_lki(object, property);
         let target = |target| game.target_property(target, property);
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            if let Some(object) = self.affected_object {
+                return Some(
+                    aggregate.properties(
+                        self.matches_affected_object(of, object)
+                            .then(|| live_or_lki(object))
+                            .flatten()
+                            .into_iter(),
+                    ),
+                );
+            }
             let (printing, mana_value) = self.affected_printing()?;
             return Some(
                 aggregate.properties(
@@ -694,6 +715,12 @@ impl ValueEnv for GameValueEnv<'_> {
             return Some(count);
         }
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
+            if let Some(object) = self.affected_object {
+                return Some(i32::from(
+                    zone.is_none_or(|zone| self.game.state.zones.zone_of(object) == Some(zone))
+                        && self.matches_affected_object(of, object),
+                ));
+            }
             let (printing, mana_value) = self.affected_printing()?;
             return Some(i32::from(
                 zone.is_none() && self.matches_affected(of, printing, mana_value),
@@ -862,6 +889,9 @@ impl Game {
                     ObjectProperty::ManaSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.total())))
                     }
+                    ObjectProperty::ColorsSpent => {
+                        Some(PropertyValue::Number(i32::from(spell.spent.colors())))
+                    }
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
                     ObjectProperty::CardTypes => Some(PropertyValue::card_types(
                         &self.recorded_spell_printing(object, spell.profile).types,
@@ -874,7 +904,18 @@ impl Game {
                 }
             }
             Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                self.card_property(object, property)
+                self.card_property(object, property).or_else(|| {
+                    // CR 608.2h: a card that already left the graveyard during this
+                    // resolution (e.g. Reanimate) is read by its graveyard printed
+                    // characteristics (X = 0, ignoring any battlefield copy state).
+                    let (_, printed) = self.state.objects.retained_base(object)?;
+                    Some(Self::printing_property(
+                        printed,
+                        property,
+                        || printed.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
+                        || (printed.power.unwrap_or(0), printed.toughness.unwrap_or(0)),
+                    ))
+                })
             }
             _ => None,
         }
@@ -892,7 +933,7 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&view().types),
             ObjectProperty::Keywords(listed) => {
                 let view = view();
@@ -919,7 +960,7 @@ impl Game {
             ObjectProperty::ManaValue => {
                 PropertyValue::Number(i32::from(lki.battlefield.mana_value))
             }
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&lki.battlefield.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(lki.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
@@ -966,7 +1007,7 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
-            ObjectProperty::ManaSpent => PropertyValue::Number(0),
+            ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::CardTypes => PropertyValue::card_types(&card.types),
             ObjectProperty::Keywords(listed) => PropertyValue::keywords(card.keywords, listed),
             ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
@@ -1534,6 +1575,7 @@ impl Game {
                             &targeting,
                             source,
                             stacked.x(),
+                            stacked.spent(),
                             stacked.follows_departure(),
                         )
                     }),
@@ -2160,6 +2202,29 @@ impl Game {
                 frame.batch = Some(batch);
                 None
             }
+            Effect::AddSpellEntryCounters {
+                spell,
+                kind,
+                amount,
+            } => {
+                let count = self.effect_value(amount, frame);
+                if count <= 0 {
+                    return None;
+                }
+                for object in self.select(spell, frame) {
+                    if let Some(index) = self.stack_index_of(Target::StackSpell(object)) {
+                        if let StackObject::Spell(stacked) =
+                            &mut self.state.stack_objects_mut()[index]
+                        {
+                            stacked
+                                .extra_entry_counters
+                                .get_or_insert_with(Default::default)
+                                .change(*kind, count);
+                        }
+                    }
+                }
+                None
+            }
             Effect::PutCountersFrom { from, on } => {
                 let counters = self.selected_counters(from, frame);
                 let mut events = Vec::new();
@@ -2180,6 +2245,62 @@ impl Game {
                         });
                     }
                 }
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
+                None
+            }
+            Effect::MoveCounters {
+                from,
+                to,
+                kind,
+                count,
+            } => {
+                // CR 122.5 & CR 609.3: moving removes up to the available
+                // counters from `from` and puts that many onto `to` in one
+                // event batch so replacements and triggers apply to both.
+                let requested = self.effect_value(count, frame);
+                if requested <= 0 {
+                    return None;
+                }
+                let from_ids = self.selected_permanents(from, frame);
+                let to_ids = self.selected_permanents(to, frame);
+                let ([from_id], [to_id]) = (from_ids.as_slice(), to_ids.as_slice()) else {
+                    return None;
+                };
+                if from_id == to_id {
+                    return None;
+                }
+                let available = self.state.permanents[*from_id]
+                    .as_ref()
+                    .map_or(0, |permanent| permanent.counter_count(*kind));
+                let amount = available.min(requested);
+                if amount <= 0 {
+                    return None;
+                }
+                let (Some(from_object), Some(to_object)) = (
+                    self.permanent_object(*from_id),
+                    self.permanent_object(*to_id),
+                ) else {
+                    return None;
+                };
+                let provenance = crate::flow::proposed_event::CounterProvenance::new(
+                    crate::flow::proposed_event::EventCause::Effect,
+                );
+                let events = [
+                    ProposedEvent::CounterChange {
+                        provenance,
+                        target: from_object,
+                        kind: *kind,
+                        delta: -amount,
+                        by: Some(frame.controller),
+                    },
+                    ProposedEvent::CounterChange {
+                        provenance,
+                        target: to_object,
+                        kind: *kind,
+                        delta: amount,
+                        by: Some(frame.controller),
+                    },
+                ];
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
@@ -2809,7 +2930,8 @@ impl Game {
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
                     return None;
                 };
-                let remaining = (*count).min(self.state.zone_cards(ZoneType::Hand, player).count());
+                let count = self.effect_value(count, frame).max(0) as usize;
+                let remaining = count.min(self.state.zone_cards(ZoneType::Hand, player).count());
                 (remaining > 0).then_some(Decision::Discard {
                     player,
                     remaining,
@@ -3392,8 +3514,8 @@ impl Game {
                 // A skipped or fully prevented instruction damages nothing
                 // "this way"; the batch binding fills in what it committed.
                 frame.damaged.clear();
-                let source = self.damage_source(by.as_ref(), frame);
-                let damage = |affected, amount| ProposedEvent::Damage {
+                frame.excess_damage = 0;
+                let damage = |source, affected, amount| ProposedEvent::Damage {
                     source,
                     target: match affected {
                         Affected::NextSpell(_) => {
@@ -3406,30 +3528,46 @@ impl Game {
                     combat: false,
                 };
                 let binding = EventBinding::Damage { result: None };
-                let batch = if let Some(slots) = frame.slots(what) {
-                    self.event_batch(
-                        binding,
-                        slots.filter_map(|slot| {
-                            let affected = self.affected_target(slot.target)?;
-                            let amount = self.effect_value_in(
-                                amount,
-                                frame,
-                                Some(slot),
-                                Asker::Frame(frame),
-                            );
-                            Some(damage(affected, amount))
-                        }),
-                    )
-                } else {
-                    let amount = self.effect_value(amount, frame);
-                    self.event_batch(
-                        binding,
-                        self.resolve_affected(what, frame)
-                            .into_iter()
-                            .map(|affected| damage(affected, amount)),
-                    )
+                let eval_amount = |slot, affected_object| {
+                    let env = GameValueEnv {
+                        slot,
+                        affected_object,
+                        ..GameValueEnv::resolving(self, frame)
+                    };
+                    evaluate_value(&env, amount)
                 };
-                frame.batch = Some(batch);
+                let mut events = Vec::new();
+                let mut recipients = None;
+                let mut emit = |source, affected_object| {
+                    if let Some(slots) = frame.slots(what) {
+                        for slot in slots {
+                            let Some(affected) = self.affected_target(slot.target) else {
+                                continue;
+                            };
+                            events.push(damage(
+                                source,
+                                affected,
+                                eval_amount(Some(slot), affected_object),
+                            ));
+                        }
+                    } else {
+                        let recipients =
+                            recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
+                        let amount = eval_amount(None, affected_object);
+                        for &affected in recipients.iter() {
+                            events.push(damage(source, affected, amount));
+                        }
+                    }
+                };
+                match by {
+                    None => emit(frame.source_ref(), None),
+                    Some(selector) => {
+                        for source in self.select_damage_sources(selector, frame) {
+                            emit(Some(source), Some(source));
+                        }
+                    }
+                }
+                frame.batch = Some(self.event_batch(binding, events));
                 None
             }
             Effect::AddMana {
@@ -4439,42 +4577,6 @@ impl Game {
                 };
                 Some(payment.decision())
             }
-            Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                // Like every damage instruction, an illegal or departed
-                // victim leaves nothing "damaged this way" and no excess.
-                frame.damaged.clear();
-                frame.excess_damage = 0;
-                let (victim_slot, attackers) = frame.targets.split_last()?;
-                if !victim_slot.legal {
-                    return None;
-                }
-                let Target::Permanent(victim) = victim_slot.target else {
-                    return None;
-                };
-                let Some(target) = self.permanent_object(victim) else {
-                    return None;
-                };
-                let mut events = Vec::new();
-                for attacker in attackers.iter().filter(|slot| slot.legal) {
-                    let Target::Permanent(attacker_id) = attacker.target else {
-                        continue;
-                    };
-                    // Eligibility was fixed at entry; damage still requires
-                    // the original battlefield objects (CR 400.7).
-                    let Some(attacker_ref) = self.permanent_object(attacker_id) else {
-                        continue;
-                    };
-                    let power = self.layer_view(attacker_id).power;
-                    events.push(ProposedEvent::Damage {
-                        source: Some(attacker_ref),
-                        target: ProposedDamageTarget::Object(target),
-                        amount: power,
-                        combat: false,
-                    });
-                }
-                frame.batch = Some(self.event_batch(EventBinding::Damage { result: None }, events));
-                None
-            }
             Effect::Earthbend { count, what } => {
                 let count = self.effect_value(count, frame);
                 let selected = self.selected_permanents(what, frame);
@@ -4755,6 +4857,23 @@ impl Game {
         }
     }
 
+    fn select_damage_sources(
+        &self,
+        selector: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Vec<ObjectId> {
+        if matches!(
+            selector,
+            ObjectSelector::Triggering | ObjectSelector::Remembered
+        ) {
+            self.select_one_or_lki(selector, frame)
+                .into_iter()
+                .collect()
+        } else {
+            self.select(selector, frame)
+        }
+    }
+
     /// The first object `what` names. A triggering or remembered permanent
     /// that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
@@ -4978,9 +5097,11 @@ impl Game {
                 },
                 |object| vec![object],
             ),
-            Some(Target::GraveyardCard(object) | Target::ExiledCard(object)) => {
-                self.state.live(object).into_iter().collect()
-            }
+            Some(
+                Target::GraveyardCard(object)
+                | Target::ExiledCard(object)
+                | Target::StackSpell(object),
+            ) => self.state.live(object).into_iter().collect(),
             _ => Vec::new(),
         }
     }
@@ -5376,6 +5497,7 @@ impl Game {
         source: AbilitySource,
         targeting: TargetingSource,
         x: i32,
+        spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl Iterator<Item = Target> + 'a {
         let linked = self.linked_to_printed(source.object());
@@ -5386,6 +5508,7 @@ impl Game {
                 Asker::Source(source.object()),
                 Some(source),
                 x,
+                spent,
                 follows_departure,
             ))
     }
@@ -5398,6 +5521,7 @@ impl Game {
         targeting: &TargetingSource,
         source: AbilitySource,
         x: i32,
+        spent: &PaymentReceipt,
         follows_departure: bool,
     ) -> bool {
         self.target_clause_filter(
@@ -5406,6 +5530,7 @@ impl Game {
             Asker::Source(source.object()),
             Some(source),
             x,
+            spent,
             follows_departure,
         )(&target)
     }
@@ -5424,6 +5549,7 @@ impl Game {
             Asker::PendingSpell(face),
             None,
             x,
+            PaymentReceipt::none(),
             false,
         )(&target)
     }
@@ -5435,6 +5561,7 @@ impl Game {
         asker: Asker<'a>,
         source: Option<AbilitySource>,
         x: i32,
+        spent: &'a PaymentReceipt,
         follows_departure: bool,
     ) -> impl FnMut(&Target) -> bool + 'a {
         // Every candidate sees the same board. A later target choice or resolution
@@ -5458,12 +5585,15 @@ impl Game {
                     Target::Player(_) | Target::StackAbility(_) => return false,
                 };
                 let (max, exact) = mana_value_limit.get_or_insert_with(|| {
-                    let frame = EffectFrame::at_announcement(
-                        targeting.controller,
-                        source,
-                        x,
-                        follows_departure,
-                    );
+                    let frame = EffectFrame {
+                        spent: spent.clone(),
+                        ..EffectFrame::at_announcement(
+                            targeting.controller,
+                            source,
+                            x,
+                            follows_departure,
+                        )
+                    };
                     let read = |bound: &Option<Box<EffectValue>>| {
                         bound
                             .as_ref()

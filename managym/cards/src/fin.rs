@@ -2,8 +2,8 @@
 use managym_state::ability::AbilityTarget;
 use managym_state::ability::{
     Aggregate, ArithmeticOp, CastFrom, CastManaValue, CastWindow, CompareOp, DamageKind,
-    DamageRecipientFilter, EntryCounters, HistoryTurn, LinkedExile, Modes, ObjectProperty,
-    PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
+    DamageRecipientFilter, EntryCounters, HistoryTurn, KeywordAction, LinkedExile, Modes,
+    ObjectProperty, PlayerQuantity, TargetsTogether, TriggerProgram, TurnCount,
 };
 use managym_state::card::{AdditionalCost, AdditionalTriggerEvent, AdditionalTriggers};
 use managym_state::cost_modification::{ActivatedKind, CostModification, CostSubject, CostTarget};
@@ -12,16 +12,16 @@ use managym_state::{
     ability::{
         Ability, Actor, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
         Effect, EffectValue, Except, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnOccurrence, TurnStep, Whose,
+        PlayerSelector, SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnOccurrence, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
-        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, ManaAbility, MeldResultDefinition,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TransformAction,
-        TriggeredManaAbility, TriggeredManaOutput,
+        CardType, CardTypes, CombatRule, DamageRecipient, DamageSource, DamageTransform,
+        EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, ManaAbility,
+        MeldResultDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
+        StaticScope, TransformAction, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -284,6 +284,59 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_regalia(),
         world_map(),
         eden_seat_of_the_sanctum(),
+        ether(),
+        torgal_a_fine_hound(),
+        cloud_midgar_mercenary(),
+        bartz_and_boko(),
+        self_destruct(),
+        nibelheim_aflame(),
+        judgment_bolt(),
+        slash_of_light(),
+        the_prima_vista(),
+        sahagin(),
+        ultros_obnoxious_octopus(),
+        blazing_bomb(),
+        prompto_argentum(),
+        shantotto_tactician_magician(),
+        tellah_great_sage(),
+        shambling_cieth(),
+        black_waltz_no_3(),
+        queen_brahne(),
+        matoya_archon_elder(),
+        aerith_gainsborough(),
+        minwu_white_mage(),
+        graha_tia(),
+        al_bhed_salvagers(),
+        judge_magister_gabranth(),
+        sephiroth_planets_heir(),
+        jenova_ancient_calamity(),
+        galufs_final_act(),
+        kain_traitorous_dragoon(),
+        ultimecia_temporal_threat(),
+        deadly_embrace(),
+        hope_estheim(),
+        magic_pot(),
+        loporrit_scout(),
+        adelbert_steiner(),
+        gaelicat(),
+        snow_villiers(),
+        youre_not_alone(),
+        scorpion_sentinel(),
+        demon_wall(),
+        barret_wallace(),
+        cactuar(),
+        gigantoad(),
+        gran_pulse_ochu(),
+        jumbo_cactuar(),
+        ride_the_shoopuf(),
+        tifa_lockhart(),
+        cid_timeless_artificer(),
+        cloud_of_darkness(),
+        golbez_crystal_collector(),
+        omega_heartless_evolution(),
+        tidus_blitzball_star(),
+        rosa_resolute_white_mage(),
+        xande_dark_mage(),
     ]
 }
 
@@ -1401,7 +1454,7 @@ fn kefka_court_mage() -> CardDefinition {
             effects: vec![
                 Effect::Discard {
                     what: ObjectSelector::Selected,
-                    count: 1,
+                    count: 1.into(),
                 },
                 Effect::draw_cards(
                     ObjectSelector::CardsThisWay
@@ -1549,7 +1602,9 @@ fn summon_brynhildr() -> CardDefinition {
                         until: PlayDuration::WhileInZone,
                         terms: Box::new(PlayTerms {
                             play_lands: true,
-                            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+                            condition: Some(Condition::PutCounterOnSourceThisTurn {
+                                kind: Some(CounterKind::Lore),
+                            }),
                             ..PlayTerms::default()
                         }),
                     },
@@ -1588,7 +1643,7 @@ fn summon_fenrir() -> CardDefinition {
                     ObjectSelector::Triggering,
                     Modification::EntersWithCounters {
                         kind: CounterKind::PlusOnePlusOne,
-                        count: 1.into(),
+                        count: Box::new(1.into()),
                     },
                 )])],
             ),
@@ -5740,6 +5795,42 @@ fn summon_primal_odin() -> CardDefinition {
     )
 }
 
+fn ether() -> CardDefinition {
+    CardDefinition {
+        key: "fin.ether",
+        scryfall_id: "896ee6e9-15a9-4974-b576-50f4759fac38",
+        printed: PrintedCharacteristics {
+            name: "Ether".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Exiled),
+                ],
+                effects: vec![
+                    Effect::add_mana(Mana::parse("U")),
+                    Effect::CreateDelayedTrigger {
+                        x: None,
+                        remember: None,
+                        intervening_if: None,
+                        event: DelayedEvent::YouCastSpell(Box::new(
+                            CardPredicate::instant_or_sorcery(),
+                        )),
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::ThisTurn,
+                        program: vec![Effect::CopyTriggeringObject].into(),
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "{T}, Exile this artifact: Add {U}. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 fn summon_gf_cerberus() -> CardDefinition {
     let copies = |n: usize| {
         vec![Effect::CreateDelayedTrigger {
@@ -6229,7 +6320,7 @@ fn sidequest_card_collection() -> CardDefinition {
                     Effect::draw_cards(3.into()),
                     Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     },
                 ]),
                 Ability::Triggered {
@@ -6969,6 +7060,259 @@ fn rinoa_heartilly() -> CardDefinition {
     )
 }
 
+fn torgal_a_fine_hound() -> CardDefinition {
+    let text_box = "Whenever you cast your first Human creature spell each turn, that creature enters with an additional +1/+1 counter on it for each Dog and/or Wolf you control.\n{T}: Add one mana of any color.";
+    let human_creature = CardPredicate {
+        subtype: Some("Human".into()),
+        ..CardPredicate::creature()
+    };
+    let dogs_and_wolves = ObjectSelector::each_you_control(CardPredicate {
+        subtypes_any: subtypes(&["Dog", "Wolf"]),
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "fin.torgal_a_fine_hound",
+        scryfall_id: "0f5725aa-42bb-4dfd-9c15-135b38b33da3",
+        printed: legendary(PrintedCharacteristics {
+            name: "Torgal, A Fine Hound".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Wolf"]),
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: human_creature,
+                    nth: Some(1),
+                    targets: SpellTargetFilter::Any,
+                    owner: Actor::AnyPlayer,
+                },
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Triggering,
+                    Modification::EntersWithCounters {
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: Box::new(dogs_and_wolves.count()),
+                    },
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn cloud_midgar_mercenary() -> CardDefinition {
+    let text_box = "When Cloud enters, search your library for an Equipment card, reveal it, put it into your hand, then shuffle.\nAs long as Cloud is equipped, if a triggered ability of Cloud or an Equipment attached to it triggers, that ability triggers an additional time.";
+    let is_equipped = Condition::SourceMatches(CardPredicate {
+        equipped: true,
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "fin.cloud_midgar_mercenary",
+        scryfall_id: "2cf7e8a3-fad7-413d-b17c-7519a9cf5fb5",
+        printed: legendary(PrintedCharacteristics {
+            name: "Cloud, Midgar Mercenary".into(),
+            mana_cost: Some(ManaCost::parse("{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Soldier", "Mercenary"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![Effect::search_library(
+                CardPredicate::subtype("Equipment"),
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )])],
+            statics: vec![
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    scope: StaticScope::This,
+                    condition: Some(is_equipped.clone()),
+                    on: None,
+                    include_own_emblems: false,
+                }),
+                StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+                    scope: StaticScope::AttachedToThis(Box::new(CardPredicate::subtype(
+                        "Equipment",
+                    ))),
+                    condition: Some(is_equipped),
+                    on: None,
+                    include_own_emblems: false,
+                }),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn bartz_and_boko() -> CardDefinition {
+    let text_box = "Affinity for Birds (This spell costs {1} less to cast for each Bird you control.)\nWhen Bartz and Boko enters, each other Bird you control deals damage equal to its power to target creature an opponent controls.";
+    CardDefinition {
+        key: "fin.bartz_and_boko",
+        scryfall_id: "d818d574-2832-4a7a-a13b-aa6e695fdaa5",
+        printed: legendary(PrintedCharacteristics {
+            name: "Bartz and Boko".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes(&["Human", "Bird"]),
+            power: Some(4),
+            toughness: Some(3),
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::subtype("Bird")).count(),
+            )
+            .into()],
+            abilities: vec![Ability::enters(vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                by: Some(ObjectSelector::each_other_you_control(
+                    CardPredicate::subtype("Bird"),
+                )),
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn self_destruct() -> CardDefinition {
+    let text_box = "Target creature you control deals X damage to any other target and X damage to itself, where X is its power.";
+    typed_card(
+        "fin.self_destruct",
+        "7661003c-bf83-46bb-bcc0-8fbf5819ffa8",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Self-Destruct".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::creature_you_control()),
+                TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(TargetSpec::any_target())
+                },
+            ],
+            spell_effects: vec![Effect::DealDamage {
+                amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+                what: ObjectSelector::AllTargets,
+                by: Some(ObjectSelector::ClauseTarget(0)),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn nibelheim_aflame() -> CardDefinition {
+    let text_box = "Choose target creature you control. It deals damage equal to its power to each other creature. If this spell was cast from a graveyard, discard your hand and draw four cards.\nFlashback {5}{R}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    typed_card(
+        "fin.nibelheim_aflame",
+        "3d3e926a-74af-4996-849f-d31e0fdedeae",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Nibelheim Aflame".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature_you_control())],
+            spell_effects: vec![
+                Effect::DealDamage {
+                    amount: ObjectSelector::Affected
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::Each {
+                        clause: ObjectClause::creature(),
+                        controller: None,
+                        except: Some(Except::Target),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                    by: Some(ObjectSelector::ClauseTarget(0)),
+                },
+                Effect::If {
+                    condition: Condition::CastFrom {
+                        zone: Some(ZoneType::Graveyard),
+                        owner: None,
+                    },
+                    then: vec![
+                        Effect::DiscardHand {
+                            who: PlayerSelector::You,
+                        },
+                        Effect::draw_cards(4.into()),
+                    ],
+                    otherwise: vec![],
+                },
+            ],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{R}{R}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn judgment_bolt() -> CardDefinition {
+    let text_box = "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.";
+    typed_card(
+        "fin.judgment_bolt",
+        "05b04b06-9271-4a28-a60e-287df0d1a4d1",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Judgment Bolt".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            // One damage event to the creature and its controller (CR 120.2).
+            spell_effects: vec![Effect::Simultaneously {
+                effects: vec![
+                    Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TargetController,
+                        amount: ObjectSelector::each_you_control(CardPredicate::subtype(
+                            "Equipment",
+                        ))
+                        .count(),
+                        by: None,
+                    },
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn slash_of_light() -> CardDefinition {
+    let text_box = "Slash of Light deals damage equal to the number of creatures you control plus the number of Equipment you control to target creature.";
+    typed_card(
+        "fin.slash_of_light",
+        "da6d9529-3cb0-4adc-8209-b9b02db3bf54",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Slash of Light".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            spell_effects: vec![Effect::deal_damage(
+                ObjectSelector::each_you_control(CardPredicate::creature())
+                    .count()
+                    .plus(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
+                            .count(),
+                    ),
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
 fn rufus_shinra() -> CardDefinition {
     let text_box = "Whenever Rufus Shinra attacks, if you don't control a creature named Darkstar, create Darkstar, a legendary 2/2 white and black Dog creature token.";
     let darkstar = CardPredicate {
@@ -6997,6 +7341,1524 @@ fn rufus_shinra() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+    )
+}
+
+fn cast_noncreature_spent(min_mana: i32, effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+        intervening_if: Some(Condition::at_least(
+            ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
+            min_mana,
+        )),
+        program: effects.into(),
+    }
+}
+
+fn the_prima_vista() -> CardDefinition {
+    let text_box = "Flying\nWhenever you cast a noncreature spell, if at least four mana was spent to cast it, The Prima Vista becomes an artifact creature until end of turn.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    typed_card(
+        "fin.the_prima_vista",
+        "e3998132-5746-4dde-9529-97d3ad7d7361",
+        [CardType::Artifact],
+        legendary(PrintedCharacteristics {
+            name: "The Prima Vista".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}")),
+            subtypes: subtypes(&["Vehicle"]),
+            power: Some(5),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::crew(2)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::BecomeCreature,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn sahagin() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature and it can't be blocked this turn.";
+    typed_card(
+        "fin.sahagin",
+        "516940c7-c271-4f64-af75-c7ba98548382",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Sahagin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Merfolk", "Warrior"]),
+            power: Some(1),
+            toughness: Some(3),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::until_end_of_turn(ObjectSelector::This, Modification::CantBeBlocked),
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ultros_obnoxious_octopus() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nWhenever you cast a noncreature spell, if at least eight mana was spent to cast it, put eight +1/+1 counters on Ultros.";
+    let foe = TargetSpec::creature_opponent_controls();
+    typed_card(
+        "fin.ultros_obnoxious_octopus",
+        "14379198-9a0a-4853-9d51-fb074a24b1c0",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ultros, Obnoxious Octopus".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Octopus"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                cast_noncreature_spent(
+                    4,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(foe.clone()),
+                        effects: vec![
+                            Effect::tap(ObjectSelector::Target(foe.clone())),
+                            Effect::put_counters(ObjectSelector::Target(foe), CounterKind::Stun, 1),
+                        ],
+                    }],
+                ),
+                cast_noncreature_spent(
+                    8,
+                    vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        8,
+                    )],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn blazing_bomb() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, put a +1/+1 counter on this creature.\nBlow Up \u{2014} {T}, Sacrifice this creature: It deals damage equal to its power to target creature. Activate only as a sorcery.";
+    typed_card(
+        "fin.blazing_bomb",
+        "70f47277-ca47-428a-808f-0fb32e820a71",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Blazing Bomb".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            subtypes: subtypes(&["Elemental"]),
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::deal_damage(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    ObjectSelector::Target(TargetSpec::creature()),
+                )],
+                restrictions: ActivationRestrictions {
+                    sorcery_timing: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn prompto_argentum() -> CardDefinition {
+    let text_box = "Haste\nSelfie Shot \u{2014} Whenever you cast a noncreature spell, if at least four mana was spent to cast it, create a Treasure token.";
+    typed_card(
+        "fin.prompto_argentum",
+        "4c617bcd-05f8-40c2-bb38-489bc863ce6b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Prompto Argentum".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            subtypes: subtypes(&["Human", "Scout"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![cast_noncreature_spent(
+                4,
+                vec![Effect::create_tokens("token.treasure", 1)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn shantotto_tactician_magician() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, Shantotto gets +X/+0 until end of turn, where X is the amount of mana spent to cast that spell. If X is 4 or more, draw a card.";
+    let mana_spent = ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum);
+    typed_card(
+        "fin.shantotto_tactician_magician",
+        "eff984b2-6ea9-4471-91c5-99c47f87f10b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Shantotto, Tactician Magician".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{R}")),
+            subtypes: subtypes(&["Dwarf", "Wizard"]),
+            power: Some(0),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::ModifyPt {
+                            power: mana_spent.clone(),
+                            toughness: 0.into(),
+                        },
+                    ),
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent, 4),
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn tellah_great_sage() -> CardDefinition {
+    let text_box = "Whenever you cast a noncreature spell, create a 1/1 colorless Hero creature token. If four or more mana was spent to cast that spell, draw two cards. If eight or more mana was spent to cast that spell, sacrifice Tellah and it deals that much damage to each opponent.";
+    let mana_spent = ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum);
+    typed_card(
+        "fin.tellah_great_sage",
+        "a67793ef-ef80-4434-9c54-e3fd8a270bbe",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Tellah, Great Sage".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{R}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![
+                    Effect::create_tokens("token.hero", 1),
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent.clone(), 4),
+                        then: vec![Effect::draw_cards(2.into())],
+                        otherwise: vec![],
+                    },
+                    Effect::If {
+                        condition: Condition::at_least(mana_spent.clone(), 8),
+                        then: vec![
+                            Effect::sacrifice_this(),
+                            Effect::DealDamageToPlayer {
+                                by: None,
+                                player: PlayerSelector::EachOpponent,
+                                amount: mana_spent,
+                            },
+                        ],
+                        otherwise: vec![],
+                    },
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn shambling_cieth() -> CardDefinition {
+    let text_box = "This creature enters tapped.\nWhenever you cast a noncreature spell, you may pay {B}. If you do, return this card from your graveyard to your hand.";
+    typed_card(
+        "fin.shambling_cieth",
+        "f02ce338-4fe2-44b0-a896-3ed7e6c874a3",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Shambling Cie'th".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Mutant", "Horror"]),
+            power: Some(3),
+            toughness: Some(3),
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::InGraveyard {
+                    condition: Box::new(TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::noncreature(),
+                    )),
+                },
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{B}")),
+                    if_paid: vec![Effect::return_to_hand(ObjectSelector::This)],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn black_waltz_no_3() -> CardDefinition {
+    let text_box = "Flying, deathtouch\nWhenever you cast a noncreature spell, Black Waltz No. 3 deals 2 damage to each opponent.";
+    typed_card(
+        "fin.black_waltz_no_3",
+        "fe86e41b-b0f6-4aa1-8827-c095c721f304",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Black Waltz No. 3".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{R}")),
+            subtypes: subtypes(&["Wizard"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn queen_brahne() -> CardDefinition {
+    let text_box = "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever Queen Brahne attacks, create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"";
+    typed_card(
+        "fin.queen_brahne",
+        "c38c98bb-74c9-460f-9997-ea5c5f922347",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Queen Brahne".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            subtypes: subtypes(&["Human", "Noble"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::prowess(),
+                attack_trigger(vec![Effect::create_tokens("token.wizard_0_1_b", 1)]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn matoya_archon_elder() -> CardDefinition {
+    let text_box = "Whenever you scry or surveil, draw a card. (Draw after you scry or surveil.)";
+    typed_card(
+        "fin.matoya_archon_elder",
+        "1dd61cf6-2fb5-4cff-ab00-7677ac85774c",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Matoya, Archon Elder".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            subtypes: subtypes(&["Human", "Warlock"]),
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Performs {
+                    who: Actor::You,
+                    any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn creature_or_artifact() -> CardPredicate {
+    CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Artifact],
+        ..Default::default()
+    }
+}
+
+fn aerith_gainsborough() -> CardDefinition {
+    let text_box = "Lifelink\nWhenever you gain life, put a +1/+1 counter on Aerith Gainsborough.\nWhen Aerith Gainsborough dies, put X +1/+1 counters on each legendary creature you control, where X is the number of +1/+1 counters on Aerith Gainsborough.";
+    let legendary_creature = CardPredicate {
+        supertype: Some("legendary".into()),
+        ..CardPredicate::creature()
+    };
+    typed_card(
+        "fin.aerith_gainsborough",
+        "e86328b6-ded2-41df-8b6e-4a770e7b171e",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Aerith Gainsborough".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            subtypes: subtypes(&["Human", "Cleric"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::GainsLife {
+                        who: Actor::You,
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )]
+                    .into(),
+                },
+                dies_trigger(vec![Effect::put_counters(
+                    ObjectSelector::each_you_control(legendary_creature),
+                    CounterKind::PlusOnePlusOne,
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                        Aggregate::Sum,
+                    ),
+                )]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn minwu_white_mage() -> CardDefinition {
+    let text_box = "Vigilance, lifelink\nWhenever you gain life, put a +1/+1 counter on each Cleric you control.";
+    typed_card(
+        "fin.minwu_white_mage",
+        "6822144f-f0eb-4e10-a217-52cad36d2973",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Minwu, White Mage".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            subtypes: subtypes(&["Human", "Cleric"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::GainsLife {
+                    who: Actor::You,
+                    nth: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Cleric")),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn graha_tia() -> CardDefinition {
+    let text_box = "Reach\nThe Allagan Eye \u{2014} Whenever one or more other creatures and/or artifacts you control die, draw a card. This ability triggers only once each turn.";
+    typed_card(
+        "fin.graha_tia",
+        "076a8eca-ed73-4ee9-aab4-d9d43d394ee6",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "G'raha Tia".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            subtypes: subtypes(&["Cat", "Archer"]),
+            power: Some(3),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::Dies {
+                        subject: TriggerSubject::another_you_control(creature_or_artifact()),
+                        per: Per::Batch,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn al_bhed_salvagers() -> CardDefinition {
+    let text_box = "Whenever this creature or another creature or artifact you control dies, target opponent loses 1 life and you gain 1 life.";
+    typed_card(
+        "fin.al_bhed_salvagers",
+        "58ccdcfc-a669-480f-bded-4273cfaf2045",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Al Bhed Salvagers".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Human", "Artificer", "Warrior"]),
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
+                    TriggerSubject::another_you_control(creature_or_artifact()),
+                ))),
+                intervening_if: None,
+                program: vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                        amount: 1.into(),
+                    },
+                    Effect::gain_life(1),
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn judge_magister_gabranth() -> CardDefinition {
+    let text_box = "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature or artifact you control dies, put a +1/+1 counter on Judge Magister Gabranth.";
+    typed_card(
+        "fin.judge_magister_gabranth",
+        "f9e64cb6-48f7-41d3-99e7-4b0bc3b33fd7",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Judge Magister Gabranth".into(),
+            mana_cost: Some(ManaCost::parse("{W}{B}")),
+            subtypes: subtypes(&["Human", "Advisor", "Knight"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    creature_or_artifact(),
+                )),
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn sephiroth_planets_heir() -> CardDefinition {
+    let text_box = "Vigilance (Attacking doesn't cause this creature to tap.)\nWhen Sephiroth enters, creatures your opponents control get -2/-2 until end of turn.\nWhenever a creature an opponent controls dies, put a +1/+1 counter on Sephiroth.";
+    typed_card(
+        "fin.sephiroth_planets_heir",
+        "abd73e52-62f0-4e89-9dc6-90ff0bc2a9b7",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Sephiroth, Planet's Heir".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{B}")),
+            subtypes: subtypes(&["Human", "Avatar", "Soldier"]),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![
+                Ability::enters(vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
+                    Modification::pump(-2, -2),
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        Actor::Opponent,
+                        CardPredicate::creature(),
+                        false,
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn jenova_ancient_calamity() -> CardDefinition {
+    let text_box = "At the beginning of combat on your turn, put a number of +1/+1 counters equal to Jenova's power on up to one other target creature. That creature becomes a Mutant in addition to its other types.\nWhenever a Mutant you control dies during your turn, you draw cards equal to its power.";
+    let creature = TargetSpec::creature();
+    typed_card(
+        "fin.jenova_ancient_calamity",
+        "534f98ee-7bc2-44d6-b49f-f57c051807d5",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Jenova, Ancient Calamity".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}")),
+            subtypes: subtypes(&["Alien"]),
+            power: Some(1),
+            toughness: Some(5),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            another: true,
+                            ..TargetRequirement::up_to(1, creature.clone())
+                        },
+                        effects: vec![
+                            Effect::put_counters(
+                                ObjectSelector::Target(creature.clone()),
+                                CounterKind::PlusOnePlusOne,
+                                ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
+                            ),
+                            Effect::ApplyContinuous {
+                                affected: ObjectSelector::Target(creature),
+                                modification: Modification::AddSubtypes(vec!["Mutant".into()]),
+                                duration: EffectDuration::Indefinite,
+                            },
+                        ],
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::ActiveIf {
+                        active_if: Condition::YourTurn,
+                        condition: Box::new(TriggerCondition::dies(TriggerSubject::you_control(
+                            CardPredicate::subtype("Mutant"),
+                        ))),
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+                    )]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn galufs_final_act() -> CardDefinition {
+    let text_box = "Until end of turn, target creature gets +1/+0 and gains \"When this creature dies, put a number of +1/+1 counters equal to its power on up to one target creature.\"";
+    let creature = TargetSpec::creature();
+    let granted = dies_trigger(vec![Effect::TargetClause {
+        requirement: TargetRequirement::up_to(1, creature.clone()),
+        effects: vec![Effect::put_counters(
+            ObjectSelector::Target(creature),
+            CounterKind::PlusOnePlusOne,
+            ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+        )],
+    }]);
+    typed_card(
+        "fin.galufs_final_act",
+        "0ce05634-6c01-4941-a135-904cb4e33ac4",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Galuf's Final Act".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::pump(1, 0),
+                ),
+                Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::GrantTriggered(Box::new(granted)),
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kain_traitorous_dragoon() -> CardDefinition {
+    let text_box = "Jump \u{2014} During your turn, Kain has flying.\nWhenever Kain deals combat damage to a player, that player gains control of Kain. If they do, you draw that many cards, create that many tapped Treasure tokens, then lose that much life.";
+    typed_card(
+        "fin.kain_traitorous_dragoon",
+        "f8c86be0-e1b3-4a78-9254-238dd936914b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Kain, Traitorous Dragoon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            subtypes: subtypes(&["Human", "Knight"]),
+            power: Some(2),
+            toughness: Some(4),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                keywords: Keywords::of(&[Keyword::Flying]),
+                condition: Some(Condition::YourTurn),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::GainControl {
+                        player: PlayerSelector::TriggeringPlayer,
+                        what: ObjectSelector::This,
+                        duration: EffectDuration::Indefinite,
+                    },
+                    Effect::if_you_do(vec![
+                        Effect::draw_cards(EffectValue::TriggeringAmount),
+                        Effect::CreateToken {
+                            token: "token.treasure".into(),
+                            count: EffectValue::TriggeringAmount,
+                            tapped_and_attacking: false,
+                            tapped: true,
+                            base_pt: None,
+                        },
+                        Effect::LoseLife {
+                            player: PlayerSelector::You,
+                            amount: EffectValue::TriggeringAmount,
+                        },
+                    ]),
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn ultimecia_temporal_threat() -> CardDefinition {
+    let text_box = "When Ultimecia enters, tap all creatures your opponents control.\nWhenever a creature you control deals combat damage to a player, draw a card.";
+    typed_card(
+        "fin.ultimecia_temporal_threat",
+        "b64e4475-f1c6-4d85-b42f-6d84d06855bb",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ultimecia, Temporal Threat".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            subtypes: subtypes(&["Human", "Warlock"]),
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![Effect::tap(ObjectSelector::each(
+                    ObjectClause::creature_opponent_controls(),
+                ))]),
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::you_control(CardPredicate::creature()),
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Object,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::draw_cards(1.into())].into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn deadly_embrace() -> CardDefinition {
+    let text_box = "Destroy target creature an opponent controls. Then draw a card for each creature that died this turn.";
+    typed_card(
+        "fin.deadly_embrace",
+        "a11cb85c-85dd-435c-8303-4d0d18bdb1e9",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Deadly Embrace".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::creature_opponent_controls(),
+                )),
+                Effect::draw_cards(EffectValue::TurnHistory {
+                    who: PlayerSelector::EachPlayer,
+                    count: TurnCount::CreaturesDied,
+                    turn: HistoryTurn::ThisTurn,
+                    aggregate: Aggregate::Sum,
+                }),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hope_estheim() -> CardDefinition {
+    let text_box = "Lifelink\nAt the beginning of your end step, each opponent mills X cards, where X is the amount of life you gained this turn.";
+    typed_card(
+        "fin.hope_estheim",
+        "fbdb68cc-5516-481a-94c5-59f6c69b8a17",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Hope Estheim".into(),
+            mana_cost: Some(ManaCost::parse("{W}{U}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::MillCards {
+                    count: EffectValue::TurnHistory {
+                        who: PlayerSelector::You,
+                        count: TurnCount::LifeGained,
+                        turn: HistoryTurn::ThisTurn,
+                        aggregate: Aggregate::Sum,
+                    },
+                    target: None,
+                    player: Some(PlayerSelector::EachOpponent),
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn magic_pot() -> CardDefinition {
+    let text_box = "When this creature dies, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\n{2}, {T}: Exile target card from a graveyard.";
+    typed_card(
+        "fin.magic_pot",
+        "57d07ca0-5618-4a90-a605-ca14a193ce3b",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Magic Pot".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            subtypes: subtypes(&["Goblin", "Construct"]),
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![dies_trigger(vec![Effect::create_tokens(
+                "token.treasure",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::exile(ObjectSelector::Target(
+                    TargetSpec::graveyard_card(CardPredicate::default()),
+                ))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn loporrit_scout() -> CardDefinition {
+    let text_box =
+        "Whenever another creature you control enters, this creature gets +1/+1 until end of turn.";
+    typed_card(
+        "fin.loporrit_scout",
+        "a182bc66-bfda-4bf5-bd12-3de5dba60945",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Loporrit Scout".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            subtypes: subtypes(&["Rabbit", "Scout"]),
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 1),
+                )],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn adelbert_steiner() -> CardDefinition {
+    let text_box = "Lifelink\nAdelbert Steiner gets +1/+1 for each Equipment you control.";
+    let equipment = ObjectSelector::each_you_control(CardPredicate::subtype("Equipment")).count();
+    typed_card(
+        "fin.adelbert_steiner",
+        "1a67a991-1e52-4676-a2e3-2bc7aa943ab3",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Adelbert Steiner".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            subtypes: subtypes(&["Human", "Knight"]),
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: equipment.clone(),
+                    toughness: equipment,
+                }],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn gaelicat() -> CardDefinition {
+    let text_box = "Flying, vigilance\nAs long as you control two or more artifacts, this creature gets +2/+0.";
+    typed_card(
+        "fin.gaelicat",
+        "29606c49-e1a4-49c3-883b-9122c08bbbc7",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Gaelicat".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            subtypes: subtypes(&["Cat"]),
+            power: Some(1),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    2,
+                )),
+                vec![Modification::pump(2, 0)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn snow_villiers() -> CardDefinition {
+    let text_box =
+        "Vigilance\nSnow Villiers's power is equal to the number of creatures you control.";
+    typed_card(
+        "fin.snow_villiers",
+        "399bb699-e61d-4b41-b6e9-e594cbad6194",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Snow Villiers".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            subtypes: subtypes(&["Human", "Rebel", "Monk"]),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()),
+                toughness: None,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn youre_not_alone() -> CardDefinition {
+    let text_box = "Target creature gets +2/+2 until end of turn. If you control three or more creatures, it gets +4/+4 until end of turn instead.";
+    typed_card(
+        "fin.youre_not_alone",
+        "1867b5cb-2bb0-4f49-b302-036fdffa2344",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "You're Not Alone".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::If {
+                condition: Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                    3,
+                ),
+                then: vec![Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::pump(4, 4),
+                )],
+                otherwise: vec![Effect::until_end_of_turn(
+                    ObjectSelector::ClauseTarget(0),
+                    Modification::pump(2, 2),
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn scorpion_sentinel() -> CardDefinition {
+    let text_box = "As long as you control seven or more lands, this creature gets +3/+0.";
+    typed_card(
+        "fin.scorpion_sentinel",
+        "08ab5220-e5c1-472e-8217-97fd60e1773c",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Scorpion Sentinel".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Robot", "Scorpion"]),
+            power: Some(1),
+            toughness: Some(4),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    7,
+                )),
+                vec![Modification::pump(3, 0)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn demon_wall() -> CardDefinition {
+    let text_box = "Defender\nMenace (This creature can't be blocked except by two or more creatures.)\nAs long as this creature has a counter on it, it can attack as though it didn't have defender.\n{5}{B}: Put two +1/+1 counters on this creature.";
+    typed_card(
+        "fin.demon_wall",
+        "13abd96c-d1af-43d0-b3a4-ac3db20e3b51",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Demon Wall".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            subtypes: subtypes(&["Demon", "Wall"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Defender, Keyword::Menace]),
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: CombatRule::AttacksDespiteDefender,
+                condition: Some(Condition::not(Condition::SourceMatches(CardPredicate {
+                    no_counters: true,
+                    ..Default::default()
+                }))),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{B}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn barret_wallace() -> CardDefinition {
+    let text_box = "Reach\nWhenever Barret Wallace attacks, it deals damage equal to the number of equipped creatures you control to defending player.";
+    let equipped_creatures = ObjectSelector::each_you_control(CardPredicate {
+        equipped: true,
+        ..CardPredicate::creature()
+    })
+    .count();
+    typed_card(
+        "fin.barret_wallace",
+        "1a504dff-5857-4a61-ab99-616d5df7cf5a",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Barret Wallace".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            subtypes: subtypes(&["Human", "Rebel"]),
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![attack_trigger(vec![Effect::DealDamageToPlayer {
+                by: None,
+                player: PlayerSelector::EachOpponent,
+                amount: equipped_creatures,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn cactuar() -> CardDefinition {
+    let text_box = "Trample\nAt the beginning of your end step, if this creature didn't enter the battlefield this turn, return it to its owner's hand.";
+    typed_card(
+        "fin.cactuar",
+        "d5273db4-6214-41e4-825a-612fca8bbe03",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Cactuar".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            subtypes: subtypes(&["Plant"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::not(Condition::SourceMatches(CardPredicate {
+                    entered_this_turn: true,
+                    ..Default::default()
+                }))),
+                program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gigantoad() -> CardDefinition {
+    let text_box = "As long as you control seven or more lands, this creature gets +2/+2.";
+    typed_card(
+        "fin.gigantoad",
+        "bc10d648-4053-460f-bc52-9c20477bf6de",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Gigantoad".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            subtypes: subtypes(&["Frog"]),
+            power: Some(4),
+            toughness: Some(4),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    7,
+                )),
+                vec![Modification::pump(2, 2)],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gran_pulse_ochu() -> CardDefinition {
+    let text_box = "Deathtouch\n{8}: Until end of turn, this creature gets +1/+1 for each permanent card in your graveyard.";
+    let perms = ObjectSelector::graveyard(Actor::You, CardPredicate::permanent()).count();
+    typed_card(
+        "fin.gran_pulse_ochu",
+        "4dced21f-478c-4500-9484-af5864dea5cc",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Gran Pulse Ochu".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            subtypes: subtypes(&["Plant", "Beast"]),
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{8}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::ModifyPt {
+                        power: perms.clone(),
+                        toughness: perms,
+                    },
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn jumbo_cactuar() -> CardDefinition {
+    let text_box = "10,000 Needles \u{2014} Whenever this creature attacks, it gets +9999/+0 until end of turn.";
+    typed_card(
+        "fin.jumbo_cactuar",
+        "db01c222-8795-47e9-a789-e7f749a3ee7d",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Jumbo Cactuar".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            subtypes: subtypes(&["Plant"]),
+            power: Some(1),
+            toughness: Some(7),
+            abilities: vec![attack_trigger(vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::pump(9999, 0),
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ride_the_shoopuf() -> CardDefinition {
+    let text_box = "Landfall \u{2014} Whenever a land you control enters, put a +1/+1 counter on target creature you control.\n{5}{G}{G}: This enchantment becomes a 7/7 Beast creature in addition to its other types.";
+    typed_card(
+        "fin.ride_the_shoopuf",
+        "19ad36d6-8bf4-490c-9980-b98a470af892",
+        [CardType::Enchantment],
+        PrintedCharacteristics {
+            name: "Ride the Shoopuf".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{G}{G}"),
+                effects: vec![
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::This,
+                        modification: Modification::BecomeCreature,
+                        duration: EffectDuration::Indefinite,
+                    },
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::This,
+                        modification: Modification::AddSubtypes(vec!["Beast".into()]),
+                        duration: EffectDuration::Indefinite,
+                    },
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::This,
+                        modification: Modification::SetBasePt {
+                            power: Some(7.into()),
+                            toughness: Some(7.into()),
+                        },
+                        duration: EffectDuration::Indefinite,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn tifa_lockhart() -> CardDefinition {
+    let text_box = "Trample\nLandfall \u{2014} Whenever a land you control enters, double Tifa Lockhart's power until end of turn.";
+    typed_card(
+        "fin.tifa_lockhart",
+        "fb781323-2746-405d-a9b2-e778c037a6e9",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Tifa Lockhart".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            subtypes: subtypes(&["Human", "Monk"]),
+            power: Some(1),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::ModifyPt {
+                        power: ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                        toughness: 0.into(),
+                    },
+                )],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn cid_timeless_artificer() -> CardDefinition {
+    let text_box = "Artifact creatures and Heroes you control get +1/+1 for each Artificer you control and each Artificer card in your graveyard.\nA deck can have any number of cards named Cid, Timeless Artificer.\nCycling {W}{U} ({W}{U}, Discard this card: Draw a card.)";
+    let artifact_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        card_types_any: vec![CardType::Artifact],
+        ..Default::default()
+    };
+    let scope = StaticScope::you_control(CardPredicate {
+        any_of: vec![artifact_creature, CardPredicate::subtype("Hero")],
+        ..Default::default()
+    });
+    let artificers = ObjectSelector::each_you_control(CardPredicate::subtype("Artificer"))
+        .count()
+        .plus(ObjectSelector::graveyard(Actor::You, CardPredicate::subtype("Artificer")).count());
+    typed_card(
+        "fin.cid_timeless_artificer",
+        "7fb99393-d2b6-40a6-8de7-317efdc4c50b",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Cid, Timeless Artificer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{U}")),
+            subtypes: subtypes(&["Human", "Artificer"]),
+            power: Some(4),
+            toughness: Some(4),
+            statics: vec![
+                StaticAbility::continuous(
+                    scope,
+                    None,
+                    vec![Modification::ModifyPt {
+                        power: artificers.clone(),
+                        toughness: artificers,
+                    }],
+                ),
+                StaticAbility::AnyNumberInDeck,
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse(
+                "{W}{U}",
+            ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn cloud_of_darkness() -> CardDefinition {
+    let text_box = "Flying\nParticle Beam \u{2014} When Cloud of Darkness enters, target creature an opponent controls gets -X/-X until end of turn, where X is the number of permanent cards in your graveyard.";
+    let neg_perms = ObjectSelector::graveyard(Actor::You, CardPredicate::permanent())
+        .count()
+        .negated();
+    typed_card(
+        "fin.cloud_of_darkness",
+        "a292094a-674a-401f-8776-ba5ebe57c946",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Cloud of Darkness".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}{G}")),
+            subtypes: subtypes(&["Avatar"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                Modification::ModifyPt {
+                    power: neg_perms.clone(),
+                    toughness: neg_perms,
+                },
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn golbez_crystal_collector() -> CardDefinition {
+    let text_box = "Whenever an artifact you control enters, surveil 1.\nAt the beginning of your end step, if you control four or more artifacts, return target creature card from your graveyard to your hand. Then if you control eight or more artifacts, each opponent loses life equal to that card's power.";
+    let artifacts =
+        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count();
+    typed_card(
+        "fin.golbez_crystal_collector",
+        "849f5716-7211-4e93-a220-f88d49f937f4",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Golbez, Crystal Collector".into(),
+            mana_cost: Some(ManaCost::parse("{U}{B}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
+                    vec![Effect::Surveil { count: 1 }],
+                ),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: Some(Condition::at_least(artifacts.clone(), 4)),
+                    program: vec![
+                        Effect::return_to_hand(ObjectSelector::Target(
+                            TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+                        )),
+                        Effect::If {
+                            condition: Condition::at_least(artifacts, 8),
+                            then: vec![Effect::LoseLife {
+                                player: PlayerSelector::EachOpponent,
+                                amount: ObjectSelector::Moved
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
+                            }],
+                            otherwise: vec![],
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn omega_heartless_evolution() -> CardDefinition {
+    let text_box = "Wave Cannon \u{2014} When Omega enters, for each opponent, tap up to one target nonland permanent that opponent controls. Put X stun counters on each of those permanents and you gain X life, where X is the number of nonbasic lands you control. (If a permanent with a stun counter would become untapped, remove one from it instead.)";
+    let opp_nonland = TargetSpec::permanent_opponent_controls(CardPredicate::nonland());
+    let nonbasics = ObjectSelector::each_you_control(CardPredicate::nonbasic_land()).count();
+    typed_card(
+        "fin.omega_heartless_evolution",
+        "9a8eb7e6-0c0b-42d0-aa90-2d3d29bc15aa",
+        [CardType::Artifact, CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Omega, Heartless Evolution".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{U}")),
+            subtypes: subtypes(&["Robot"]),
+            power: Some(8),
+            toughness: Some(8),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, opp_nonland.clone()),
+                effects: vec![
+                    Effect::tap(ObjectSelector::Target(opp_nonland.clone())),
+                    Effect::put_counters(
+                        ObjectSelector::Target(opp_nonland),
+                        CounterKind::Stun,
+                        nonbasics.clone(),
+                    ),
+                    Effect::gain_life(nonbasics),
+                ],
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn tidus_blitzball_star() -> CardDefinition {
+    let text_box = "Whenever an artifact you control enters, put a +1/+1 counter on Tidus.\nWhenever Tidus attacks, tap target creature an opponent controls.";
+    typed_card(
+        "fin.tidus_blitzball_star",
+        "aa851d68-a7a4-48c0-9cd7-d3d2e079f3a1",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Tidus, Blitzball Star".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{U}")),
+            subtypes: subtypes(&["Human", "Warrior"]),
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
+                    vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                ),
+                attack_trigger(vec![Effect::tap(ObjectSelector::Target(
+                    TargetSpec::creature_opponent_controls(),
+                ))]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn rosa_resolute_white_mage() -> CardDefinition {
+    let text_box = "Reach (This creature can block creatures with flying.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. It gains lifelink until end of turn. (Damage dealt by the creature also causes you to gain that much life.)";
+    let ally = TargetSpec::creature_you_control();
+    typed_card(
+        "fin.rosa_resolute_white_mage",
+        "c44e0ad6-9f44-4e4c-8c3b-3ee99409a740",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Rosa, Resolute White Mage".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            subtypes: subtypes(&["Human", "Noble", "Cleric"]),
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(ally.clone()),
+                    effects: vec![
+                        Effect::put_counters(
+                            ObjectSelector::Target(ally.clone()),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(ally),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+                        ),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn xande_dark_mage() -> CardDefinition {
+    let text_box = "Menace (This creature can't be blocked except by two or more creatures.)\nXande gets +1/+1 for each noncreature, nonland card in your graveyard.";
+    let noncreature_nonland = ObjectSelector::graveyard(
+        Actor::You,
+        CardPredicate {
+            none_of: vec![
+                CardPredicate::card_type(CardType::Creature),
+                CardPredicate::card_type(CardType::Land),
+            ],
+            ..Default::default()
+        },
+    )
+    .count();
+    typed_card(
+        "fin.xande_dark_mage",
+        "1caed9a8-b73b-470e-b9d8-8c3b7cac3eee",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Xande, Dark Mage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            subtypes: subtypes(&["Human", "Wizard"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: noncreature_nonland.clone(),
+                    toughness: noncreature_nonland,
+                }],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
     )
 }
 

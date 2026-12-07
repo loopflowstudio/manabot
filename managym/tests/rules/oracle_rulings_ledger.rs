@@ -11,9 +11,10 @@ const ORACLE_IDS: &str = include_str!("../../cards/src/oracle_ids.tsv");
 // Deduplicated WotC ruling counts from the scoped live census, including reprints.
 const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("fdn", "Foundations", 822),
-    ("fin", "Final Fantasy", 978),
+    ("fin", "Final Fantasy", 1058),
     ("fra", "Reality Fracture", 703),
     ("hob", "The Hobbit", 553),
+    ("sos", "Secrets of Strixhaven", 729),
     ("tla", "Avatar: The Last Airbender", 826),
     ("tle", "Avatar: The Last Airbender Eternal", 230),
     ("vow", "Innistrad: Crimson Vow", 363),

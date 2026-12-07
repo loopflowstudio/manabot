@@ -61,7 +61,7 @@ pub struct ManaUpfrontActivation {
     pub(crate) remove_counters: Option<(CounterKind, u16)>,
     pub(crate) add_counters: Option<(CounterKind, u16)>,
     pub(crate) life_cost: u32,
-    pub(crate) sacrifice_source: bool,
+    pub(crate) source_departure: Option<How>,
     /// "Sacrifice [another] [predicate]": permanents chosen before the fee
     /// and sacrificed with the other costs (CR 601.2h, 605.3b).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -83,7 +83,7 @@ impl ManaUpfrontActivation {
             remove_counters: raw.remove_counters(),
             add_counters: raw.add_counters(),
             life_cost: raw.life_cost(),
-            sacrifice_source: raw.sacrifices_source(),
+            source_departure: raw.source_departure(),
             sacrifice: raw.sacrifice().cloned(),
             chosen: PaymentReceipt::default(),
             output: output.clone(),
@@ -2320,10 +2320,16 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let profile = self
-                                .spell_on_stack(object)
-                                .expect("resolving spell on stack")
-                                .profile;
+                            let (profile, cast_from, extra_entry_counters) = {
+                                let spell = self
+                                    .spell_on_stack(object)
+                                    .expect("resolving spell on stack");
+                                (
+                                    spell.profile,
+                                    self.state[object].is_card().then_some(spell.cast_from),
+                                    spell.extra_entry_counters.clone(),
+                                )
+                            };
                             let (to, entry) = if self.state[object].types.is_permanent() {
                                 let spell = SpellEntry {
                                     kicked: frame.kicked,
@@ -2336,12 +2342,13 @@ impl Game {
                                     ZoneType::Battlefield,
                                     ZoneEntry {
                                         attached_to: attach_to,
-                                        cast_from: self
-                                            .spell_on_stack(object)
-                                            .filter(|_| self.state[object].is_card())
-                                            .map(|spell| spell.cast_from),
+                                        cast_from,
                                         face: EntryFace::played_as(profile, &self.state[object]),
-                                        ..ZoneEntry::from_spell(frame.controller, spell)
+                                        ..ZoneEntry::from_spell(
+                                            frame.controller,
+                                            spell,
+                                            extra_entry_counters.as_deref(),
+                                        )
                                     },
                                 )
                             } else {

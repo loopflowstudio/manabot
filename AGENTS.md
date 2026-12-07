@@ -18,7 +18,7 @@ Also read `academy/AGENTS.md` before working under `managym/academy/`. Read ever
 
 ## Naming and API boundaries
 
-- **Manabot** (`loopflowstudio/manabot`, `manabot.gg` on `fantasia-website`, Doppler `manabot/prd`, Cloudflare DNS, Namecheap; `etude.gg` redirects) is the project brand; **Academy** is the local-only browser UI ("Sepia Etude"); **Etude** (`loopflowstudio/etude`, private `etude-studio`) owns the `etude` import and `ETUDE_URL`/`ETUDE_TOKEN_FILE`.
+- **Manabot** (`manabot-community/manabot`, `manabot.gg` on `fantasia-website`, `lab.manabot.gg`, Doppler `manabot/prd`, Cloudflare DNS, Namecheap) is the project brand; **Academy** is the local-only browser UI ("Sepia Etude"); **Etude** (`loopflowstudio/etude`, private `etude-studio`) owns the `etude` import and `ETUDE_URL`/`ETUDE_TOKEN_FILE`.
 - Match names to their subsystem (`ACADEMY_PLAY_*` vs `MANABOT_*`). Never rename frozen evidence (experiment IDs, contracts, receipts, wandb history), serialized keys, checkpoint fields, `x-etude-*` wire headers, or `etude.*` browser storage/schema IDs.
 - Name things at their producer for the steady state (no `native_` transition qualifiers), keep wrapped interface nouns on wrappers, qualify generic roles by domain unit, do not reuse `recipe`/`manifest`/`replay` for unrelated concepts, and avoid duplicate module filenames across packages.
 - When renaming a published API, rename core code and callers to the new vocabulary and keep old names only on thin `DeprecationWarning` wrappers tagged `# compatibility: remove in X.Y.Z (graph name)` (`//` in Rust).

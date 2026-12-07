@@ -250,6 +250,11 @@ impl ZoneEntry {
             source_identity: Some(AbilitySource::exact(source)),
             kicked: self.spell.as_ref().is_some_and(|spell| spell.kicked),
             x: self.spell.as_ref().map_or(0, |spell| i32::from(spell.x)),
+            spent: self
+                .spell
+                .as_ref()
+                .and_then(|spell| spell.payment.clone())
+                .unwrap_or_default(),
             ..EffectFrame::new(controller, Vec::new())
         }
     }
@@ -268,14 +273,24 @@ impl ZoneEntry {
         self.face_down || self.face == EntryFace::Manifested
     }
 
-    /// Apply entry counters granted by the mana spent to cast this spell.
-    pub(crate) fn from_spell(controller: PlayerId, spell: SpellEntry) -> Self {
+    /// Apply entry counters granted by the mana spent to cast this spell and
+    /// any stack-bound entry counter grants.
+    pub(crate) fn from_spell(
+        controller: PlayerId,
+        spell: SpellEntry,
+        extra_entry_counters: Option<&Counters>,
+    ) -> Self {
         let mut counters = Counters::default();
         if let Some(receipt) = &spell.payment {
             counters.change(
                 CounterKind::PlusOnePlusOne,
                 i32::from(receipt.entry_counters()),
             );
+        }
+        if let Some(extra) = extra_entry_counters {
+            for (kind, count) in extra.iter() {
+                counters.change(kind, count);
+            }
         }
         Self {
             controller: Some(controller),
@@ -632,6 +647,11 @@ pub struct ReplacementCandidate {
     /// left (last-known information); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) source_definition: Option<CardDefId>,
+    /// Controller of the resolved continuous effect that placed this
+    /// replacement on an object, so "you" resolves to that controller rather
+    /// than the entering object's controller (CR 608.2h).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) effect_controller: Option<PlayerId>,
 }
 
 impl ReplacementCandidate {
@@ -649,6 +669,7 @@ impl ReplacementCandidate {
             effect,
             printed: true,
             source_definition: None,
+            effect_controller: None,
         }
     }
 
@@ -701,6 +722,7 @@ impl ReplacementCandidate {
             effect,
             printed: false,
             source_definition: record.source,
+            effect_controller: Some(record.controller),
         }
     }
 
@@ -3497,15 +3519,15 @@ impl Game {
         }
         // Counters a resolved effect added to this permanent spell.
         entries.extend(self.state.effects.on(object).filter_map(
-            |record| match record.modification {
+            |record| match &record.modification {
                 Modification::EntersWithCounters { kind, count } => {
                     Some(ReplacementCandidate::effect_replacement(
                         object,
                         record,
                         ReplacementEffect::EntersWithCounters {
                             on: EntryScope::This,
-                            kind,
-                            count: EffectValue::Fixed(count),
+                            kind: *kind,
+                            count: (**count).clone(),
                             condition: None,
                         },
                     ))
@@ -3937,14 +3959,22 @@ impl Game {
                 ReplacementEffect::EntersWithCounters { kind, count, .. },
             ) => {
                 let source = candidate.source();
-                let controller = (source != *object_id)
-                    .then(|| self.source_controller(source))
-                    .flatten()
+                let controller = candidate
+                    .effect_controller
+                    .or_else(|| {
+                        (source != *object_id)
+                            .then(|| self.source_controller(source))
+                            .flatten()
+                    })
                     .unwrap_or_else(|| self.entry_controller(*object_id, entry));
                 let frame = entry.replacement_frame(controller, source);
                 // Only the entering object's own replacement reads its prospective choice.
                 let asker = match &entry.chosen {
-                    Some(chosen) if source == *object_id => Asker::Entering(source, chosen),
+                    Some(chosen)
+                        if source == *object_id && candidate.effect_controller.is_none() =>
+                    {
+                        Asker::Entering(source, chosen)
+                    }
                     _ => Asker::Frame(&frame),
                 };
                 let amount = self.effect_value_in(count, &frame, None, asker);
@@ -4073,10 +4103,8 @@ impl Game {
                 .turn_history_mut(by)
                 .plus_one_counters_put_on_creatures += count.unsigned_abs();
         }
-        if kind == CounterKind::Lore {
-            if let Some(saga) = self.permanent_object(permanent) {
-                self.state.turn.record_lore_counter(saga, by);
-            }
+        if let Some(object) = self.permanent_object(permanent) {
+            self.state.turn.record_counter_put(object, by, kind);
         }
         self.emit(GameEvent::CountersPut {
             permanent,

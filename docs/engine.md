@@ -1853,8 +1853,6 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
   reads within the placed clauses and outside `ForEachTarget`.
 - Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
   A spell or activation using it needs one mandatory stack target.
-- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
-  exactly one target in the second.
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
@@ -3283,14 +3281,13 @@ name choices keep a public name literal so printings with identical rules text
 self-play retains the chooser's native decision with the sampled action and its
 behavior probability. Flat
 tables hold nodes, answer edges, native action metadata, and interned
-programs. Because no stochastic identity dropout runs during forward passes,
-a saved Scene policy reproduces its collection log-probabilities and value in
-both training and evaluation modes at fixed weights and precision. Each
-collection scope, loaded evaluator, scalar player, and Academy session caches
-its own pooled printing vectors at fixed weights, device, and precision.
-Collection discards those vectors before the optimizer updates the policy.
-Cache misses and learner minibatches use the same printed-program encoder
-and pooling, with gradients retained for the learner.
+programs. Each collection scope, loaded evaluator, scalar player and Academy
+session caches card-rules vectors at fixed weights, device and precision.
+The encoder processes all cache misses in one pass. Collection discards its
+cache before the optimizer step. The learner recomputes the vectors with
+gradients. Scene uses no stochastic identity dropout, so at fixed weights and
+precision both training and evaluation reproduce collection log-probabilities
+and values within batching tolerance.
 
 Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the

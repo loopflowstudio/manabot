@@ -1862,6 +1862,17 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             out.retained_target(target, ability.departed_spell.as_deref());
         }
     }
+    if let StackObject::Spell(spell) = object {
+        if let Some(extra) = spell
+            .extra_entry_counters
+            .as_deref()
+            .filter(|counters| !counters.is_empty())
+        {
+            let counters: Vec<_> = extra.iter().collect();
+            out.field("entry counters", &counters);
+            out.summary(|| format!("Additional entry counters: {counters:?}."));
+        }
+    }
     if let Some(spent) = super::continuation::stack_receipt(object) {
         out.receipt(spent, Some(object.source_object()), || {
             game.stack_object_reads(object, ContextRead::PaidCost)

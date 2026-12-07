@@ -372,8 +372,15 @@ impl Effects {
                 }
                 Effect::DealDamage { amount, what, by } => {
                     self.mark(what, Polarity::Harmful);
-                    self.bite |= by.is_some() && matches!(amount, EffectValue::Property { .. });
-                    if !self.bite {
+                    let power_bite = by.is_some() && matches!(amount, EffectValue::Property { .. });
+                    if power_bite
+                        && matches!(by, Some(ObjectSelector::ClauseTarget(0)))
+                        && matches!(what, ObjectSelector::ClauseTarget(1))
+                    {
+                        self.bite_sources = 1;
+                    } else if power_bite {
+                        self.bite = true;
+                    } else {
                         self.damage.add(amount, repeat);
                     }
                 }
@@ -456,10 +463,6 @@ impl Effects {
                     self.remove(what, Removal::Control);
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
-                Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                    self.polarity.include(Polarity::Harmful);
-                    self.bite_sources = 1;
-                }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
@@ -473,6 +476,12 @@ impl Effects {
                     on,
                     kind: CounterKind::PlusOnePlusOne,
                     amount,
+                }
+                | Effect::MoveCounters {
+                    to: on,
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: amount,
+                    ..
                 } => {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);

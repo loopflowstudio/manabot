@@ -871,7 +871,12 @@ fn wolf_strike() -> CardDefinition {
                     )],
                     otherwise: vec![],
                 },
-                Effect::TargetCreaturesDealPowerDamageToLastTarget,
+                Effect::DealDamage {
+                    amount: ObjectSelector::Affected
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    what: ObjectSelector::ClauseTarget(1),
+                    by: Some(ObjectSelector::ClauseTarget(0)),
+                },
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -9057,7 +9062,7 @@ fn thirst_for_discovery() -> CardDefinition {
                     if_paid: vec![],
                     if_declined: vec![Effect::Discard {
                         what: ObjectSelector::You,
-                        count: 2,
+                        count: 2.into(),
                     }],
                 },
             ],
