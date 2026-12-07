@@ -402,3 +402,29 @@ fn surveil_lands_enter_tapped_and_pay_either_color() {
         tapped_dual_land_pays_either_color(name, colors, |_, _| {});
     }
 }
+
+/// Unstable Experiment: the targeted player draws, then the chosen creature
+/// connives (draw, discard; a nonland discard adds a counter).
+#[test]
+fn unstable_experiment_draws_then_connives_the_chosen_creature() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{counters_of, permanent_named},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Unstable Experiment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "1U");
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Unstable Experiment");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    // Two draws and one discard: net one card in hand.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    let ogre = permanent_named(&s, "Gray Ogre");
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
