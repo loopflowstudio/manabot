@@ -122,8 +122,21 @@ and moves from face-down exile or outside the game to hand or library.
 
 A move from a face-up public source or to a face-up public destination normally
 keeps the slot. Every viewer sees an empty card reference when a card enters
-face down, leaves the battlefield face down for hand or library, or enters hand
-from outside the game.
+face down, leaves the battlefield face down for hand, library, or face-down
+exile, or enters hand from outside the game.
+
+When a face-down permanent leaves the battlefield for a destination that hides
+it — hand, library, or face-down exile, evaluated after replacement effects —
+a `CARD_REVEALED` event precedes `CARD_MOVED` (CR 708.9). Its source is
+`(EventEntityKindEnum.DEFINITION, definition_id, -1)` under the card's owner,
+publishing the retained printing while `CARD_MOVED` keeps the arriving hidden
+card slot empty. Moving a face-down permanent to a public zone (graveyard,
+face-up exile, or stack) arrives face up on `CARD_MOVED` with no separate
+`CARD_REVEALED`. When a game ends by any outcome, each remaining face-down
+permanent on the battlefield (including phased-out permanents) emits
+`CARD_REVEALED` under its owner, and terminal observations expose its
+`registry_key` while keeping `face_down=True` and leaving hands, libraries,
+and face-down exile hidden.
 
 For example, when both seats mulligan, seat 1 sees seat 0 bottom one card.
 
@@ -441,8 +454,13 @@ Native knowledge retains public hand minima and exact card definitions at
 library positions counted from the top. Each player has an opponent-visible
 and an owner-visible position map. Inspection and chosen ordering record only
 what that viewer sees. A draw shifts known positions; a known top card drawn
-into hand becomes a hand minimum. A shuffle or an unspecified private reorder
-forgets the affected order. Public and private maps independently retain ten
+into hand becomes a hand minimum. A card whose printing is public as it enters
+a hidden zone likewise keeps that knowledge at its destination: bouncing a
+face-up creature or a manifested permanent (CR 708.9) to hand increments its
+owner's `known_hand` minimum by one, and putting it into a library records its
+placed position in `known_library`. A shuffle or an unspecified private reorder
+forgets the affected order while `known_decklist` retains any revealed printing.
+Public and private maps independently retain ten
 positions: eight nearest the top and two nearest the bottom among known facts.
 The owner reads their union, so private retention cannot erase a public fact.
 
@@ -2531,6 +2549,27 @@ public object reference. Spells already targeting it still target the same
 permanent. A subsequent token copy sees the revealed creature, including its
 back face when it can transform.
 
+When a face-down permanent leaves the battlefield for a hidden destination or
+remains on the battlefield as the game ends, its owner reveals the physical
+card's printing to both players without exposing hidden card slots (CR 708.9).
+For example, resolving Unsummon on a manifested Gray Ogre emits `CARD_REVEALED`
+for Gray Ogre under its owner before `CARD_MOVED`, leaves `CARD_MOVED`'s source
+empty `(NONE, -1, -1)`, increments the owner's `known_hand` minimum for Gray
+Ogre by one, and records Gray Ogre in `known_decklist` without listing any hand
+card in `opponent_cards`. Putting a face-down permanent into a library
+similarly emits `CARD_REVEALED` and records its placed rank in `known_library`
+(a shuffle or random bottom placement clears library order while `known_decklist`
+retains the printing, and a reveal-and-shuffle replacement emits only one
+`CARD_REVEALED`); exiling it face down emits `CARD_REVEALED` and updates
+`known_decklist` while keeping the exiled slot hidden. Moving a face-down
+permanent to a public zone (graveyard, face-up exile, or stack) arrives face up
+on `CARD_MOVED` without a separate `CARD_REVEALED`. Replacement effects fix the
+destination before this check. When the game ends by any outcome (state-based
+loss, instructed win or loss, or mandatory-loop draw), every remaining face-down
+permanent on the battlefield — including phased-out permanents — emits
+`CARD_REVEALED` under its owner without turning face up or firing turn-face-up
+triggers; if a loss is prevented, no terminal reveal occurs.
+
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
@@ -2538,7 +2577,9 @@ records `face_down` and effective `power` and `toughness` from the layered view
 (and, when `card_frames` is enabled, `is_creature` and public `+1/+1` counters,
 while `mana_value`, other card types, `is_legendary`, and evergreen keywords
 stay zero while concealed). Only a viewer entitled to see the concealed
-printing gets its definition.
+printing gets its definition during the game; on a terminal observation, both
+viewers receive each remaining face-down permanent's `registry_key` while
+`face_down` remains true and hands, libraries, and face-down exile stay hidden.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
