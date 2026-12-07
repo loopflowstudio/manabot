@@ -148,6 +148,57 @@ fn clone_and_allocation_addresses_do_not_change_the_hash() {
 }
 
 #[test]
+fn entry_history_preserves_appearances_and_controllers_across_forks() {
+    let mut root = make_game(17);
+    let land = |game: &Game, player| {
+        *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, player)
+            .iter()
+            .find(|&&id| game.state[id].name == "Mountain")
+            .unwrap()
+    };
+    let first = root.move_object(land(&root, PlayerId(0)), ZoneType::Battlefield);
+    let in_hand = root.move_object(first, ZoneType::Hand);
+    let root_hash = root.state.deterministic_hash();
+    let mut writer = root.clone();
+    let mut rollover = root.clone();
+    let second = writer.move_object(land(&writer, PlayerId(1)), ZoneType::Battlefield);
+    let returned = writer.move_object(in_hand, ZoneType::Battlefield);
+    let entries = &writer.state.turn.entered_this_turn;
+    assert_eq!(
+        entries.as_slice(),
+        &[
+            (first, PlayerId(0)),
+            (second, PlayerId(1)),
+            (returned, PlayerId(0))
+        ]
+    );
+    assert_eq!(writer.object_lki(first).unwrap().controller, PlayerId(0));
+    let writer_hash = writer.state.deterministic_hash();
+
+    // The returned land shares a slot with the departed one. Only the
+    // incarnation in the first record changes in this hash comparison.
+    let mut wrong_history = writer.clone();
+    wrong_history.state.turn.entered_this_turn.make_mut()[0].0 = returned;
+    assert_ne!(writer_hash, wrong_history.state.deterministic_hash());
+
+    assert_eq!(rollover.state.deterministic_hash(), root_hash);
+    let turn = rollover.state.turn.turn_number;
+    while rollover.state.turn.turn_number == turn {
+        rollover.state.turn.advance_step();
+    }
+    assert!(rollover.state.turn.entered_this_turn.is_empty());
+    assert_eq!(
+        root.state.turn.entered_this_turn.as_slice(),
+        &[(first, PlayerId(0))]
+    );
+    assert_eq!(root.state.deterministic_hash(), root_hash);
+    assert_eq!(writer.state.deterministic_hash(), writer_hash);
+}
+
+#[test]
 fn hashing_does_not_advance_rng() {
     let game = make_game(13);
     let mut expected_rng = game.state.rng.clone();

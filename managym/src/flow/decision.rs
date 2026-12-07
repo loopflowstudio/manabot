@@ -791,9 +791,9 @@ pub enum OfferedCards {
     Zone(ZoneType),
     /// Exact appearances in a graveyard or in exile.
     Objects(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
-    /// The top card of the deciding player's library, which they have looked
-    /// at and which stays there if not cast.
-    LibraryTop(ObjectId),
+    /// Cards of the deciding player's library they have looked at (the top
+    /// card, or the top several); each stays there if not cast.
+    Library(#[serde(serialize_with = "crate::state::game_object::exact")] Vec<ObjectId>),
     /// Cards exiled with the exact linked source (CR 607), filtered by owner.
     ExiledWith {
         source: LinkedAbilitySource,
@@ -815,7 +815,7 @@ pub enum Leftover {
 
 impl CastOffer {
     fn record_play(&mut self, object: ObjectId) {
-        if let OfferedCards::Objects(objects) = &mut self.cards {
+        if let OfferedCards::Objects(objects) | OfferedCards::Library(objects) = &mut self.cards {
             objects.retain(|offered| *offered != object);
         }
         if let Some(remaining) = &mut self.remaining {
@@ -1113,6 +1113,10 @@ pub enum Decision {
     /// Select the generic X of an optional resolution payment, or decline.
     ChoosePaymentX {
         player: PlayerId,
+        /// The smallest X offered.
+        min: u8,
+        /// The largest X offered.
+        max: Option<u8>,
         if_paid: Vec<Effect>,
     },
     /// Search for a named identity, with an optional bound. Public matches
@@ -1494,11 +1498,11 @@ impl Decision {
                 player,
                 offer:
                     CastOffer {
-                        cards: OfferedCards::LibraryTop(object),
+                        cards: OfferedCards::Library(objects),
                         ..
                     },
                 ..
-            } => Some((*player, std::slice::from_ref(object))),
+            } => Some((*player, objects)),
             Self::ChoosePaymentX { .. }
             | Self::NameCard { .. }
             | Self::SearchNamed { .. }
@@ -2264,7 +2268,7 @@ impl Game {
                         }
                         let target = Target::StackAbility(ability.id);
                         let controller = ability.controller;
-                        self.emit_permanents_targeted(&ability.targets, target, controller);
+                        self.emit_targeted(&ability.targets, target, controller);
                         let loyalty = ability.loyalty_change.map(|change| {
                             GameEvent::LoyaltyAbilityActivated {
                                 player: controller,
@@ -2770,10 +2774,12 @@ impl Game {
                     .collect(),
                 focus: entry_focus(*object_id),
             },
-            Decision::ChoosePaymentX { player, .. } => ActionSpace {
+            Decision::ChoosePaymentX {
+                player, min, max, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (0..=u8::MAX)
+                actions: (*min..=max.unwrap_or(u8::MAX))
                     .take_while(|x| {
                         self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
                     })
@@ -2829,15 +2835,24 @@ impl Game {
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
                 let player = payment.player;
-                if let Some(
-                    CostComponent::Sacrifice(..)
-                    | CostComponent::ReturnToHand(_)
-                    | CostComponent::Exile { .. }
-                    | CostComponent::ExileFromGraveyard { .. }
-                    | CostComponent::RemoveCounters { .. }
-                    | CostComponent::Behold(_),
-                ) = payment.current()
-                {
+                let selection = match payment.current() {
+                    Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
+                        Some((ActionSpaceKind::Discard, source_focus()))
+                    }
+                    Some(
+                        CostComponent::Sacrifice(..)
+                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::Exile { .. }
+                        | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::RemoveCounters { .. }
+                        | CostComponent::Behold(_),
+                    ) => Some((
+                        ActionSpaceKind::LookAndSelect,
+                        payment.entry.map(entry_focus).unwrap_or_else(source_focus),
+                    )),
+                    _ => None,
+                };
+                if let Some((kind, focus)) = selection {
                     let mut actions: Vec<_> = self
                         .payment_object_choices(payment, &suspended.frame)
                         .into_iter()
@@ -2848,9 +2863,9 @@ impl Game {
                     }
                     return Some(ActionSpace {
                         player: Some(player),
-                        kind: ActionSpaceKind::LookAndSelect,
+                        kind,
                         actions,
-                        focus: payment.entry.map(entry_focus).unwrap_or_else(source_focus),
+                        focus,
                     });
                 }
                 if let Some(CostComponent::AnyOf(branches)) = payment.current() {
@@ -2873,74 +2888,56 @@ impl Game {
                     });
                 }
                 let tail_payable = self.can_pay_remaining_tail(payment, &suspended.frame);
-                let (cost, help) = match payment.owed.first() {
-                    Some(CostComponent::Discard | CostComponent::DiscardMatching(_)) => {
-                        let mut actions: Vec<_> = if tail_payable {
-                            self.payment_object_choices(payment, &suspended.frame)
-                                .into_iter()
-                                .map(|object| Action::SelectCard { player, object })
-                                .collect()
-                        } else {
-                            Vec::new()
-                        };
-                        if payment.can_decline() {
-                            actions.push(Action::Decline { player });
-                        }
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::Discard,
-                            actions,
-                            focus: source_focus(),
-                        });
-                    }
-                    // Paying life is one action under manual and automatic
-                    // payment alike.
+                let payable = match payment.current() {
                     Some(CostComponent::Life(life)) => {
-                        let mut actions = Vec::new();
-                        if tail_payable && self.can_pay_life(player, *life) {
-                            actions.push(Action::PayCost { player });
-                        }
-                        if payment.can_decline() {
-                            actions.push(Action::Decline { player });
-                        }
-                        return Some(ActionSpace {
-                            player: Some(player),
-                            kind: ActionSpaceKind::PayOrNot,
-                            actions,
-                            focus: source_focus(),
-                        });
+                        tail_payable && self.can_pay_life(player, *life)
                     }
-                    Some(CostComponent::Mana { cost, help }) => (cost, *help),
+                    Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::Mana { cost, help }) => {
+                        let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
+                            *help,
+                            cost,
+                            &payment.receipt,
+                        );
+                        if self.automatic_mana_payment(player) && payment.can_decline() {
+                            tail_payable
+                                && self.payable_with_help(
+                                    player,
+                                    &self.pooled_mana(player),
+                                    cost,
+                                    permissions,
+                                )
+                        } else {
+                            return Some(ActionSpace {
+                                player: Some(player),
+                                kind: if payment.waterbends() {
+                                    ActionSpaceKind::Waterbend
+                                } else {
+                                    ActionSpaceKind::PayOrNot
+                                },
+                                actions: self.resolution_mana_actions(
+                                    player,
+                                    payment,
+                                    cost,
+                                    permissions,
+                                    tail_payable,
+                                ),
+                                focus: source_focus(),
+                            });
+                        }
+                    }
                     _ => unreachable!("unexpected resolution payment component"),
                 };
-                let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
-                    help,
-                    cost,
-                    &payment.receipt,
-                );
-                if self.automatic_mana_payment(player) && payment.can_decline() {
-                    let mut actions = Vec::new();
-                    let pool = self.pooled_mana(player);
-                    if tail_payable && self.payable_with_help(player, &pool, cost, permissions) {
-                        actions.push(Action::PayCost { player });
-                    }
-                    actions.push(Action::Decline { player });
-                    return Some(ActionSpace {
-                        player: Some(player),
-                        kind: ActionSpaceKind::PayOrNot,
-                        actions,
-                        focus: source_focus(),
-                    });
+                let mut actions = Vec::new();
+                if payable {
+                    actions.push(Action::PayCost { player });
                 }
-                let actions =
-                    self.resolution_mana_actions(player, payment, cost, permissions, tail_payable);
+                if payment.can_decline() {
+                    actions.push(Action::Decline { player });
+                }
                 ActionSpace {
                     player: Some(player),
-                    kind: if payment.waterbends() {
-                        ActionSpaceKind::Waterbend
-                    } else {
-                        ActionSpaceKind::PayOrNot
-                    },
+                    kind: ActionSpaceKind::PayOrNot,
                     actions,
                     focus: source_focus(),
                 }
@@ -3669,10 +3666,20 @@ impl Game {
             (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
                 self.apply_replacement_order(suspended, *mode)
             }
-            (Decision::ChoosePaymentX { player, if_paid }, Action::ChooseMode { mode, .. }) => {
+            (
+                Decision::ChoosePaymentX {
+                    player,
+                    min,
+                    max,
+                    if_paid,
+                },
+                Action::ChooseMode { mode, .. },
+            ) => {
                 let x = u8::try_from(*mode).ok();
                 let Some(x) = x.filter(|x| {
-                    self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
+                    *x >= *min
+                        && max.is_none_or(|max| *x <= max)
+                        && self.can_pay_mana_cost(*player, &ManaCost::default().with_generic(*x))
                 }) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unpayable X".into()));
@@ -3858,6 +3865,19 @@ impl Game {
                             return Err(AgentError("cannot pay life cost".into()));
                         }
                         self.pay_life_cost(player, life, &mut payment.receipt);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(&CostComponent::GetCounters(kind, count)) => {
+                        let player = payment.player;
+                        self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
+                            player,
+                            kind,
+                            delta: i32::from(count),
+                        });
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };
@@ -4993,11 +5013,14 @@ impl Game {
                 .exiled_with(*source)
                 .filter(|object| owner.includes(player, self.state[*object].owner))
                 .collect(),
-            OfferedCards::LibraryTop(object) => self
-                .library_top_card(player)
-                .map(|card| self.state.object_of(card))
-                .filter(|top| top == object)
-                .into_iter()
+            OfferedCards::Library(objects) => objects
+                .iter()
+                .copied()
+                .filter(|object| {
+                    self.state
+                        .zones
+                        .contains(*object, ZoneType::Library, player)
+                })
                 .collect(),
         };
 
@@ -5179,14 +5202,16 @@ impl Game {
         self.run_frame(frame);
     }
 
-    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
-        use super::proposed_event::{CounterProvenance, EventCause, ProposedEvent};
+    /// Put one more counter of each existing kind on the targets in one batch.
+    pub(super) fn one_more_of_each_counter_kind(
+        &self,
+        targets: impl IntoIterator<Item = Target>,
+        by: PlayerId,
+    ) -> EventBatch {
+        use super::proposed_event::{CounterProvenance, EventCause};
 
-        let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
-            unreachable!("proliferate decision")
-        };
         let mut events = Vec::new();
-        for target in chosen {
+        for target in targets {
             match target {
                 Target::Player(seat) => {
                     events.extend(self.state.players[seat.0].counters.iter().map(|(kind, _)| {
@@ -5205,15 +5230,22 @@ impl Game {
                                 provenance: CounterProvenance::new(EventCause::Effect),
                                 kind,
                                 delta: 1,
-                                by: Some(player),
+                                by: Some(by),
                             }
                         }));
                     }
                 }
-                _ => unreachable!("only players and permanents proliferate"),
+                _ => unreachable!("only players and permanents hold counters"),
             }
         }
-        suspended.frame.batch = Some(self.event_batch(EventBinding::None, events));
+        self.event_batch(EventBinding::None, events)
+    }
+
+    fn finish_proliferate(&mut self, mut suspended: SuspendedResolution) {
+        let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
+            unreachable!("proliferate decision")
+        };
+        suspended.frame.batch = Some(self.one_more_of_each_counter_kind(chosen, player));
         self.run_frame(suspended.frame);
     }
 
@@ -5340,6 +5372,11 @@ impl Game {
             }
             Leftover::Bottom(mut objects) => {
                 objects.retain_mut(|object| {
+                    // Looked-at library cards are already home; they only
+                    // join the random placement.
+                    if self.state.zones.zone_of(*object) == Some(ZoneType::Library) {
+                        return true;
+                    }
                     if self.state.zones.zone_of(*object) != Some(ZoneType::Exile) {
                         return false;
                     }

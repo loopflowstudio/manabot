@@ -252,6 +252,8 @@ fn wildborn_preserver() -> CardDefinition {
                     CardPredicate::creature().and_not(CardPredicate::subtype("Human")),
                 ),
                 vec![Effect::OptionalManaPaymentX {
+                    min: 0,
+                    max: None,
                     if_paid: vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::put_counters(
@@ -441,6 +443,7 @@ fn charming_prince() -> CardDefinition {
             abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
                 min: 0,
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 up_to: None,

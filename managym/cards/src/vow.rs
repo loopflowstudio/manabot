@@ -2169,6 +2169,7 @@ fn savior_of_ollenbock() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
+                        to: None,
                     },
                     program: vec![Effect::return_to_owner(
                         ObjectSelector::ExiledWithSource,
@@ -4187,6 +4188,7 @@ fn henrika_domnathi() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -5164,6 +5166,7 @@ fn sawblade_slinger() -> CardDefinition {
                 min: 0,
                 up_to: Some(1.into()),
                 unchosen: false,
+                unchosen_this_turn: false,
                 when_kicked: None,
                 costs: Vec::new(),
                 modes: vec![
@@ -5712,6 +5715,8 @@ fn spirit_on_enter_or_aura_target(subject: TriggerSubject) -> Ability {
                 subject,
                 by: Actor::AnyPlayer,
                 spell: Some(CardPredicate::subtype("Aura")),
+                players: false,
+                abilities_only: false,
             },
         ]),
         intervening_if: None,
@@ -5756,6 +5761,8 @@ fn stormchaser_drake() -> CardDefinition {
                     subject: TriggerSubject::This,
                     by: Actor::You,
                     spell: Some(CardPredicate::default()),
+                    players: false,
+                    abilities_only: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
@@ -6109,6 +6116,7 @@ fn dreamshackle_geist() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -7117,6 +7125,7 @@ fn hullbreaker_horror() -> CardDefinition {
                     min: 0,
                     up_to: Some(1.into()),
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![
@@ -7281,6 +7290,7 @@ fn cemetery_desecrator() -> CardDefinition {
             min: 0,
             up_to: None,
             unchosen: false,
+            unchosen_this_turn: false,
             when_kicked: None,
             costs: Vec::new(),
             modes: vec![
@@ -8678,6 +8688,7 @@ fn glorious_sunrise() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: false,
+                    unchosen_this_turn: false,
                     when_kicked: None,
                     costs: Vec::new(),
                     modes: vec![

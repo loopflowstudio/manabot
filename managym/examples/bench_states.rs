@@ -24,6 +24,8 @@ mod msh;
 mod msh_batch;
 #[path = "bench_states/msh_connive.rs"]
 mod msh_connive;
+#[path = "bench_states/msh_history.rs"]
+mod msh_history;
 #[path = "bench_states/sos.rs"]
 mod sos;
 #[path = "bench_states/spg.rs"]
@@ -203,6 +205,7 @@ fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
         .chain(msh::STATES)
         .chain(msh_connive::STATES)
         .chain(msh_batch::STATES)
+        .chain(msh_history::STATES)
         .chain(fin::STATES)
         .chain(fin_casting::STATES)
         .chain(fin_faces::STATES)
@@ -334,6 +337,7 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if msh_history::contains(name) => msh_history::seats(name, size, &mut seats),
         name if msh_batch::contains(name) => msh_batch::seats(name, size, &mut seats),
         name if msh_connive::contains(name) => msh_connive::seats(name, size, &mut seats),
         name if msh::contains(name) => msh::seats(name, size, &mut seats),
@@ -1843,6 +1847,9 @@ fn build(recipe: &Recipe) -> Env {
     if msh_batch::contains(&recipe.state) {
         msh_batch::prepare(recipe, &mut env);
     }
+    if msh_history::contains(&recipe.state) {
+        msh_history::prepare(recipe, &mut env);
+    }
     if msh_connive::contains(&recipe.state) {
         msh_connive::prepare(recipe, &mut env);
     }
@@ -2206,6 +2213,9 @@ fn until(mut env: Env, label: &str, ready: impl Fn(&mut Env) -> bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     if msh_batch::contains(&recipe.state) {
         return msh_batch::checkpoints(root, recipe);
+    }
+    if msh_history::contains(&recipe.state) {
+        return msh_history::checkpoints(root, recipe);
     }
     if msh_connive::contains(&recipe.state) {
         return msh_connive::checkpoints(root, recipe);
@@ -3205,6 +3215,22 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            (
+                "photon-barrage-copies" | "photon-barrage-targets" | "heroic-feast-targets",
+                _,
+                "step:choice",
+            ) => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseTarget { .. })),
+            ("hawkeye-payment", "choose-x", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. })),
+            ("hawkeye-payment", "pay-three", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::PayCost { .. })),
+            ("cosmic-cube-window" | "doom-cast-window", _, "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. })),
             ("doc-samson-counters", "commit-proliferate", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::Decline { .. })),
@@ -3432,6 +3458,10 @@ fn run(
 fn default_sizes(name: &str) -> &'static [usize] {
     match name {
         "heroes-entry" | "shield-blockers" => &[2, 4, 8],
+        "cosmic-cube-window" => &[1, 2, 3, 4, 5, 6],
+        "doom-cast-window" => &[1, 2, 3, 4, 5],
+        "photon-barrage-copies" => &[3, 6, 10],
+        "heroic-feast-targets" => &[4, 8, 12],
         "staff-prowess" | "fca-mana-copies" => &[1, 2, 4],
         "getaway-barrel" => &[4, 8, 13],
         "lathril-elves" => &[10, 11, 12],
@@ -3695,6 +3725,21 @@ mod tests {
                 let points = checkpoints(&build(&recipe), &recipe);
                 assert!(points.len() >= 3, "{name} at {size}");
             }
+        }
+    }
+
+    #[test]
+    fn msh_history_boards_reach_their_mechanic() {
+        for &(name, _) in msh_history::STATES {
+            let recipe = recipe(name, 4);
+            let points = checkpoints(&build(&recipe), &recipe);
+            assert!(!points.is_empty(), "{name}");
+            assert!(
+                points
+                    .iter()
+                    .all(|(_, env)| env.action_count().unwrap() > 1),
+                "{name}"
+            );
         }
     }
 
