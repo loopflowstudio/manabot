@@ -4,7 +4,7 @@ use crate::support::{
     game::{clear_summoning_sickness, five_color_unfunded_setup},
     play::{activate, choose_mode, offers_ability, tapped_dual_land_pays_either_color},
 };
-use managym::state::mana::Mana;
+use managym::state::{game_object::PlayerId, mana::Mana};
 use managym::agent::action::ActionSpaceKind;
 
 /// Return to Ravnica's five Guildgates enter tapped, do nothing else as they
@@ -185,6 +185,27 @@ fn chromatic_lantern_gives_you_and_your_lands_any_color() {
     activate(&mut s, lantern, 0);
     choose_mode(&mut s, 2);
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UB"));
+    // Give the opponent priority so their land's own ability is really
+    // offered, then check it is still only Forest's {G}.
     let theirs = s.force_permanent_on_battlefield(1, "Forest");
-    assert!(!offers_ability(&mut s, theirs, 0), "only lands you control");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(offers_ability(&mut s, theirs, 0));
+    activate(&mut s, theirs, 0);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("G"));
+}
+
+/// Without the Lantern a land keeps its own mana ability and loses the grant.
+#[test]
+fn chromatic_lantern_leaving_removes_only_the_granted_ability() {
+    use crate::support::{game::move_card, inspect::card_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.allow_priority_floats();
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let object = card_of(&s, lantern);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    activate(&mut s, mountain, 0);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
 }

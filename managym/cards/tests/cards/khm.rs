@@ -468,7 +468,6 @@ fn koma_remains_on_stack_when_a_counterspell_draws_its_card() {
     s.set_player_mana_pool(1, "4UU");
     s.pass_priority();
     cast_card(&mut s, epiphany);
-    // The boast offers a two-way choice before it reaches the stack.
     crate::support::play::choose_mode(&mut s, 0);
     crate::support::play::choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::StackSpell(koma)));
@@ -600,8 +599,8 @@ fn varragoth_boasts_only_after_attacking_and_tutors_for_the_target() {
     assert!(can_activate(&s, varragoth));
     activate(&mut s, varragoth, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
-    // The boast offers a two-way choice before it reaches the stack.
-    crate::support::play::choose_mode(&mut s, 0);
+    // Boast costs {1}; pay it with the floating colorless.
+    crate::support::play::spend_colorless(&mut s);
     crate::support::play::resolve_top(&mut s);
     let wurm = library_card(&s, 1, "Craw Wurm");
     select_card(&mut s, wurm);
