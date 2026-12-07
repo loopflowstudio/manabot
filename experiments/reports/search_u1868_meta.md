@@ -11,14 +11,15 @@ per set on a shared L40S. Intervals bootstrap whole deals.
 | Candidate | Opponent | TLA | FDN | Pooled score [95% CI] | Paired gain [95% CI], pp |
 | --- | --- | ---: | ---: | ---: | ---: |
 | Sampled u1868 | Native-v4 | 63.3% | 59.4% | 61.3% [55.9, 66.8] | — |
+| Greedy u1868 | Native-v4 | 71.9% | 62.5% | 67.2% [62.1, 72.3] | +5.9 [+0.8, +11.3] |
 | End-of-turn | Sampled u1868 | 65.6% | 56.2% | 60.9% [56.6, 65.6] | — |
 | End-of-turn | Native-v4 | 75.0% | 72.7% | 73.8% [68.8, 78.9] | +12.5 [+6.6, +18.8] |
 
 Against native-v4, end-of-turn averaged 0.186 s per decision with a p95 of
 0.752 s. Sampled u1868 averaged 0.020 s with a p95 of 0.023 s.
 
-The fresh greedy and β = 0.02 controls are pending. They will show how much
-of the gain carries over from simpler changes to the policy.
+Greedy u1868 recovered about half of the lift against native-v4 at 0.029 s
+mean decision time. The fresh β = 0.02 controls are still in progress.
 
 ## Where the trajectories split
 
@@ -48,19 +49,21 @@ reproduce the table with [the documented command](../README.md#strong-policy-sea
 Skip search during mana payments. On the matched Blackwell panel this saved
 17% of mean decision time and 11% at p95, with a paired score difference of
 +1.0 pp [−1.6, +3.6] against sampled u1868. TLA improved by two wins and FDN
-tied its all-search reference. The other restricted arms tested so far
-removed useful search opportunities. In particular, main sequencing
-contained the most first divergences in the native-v4 comparison, but
-keeping only main sequencing gave up 10.9 pp on this panel.
+tied its all-search reference. The turn-four gate saved 6% of the mean clock
+and about 1% at p95. Keeping only main sequencing gave up 10.9 pp even though
+main sequencing contained the most first divergences against native-v4.
 
 Each arm used the same 24 fresh deals per set and the same Blackwell rental.
 The ungated reference used end-of-turn at β = 0.05 with 32 worlds per offer.
-Intervals bootstrap the 48 deals.
+Intervals bootstrap the 48 deals. The contested-or-wide and turn-four jobs
+joined as slots freed, so concurrency varied within the rental.
 
 | Searched decisions | TLA | FDN | Pooled score [95% CI] | Paired difference [95% CI], pp | Mean / p95 decision s |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | All eligible | 63.5% | 54.2% | 58.9% [54.2, 63.5] | — | 0.208 / 0.839 |
 | All except mana payments | 65.6% | 54.2% | 59.9% [54.7, 65.1] | +1.0 [−1.6, +3.6] | 0.173 / 0.747 |
+| Turn 4 onward | 61.5% | 57.3% | 59.4% [54.7, 64.1] | +0.5 [−3.6, +4.7] | 0.195 / 0.826 |
+| Contested or wide roots | 64.6% | 52.1% | 58.3% [53.1, 63.5] | −0.5 [−3.6, +2.1] | 0.178 / 0.760 |
 | Main sequencing only | 51.0% | 44.8% | 47.9% [43.8, 52.1] | −10.9 [−15.1, −6.8] | 0.080 / 0.442 |
 | Combat and stack only | 54.2% | 51.0% | 52.6% [49.5, 56.2] | −6.2 [−11.5, −1.5] | 0.063 / 0.344 |
 
@@ -180,8 +183,8 @@ something to the stack. Test reuse between those points when the public
 state and next Command match a high-agreement continuation. Late mana
 payments are the first reuse target because they take a large share of the
 decision clock and have low held-out value. Keep early main eligible for fresh
-search. It is cheap and accounts for the largest group of first-divergence
-flips. Use end-of-turn at every eligible root as the matched-time reference.
+search. The turn-four gate offered little latency savings. Use end-of-turn
+at every eligible root as the matched-time reference.
 
 ## Study design
 
@@ -285,6 +288,9 @@ choices more consequential. This comparison shares the USD 20 study cap.
   After both rentals released, Etude showed an estimated USD 9.05 for the
   study with zero reserved. RunPod reported no L40S capacity for the next
   pack at admission. No control shard started.
+- The five selective gates and their all-search references used one shared
+  Blackwell with scoring revision `b40fdc55bb`. All 1,152 legs replay-verified.
+  Etude confirmed rental release.
 
 | Candidate | TLA held run | FDN held run |
 | --- | --- | --- |
@@ -318,3 +324,12 @@ choices more consequential. This comparison shares the USD 20 study cap.
 | Sampled u1868 vs native-v4 | `evals-2384632fc3ea` | `evals-3599cadf9557` |
 | End-of-turn vs sampled u1868 | `evals-eb37f382e1bb` | `evals-fe8c5ed3f228` |
 | End-of-turn vs native-v4 | `evals-91faed1ae7de` | `evals-973a891ece99` |
+
+| Selective screen vs sampled u1868 | TLA held run | FDN held run |
+| --- | --- | --- |
+| All eligible | `evals-53ba01034b32` | `evals-21b2c2874d5c` |
+| All except mana payments | `evals-27cde3e0109f` | `evals-47d9884319e2` |
+| Turn 4 onward | `evals-5e49a36215c2` | `evals-a4e527837b26` |
+| Contested or wide roots | `evals-1a0d3673f207` | `evals-cfe563b88850` |
+| Main sequencing only | `evals-765cc204469b` | `evals-710fbbc18fed` |
+| Combat and stack only | `evals-e1c6603469cf` | `evals-e68220174428` |
