@@ -108,10 +108,6 @@ def training_report_command(
             top=top,
             include_benchmarks=include_benchmarks,
         )
-    except ImportError as error:
-        raise typer.BadParameter(
-            "Install report dependencies: uv sync --extra reports"
-        ) from error
     except ValueError as error:
         raise typer.BadParameter(str(error)) from error
     typer.echo(
