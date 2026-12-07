@@ -7,7 +7,7 @@ use managym_state::{
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
         EntryCounters, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
         PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
         TurnStep, WhenKicked, Whose,
     },
     card::{
@@ -34,6 +34,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         the_wondrous_wasp(),
         thunderbolts_conspiracy(),
         iron_man_armor(),
+        thor_god_of_thunder(),
+        the_super_hero_civil_war(),
+        the_mighty_thor_jane_foster(),
         wiccan_rising_magician(),
         iron_fist_living_weapon(),
         ms_marvel_kamala_khan(),
@@ -8343,4 +8346,149 @@ fn iron_man_armor() -> CardDefinition {
         ..Default::default()
     });
     card
+}
+
+fn thor_god_of_thunder() -> CardDefinition {
+    let spell_or_equipment = CardPredicate {
+        any_of: vec![
+            CardPredicate::subtype("Equipment"),
+            CardPredicate::instant_or_sorcery(),
+        ],
+        ..Default::default()
+    };
+    let card = TargetSpec::graveyard_card_you_own(spell_or_equipment);
+    legendary_creature(
+        "msh.thor_god_of_thunder",
+        "cddd314c-c271-475a-b076-01a8599c8015",
+        "Thor, God of Thunder",
+        "{3}{R}{R}",
+        &["God", "Warrior", "Hero"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![on_target(
+                    card,
+                    vec![
+                        Effect::exile(ObjectSelector::ClauseTarget(0)),
+                        Effect::GrantPlay {
+                            what: ObjectSelector::Moved,
+                            until: PlayDuration::ThroughYourNextTurn,
+                            terms: Box::new(PlayTerms::default()),
+                        },
+                    ],
+                )]),
+                trigger(
+                    TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                    vec![Effect::another_target(TargetSpec::any_target(), |spec| {
+                        vec![Effect::deal_damage(
+                            ObjectSelector::Triggering
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                            ObjectSelector::Target(spec),
+                        )]
+                    })],
+                ),
+            ],
+            text_box: "Flying\nWhen Thor enters, exile target Equipment, instant, or sorcery card from your graveyard. Until the end of your next turn, you may play that card.\nWhenever you cast a noncreature spell, Thor deals damage equal to that spell's mana value to any target.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_super_hero_civil_war() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let mine = TargetSpec::creature_you_control();
+    let team = ObjectSelector::each_you_control(CardPredicate::creature());
+    CardDefinition {
+        key: "msh.the_super_hero_civil_war",
+        scryfall_id: "fbd1f333-5640-41f8-b9dd-1c322ac7724a",
+        printed: PrintedCharacteristics {
+            name: "The Super Hero Civil War".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            total_mana_value_at_most: Some(6.into()),
+                            ..TargetRequirement::up_to(2, creature.clone())
+                        },
+                        effects: vec![Effect::GainControl {
+                            player: PlayerSelector::You,
+                            what: ObjectSelector::Targets(creature),
+                            duration: EffectDuration::WhileSourceOnBattlefield,
+                        }],
+                    }],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![
+                        Effect::until_end_of_turn(team.clone(), Modification::pump(1, 1)),
+                        Effect::until_end_of_turn(
+                            team,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                        ),
+                    ],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(mine),
+                            effects: Vec::new(),
+                        },
+                        Effect::TargetClause {
+                            requirement: TargetRequirement {
+                                relation: Some(TargetRelation::DistinctFromEarlier),
+                                ..TargetRequirement::up_to(1, TargetSpec::creature())
+                            },
+                            effects: vec![Effect::fight_last_target()],
+                        },
+                    ],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} Gain control of up to two target creatures with total mana value 6 or less for as long as this Saga remains on the battlefield.\nII \u{2014} Creatures you control get +1/+1 and gain vigilance until end of turn.\nIII \u{2014} Target creature you control fights up to one other target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_mighty_thor_jane_foster() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        token: false,
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    });
+    legendary_creature(
+        "msh.the_mighty_thor_jane_foster",
+        "082cc8cc-bbea-4ca7-a0e8-da1f865d6626",
+        "The Mighty Thor, Jane Foster",
+        "{1}{W}{U}",
+        &["Human", "God", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                trigger(
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, spec.clone()),
+                        effects: vec![
+                            Effect::exile(ObjectSelector::Target(spec)),
+                            Effect::return_to_owner(ObjectSelector::Moved, true, None),
+                        ],
+                    }],
+                ),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Equipment")),
+                    vec![Effect::draw_cards(1.into())],
+                ),
+            ],
+            text_box: "Flying\nWhenever The Mighty Thor attacks, exile up to one target nontoken artifact or creature, then return that card to the battlefield tapped under its owner's control.\nWhenever an Equipment you control enters, draw a card.".into(),
+            ..Default::default()
+        },
+    )
 }

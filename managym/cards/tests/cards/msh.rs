@@ -10272,7 +10272,7 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
 fn winter_soldier_returns_with_finality_and_may_attach_equipment() {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
-        inspect::{counters_of, permanent, permanent_of, now},
+        inspect::{counters_of, now, permanent, permanent_of},
         play::{activate_card, spend_colorless},
     };
     use managym::state::permanent::CounterKind;
@@ -10357,7 +10357,11 @@ fn iron_fist_gains_tap_ability_when_you_target_your_creature() {
     let mut s = five_color_setup(&["Iron Fist, Living Weapon", "Bite Down", "Gray Ogre"]);
     let fist = s.force_permanent_on_battlefield(0, "Iron Fist, Living Weapon");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    assert!(s.game().characteristics(fist).activated_abilities.is_empty());
+    assert!(s
+        .game()
+        .characteristics(fist)
+        .activated_abilities
+        .is_empty());
     cast_owned(&mut s, "Bite Down");
     assert!(s.choose_target(Target::Permanent(fist)));
     assert!(s.choose_target(Target::Permanent(ogre)));
@@ -10423,11 +10427,11 @@ fn masters_of_evil_pumps_villains_and_discards_to_find_a_plan() {
 /// The Wondrous Wasp taps its target, which loses its abilities while Wasp stays.
 #[test]
 fn wondrous_wasp_taps_and_silences_a_creature() {
+    use crate::support::game::five_color_setup;
     use crate::support::{
         inspect::{keywords, tapped},
         play::enter_until_target,
     };
-    use crate::support::game::five_color_setup;
     use managym::state::card::Keyword;
     let mut s = five_color_setup(&["The Wondrous Wasp", "Serra Angel"]);
     let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
@@ -10475,11 +10479,11 @@ fn thunderbolts_conspiracy_returns_a_dead_villain_once() {
 /// {2} ability animates it into a creature that grows with your artifacts.
 #[test]
 fn iron_man_armor_attaches_on_entry_and_animates() {
+    use crate::support::game::five_color_setup;
     use crate::support::{
         inspect::keywords,
         play::{activate, enter_until_target, spend_colorless},
     };
-    use crate::support::game::five_color_setup;
     use managym::state::card::Keyword;
     let mut s = five_color_setup(&["Iron Man Armor", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -10495,6 +10499,113 @@ fn iron_man_armor_attaches_on_entry_and_animates() {
     spend_colorless(&mut s);
     settle(&mut s);
     let c = s.game().characteristics(armor);
-    assert!(c.types.types.contains(&managym::state::card::CardType::Creature));
+    assert!(c
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Creature));
     assert_eq!(c.power, 1);
+}
+
+/// Civil War steals creatures up to total mana value 6 while it stays, pumps
+/// the team on chapter II, then fights on chapter III.
+#[test]
+fn super_hero_civil_war_steals_pumps_and_fights() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::enter_until_target};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "The Super Hero Civil War",
+        "Gray Ogre",
+        "Hill Giant",
+        "Iron Fist, Living Weapon",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let guide = s.force_permanent_on_battlefield(1, "Iron Fist, Living Weapon");
+    enter_until_target(&mut s, "The Super Hero Civil War");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Gray Ogre (3) plus Hill Giant (4) would exceed six.
+    assert!(!s.choose_target(Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(guide)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Iron Fist, Living Weapon")
+            .len(),
+        1
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    let stolen = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(stolen).power, 3);
+    assert!(keywords(&s, stolen).has(Keyword::Vigilance));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    // The 2/2 Ogre dies to the 3/3 Giant; the Saga is sacrificed after III.
+    assert!(s.game().state.permanents[stolen].is_none());
+    assert!(s.game().state.permanents[giant].is_some());
+    assert!(s
+        .battlefield_permanents_named(0, "The Super Hero Civil War")
+        .is_empty());
+}
+
+/// Thor exiles an instant from your graveyard so you may cast it, and burns
+/// for the mana value of each noncreature spell you cast.
+#[test]
+fn thor_exiles_a_graveyard_spell_for_play_and_burns_on_noncreature_casts() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{can_cast, now, zone_of},
+        play::{cast_owned, enter_until_target},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Thor, God of Thunder", "Lightning Bolt", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    enter_until_target(&mut s, "Thor, God of Thunder");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, now(&s, bolt)));
+    let before = s.life(1);
+    cast_owned(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    // Bolt's 3 plus Thor's 1 (Lightning Bolt has mana value 1).
+    assert_eq!(s.life(1), before - 4);
+}
+
+/// The Mighty Thor blinks a permanent when attacking and draws when an
+/// Equipment enters.
+#[test]
+fn mighty_thor_flickers_on_attack_and_draws_for_equipment() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, tapped},
+        play::{attack_with, enter_and_settle, pass_until},
+    };
+    let mut s = five_color_setup(&[
+        "The Mighty Thor, Jane Foster",
+        "Gray Ogre",
+        "S.H.I.E.L.D. Spy Kit",
+    ]);
+    let thor = s.force_permanent_on_battlefield(0, "The Mighty Thor, Jane Foster");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    ready(&mut s, thor);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "S.H.I.E.L.D. Spy Kit");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, thor);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(1, "Gray Ogre");
+    assert_eq!(back.len(), 1);
+    assert_ne!(back[0], ogre);
+    assert!(tapped(&s, back[0]));
 }
