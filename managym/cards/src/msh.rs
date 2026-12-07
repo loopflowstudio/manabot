@@ -6254,9 +6254,11 @@ fn mister_hyde_monster_within() -> CardDefinition {
         &["Human", "Villain"],
         (2, 2),
         PrintedCharacteristics {
-            abilities: vec![trigger(
-                TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                vec![Effect::choose_one(vec![
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: TriggerProgram::Modes(Modes {
+                    modes: vec![
                     vec![Effect::put_counters(
                         ObjectSelector::This,
                         CounterKind::PlusOnePlusOne,
@@ -6279,8 +6281,10 @@ fn mister_hyde_monster_within() -> CardDefinition {
                             otherwise: vec![],
                         },
                     ],
-                ])],
-            )],
+                    ],
+                    ..Default::default()
+                }),
+            }],
             text_box: "At the beginning of your upkeep, choose one \u{2014}\n\u{2022} Put a +1/+1 counter on Mister Hyde.\n\u{2022} Remove a counter from a creature you control. If you do, draw a card.".into(),
             ..Default::default()
         },
@@ -6424,13 +6428,10 @@ fn ant_mans_army() -> CardDefinition {
         &["Insect"],
         (3, 2),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
-                modes: vec![
-                    vec![Effect::create_tokens("token.food", 1)],
-                    vec![Effect::create_tokens("token.treasure", 1)],
-                ],
-                ..Default::default()
-            }))],
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::choose_one(vec![
+                vec![Effect::create_tokens("token.food", 1)],
+                vec![Effect::create_tokens("token.treasure", 1)],
+            ])]))],
             text_box: "When this creature enters, create a Food token or a Treasure token. (A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")".into(),
             ..Default::default()
         },
@@ -6665,10 +6666,10 @@ fn avengers_disassembled() -> CardDefinition {
                         land(),
                         vec![
                             Effect::destroy(ObjectSelector::Target(land())),
-                            Effect::choose_one(vec![
-                                vec![Effect::ForPlayer {
-                                    player: PlayerSelector::TargetController,
-                                    effects: vec![Effect::search_library(
+                            Effect::ForPlayer {
+                                player: PlayerSelector::TargetController,
+                                effects: vec![Effect::choose_one(vec![
+                                    vec![Effect::search_library(
                                         CardPredicate::basic_land(),
                                         1.into(),
                                         vec![move_tapped(
@@ -6676,9 +6677,9 @@ fn avengers_disassembled() -> CardDefinition {
                                             ZoneType::Battlefield,
                                         )],
                                     )],
-                                }],
-                                vec![],
-                            ]),
+                                    vec![],
+                                ])],
+                            },
                         ],
                     )],
                 ],
@@ -7001,7 +7002,10 @@ fn i_am_iron_man() -> CardDefinition {
             spell_effects: vec![
                 Effect::until_end_of_turn(
                     target.clone(),
-                    Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),
+                    Modification::SetTypes {
+                        types: vec![CardType::Artifact, CardType::Creature],
+                        subtypes: vec![],
+                    },
                 ),
                 Effect::until_end_of_turn(
                     target.clone(),
@@ -7399,13 +7403,9 @@ fn daredevil_man_without_fear() -> CardDefinition {
             nth: None,
         },
         intervening_if: None,
-        program: vec![Effect::select_cards(
-            ObjectSelector::LibraryTop(Box::new(1.into())),
-            CardPredicate::default(),
-            0,
-            1.into(),
+        program: vec![Effect::choose_one(vec![
             vec![
-                Effect::exile(ObjectSelector::Selected),
+                Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
                 Effect::If {
                     condition: Condition::at_least(
                         ObjectSelector::Moved.matching(hero()).count(),
@@ -7426,8 +7426,8 @@ fn daredevil_man_without_fear() -> CardDefinition {
                     }),
                 },
             ],
-            Vec::new(),
-        )]
+            vec![],
+        ])]
         .into(),
     };
     legendary_creature(

@@ -8117,8 +8117,10 @@ fn mister_hyde_removes_the_chosen_kind_from_the_chosen_creature_and_draws() {
         }
         s.advance_to_active_step(0, StepKind::Upkeep);
         let before = hand(&s, 0).len();
-        resolve_top(&mut s);
+        // Modal trigger: the mode is chosen as it is put on the stack (CR 700.2a).
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         choose_mode(&mut s, 1);
+        resolve_top(&mut s);
         if with_counters {
             // Hyde has no counters, so the ogre is the only candidate; the
             // choice of kind stays on that creature.
@@ -8518,12 +8520,26 @@ fn avengers_disassembled_damages_creatures_and_replaces_a_destroyed_land() {
     let land = s.force_permanent_on_battlefield(1, "Forest");
     let lands = s.battlefield_permanents_named(1, "Forest").len();
     crate::support::play::cast(&mut s, "Avengers Disassembled");
-    choose_graveyard_modes_and_targets(&mut s, &[0, 1], &[Target::Permanent(land)]);
+    for mode in [0, 1] {
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+    }
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    resolve_top(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
+    // The destroyed land's controller, not the caster, decides whether to search.
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(1))
+    );
+    choose_mode(&mut s, 0);
     settle_choosing_first_card(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
-    // The destroyed land's controller may fetch a replacement basic, tapped.
-    assert!(s.battlefield_permanents_named(1, "Forest").len() <= lands);
+    let forests = s.battlefield_permanents_named(1, "Forest");
+    assert_eq!(forests.len(), lands, "one destroyed, one fetched");
+    assert!(forests.iter().any(|&f| crate::support::inspect::tapped(&s, f)));
 }
 
 #[test]
@@ -8553,7 +8569,6 @@ fn mole_man_plays_lands_from_the_graveyard_and_makes_a_moloid() {
     put_onto_battlefield(&mut s, 0, "Mole Man, Moloid Master");
     let forest = plant_in_graveyard(&mut s, 0, "Forest");
     s.game_mut().scenario_refresh_priority().unwrap();
-    eprintln!("DBG {:?} {:?}", s.action_space(), forest);
     choose(
         &mut s,
         |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
@@ -8997,7 +9012,8 @@ fn daredevil_exiles_the_top_card_and_pumps_only_for_a_hero() {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, dd);
         pass_to_choice(&mut s);
-        crate::support::play::select_card(&mut s, card);
+        // A yes/no choice: the card is not named before the player says yes.
+        choose_mode(&mut s, 0);
         settle(&mut s);
         assert_eq!(s.game().characteristics(dd).power, pumped, "hero={hero}");
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "{top} exiled");
