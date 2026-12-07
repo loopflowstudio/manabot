@@ -2796,9 +2796,30 @@ mod tests {
             ("sos.skycoach_conductor", AbilityKind::Prepared, 0),
             ("sos.tam_observant_sequencer", AbilityKind::Prepared, 0),
         ];
-        let root = std::env::temp_dir().join(format!("coverage-followups-{}", std::process::id()));
+        assert_coverage_resolves("followups", &cards);
+    }
+
+    #[test]
+    fn coverage_resolves_land_mana_abilities() {
+        let abilities = [
+            ("lea.plains", AbilityKind::Mana, 0),
+            ("rtr.azorius_guildgate", AbilityKind::Activated, 0),
+            ("jou.temple_of_epiphany", AbilityKind::Activated, 0),
+            ("jou.temple_of_malady", AbilityKind::Activated, 0),
+            ("tla.abandoned_air_temple", AbilityKind::Mana, 0),
+            ("fin.crossroads_village", AbilityKind::Activated, 0),
+        ];
+        assert_coverage_resolves("land-mana", &abilities);
+    }
+
+    fn assert_coverage_resolves(tag: &str, abilities: &[(&str, AbilityKind, usize)]) {
+        let root = std::env::temp_dir().join(format!("coverage-{tag}-{}", std::process::id()));
         let report = root.join("coverage.json");
-        let keys = cards.map(|(definition, _, _)| definition).join(",");
+        let keys = abilities
+            .iter()
+            .map(|&(definition, _, _)| definition)
+            .collect::<Vec<_>>()
+            .join(",");
         coverage(
             CoverageScope::Cards(&keys),
             24301,
@@ -2811,8 +2832,9 @@ mod tests {
         let report: serde_json::Value = super::super::load_json(&report).unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(report["failures"], serde_json::json!([]));
-        let missing: Vec<_> = cards
-            .into_iter()
+        let missing: Vec<_> = abilities
+            .iter()
+            .copied()
             .filter(|&(definition, kind, index)| {
                 let kind = serde_json::to_value(kind).unwrap();
                 !report["cards"].as_array().unwrap().iter().any(|row| {
@@ -2825,7 +2847,10 @@ mod tests {
                 })
             })
             .collect();
-        assert!(missing.is_empty(), "{missing:?}");
+        assert!(
+            missing.is_empty(),
+            "unresolved printed abilities: {missing:?}"
+        );
     }
 
     #[test]
