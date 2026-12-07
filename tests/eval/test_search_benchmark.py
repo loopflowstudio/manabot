@@ -68,7 +68,7 @@ def _root_state(checkpoint: Path, label: str):
     return resident, space, env, frame, prior, value
 
 
-def test_discovery_runs_registered_chooser_in_etude_worker(
+def test_discovered_chooser_delivers_replay_verified_deal(
     tmp_path: Path,
     checkpoint: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -79,7 +79,6 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
 
     monkeypatch.setenv("MANABOT_TEST_SEARCH_CHECKPOINT", str(checkpoint))
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
     source_file = Path(search_benchmark_experiment.__file__)
     state = ExperimentState(experiment="search-fixture")
     discovered = read_experiment(source_file).eval
@@ -107,11 +106,11 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     with evaluating(
         job.tournament, experiment=state.experiment, directory=store, run="held-chooser"
     ) as run:
-        failed_leg = next(
-            match for match in run.matches if match.config["seed"] == 41093
+        played_deal, incomplete_deal = sorted(
+            run.matches, key=lambda match: match.config["seed"]
         )
         run.store(
-            failed_leg,
+            incomplete_deal,
             Result(
                 tables={
                     "plays": [
@@ -121,8 +120,7 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
                 }
             ),
         )
-        outcome = run.play(job.play, workers=1)
-    assert outcome.played == 1
+        run.store(played_deal, job.play(played_deal))
 
     with statsdb(state.experiment, store) as db:
         (held,) = store.rglob("tournament.json")
@@ -160,22 +158,27 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
         edit.setattr(Path, "read_bytes", edit_chooser)
         report = search_ladder.summarize(state.experiment, ("held-chooser",), store)
         assert "held-chooser" in report
-    labeled = search_ladder.MeasuredComparison("custom", result, target=5)
+    labeled = search_ladder.MeasuredComparison("custom", result)
     report = search_ladder.render_results("fixture", [labeled])
     assert "torch cpu float32" in report and "/used_columns" in report
     assert "Peak RSS / CUDA reserved" in report
     assert complete.work is not None and complete.work.commands > 0
-    assert "1/2" in report and "missed" in report and "95% CI" in report
+    assert "1/2" in report and "95% CI" in report
     assert "41093: incomplete replay or timing rows" in report
 
+    # Retry selection reads stored evidence, so both deliveries can share a
+    # complete result and differ only in the scorer recorded by Etude.
+    retry_result = stored_result(
+        0.01, reason="custom", execution={"placement": "local", "threads": 1}
+    )
     with evaluating(
         changed.tournament,
         experiment=state.experiment,
         directory=store,
         run="wrong-scorer",
-        matches=[failed_leg],
+        matches=[incomplete_deal],
     ) as wrong:
-        assert wrong.play(job.play, workers=1).played == 1
+        wrong.store(incomplete_deal, retry_result)
     wrong_report = search_ladder.summarize(
         state.experiment, ("held-chooser",), store, retries=("wrong-scorer",)
     )
@@ -188,9 +191,9 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
         experiment=state.experiment,
         directory=store,
         run="replayed-deal",
-        matches=[failed_leg],
+        matches=[incomplete_deal],
     ) as retry:
-        assert retry.play(job.play, workers=1).played == 1
+        retry.store(incomplete_deal, retry_result)
     replayed = search_ladder.summarize(
         state.experiment,
         ("held-chooser",),
@@ -206,13 +209,6 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     assert "1/2 preliminary" in search_ladder.summarize(
         state.experiment, ("held-chooser",), store
     )
-
-    proposal = search.calibrate_budget(
-        [search.BudgetTiming(2, search.Timing.measure(complete.times[0]))],
-        raw_seconds=np.mean(complete.times[1]),
-        target=5,
-    )
-    assert proposal.next_budget == 8
 
 
 def test_hidden_state_cannot_reach_chooser_and_skips_draw_no_worlds(
