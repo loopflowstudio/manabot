@@ -1,0 +1,73 @@
+at: 44f0bef855ee1f74176547cb191d8d4a85bbf265
+first:
+  - path: managym/state/src/ability.rs
+    why: MoveCounters, AddSpellEntryCounters, ColorsSpent, SecondMain, PutCounterOnSourceThisTurn, dynamic Discard
+  - path: managym/state/src/stack_object.rs
+    why: Boxed SpellOnStack::extra_entry_counters and StackObject::spent accessor
+  - path: managym/state/src/payment.rs
+    why: Shared empty PaymentReceipt constant and borrower helper
+  - path: managym/src/flow/resolution.rs
+    why: MoveCounters, AddSpellEntryCounters, departed graveyard LKI, spent target bounds
+  - path: managym/src/flow/triggers.rs
+    why: SecondMain mapping, YouCastThis spell context, Simultaneous spent/wrapper handling
+  - path: managym/src/flow/turn.rs
+    why: Generalized per-permanent counters_put_this_turn history
+  - path: managym/src/flow/interchangeable.rs
+    why: Keep counter-bearing permanents foldable unless they read counter history
+  - path: managym/src/flow/proposed_event.rs
+    why: Thread PaymentReceipt into ZoneEntry replacement frames and extra entry counters
+  - path: managym/src/flow/targeting.rs
+    why: Thread PaymentReceipt through TargetContext for announce-time mana-value bounds
+  - path: managym/src/flow/mana.rs
+    why: Keep multi-color payment choices open when cast watchers read ColorsSpent
+  - path: managym/src/agent/observation.rs
+    why: Project counters_put_this_turn on PermanentData
+  - path: managym/src/agent/observation_encoder.rs
+    why: Append CounterPutThisTurn fact rows without widening v11 columns
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Decode pre-CounterPutThisTurn observation archives from main
+  - path: protocol/experience-v1.schema.json
+    why: Expose counters_put_this_turn on legacy permanent view
+  - path: academy/ui/src/lib/types.ts
+    why: Mirror counters_put_this_turn on Academy PermanentState
+  - path: managym/cards/src/sos.rs
+    why: 60 SOS 1 card definitions closing all six signature mechanics
+  - path: managym/cards/src/tokens.rs
+    why: SOS attack-life Pest token definition
+  - path: managym/cards/tests/cards/sos.rs
+    why: Directed behavior and Oracle/release-note ruling witnesses for SOS 1
+  - path: managym/tests/rules/cr_609_effects.rs
+    why: CR 122.5 and 609.3 MoveCounters replacement and clamping tests
+  - path: managym/tests/rules/cr_603_trigger_examples.rs
+    why: CR 603.2c batch entry trigger and suppression witness
+  - path: managym/tests/interchangeable.rs
+    why: Interchangeability tests for counter-history readers vs ordinary creatures
+  - path: managym/tests/rules/oracle_rulings_ledger.rs
+    why: Pin SOS at 729 classified Oracle rulings
+  - path: managym/tests/rules/mechanic_rulings_ledger.rs
+    why: Pin SOS release-note mechanic rulings in ledger
+  - path: managym/examples/bench_states/sos.rs
+    why: Six SOS 1 large-board performance stress recipes
+hide:
+  - path: conformance/
+    why: Regenerated conformance receipts rebound to updated catalog IDs
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy demo fixtures for updated catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Refreshed Scryfall printing snapshot for newly added SOS cards
+  - path: managym/cards/src/oracle_ids.tsv
+    why: Generated printing metadata table
+  - path: managym/cards/src/reprints.tsv
+    why: Generated reprint metadata table
+  - path: .lf/wave/coverage/review.jsonl
+    why: Drops 60 review rows covered by admitted SOS 1 cards
+  - path: managym/cards/src/fdn.rs
+    why: Mechanical Effect::Discard count .into() call-site update
+  - path: managym/cards/src/fra.rs
+  - path: managym/cards/src/hob.rs
+  - path: managym/cards/src/msh.rs
+  - path: managym/cards/src/ori.rs
+  - path: managym/cards/src/ptk.rs
+  - path: managym/cards/src/tla.rs
+  - path: managym/cards/src/vow.rs
+  - path: managym/tests/rules/cr_702_keywords.rs
