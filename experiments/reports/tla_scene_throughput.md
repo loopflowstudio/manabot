@@ -825,3 +825,39 @@ workloads before timing, leaving warm rates and profiler traces
 unmeasured. Etude estimated USD 0.07 in spend and recorded deletion of
 `bench-rp-pro6000-155051a8072d` at 17:29:07 UTC. The trial and its gate
 are available at `78f3c3cdcc75`.
+
+### Inductor on the prepared Scene board scorer
+
+Exploratory. On seven concurrent jobs on one Blackwell, Scene w384l8 p2 m4
+and p6 m4 used 0.930 and 1.143 active ms per environment decision, against
+0.618 for the production-configured v11 control. Collection accounted for
+0.745, 0.902 and 0.333 ms per decision respectively. These are overlapping
+intervals from the seed 40902 allocation at `692e7b645c4b`. The models and
+game trajectories differ, so the gap does not estimate a compile speedup.
+
+The trial at `719fbe6ae6` compiled only the prepared board scorer during CUDA
+collection. Printing encodes, learner execution and default Scene execution
+stayed eager. The one-attempt comparison had a USD 3 cap including setup.
+It first compared compiled and eager BF16 scores on identical prepared inputs,
+using the existing absolute critic bound of 0.002 for the full 16-row batch.
+
+On December 7 UTC, Etude ran `scene_collection_probe/matched@40902` from
+source snapshot `a2467b216780` on RTX PRO 6000 Blackwell Server Edition with
+Torch 2.15.0+cu132 (launch `dbb5c8c486cc`, attempt `42ad43d39d66`).
+The p2 fixture passed before and after one fused Adam step, including
+checkpoint reopen. Full-batch same-input critic error peaked at 0.00196362.
+Dynamo recorded two graphs, one for the single-row attention branch, and
+no graph breaks. The p6 cold full batch failed before Adam. All 16 values
+exceeded the 0.002 bound, with a maximum error of 0.00235331. Legal
+log-probability error was 0.00002289. The p6 failure occurred on a compiled
+graph, without a recompile-limit fallback.
+
+The gate stopped before the first timing cell. There are no matched warm
+rates, learning-trajectory digests or preparation traces. Keep Scene eager
+at both depths. The next place to look is preparation, which cost about
+0.20 ms per Scene decision in the packed baseline. A separate eager profile
+should identify the responsible operations before any preparation change.
+Both gate logs and host details are in the run's `receipts.tar.gz`
+(SHA-256 `c253bc1e9fc291d269df43449630de7f23afa76fe5ba50444b44b9adcd116b20`).
+Etude reported about USD 0.15 for the rental and confirmed deletion of
+`bench-rp-pro6000-5ea7fbdb6d14` at 00:31 UTC.

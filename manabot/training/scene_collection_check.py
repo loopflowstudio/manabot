@@ -15,7 +15,7 @@ from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
-from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
 from manabot.scene.input import JaggedPrograms, PreparedScene
@@ -132,45 +132,6 @@ def report_critic_roundoff[T](
     )
 
 
-@torch.no_grad()
-def _assert_compiled_board(
-    inference: SceneInference,
-    obs: PreparedScene[torch.Tensor],
-    *,
-    label: str,
-    atol: float,
-    value_atol: float,
-) -> None:
-    """Change only the board scorer, feeding the very same cache and graph tensors."""
-    model = inference.policy
-    programs = model.encode_programs(obs.programs, inference)
-    max_nodes = max(obs.graph.node_lengths)
-    eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
-    compiled_logits, compiled_values = inference.score_board(
-        obs.graph, programs, max_nodes
-    )
-
-    def legal_logs(logits: torch.Tensor) -> torch.Tensor:
-        dense = (
-            logits.float()
-            .new_zeros(obs.legal.numel())
-            .index_copy(0, obs.offer_slots, logits.float())
-        )
-        return policy_logs(dense.view_as(obs.legal), obs.legal, check_numerics=True)[
-            obs.legal
-        ]
-
-    eager_logs, compiled_logs = map(legal_logs, (eager_logits, compiled_logits))
-    print(
-        f"{label} same-input rows={len(obs.legal)} "
-        f"log-prob error={(eager_logs - compiled_logs).abs().max().item():.8g} "
-        f"value error={(eager_values - compiled_values).abs().max().item():.8g}",
-        flush=True,
-    )
-    torch.testing.assert_close(compiled_logs, eager_logs, atol=atol, rtol=0)
-    torch.testing.assert_close(compiled_values, eager_values, atol=value_atol, rtol=0)
-
-
 def assert_scene_parity(
     model: ScenePolicy,
     device: str,
@@ -209,25 +170,6 @@ def assert_scene_parity(
         if regrouped is not None:
             with session.scope(model) as collection:
                 collected["cold"] = collection.sample(rows, Profiler())
-                inference = collection.inference
-                assert isinstance(inference, SceneInference)
-                if inference._compiled_board is not None:
-                    with learner.forward_precision():
-                        # Reuse the prepared collection route, not learner-only
-                        # card program schedules or tensors with attached gradients.
-                        for subset, grouping, value_atol in (
-                            (rows, "cold", atol),
-                            (rows.select(np.asarray(regroup)), "regrouped", 1e-2),
-                        ):
-                            prepared = collection._prepare(subset)
-                            assert isinstance(prepared, PreparedScene)
-                            _assert_compiled_board(
-                                inference,
-                                prepared,
-                                label=f"{shape} Adam={step} {grouping}",
-                                atol=atol,
-                                value_atol=value_atol,
-                            )
         with (
             session.scope(model) as collection,
             patch.object(
@@ -246,19 +188,6 @@ def assert_scene_parity(
             encode.reset_mock()
             collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
-            inference = collection.inference
-            assert isinstance(inference, SceneInference)
-            if inference._compiled_board is not None:
-                with learner.forward_precision():
-                    prepared = collection._prepare(rows)
-                    assert isinstance(prepared, PreparedScene)
-                    _assert_compiled_board(
-                        inference,
-                        prepared,
-                        label=f"{shape} Adam={step} warm",
-                        atol=atol,
-                        value_atol=1e-2,
-                    )
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
