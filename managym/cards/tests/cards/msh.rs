@@ -7298,6 +7298,45 @@ fn beast_flies_after_you_put_a_counter_on_him_and_keeps_it_all_turn() {
     );
 }
 
+/// Beast's flying lasts one turn, and a Beast that leaves and re-enters is a
+/// new object with no history of counters (CR 400.7).
+#[test]
+fn beast_flying_ends_with_the_turn_and_resets_when_he_re_enters() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card},
+        inspect::keywords,
+        play::cast,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Beast, Erudite Aerialist", "Take Up the Shield"]);
+    let beast = s.force_permanent_on_battlefield(0, "Beast, Erudite Aerialist");
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(beast)));
+    settle(&mut s);
+    assert!(keywords(&s, beast).has(Keyword::Flying));
+
+    let object = card_of(&s, beast);
+    move_card(&mut s, object, ZoneType::Hand);
+    let beast = enter_battlefield(&mut s, "Beast, Erudite Aerialist");
+    assert!(
+        !keywords(&s, beast).has(Keyword::Flying),
+        "a re-entered Beast is a new object"
+    );
+
+    cast(&mut s, "Take Up the Shield");
+    assert!(s.choose_target(Target::Permanent(beast)));
+    settle(&mut s);
+    assert!(keywords(&s, beast).has(Keyword::Flying));
+    s.advance_to_step(StepKind::Upkeep);
+    assert!(
+        !keywords(&s, beast).has(Keyword::Flying),
+        "the turn's counter history is gone"
+    );
+}
+
 /// "You put" means the source's controller: a counter an opponent put on
 /// Beast, or on a creature under Kid Loki, grants nothing.
 #[test]
@@ -7398,6 +7437,49 @@ fn red_guardian_destroys_only_an_opposing_creature_that_dealt_damage() {
     assert!(s.choose_target(Target::Permanent(dealer)));
     settle(&mut s);
     assert!(s.game().state.permanents[dealer].is_none());
+}
+
+/// Red Guardian's "dealt damage this turn" counts only damage that is really
+/// dealt: noncombat damage through `commit_damage` marks the dealer, while
+/// prevented and zero-power damage do not.
+#[test]
+fn damage_dealt_flag_is_set_only_by_real_damage() {
+    use crate::support::{game::five_color_setup, play::cast};
+    use managym::{flow::zones::TransformCause, state::game_object::Target};
+    let mut s = five_color_setup(&[
+        "Bite Down",
+        "Gray Ogre",
+        "Wall of Stone",
+        "King T'Challa",
+        "Hill Giant",
+    ]);
+    let dealt = |s: &crate::support::game::Scenario, id: PermanentId| {
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .damage_history
+            .dealt_this_turn()
+    };
+    let bite = |s: &mut crate::support::game::Scenario, by, at| {
+        cast(s, "Bite Down");
+        assert!(s.choose_target(Target::Permanent(by)));
+        assert!(s.choose_target(Target::Permanent(at)));
+        settle(s);
+    };
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let panther = s.force_permanent_on_battlefield(1, "King T'Challa");
+    s.game_mut()
+        .transform_permanent(panther, TransformCause::Instruction);
+
+    bite(&mut s, wall, giant);
+    assert!(!dealt(&s, wall), "0 power deals no damage");
+    bite(&mut s, ogre, panther);
+    assert!(!dealt(&s, ogre), "all damage to Black Panther is prevented");
+    bite(&mut s, ogre, giant);
+    assert!(dealt(&s, ogre), "noncombat damage marks the dealer");
+    assert!(!dealt(&s, wall));
 }
 
 /// Captain America untaps a creature the first time it becomes tapped each turn
