@@ -3,14 +3,16 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from hashlib import sha256
+import json
 from pathlib import Path
 
+from etude.eval.query import statsdb
 from etude.eval.records import (
     Benchmark,
     Match,
 )
 from etude.eval.result import Result, Tables
-from etude.eval.tournament import evaluating, stored_runs
+from etude.eval.tournament import evaluating
 import pytest
 
 from experiments import eval_throughput, tla_trial_template, tla_trophies
@@ -267,11 +269,12 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
         ) as active:
             tla_trophy_deals.play_batch([match], active.store)
 
-        stored = stored_runs(EXPERIMENT, directory=directory)
-        (folder,) = stored.folders
-        (record,) = stored.records(folder)
-        assert record.match.key == key
-        assert record.execution == {
+        with statsdb(EXPERIMENT, directory) as db:
+            row = db.execute("select match, execution from matches").fetchone()
+        assert row is not None
+        recorded_match, recorded_execution = row
+        assert recorded_match == key
+        assert json.loads(recorded_execution) == {
             **fingerprints,
             "backend": backend,
             "device": device,

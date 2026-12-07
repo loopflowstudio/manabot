@@ -533,13 +533,14 @@ def read_endpoint_deals(
         """
     rows = db.execute(
         f"""
-        select m.match, m.run, m.execution, {score}
+        select m.match, r.name, m.execution, {score}
         from matches m join runs r using (run)
         {join}
         where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
           and case when $run is null then m.newest = 1
-                   else m.run = $run and m.state = 'done' end
-        group by m.match, m.run, m.execution
+                   else (m.run = $run or r.name = $run) and m.state = 'done' end
+        group by m.match, m.run, r.name, m.execution, m.wall_ms
+        order by m.wall_ms asc, m.run asc
     """,
         {"environment": environment.identity, "keys": keys, "run": run},
     ).fetchall()
