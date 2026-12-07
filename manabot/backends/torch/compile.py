@@ -1,9 +1,8 @@
 """CUDA forward compilation for Torch training and evaluation.
 
-Compiles `ActorCritic._forward_distribution_body` with Inductor (`dynamic=True`)
-per module instance and execution mode, keeping compiled handles in a weak-key
-cache so `state_dict()`, `deepcopy(ema)`, optimizer parameter identities,
-checkpoint serialization, and `PolicyInference` guards stay identical to eager.
+Inductor compiles the v11 forward and the Scene collection board scorer with
+dynamic shapes. A weak-key cache holds one callable per policy and execution
+mode, outside the module tree used by optimizers, checkpoints and EMA copies.
 
 Before the first compiled call for a handle, `compile_cache` checks the
 machine-wide local disk cache and then R2 (persisting R2 hits locally so later
@@ -22,28 +21,25 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import os
-from typing import TYPE_CHECKING, Any
 from weakref import WeakKeyDictionary
 
 import torch
 
 from manabot.backends.torch.compile_cache import (
+    CacheKey,
     cache_enabled,
-    cache_key,
     load_cache,
     persist_cache,
 )
 
-if TYPE_CHECKING:
-    from manabot.backends.torch.policy import ActorCritic
-
 _EAGER_OVERRIDE: ContextVar[bool] = ContextVar(
     "manabot_torch_eager_forward", default=False
 )
-_HandleKey = tuple[bool, bool, bool, str]
-_COMPILED_FORWARDS: WeakKeyDictionary[
-    object, dict[_HandleKey, Callable[..., tuple[torch.Tensor, torch.Tensor]]]
-] = WeakKeyDictionary()
+type _ForwardBody = Callable[..., tuple[torch.Tensor, torch.Tensor]]
+type _HandleKey = tuple[_ForwardBody, torch.device, bool, bool, torch.dtype | None]
+_COMPILED_FORWARDS: WeakKeyDictionary[object, dict[_HandleKey, _ForwardBody]] = (
+    WeakKeyDictionary()
+)
 _DEFAULT_MAX_COMPILE_THREADS = 4
 
 
@@ -97,68 +93,35 @@ def _configure_dynamic_shapes() -> None:
     fx_config.use_duck_shape = False
 
 
-def _handle_key(device: torch.device, *, grad_enabled: bool) -> _HandleKey:
-    in_inference = torch.is_inference_mode_enabled()
-    autocast = torch.is_autocast_enabled("cuda") if device.type == "cuda" else False
-    dtype = str(torch.get_autocast_dtype("cuda")) if autocast else "float32"
-    return (grad_enabled, in_inference, autocast, dtype)
-
-
-def compiled_forward_body(
-    agent: object,
-    body: Callable[..., tuple[torch.Tensor, torch.Tensor]],
-    *,
-    grad_enabled: bool,
-    device: torch.device | None = None,
-) -> Callable[..., tuple[torch.Tensor, torch.Tensor]]:
-    """Return the cached Inductor-compiled unbound forward body for `agent`.
-
-    Splitting handles by `(grad_enabled, inference_mode, autocast, dtype)` keeps
-    collection inference, standalone eval, and learner forward/backward on
-    separate Dynamo caches without cross-mode recompiles.
-    """
-    key = _handle_key(device or torch.device("cpu"), grad_enabled=grad_enabled)
-    handles = _COMPILED_FORWARDS.get(agent)
-    if handles is None:
-        handles = {}
-        _COMPILED_FORWARDS[agent] = handles
-    compiled = handles.get(key)
-    if compiled is None:
-        _configure_inductor_threads()
-        _configure_dynamic_shapes()
-        compiled = torch.compile(body, backend="inductor", dynamic=True)
-        handles[key] = compiled
-    return compiled
-
-
 def run_compiled_forward(
-    agent: ActorCritic,
-    body: Callable[..., tuple[torch.Tensor, torch.Tensor]],
-    obs: Any,
-    programs: torch.Tensor | None,
-    *,
+    agent: object,
+    body: _ForwardBody,
+    *inputs: object,
+    device: torch.device,
+    make_key: Callable[[], CacheKey],
     grad_enabled: bool,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Run the compiled forward body, warming from local/R2 MegaCache on first use."""
-    device = obs.legal.device
-    key = _handle_key(device, grad_enabled=grad_enabled)
-    handles = _COMPILED_FORWARDS.get(agent)
-    compiled = None if handles is None else handles.get(key)
+    dtype = (
+        torch.get_autocast_dtype("cuda")
+        if device.type == "cuda" and torch.is_autocast_enabled("cuda")
+        else None
+    )
+    key = (body, device, grad_enabled, torch.is_inference_mode_enabled(), dtype)
+    handles = _COMPILED_FORWARDS.setdefault(agent, {})
+    compiled = handles.get(key)
     if compiled is not None:
-        return compiled(agent, obs, programs)
+        return compiled(agent, *inputs)
 
     # First call for this (agent, execution mode): warm Inductor from local
     # disk or R2 before compiling, then persist newly compiled artifacts.
-    artifact_key = (
-        cache_key(agent, device, grad_enabled=grad_enabled, obs=obs)
-        if cache_enabled()
-        else None
-    )
+    artifact_key = make_key() if cache_enabled() else None
     loaded = load_cache(artifact_key) if artifact_key is not None else 0
-    compiled = compiled_forward_body(
-        agent, body, grad_enabled=grad_enabled, device=device
-    )
-    result = compiled(agent, obs, programs)
+    _configure_inductor_threads()
+    _configure_dynamic_shapes()
+    compiled = torch.compile(body, backend="inductor", dynamic=True)
+    result = compiled(agent, *inputs)
+    handles[key] = compiled
     if artifact_key is not None and loaded == 0:
         persist_cache(artifact_key)
     return result

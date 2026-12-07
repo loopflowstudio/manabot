@@ -171,7 +171,7 @@ def _artifacts(
     directory: Path,
     *,
     legacy_academy_sdist: bool = False,
-    etude_requirement: str = "etude-sdk~=0.5.1",
+    etude_requirement: str = "etude-sdk<0.8,>=0.7.0",
 ) -> None:
     """Small archives exercise paired inventories without compiling the engine."""
     for project in ("managym", "manabot"):
@@ -256,7 +256,7 @@ def test_release_requires_both_platforms_and_interpreters(tmp_path: Path) -> Non
 
 
 def test_release_rejects_unbounded_etude_dependency(tmp_path: Path) -> None:
-    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.5.1")
+    _artifacts(tmp_path, etude_requirement="etude-sdk>=0.7.0")
     with pytest.raises(ValueError, match="supported Etude series"):
         _load("validate").validate(tmp_path, True)
 
@@ -302,7 +302,7 @@ def test_engine_wheel_ships_the_files_training_provenance_hashes(
         (b"Name: manabot", b"Name: managym"),
         (b"Version: 0.2.0", b"Version: 9.9.9"),
         (b">=3.12, <3.14", b">=3.12, <3.13"),
-        (b"etude-sdk~=0.5.1", b"etude-sdk==0.3.2"),
+        (b"etude-sdk<0.8,>=0.7.0", b"etude-sdk==0.3.2"),
     ],
 )
 def test_source_metadata_must_match_wheels(
