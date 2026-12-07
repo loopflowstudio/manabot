@@ -3331,15 +3331,13 @@ mod characteristics_tests {
 
             expected.append(&obs, &config).unwrap();
             actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in &expected.tables {
+            for (name, table) in expected.tables() {
                 assert_eq!(
-                    actual.tables[name].offsets, table.offsets,
+                    actual.table(name).offsets,
+                    table.offsets,
                     "{name} {viewer:?}"
                 );
-                assert_eq!(
-                    actual.tables[name].values, table.values,
-                    "{name} {viewer:?}"
-                );
+                assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
             }
         }
     }
@@ -3892,15 +3890,13 @@ mod tests {
             assert!(counter_rows.next().is_none());
             expected.append(&obs, &config).unwrap();
             actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in &expected.tables {
+            for (name, table) in expected.tables() {
                 assert_eq!(
-                    actual.tables[name].offsets, table.offsets,
+                    actual.table(name).offsets,
+                    table.offsets,
                     "{name} {viewer:?}"
                 );
-                assert_eq!(
-                    actual.tables[name].values, table.values,
-                    "{name} {viewer:?}"
-                );
+                assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
             }
         }
     }

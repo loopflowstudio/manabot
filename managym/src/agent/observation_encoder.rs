@@ -2158,7 +2158,8 @@ mod tests {
                 };
             }
             let offset = offset.unwrap();
-            batch.tables[table]
+            batch
+                .table(table)
                 .values
                 .chunks_exact(width)
                 .map(|row| i32::from_ne_bytes(row[offset..offset + 4].try_into().unwrap()))
@@ -2167,9 +2168,9 @@ mod tests {
         assert_eq!(words("facts", "detail"), [-16_777_217, i32::MIN]);
         assert_eq!(words("events", "source_id")[0], 16_777_217);
         assert_eq!(words("player_turn_state", "spells_cast_last_turn"), [0, 2]);
-        assert_eq!(batch.tables["facts"].offsets, [0, 2]);
-        assert_eq!(batch.tables["card_turn_state"].offsets, [0, 1, 2]);
-        assert_eq!(batch.tables["card_turn_state"].values, [0, 0]);
+        assert_eq!(batch.table("facts").offsets, [0, 2]);
+        assert_eq!(batch.table("card_turn_state").offsets, [0, 1, 2]);
+        assert_eq!(batch.table("card_turn_state").values, [0, 0]);
     }
 
     #[test]

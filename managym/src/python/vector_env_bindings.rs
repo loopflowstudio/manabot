@@ -147,7 +147,7 @@ impl PackedWrites {
         }
         let mut order: Vec<_> = (0..self.slots.len()).collect();
         order.sort_unstable_by_key(|&index| self.slots[index]);
-        for (key, table) in &mut self.rows.tables {
+        for (key, table) in self.rows.tables_mut() {
             let groups = if table.seat_axis { 2 } else { 1 };
             let stride = layout.packed[key].stride;
             let mut offsets = Vec::with_capacity(table.offsets.len());

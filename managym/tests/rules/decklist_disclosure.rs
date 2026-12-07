@@ -500,13 +500,15 @@ fn packed_decklists_match_both_viewers_across_disclosure_and_capacity_failure() 
             assert!(matches!(direct, ObservationWriteError::Encoding(e) if e == error));
             expected.append(&obs, &config).unwrap();
             actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in &expected.tables {
+            for (name, table) in expected.tables() {
                 assert_eq!(
-                    actual.tables[name].offsets, table.offsets,
+                    actual.table(name).offsets,
+                    table.offsets,
                     "{name} {viewer:?} {disclosure:?}"
                 );
                 assert_eq!(
-                    actual.tables[name].values, table.values,
+                    actual.table(name).values,
+                    table.values,
                     "{name} {viewer:?} {disclosure:?}"
                 );
             }

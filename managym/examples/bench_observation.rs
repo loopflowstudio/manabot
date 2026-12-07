@@ -82,9 +82,9 @@ fn corpus() -> Vec<(&'static str, Observation)> {
 
 /// Bytes one batch transports: every table's row offsets and packed values.
 fn bytes(rows: &PackedRows) -> usize {
-    rows.tables
-        .values()
-        .map(|table| 4 * table.offsets.len() + table.values.len())
+    rows.tables()
+        .iter()
+        .map(|(_, table)| 4 * table.offsets.len() + table.values.len())
         .sum()
 }
 fn input_digest(observation: &Observation) -> String {
@@ -96,7 +96,7 @@ fn input_digest(observation: &Observation) -> String {
 
 fn encoded_digest(rows: &PackedRows) -> String {
     let mut hash = Sha256::new();
-    for (name, table) in &rows.tables {
+    for (name, table) in rows.tables() {
         hash.update(name.as_bytes());
         for offset in &table.offsets {
             hash.update(offset.to_le_bytes());

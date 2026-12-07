@@ -68,11 +68,17 @@ pub trait RowWriter {
 macro_rules! tables {
     ($($table:ident => $field:ident),*) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-        pub enum Table { $($table,)* ActionFocus }
+        pub enum Table { $($table,)* }
 
         impl Table {
+            const COUNT: usize = [$(Self::$table),*].len();
+
+            fn from_name(name: &str) -> Option<Self> {
+                match name { $(stringify!($field) => Some(Self::$table),)* _ => None }
+            }
+
             pub fn name(self) -> &'static str {
-                match self { $(Self::$table => stringify!($field),)* Self::ActionFocus => "action_focus" }
+                match self { $(Self::$table => stringify!($field),)* }
             }
         }
     }
@@ -102,7 +108,8 @@ tables! {
     DecisionRecords => decision_records,
     DecisionReferenceDetails => decision_reference_details,
     DecisionReferences => decision_references,
-    DecisionMembers => decision_members
+    DecisionMembers => decision_members,
+    ActionFocus => action_focus
 }
 
 pub(crate) fn write_dense_row(row: &[Cell], target: &mut [f32]) {
@@ -190,13 +197,16 @@ pub struct PackedTable {
     pub values: Vec<u8>,
     fields: Vec<PackedField>,
     element: bool,
+    field_bytes: usize,
     pub seat_axis: bool,
     counts: [i32; 2],
     committed_bytes: usize,
 }
 
 pub struct PackedRows {
-    pub tables: BTreeMap<String, PackedTable>,
+    // Layout order is also the order used by named exports and benchmark digests.
+    tables: Vec<(String, PackedTable)>,
+    slots: [Option<usize>; Table::COUNT],
 }
 
 impl RowWriter for PackedRows {
@@ -207,14 +217,23 @@ impl RowWriter for PackedRows {
         slot: usize,
         row: &[Cell],
     ) -> Result<(), ObservationEncodeError> {
-        let packed = self
-            .tables
-            .get_mut(table.name())
-            .expect("configured observation table");
+        let index = self.slots[table as usize].ok_or_else(|| {
+            ObservationEncodeError::Unrepresentable(format!(
+                "missing observation table {}",
+                table.name()
+            ))
+        })?;
+        let packed = &mut self.tables[index].1;
         debug_assert_eq!(slot, packed.counts[seat] as usize);
         packed.counts[seat] = packed.counts[seat]
             .checked_add(1)
             .ok_or_else(offset_overflow)?;
+        let row_bytes = if packed.element {
+            row.len() * packed.field_bytes
+        } else {
+            packed.field_bytes
+        };
+        packed.values.reserve(row_bytes);
         let mut append = |cell: Cell, storage| -> Result<(), ObservationEncodeError> {
             match storage {
                 Storage::Int32 => packed
@@ -330,39 +349,66 @@ impl ProjectedRows {
 
 impl PackedRows {
     pub fn new(arrays: &BTreeMap<String, ArrayLayout>) -> Self {
-        Self {
-            tables: arrays
-                .iter()
-                .filter(|(key, _)| !key.ends_with("_valid"))
-                .map(|(key, array)| {
-                    let seat_axis = array.packed_seat_axis(key);
-                    (
-                        key.clone(),
-                        PackedTable {
-                            fields: array.packed_fields(key),
-                            element: array.element.is_some(),
-                            seat_axis,
-                            counts: [0; 2],
-                            committed_bytes: 0,
-                            offsets: vec![0],
-                            values: Vec::new(),
-                        },
-                    )
-                })
-                .collect(),
-        }
+        let mut slots = [None; Table::COUNT];
+        let tables = arrays
+            .iter()
+            .filter(|(key, _)| !key.ends_with("_valid"))
+            .enumerate()
+            .map(|(index, (key, array))| {
+                if let Some(table) = Table::from_name(key) {
+                    slots[table as usize] = Some(index);
+                }
+                let fields = array.packed_fields(key);
+                let table = PackedTable {
+                    field_bytes: fields.iter().map(|field| field.storage.bytes()).sum(),
+                    fields,
+                    element: array.element.is_some(),
+                    seat_axis: array.packed_seat_axis(key),
+                    counts: [0; 2],
+                    committed_bytes: 0,
+                    offsets: vec![0],
+                    values: Vec::new(),
+                };
+                (key.clone(), table)
+            })
+            .collect();
+        Self { tables, slots }
     }
+
+    pub fn tables(&self) -> &[(String, PackedTable)] {
+        &self.tables
+    }
+
+    #[cfg(feature = "python")]
+    pub fn tables_mut(&mut self) -> impl Iterator<Item = (&str, &mut PackedTable)> {
+        self.tables
+            .iter_mut()
+            .map(|(key, table)| (key.as_str(), table))
+    }
+
+    pub fn into_tables(self) -> Vec<(String, PackedTable)> {
+        self.tables
+    }
+
+    pub fn table(&self, name: &str) -> &PackedTable {
+        let index = self
+            .tables
+            .binary_search_by(|(key, _)| key.as_str().cmp(name))
+            .expect("configured observation table");
+        &self.tables[index].1
+    }
+
     /// Join contiguous writer ranges in slot order by copying each packed
     /// column as a bulk span. Offsets are relative to the owning range.
     pub fn concatenate(mut first: Self, rest: Vec<Self>) -> Result<Self, ObservationEncodeError> {
         let mut rest: Vec<_> = rest
             .into_iter()
-            .map(|rows| rows.tables.into_values())
+            .map(|rows| rows.tables.into_iter())
             .collect();
-        for table in first.tables.values_mut() {
+        for (_, table) in &mut first.tables {
             let tails: Vec<_> = rest
                 .iter_mut()
-                .map(|tables| tables.next().unwrap())
+                .map(|tables| tables.next().unwrap().1)
                 .collect();
             table
                 .values
@@ -424,7 +470,7 @@ impl PackedRows {
         encode: impl FnOnce(&mut Self) -> Result<(), ObservationEncodeError>,
     ) -> Result<(), ObservationEncodeError> {
         let result = encode(self).and_then(|()| {
-            for table in self.tables.values() {
+            for (_, table) in &self.tables {
                 table
                     .counts
                     .iter()
@@ -434,7 +480,7 @@ impl PackedRows {
             }
             Ok(())
         });
-        for table in self.tables.values_mut() {
+        for (_, table) in &mut self.tables {
             if result.is_ok() {
                 for count in &table.counts[..if table.seat_axis { 2 } else { 1 }] {
                     table.offsets.push(table.offsets.last().unwrap() + count);
@@ -459,6 +505,46 @@ mod tests {
             player::PlayerConfig,
         },
     };
+
+    #[test]
+    fn concatenated_tables_keep_named_rows_and_empty_seat_spans() {
+        let mut layout = ObservationEncoderConfig::default().layout;
+        layout.focus_objects = 3;
+        for capacity in [0, 1] {
+            layout.limits.decision_records = capacity;
+            layout.limits.decision_members = capacity;
+            layout.limits.decision_references = capacity;
+            layout.limits.decision_reference_details = capacity;
+            let arrays = configured_arrays(&layout).unwrap();
+            let range = |seat: usize, id: i64| {
+                let mut rows = PackedRows::new(&arrays);
+                rows.append_with(|out| {
+                    out.write(Table::SemanticCards, seat, 0, &[Cell::Integer(id)])?;
+                    out.write(Table::ActionFocus, 0, 0, &[id, -1, -1].map(Cell::Integer))
+                })
+                .unwrap();
+                rows
+            };
+            let rows = PackedRows::concatenate(range(1, 37), vec![range(0, 11)]).unwrap();
+            assert!(rows
+                .tables()
+                .iter()
+                .map(|(key, _)| key)
+                .eq(arrays.keys().filter(|key| !key.ends_with("_valid"))));
+            let cards = rows.table("semantic_cards");
+            assert_eq!(cards.offsets, [0, 0, 1, 2, 2]);
+            assert_eq!(cards.values, [37_i32, 11].map(i32::to_ne_bytes).concat());
+            let focus = rows.table("action_focus");
+            assert_eq!(focus.offsets, [0, 1, 2]);
+            assert_eq!(
+                focus.values,
+                [37_i32, -1, -1, 11, -1, -1].map(i32::to_ne_bytes).concat()
+            );
+            if capacity > 0 {
+                assert_eq!(rows.table("decision_members").offsets, [0, 0, 0]);
+            }
+        }
+    }
 
     #[test]
     fn packed_mulligan_preserves_private_focus_and_shared_player_effects() {
@@ -529,15 +615,13 @@ mod tests {
             assert_eq!(scalar.shared_effects.as_ref().unwrap().len(), 1);
             expected.append(&scalar, &config).unwrap();
             actual.append_game(&game, viewer, &config).unwrap();
-            for (name, table) in &expected.tables {
+            for (name, table) in expected.tables() {
                 assert_eq!(
-                    actual.tables[name].offsets, table.offsets,
+                    actual.table(name).offsets,
+                    table.offsets,
                     "{name} {viewer:?}"
                 );
-                assert_eq!(
-                    actual.tables[name].values, table.values,
-                    "{name} {viewer:?}"
-                );
+                assert_eq!(actual.table(name).values, table.values, "{name} {viewer:?}");
             }
         }
     }

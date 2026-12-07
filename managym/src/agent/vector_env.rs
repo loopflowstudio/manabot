@@ -2604,14 +2604,14 @@ mod tests {
                     seats[obs.agent.player_index as usize] = true;
                     let mut expected = PackedRows::new(&arrays);
                     expected.append(&obs, &config).unwrap();
-                    saw_events |= !expected.tables["events"].values.is_empty();
+                    saw_events |= !expected.table("events").values.is_empty();
                     let write = |slot, projected: ProjectedRows, r, d, c| {
                         assert_eq!((slot, r, d, c), (0, reward, done, cut));
                         let mut actual = PackedRows::new(&arrays);
                         projected.append_to(&mut actual, &config)?;
-                        for (name, table) in &expected.tables {
-                            assert_eq!(actual.tables[name].offsets, table.offsets, "{name}");
-                            assert_eq!(actual.tables[name].values, table.values, "{name}");
+                        for (name, table) in expected.tables() {
+                            assert_eq!(actual.table(name).offsets, table.offsets, "{name}");
+                            assert_eq!(actual.table(name).values, table.values, "{name}");
                         }
                         Ok(())
                     };

@@ -3344,7 +3344,7 @@ fn run(
                     let rows = buffer.get_mut().unwrap();
                     env.append_observation_for_player(actor, rows, &config)
                         .unwrap();
-                    let count = |table: &str| *rows.tables[table].offsets.last().unwrap() as usize;
+                    let count = |table: &str| *rows.table(table).offsets.last().unwrap() as usize;
                     black_box(&rows);
                     Output::Observation {
                         cards: count("agent_cards") + count("opponent_cards")
