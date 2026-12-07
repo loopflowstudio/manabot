@@ -1,6 +1,10 @@
 //! Tests for cards filed in `src/rtr.rs`, in card order.
 
-use crate::support::play::tapped_dual_land_pays_either_color;
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_unfunded_setup},
+    play::{activate, choose_mode, offers_ability, tapped_dual_land_pays_either_color},
+};
+use managym::state::mana::Mana;
 use managym::agent::action::ActionSpaceKind;
 
 /// Return to Ravnica's five Guildgates enter tapped, do nothing else as they
@@ -164,4 +168,23 @@ fn rogues_passage_cannot_undo_an_already_declared_block() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.assert_life(1, 20);
     assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Chromatic Lantern taps for any color itself and gives each land you
+/// control the same ability, but not the opponent's lands.
+#[test]
+fn chromatic_lantern_gives_you_and_your_lands_any_color() {
+    let mut s = five_color_unfunded_setup(&["Chromatic Lantern", "Mountain"]);
+    s.allow_priority_floats();
+    let lantern = s.force_permanent_on_battlefield(0, "Chromatic Lantern");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    clear_summoning_sickness(&mut s, lantern);
+    activate(&mut s, mountain, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
+    activate(&mut s, lantern, 0);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UB"));
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    assert!(!offers_ability(&mut s, theirs, 0), "only lands you control");
 }
