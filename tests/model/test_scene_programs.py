@@ -8,7 +8,11 @@ import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
-from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
+from manabot.backends.torch.scene_policy import (
+    SceneInference,
+    ScenePolicy,
+    message_weights,
+)
 from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
@@ -353,6 +357,50 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
         differentiated[1], model.transformer[0].mlp[0].weight
     )
     assert gradient.count_nonzero()
+
+
+def test_runtime_cache_reuses_only_matching_context_and_span() -> None:
+    torch.manual_seed(609)
+    model = ScenePolicy(32, 4, depth=1, program_depth=6)
+    word = TOKEN_KINDS["integer"]
+    context = tuple((word, n) for n in (1, 2, -3, 4))
+    changed_context = ((word, 8), *context[1:])
+    cold = ProgramRanges("transformer", model.vocabulary.catalog)
+    cold.reference(context, (1, 4))
+    cold.printing(0)
+    cold.reference(context, (2, 4))
+    partial = ProgramRanges("transformer", model.vocabulary.catalog)
+    partial.reference(changed_context, (1, 4))
+    partial.reference(context, (1, 4))
+    partial.printing(0)
+    partial.reference(context, (0, 3))
+    table = partial.table(torch.from_numpy)
+    inference = SceneInference(model)
+    with (
+        torch.no_grad(),
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode,
+    ):
+        inference.encode_runtime(cold.table(torch.from_numpy), cold.spans())
+        expected = model.pool_programs(table, model.encode_program_tokens(table))
+        encode.reset_mock()
+        actual = inference.encode_runtime(table, partial.spans())
+        assert encode.call_count == 1
+        assert len(encode.call_args.args[0].pool_offsets) == 4  # Zero and two misses.
+        torch.testing.assert_close(actual, expected, atol=1e-6, rtol=0)
+        encode.reset_mock()
+        torch.testing.assert_close(
+            inference.encode_runtime(table, partial.spans()), actual
+        )
+        encode.assert_not_called()
+        inference.close()
+        model.number.weight.add_(1)
+        expected = model.pool_programs(table, model.encode_program_tokens(table))
+        assert not torch.equal(actual, expected)
+        torch.testing.assert_close(
+            inference.encode_runtime(table, partial.spans()), expected
+        )
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru"])

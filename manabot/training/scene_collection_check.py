@@ -152,7 +152,7 @@ def _assert_compiled_board(
 ) -> None:
     """Change only the board scorer, feeding the very same cache and graph tensors."""
     model = inference.policy
-    programs = model.encode_programs(obs.programs, inference)
+    programs = model.encode_programs(obs.programs, inference, obs.program_spans)
     max_nodes = max(obs.graph.node_lengths)
     eager_logits, eager_values = model._score_board(obs.graph, programs, max_nodes)
     compiled_logits, compiled_values = inference.score_board(

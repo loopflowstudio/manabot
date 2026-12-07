@@ -29,6 +29,8 @@ from manabot.scene.config import DEFAULT_ENCODER, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
     PreparedScene,
+    ProgramRanges,
+    ProgramSpan,
     ProgramTable,
     RecurrentPrograms,
     SceneBatch,
@@ -380,9 +382,16 @@ class ScenePolicy(nn.Module):
         )
 
     def encode_programs(
-        self, table: ProgramTable[Tensor], inference: "SceneInference | None" = None
+        self,
+        table: ProgramTable[Tensor],
+        inference: "SceneInference | None" = None,
+        spans: dict[ProgramSpan, int] | None = None,
     ) -> Tensor:
-        pooled = self.pool_programs(table, self.encode_program_tokens(table))
+        pooled = (
+            inference.encode_runtime(table, spans)
+            if inference is not None and spans is not None and compilation_allowed()
+            else self.pool_programs(table, self.encode_program_tokens(table))
+        )
         if table.card_definitions:
             cards = (
                 self.encode_printings(table.card_definitions, batch=table.card_batch)
@@ -504,7 +513,9 @@ class ScenePolicy(nn.Module):
     ) -> tuple[Tensor, Tensor]:
         if not isinstance(obs, PreparedScene):
             raise TypeError("ScenePolicy requires prepared Scene rows")
-        logits, values = self.score_batch(obs.graph, obs.programs, inference)
+        logits, values = self.score_batch(
+            obs.graph, obs.programs, inference, obs.program_spans
+        )
         scores = logits.new_zeros(obs.legal.numel()).index_copy(
             0, obs.offer_slots, logits
         )
@@ -515,8 +526,9 @@ class ScenePolicy(nn.Module):
         scene: SceneBatch[Tensor],
         table: ProgramTable[Tensor],
         inference: "SceneInference | None" = None,
+        spans: dict[ProgramSpan, int] | None = None,
     ) -> tuple[Tensor, Tensor]:
-        programs = self.encode_programs(table, inference)
+        programs = self.encode_programs(table, inference, spans)
         max_nodes = max(scene.node_lengths)
         if (
             inference is not None
@@ -632,16 +644,85 @@ class ScenePolicy(nn.Module):
 
 
 class SceneInference:
-    """Own detached printing vectors for one fixed policy, device and precision."""
+    """Own detached program vectors for one fixed policy, device and precision."""
 
     def __init__(self, policy: ScenePolicy, *, compile_board: bool = False) -> None:
         self.policy = policy
         self.compile_board = compile_board
         self._compiled_board: Callable[..., tuple[Tensor, Tensor]] | None = None
         self.printings: dict[int, Tensor] = {}
+        self._runtime_rows: dict[ProgramSpan, int] = {}
+        self._runtime_vectors: Tensor | None = None
 
     def close(self) -> None:
         self.printings.clear()
+        self._runtime_rows = {}
+        self._runtime_vectors = None
+
+    def prepare(self, rows: SceneRows) -> PreparedScene[np.ndarray]:
+        return prepare_rows(
+            rows,
+            self.policy.vocabulary,
+            encoder=self.policy.config.encoder,
+            prepare_cards=False,
+            track_spans=(
+                self.compile_board
+                and self.policy.config.encoder == "transformer"
+                and compilation_allowed()
+            ),
+        )
+
+    @torch.no_grad()
+    def encode_runtime(
+        self, table: ProgramTable[Tensor], spans: dict[ProgramSpan, int]
+    ) -> Tensor:
+        """Reuse only the previous chunk's exact expanded program and span."""
+        policy = self.policy
+        previous = self._runtime_vectors
+        if (
+            previous is not None
+            and len(previous) == len(table.divisor)
+            and spans == self._runtime_rows
+        ):
+            return previous
+        hits = [
+            (row, self._runtime_rows[span])
+            for span, row in spans.items()
+            if span in self._runtime_rows
+        ]
+        if not hits or previous is None:
+            pooled = policy.pool_programs(table, policy.encode_program_tokens(table))
+        else:
+            ranges = ProgramRanges(policy.config.encoder, policy.vocabulary.catalog)
+            misses = [
+                (row, ranges.expanded_reference(*span))
+                for span, row in spans.items()
+                if span not in self._runtime_rows
+            ]
+
+            def transfer(array: np.ndarray) -> Tensor:
+                return from_numpy(array, previous.device)
+
+            def scatter(
+                dest: Tensor, rows: list[tuple[int, int]], source: Tensor
+            ) -> Tensor:
+                slots, picks = transfer(np.asarray(rows, dtype=np.int64).T).unbind()
+                return dest.index_copy_(0, slots, source[picks])
+
+            pooled = scatter(
+                previous.new_zeros((len(table.divisor), previous.shape[1])),
+                hits,
+                previous,
+            )
+            if misses:
+                missing = ranges.table(transfer)
+                encoded = policy.pool_programs(
+                    missing, policy.encode_program_tokens(missing)
+                )
+                pooled = scatter(pooled, misses, encoded)
+        self._runtime_rows = spans
+        self._runtime_vectors = pooled
+        return pooled
 
     def score_board(
         self, scene: SceneBatch[Tensor], programs: Tensor, max_nodes: int

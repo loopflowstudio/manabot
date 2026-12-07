@@ -8,7 +8,7 @@ printed programs share contextual encoding, including referenced printings.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from functools import cache, cached_property
 from itertools import accumulate
 from typing import NamedTuple
@@ -37,6 +37,12 @@ type SceneColumns = tuple[
 ]
 _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
 _DEFINITION = TOKEN_KINDS["definition_ref"]
+
+
+class ProgramSpan(NamedTuple):
+    text: Program
+    start: int
+    end: int
 
 
 class BoundProgram(NamedTuple):
@@ -311,6 +317,13 @@ class ProgramRanges:
         row = 1 + len(self.ranges) + len(self.cards)
         return self.ranges.setdefault((program, start, end), row)
 
+    def spans(self) -> dict[ProgramSpan, int]:
+        texts = tuple(self.programs)
+        return {
+            ProgramSpan(texts[program], start, end): row
+            for (program, start, end), row in self.ranges.items()
+        }
+
     def table[A](
         self, array: Callable[[np.ndarray], A], *, prepare_cards: bool = False
     ) -> ProgramTable[A]:
@@ -434,6 +447,9 @@ class PreparedScene[A](Prepared[A]):
     offer_slots: A
     legal_support: bool = True
     bucket_needs: None = None
+    program_spans: dict[ProgramSpan, int] | None = field(
+        default=None, metadata={"host_only": True}
+    )
 
 
 def prepare_graph(
@@ -667,6 +683,7 @@ def prepare_rows(
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
+    track_spans: bool = False,
 ) -> PreparedScene[np.ndarray]:
     rows.check_action_support()
     counts = rows.action_counts
@@ -682,4 +699,5 @@ def prepare_rows(
         graph,
         ranges.table(np.asarray, prepare_cards=prepare_cards),
         offer_slots,
+        program_spans=ranges.spans() if track_spans else None,
     )

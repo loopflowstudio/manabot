@@ -144,9 +144,10 @@ class CollectionScope:
         if isinstance(self.agent, ScenePolicy):
             if not isinstance(observation, SceneRows):
                 raise TypeError("ScenePolicy requires native Scene rows")
-            return on_device(
-                self.agent.prepare(observation, inference=True), self.session.device
-            )
+            assert isinstance(self.inference, SceneInference)
+            if diagnosing:
+                self.inference.close()
+            return on_device(self.inference.prepare(observation), self.session.device)
         if not isinstance(observation, ObservationSelection):
             raise TypeError("v11 policy requires a native ObservationSelection")
         assert isinstance(self.inference, PolicyInference)
