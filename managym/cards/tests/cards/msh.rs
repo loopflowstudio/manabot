@@ -1798,6 +1798,65 @@ fn msh_check_lands_need_a_basic_land_or_a_fresh_entry() {
     assert!(castable(&mut s, rats));
 }
 
+/// Castle Doom sacrifices another artifact (never itself, it is a land) to make
+/// a Doombot, at sorcery speed.
+#[test]
+fn castle_doom_sacrifices_an_artifact_for_a_doombot() {
+    use crate::support::play::{activate, offers_ability, pay_rest};
+    let mut s = five_color_unfunded_setup(&["Castle Doom", "Glider Staff"]);
+    let castle = s.force_permanent_on_battlefield(0, "Castle Doom");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // No artifact to sacrifice: the land is not one.
+    assert!(!offers_ability(&mut s, castle, 1));
+    let staff = s.force_permanent_on_battlefield(0, "Glider Staff");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, castle, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[staff].is_none());
+    assert!(tapped(&s, castle));
+    let bots = s.battlefield_permanents_named(0, "Doombot");
+    assert_eq!(bots.len(), 1);
+    assert_eq!(s.game().characteristics(bots[0]).pt(), (3, 3));
+}
+
+/// The Helicarrier makes two Soldiers; crewing 6 needs their power plus more.
+#[test]
+fn shield_helicarrier_makes_soldiers_and_crews_with_total_power_six() {
+    use crate::support::play::offers_ability;
+    let mut s = five_color_unfunded_setup(&["S.H.I.E.L.D. Helicarrier", "Hill Giant"]);
+    s.set_player_mana_pool(0, "4");
+    let carrier = force_new_card_in_hand(&mut s, 0, "S.H.I.E.L.D. Helicarrier");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, carrier);
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    let carrier = s.battlefield_permanents_named(0, "S.H.I.E.L.D. Helicarrier")[0];
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+    // Two 1/1 Soldiers (total 2) cannot crew 6.
+    assert!(!offers_ability(&mut s, carrier, 0));
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, carrier, 0));
+}
+
+/// Baxter Building draws only while you control a creature with toughness 4+.
+#[test]
+fn baxter_building_draws_only_with_a_toughness_four_creature() {
+    use crate::support::play::offers_ability;
+    let mut s = five_color_unfunded_setup(&["Baxter Building", "Hill Giant", "Serra Angel"]);
+    let baxter = s.force_permanent_on_battlefield(0, "Baxter Building");
+    s.set_player_mana_pool(0, "4");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, baxter, 1));
+    s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, baxter, 1));
+}
+
 /// Jennifer Walters (and She-Hulk) shut opponents out of casting only on
 /// their controller's turn.
 #[test]

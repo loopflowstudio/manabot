@@ -110,6 +110,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     .chain(power_up_cards())
     .chain(gain_lands())
     .chain(basic_check_lands())
+    .chain(utility_lands_and_vehicles())
     .collect()
 }
 
@@ -271,6 +272,236 @@ fn basic_check_lands() -> Vec<CardDefinition> {
         basic_check_land("msh.hidden_lair", "0742ddb6-71ed-444e-91ad-84f876725a4a", "Hidden Lair", ["U", "B"]),
         basic_check_land("msh.training_compound", "c91e28db-307f-462a-88aa-581d10e77f10", "Training Compound", ["R", "G"]),
     ]
+}
+
+fn utility_lands_and_vehicles() -> Vec<CardDefinition> {
+    vec![
+        avengers_tower(),
+        baxter_building(),
+        castle_doom(),
+        surveillance_room(),
+        dependable_quinjet(),
+        shield_helicarrier(),
+    ]
+}
+
+fn colorless_mana_ability() -> ManaAbility {
+    ManaAbility {
+        mana: Mana::parse("C"),
+    }
+}
+
+fn tap_for_restricted_color(restriction: ManaRestriction) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::one_mana_of_any_color(Some(restriction))],
+        ..Default::default()
+    }
+}
+
+fn avengers_tower() -> CardDefinition {
+    let restriction = ManaRestriction::only_predicates(
+        [
+            SpendPredicate::Spell(hero()),
+            SpendPredicate::activated(hero()),
+        ]
+        .into(),
+    );
+    CardDefinition {
+        key: "msh.avengers_tower",
+        scryfall_id: "88f0d9c9-8a1f-4b5a-b6f9-821ddd658d27",
+        printed: PrintedCharacteristics {
+            name: "Avengers Tower".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![colorless_mana_ability()],
+            activated_abilities: vec![
+                tap_for_restricted_color(restriction),
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::look_at_top(
+                        3,
+                        hero(),
+                        0,
+                        1,
+                        Effect::return_to_hand(ObjectSelector::Selected),
+                        LibraryEnd::Bottom,
+                    )],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Hero spell or to activate an ability of a Hero source.\n{4}, {T}: Look at the top three cards of your library. You may reveal a Hero card from among them and put it into your hand. Put the rest on the bottom of your library in any order.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn baxter_building() -> CardDefinition {
+    let tough_creature = CardPredicate {
+        min_toughness: Some(4),
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "msh.baxter_building",
+        scryfall_id: "1abc652f-8e9d-4df7-bc4e-d8b515a40fec",
+        printed: PrintedCharacteristics {
+            name: "Baxter Building".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![colorless_mana_ability()],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::AddManaCombination {
+                        amount: 4.into(),
+                        colors: [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
+                            .into(),
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{4}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions {
+                        condition: Some(Condition::at_least(
+                            ObjectSelector::each_you_control(tough_creature).count(),
+                            1,
+                        )),
+                        ..Default::default()
+                    },
+                    effects: vec![Effect::draw_cards(1.into())],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add {C}.\n{4}, {T}: Add four mana in any combination of colors.\n{4}, {T}: Draw a card. Activate only if you control a creature with toughness 4 or greater.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn castle_doom() -> CardDefinition {
+    let restriction = ManaRestriction::only_predicates(
+        [SpendPredicate::Spell(CardPredicate::card_type(
+            CardType::Artifact,
+        ))]
+        .into(),
+    );
+    CardDefinition {
+        key: "msh.castle_doom",
+        scryfall_id: "6b39d7a6-ca2d-4376-a18e-efd0138e83bc",
+        printed: PrintedCharacteristics {
+            name: "Castle Doom".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![colorless_mana_ability()],
+            activated_abilities: vec![
+                tap_for_restricted_color(restriction),
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            count: 1,
+                            predicate: CardPredicate::card_type(CardType::Artifact),
+                            another: false,
+                            attached_to_source: false,
+                        }),
+                    ],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::create_tokens("token.doombot", 1)],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast an artifact spell.\n{3}, {T}, Sacrifice an artifact: Create a 3/3 colorless Robot Villain artifact creature token named Doombot. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn surveillance_room() -> CardDefinition {
+    CardDefinition {
+        key: "msh.surveillance_room",
+        scryfall_id: "8fb51fbb-ab7f-4484-a3c9-dc50cb6f2756",
+        printed: PrintedCharacteristics {
+            name: "Surveillance Room".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![colorless_mana_ability()],
+            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 1 }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: "When this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dependable_quinjet() -> CardDefinition {
+    CardDefinition {
+        key: "msh.dependable_quinjet",
+        scryfall_id: "c035c625-4de5-4c3b-9d07-aa1df8fc7b78",
+        printed: PrintedCharacteristics {
+            name: "Dependable Quinjet".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                crew_ability(4),
+            ],
+            text_box: "Flying\n{T}: Add one mana of any color.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shield_helicarrier() -> CardDefinition {
+    CardDefinition {
+        key: "msh.shield_helicarrier",
+        scryfall_id: "364dc091-3161-4cd7-838c-742b9325fc32",
+        printed: PrintedCharacteristics {
+            name: "S.H.I.E.L.D. Helicarrier".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(4),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.soldier_1_1_w",
+                2,
+            )])],
+            activated_abilities: vec![crew_ability(6)],
+            text_box: "Flying\nWhen this Vehicle enters, create two 1/1 white Soldier creature tokens.\nCrew 6 (Tap any number of creatures you control with total power 6 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::crew(power)],
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::BecomeCreature,
+        )],
+        ..Default::default()
+    }
 }
 
 fn power_up_cards() -> Vec<CardDefinition> {
