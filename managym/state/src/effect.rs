@@ -27,6 +27,7 @@ use super::{
     },
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
+    permanent::CounterKind,
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -71,6 +72,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: adds creature subtypes ("becomes an Ally in addition to its
     /// other types").
     AddSubtypes(Vec<String>),
+    /// Layer 4: loses every land type, basic or not (CR 305.7). It keeps its
+    /// card types and its other subtypes.
+    LoseLandTypes,
     /// Layer 4: becomes a creature in addition to its other types. A crewed
     /// Vehicle "becomes an artifact creature" (CR 702.122a) with its printed
     /// P/T, already an artifact; an earthbent land "becomes a 0/0 creature
@@ -155,6 +159,9 @@ pub enum Modification<N = i32> {
     /// life gain, life loss and damage leave it alone, and they can pay no
     /// life other than 0 (CR 119.8).
     LifeTotalCantChange,
+    /// Rules effect on a player: they can't activate power-up abilities
+    /// (CR 702.193).
+    CantActivatePowerUp,
     /// Rules effect on a player: they can't cast spells the predicate
     /// matches ("players can't cast spells this turn"). "Can't" beats any
     /// permission to cast (CR 101.2).
@@ -162,6 +169,10 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: protection from everything (CR 702.16j).
     /// Nothing can target them, and all damage to them is prevented.
     ProtectionFromEverything,
+    /// Rules effect on a player: protection from each of their opponents
+    /// (CR 702.16k). Nothing controlled by an opponent can damage, enchant
+    /// or target them; their own sources and untargeted life loss still can.
+    ProtectionFromOpponents,
     /// The affected player has hexproof.
     Hexproof,
     /// Rules effect: the permanent is phased out (CR 702.26). It stays on
@@ -197,6 +208,24 @@ pub enum Modification<N = i32> {
     /// The permanent is prepared (CR 723.3), even while its associated
     /// spell copy does not exist during phasing.
     Prepared,
+    /// The permanent is harnessed (CR 701.64a): a designation read by its
+    /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
+    /// ends when the permanent leaves the battlefield.
+    Harnessed,
+    /// Replacement on one permanent spell: the permanent it becomes enters
+    /// with these additional counters (CR 614.1c).
+    EntersWithCounters {
+        kind: CounterKind,
+        count: N,
+    },
+    /// Prevention on a player: all damage that would be dealt to permanents
+    /// they control matching the predicate is prevented, read as the damage
+    /// is dealt (CR 611.2c, 615.1a).
+    PreventDamageTo(Box<crate::predicate::CardPredicate>),
+    /// Replacement on a player: damage that would be dealt to them or to a
+    /// permanent they control is doubled, read as the damage is dealt
+    /// (CR 614.1, 611.2c). Each record doubles once, so two stack.
+    DoubleDamageReceived,
 }
 
 impl<N> Modification<N> {
@@ -247,6 +276,7 @@ impl<N> Modification<N> {
             Self::GrantStatic(ability) => Modification::GrantStatic(ability.clone()),
             Self::SwitchPt => Modification::SwitchPt,
             Self::AddSubtypes(subtypes) => Modification::AddSubtypes(subtypes.clone()),
+            Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
@@ -266,6 +296,7 @@ impl<N> Modification<N> {
             Self::DoesntUntap => Modification::DoesntUntap,
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
+            Self::Harnessed => Modification::Harnessed,
             Self::CantActivateAbilities => Modification::CantActivateAbilities,
             Self::MustBeBlocked => Modification::MustBeBlocked,
             Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
@@ -279,13 +310,21 @@ impl<N> Modification<N> {
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::PreventDamageDealtBy => Modification::PreventDamageDealtBy,
+            Self::EntersWithCounters { kind, count } => Modification::EntersWithCounters {
+                kind: *kind,
+                count: amount(count),
+            },
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
+            Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::PreventDamageTo(permanents) => Modification::PreventDamageTo(permanents.clone()),
+            Self::DoubleDamageReceived => Modification::DoubleDamageReceived,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
+            Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,
             Self::PhasedOut => Modification::PhasedOut,
             Self::Control => Modification::Control,
             Self::ModeChosen { mode } => Modification::ModeChosen { mode: *mode },
@@ -304,6 +343,10 @@ pub enum CopyException<N = i32> {
     AddSubtypes(Vec<String>),
     SetCreatureTypes(Vec<String>),
     AddTypes(Vec<CardType>),
+    SetTypes {
+        types: Vec<CardType>,
+        subtypes: Vec<String>,
+    },
     SetColors(Colors),
     BecomeCreature,
     GrantActivated(Box<ActivatedAbilityDefinition>),
@@ -334,6 +377,10 @@ impl<N> CopyException<N> {
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => CopyException::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => CopyException::SetColors(colors.clone()),
             Self::BecomeCreature => CopyException::BecomeCreature,
             Self::GrantActivated(ability) => CopyException::GrantActivated(ability.clone()),
@@ -359,6 +406,10 @@ impl<N: Clone> CopyException<N> {
             Self::AddSubtypes(types) => Modification::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),
+            Self::SetTypes { types, subtypes } => Modification::SetTypes {
+                types: types.clone(),
+                subtypes: subtypes.clone(),
+            },
             Self::SetColors(colors) => Modification::SetColors(colors.clone()),
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::GrantActivated(ability) => Modification::GrantActivated(ability.clone()),
@@ -377,7 +428,15 @@ impl CopyException {
         match self {
             Self::AddSubtypes(subtypes) => {
                 for subtype in subtypes {
-                    if !definition.subtypes.contains(subtype) {
+                    // CR 205.3d: the copied card types, not the original
+                    // permanent's animation or other layer effects, matter.
+                    if definition
+                        .types
+                        .types
+                        .iter()
+                        .any(|&kind| crate::subtype::subtype_corresponds_to(subtype, kind))
+                        && !definition.subtypes.contains(subtype)
+                    {
                         definition.subtypes.push(subtype.clone());
                     }
                 }
@@ -405,6 +464,48 @@ impl CopyException {
                 definition.types.types.insert(CardType::Creature);
             }
             Self::AddTypes(types) => definition.types.types.extend(types),
+            Self::SetTypes { types, subtypes } => {
+                use crate::subtype::{is_creature_type, subtype_category, subtype_corresponds_to};
+
+                // CR 205.1a and 205.3d: keep spell types and subtypes of
+                // surviving types whose subtype category wasn't set.
+                let mut new_types = std::mem::take(&mut definition.types);
+                new_types
+                    .types
+                    .retain(|kind| matches!(kind, CardType::Instant | CardType::Sorcery));
+                new_types.types.extend(types);
+                let keeps_subtype = |subtype: &str| {
+                    new_types
+                        .types
+                        .iter()
+                        .any(|&kind| subtype_corresponds_to(subtype, kind))
+                        && !subtypes
+                            .iter()
+                            .any(|set| subtype_category(set) == subtype_category(subtype))
+                };
+                definition.subtypes.retain(|subtype| keeps_subtype(subtype));
+                definition.subtypes.extend(subtypes.iter().cloned());
+                let keeps_creature_types = new_types.has_creature_subtypes()
+                    && !subtypes.iter().any(|subtype| is_creature_type(subtype));
+                if !keeps_creature_types {
+                    definition.keywords = definition
+                        .keywords
+                        .without(Keywords::of(&[crate::card::Keyword::Changeling]));
+                }
+                omit_copy_cda(definition, |modification| match modification {
+                    Modification::AddTypes(_)
+                    | Modification::SetTypes { .. }
+                    | Modification::BecomeCreature => true,
+                    Modification::AllCreatureTypes | Modification::SetCreatureTypes(_) => {
+                        !keeps_creature_types
+                    }
+                    Modification::AddSubtypes(types) => {
+                        types.iter().any(|subtype| !keeps_subtype(subtype))
+                    }
+                    _ => false,
+                });
+                definition.types = new_types;
+            }
             Self::SetColors(colors) => {
                 definition.color_override = Some(colors.clone());
                 omit_copy_cda(definition, |modification| {
@@ -491,6 +592,30 @@ mod tests {
         assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
         assert_eq!(printing.statics, [pt]);
     }
+
+    #[test]
+    fn a_copy_type_replacement_drops_inapplicable_subtypes_and_type_cdas() {
+        use crate::card::CardTypes;
+
+        let mut printing = PrintedCharacteristics {
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Equipment".into(), "Dog".into()],
+            supertypes: vec!["Legendary".into()],
+            keywords: Keywords::of(&[Keyword::Changeling, Keyword::Flying]),
+            statics: vec![StaticAbility::cda(vec![Modification::AllCreatureTypes])],
+            ..Default::default()
+        };
+        CopyException::SetTypes {
+            types: vec![CardType::Creature],
+            subtypes: vec!["Demon".into()],
+        }
+        .apply(&mut printing);
+        assert_eq!(printing.types, CardTypes::new([CardType::Creature]));
+        assert_eq!(printing.subtypes, ["Demon"]);
+        assert_eq!(printing.supertypes, ["Legendary"]);
+        assert_eq!(printing.keywords, Keywords::of(&[Keyword::Flying]));
+        assert!(printing.statics.is_empty());
+    }
 }
 
 /// A copy effect (CR 707.2) on the object it makes a copy: what it copies
@@ -519,6 +644,9 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// "Until the end of your next turn": becomes `EndOfTurn` as the record
+    /// controller's next turn begins, then ends in that turn's cleanup step.
+    UntilEndOfYourNextTurn,
     /// Ends when the exact exiled source is cast (CR 611.2).
     UntilSourceCastFromExile,
     /// "It doesn't untap during its controller's next untap step": ends
@@ -529,6 +657,10 @@ pub enum EffectDuration {
     /// exact source object leaves the battlefield, whoever controls it
     /// (CR 611.2b).
     WhileSourceOnBattlefield,
+    /// "For as long as [that permanent] has a [kind] counter on it": ends
+    /// for good once the affected object has none, even if it gets another
+    /// later (CR 611.2b).
+    WhileAffectedHasCounter(crate::permanent::CounterKind),
 }
 
 /// Whom a continuous effect record affects.
@@ -657,6 +789,18 @@ impl EffectRecords {
         self.by_player[player.0]
             .iter()
             .map(|&index| &self.records[index])
+    }
+
+    /// `player`'s turn begins: their "until the end of your next turn" records
+    /// now end in this turn's cleanup step.
+    pub fn begin_end_of_your_next_turn(&mut self, player: PlayerId) {
+        for effect in &mut self.records {
+            if effect.duration == EffectDuration::UntilEndOfYourNextTurn
+                && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, ContinuousEffect> {

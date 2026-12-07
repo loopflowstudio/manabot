@@ -11,6 +11,11 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "Effect::TransformSource",
+        Some("Effect::Transform"),
+    ),
+    (
+        Variant,
         "Effect::TriggerModes",
         Some("TriggerProgram::Modes"),
     ),
@@ -82,6 +87,60 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scope::OpponentsControl", None),
     (Variant, "Scope::YouOwnOpponentsControl", None),
     (Variant, "Scope::YouControlOpponentsOwn", None),
+    // Each reads zones and Whose from its clause. Only dynamic bindings
+    // have a one-to-one successor.
+    (Variant, "Scope::Permanents", None),
+    (Structure, "/Scope::Permanents", None),
+    (
+        Variant,
+        "Scope::TargetPlayerControls",
+        Some("BoundController::TargetPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::ChosenPlayerControls",
+        Some("BoundController::ChosenPlayer"),
+    ),
+    (
+        Variant,
+        "Scope::DamagedBySourceInCombat",
+        Some("BoundController::DamagedBySourceInCombat"),
+    ),
+    (Variant, "ObjectSelector::ZoneMatching", None),
+    (Structure, "/ObjectSelector::ZoneMatching", None),
+    // This already has a learned row. Trigger occurrences supply its binding.
+    (Variant, "ObjectSelector::ExactSource", None),
+    // Static and entry scopes now express controller and owner with Whose.
+    (Variant, "StaticScope::All", None),
+    (Structure, "/StaticScope::All", None),
+    (Variant, "StaticScope::Other", None),
+    (Structure, "/StaticScope::Other", None),
+    (Variant, "StaticScope::YouControl", None),
+    (Structure, "/StaticScope::YouControl", None),
+    (Variant, "StaticScope::OtherYouControl", None),
+    (Structure, "/StaticScope::OtherYouControl", None),
+    (Variant, "StaticScope::OpponentsControl", None),
+    (Structure, "/StaticScope::OpponentsControl", None),
+    (Variant, "EntryScope::OtherYouControl", None),
+    (Structure, "/EntryScope::OtherYouControl", None),
+    (Variant, "EntryCopyScope::OtherYouControl", None),
+    (Structure, "/EntryCopyScope::OtherYouControl", None),
+    // Each old spending variant supplied only part of a live predicate.
+    (Variant, "SpendPredicate::CastSubtype", None),
+    (Structure, "/SpendPredicate::CastSubtype", None),
+    (Variant, "SpendPredicate::ActivateSubtype", None),
+    (Structure, "/SpendPredicate::ActivateSubtype", None),
+    (Variant, "SpendPredicate::CastCreatureSubtype", None),
+    (Structure, "/SpendPredicate::CastCreatureSubtype", None),
+    (Variant, "SpendPredicate::CastSpell", None),
+    (Structure, "/SpendPredicate::CastSpell", None),
+    (Variant, "SpendPredicate::ActivateCreatureSubtype", None),
+    (Structure, "/SpendPredicate::ActivateCreatureSubtype", None),
+    (Variant, "SpendPredicate::ActivateCardType", None),
+    (Structure, "/SpendPredicate::ActivateCardType", None),
+    (Variant, "SpendPredicate::ActivateEquip", None),
+    // Ability kind now sits inside the stack ability domain.
+    (Field, "ability_kind", None),
     // Target clauses now serialize their domains and restrictions separately.
     (Variant, "TargetSpec::Ability", None),
     (Structure, "/TargetSpec::Ability", None),
@@ -260,6 +319,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Effect::CastExiledWithSource", None),
     (Structure, "/Effect::CastExiledWithSource", None),
     (Field, "max_total_mana_value", None),
+    (
+        Field,
+        "total_mana_value_x",
+        Some("total_mana_value_at_most"),
+    ),
     (Field, "below", None),
     (Field, "exile_instants_and_sorceries", None),
     (Variant, "Condition::AttachedCountersAtLeast", None),
@@ -291,6 +355,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Condition::SacrificedThisTurnAtLeast", None),
     (Variant, "Condition::SourceCountersAtLeast", None),
     (Structure, "/Condition::SourceCountersAtLeast", None),
+    (Variant, "Condition::TargetDealtDamageThisTurn", None),
     (Variant, "LayerCount::CardsInHand", None),
     (Variant, "LayerCount::ChosenPlayerControls", None),
     (Structure, "/LayerCount::ChosenPlayerControls", None),
@@ -437,11 +502,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "value", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
-    (
-        Variant,
-        "ReplacementEffect::EntersAsCopyOfThis",
-        Some("EntryCopyScope::OtherYouControl"),
-    ),
+    (Variant, "ReplacementEffect::EntersAsCopyOfThis", None),
     (Structure, "/ReplacementEffect::EntersAsCopyOfThis", None),
     (Variant, "SpellTargetFilter::TargetsThis", None),
     (
@@ -760,8 +821,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Text, "Forest Tentacle", Some("Forest Tentacle Token")),
     (Text, "Human Soldier", Some("Human Soldier Token")),
     (Text, "Phyrexian Goblin", Some("Phyrexian Goblin Token")),
-    // "Enters tapped" statics are one `EntersTapped { under, predicate }`;
-    // an opponent's entry reads `EntersUnder::Opponent`.
+    // "Enters tapped" for permanents other than the source is a replacement
+    // effect over an `EntryScope` (`ReplacementEffect::EntersTapped { on }`),
+    // not a static ability; graveyard replacements over cards (or cards and
+    // tokens when `include_tokens` is set) are one
+    // `GraveyardMover::Matching { whose, predicate, include_tokens }`.
+    (Variant, "StaticAbility::EntersTapped", None),
+    (Structure, "/StaticAbility::EntersTapped", None),
+    (Variant, "EntersUnder::AnyPlayer", None),
+    (Variant, "EntersUnder::Opponent", None),
+    (
+        Variant,
+        "EntersUnder::EnchantedPlayer",
+        Some("EntryScope::EnchantedPlayer"),
+    ),
+    (Variant, "GraveyardMover::OwnedBy", None),
+    (Structure, "/GraveyardMover::OwnedBy", None),
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
     // Play permissions describe scope, limits and terms independently.
@@ -1413,6 +1488,120 @@ mod tests {
     }
 
     #[test]
+    fn target_damage_condition_retires_without_reassigning_its_checkpoint_row() {
+        let old = "Condition::TargetDealtDamageThisTurn";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
+    fn exact_source_retires_without_reassigning_the_live_this_token() {
+        let old = "ObjectSelector::ExactSource";
+        let live = "ObjectSelector::This";
+        assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(live))));
+        assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+        assert!(token_renames().all(|(_, name, successor)| name != live && successor != Some(live)));
+    }
+
+    #[test]
+    fn retired_object_clause_tokens_keep_their_checkpoint_dispositions() {
+        for (kind, old, successor) in [
+            (Variant, "Scope::Permanents", None),
+            (Structure, "/Scope::Permanents", None),
+            (
+                Variant,
+                "Scope::TargetPlayerControls",
+                Some("BoundController::TargetPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::ChosenPlayerControls",
+                Some("BoundController::ChosenPlayer"),
+            ),
+            (
+                Variant,
+                "Scope::DamagedBySourceInCombat",
+                Some("BoundController::DamagedBySourceInCombat"),
+            ),
+            (Variant, "ObjectSelector::ZoneMatching", None),
+            (Structure, "/ObjectSelector::ZoneMatching", None),
+            (Field, "ability_kind", None),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+        }
+    }
+
+    #[test]
+    fn retired_entry_and_graveyard_tokens_keep_their_checkpoint_dispositions() {
+        for old in [
+            (Variant, "StaticAbility::EntersTapped"),
+            (Structure, "/StaticAbility::EntersTapped"),
+            (Variant, "EntersUnder::AnyPlayer"),
+            (Variant, "EntersUnder::Opponent"),
+            (Variant, "GraveyardMover::OwnedBy"),
+            (Structure, "/GraveyardMover::OwnedBy"),
+        ] {
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(old.0 as u16, name_value(old.1))),
+                "{}",
+                old.1
+            );
+            assert!(
+                token_renames().any(|entry| entry == (old.0, old.1, None)),
+                "{}",
+                old.1
+            );
+        }
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "EntersUnder::EnchantedPlayer",
+                    Some("EntryScope::EnchantedPlayer"),
+                )
+        }));
+        for live in [
+            (Structure, "/ReplacementEffect::EntersTapped"),
+            (Structure, "/EntryScope::EnchantedPlayer"),
+            (Field, "include_tokens"),
+        ] {
+            assert!(
+                PROGRAM_VOCABULARY.contains(&(live.0 as u16, name_value(live.1))),
+                "{}",
+                live.1
+            );
+        }
+    }
+
+    #[test]
+    fn retired_transform_source_and_live_equip_keep_checkpoint_dispositions() {
+        assert!(
+            !PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::TransformSource")))
+        );
+        assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value("Effect::Transform"))));
+        assert!(token_renames().any(|entry| {
+            entry
+                == (
+                    Variant,
+                    "Effect::TransformSource",
+                    Some("Effect::Transform"),
+                )
+        }));
+        // CostSubject::Activated/ThisActivated retired `equip`, but
+        // ActivatedAbilityDefinition::equip and SpendPredicate::Activated::equip
+        // still serialize `(Field, "equip")`, so v11 checkpoints bind it live.
+        assert!(PROGRAM_VOCABULARY.contains(&(Field as u16, name_value("equip"))));
+    }
+
+    #[test]
     fn own_mana_cost_is_a_new_play_permission_token() {
         let name = "PlayCost::OwnManaCost";
         assert!(PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(name))));
@@ -1457,6 +1646,25 @@ mod tests {
                     || retired.contains(&(kind_id, name)),
                 "unclassified legacy token: {kind:?} {name}"
             );
+        }
+    }
+
+    #[test]
+    fn retired_creature_subtype_predicates_keep_both_checkpoint_keys() {
+        let records = record_renames();
+        for (kind, name) in [
+            (Variant, "SpendPredicate::ActivateCreatureSubtype"),
+            (Structure, "/SpendPredicate::ActivateCreatureSubtype"),
+            (Variant, "SpendPredicate::CastCreatureSubtype"),
+            (Structure, "/SpendPredicate::CastCreatureSubtype"),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
+            assert!(token_renames().any(|entry| entry == (kind, name, None)));
+            assert!(records.contains(&(
+                "token",
+                format!("execution/{}/{name}", kind as u16),
+                None
+            )));
         }
     }
 

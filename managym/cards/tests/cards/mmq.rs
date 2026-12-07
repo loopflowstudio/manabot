@@ -17,10 +17,10 @@ use crate::support::{
 /// puts the chosen creature onto the battlefield under the caster's control.
 #[test]
 fn bribery_puts_a_creature_from_the_opponents_library_under_your_control() {
-    let mut s = five_color_setup(&["Bribery", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Bribery", "Cloudblazer"]);
     let held = library_card(&s, 1, "Island");
     let held = move_card(&mut s, held, ZoneType::Hand);
-    let ogre = library_card(&s, 1, "Gray Ogre");
+    let creature = library_card(&s, 1, "Cloudblazer");
     cast(&mut s, "Bribery");
     target_opponent(&mut s);
     spend_colorless(&mut s);
@@ -49,12 +49,17 @@ fn bribery_puts_a_creature_from_the_opponents_library_under_your_control() {
     sampled.determinize(PlayerId(0), 7).unwrap();
     assert_eq!(zones(&sampled), zones(s.game()));
 
-    select_card(&mut s, ogre);
+    let hands = [0, 1].map(|player| s.zone_size(player, ZoneType::Hand));
+    select_card(&mut s, creature);
     settle(&mut s);
-    let taken = permanent_of(&s, ogre).expect("entered");
+    let taken = permanent_of(&s, creature).expect("entered");
     let permanent = s.game().state.permanents[taken].as_ref().unwrap();
     assert_eq!(permanent.controller, PlayerId(0));
     assert_eq!(s.game().state[card_of(&s, taken)].owner, PlayerId(1));
+    s.assert_zone_size(0, ZoneType::Hand, hands[0] + 2);
+    s.assert_zone_size(1, ZoneType::Hand, hands[1]);
+    s.assert_life(0, 22);
+    s.assert_life(1, 20);
     assert_eq!(
         zone_of(&s, held),
         Some(ZoneType::Hand),

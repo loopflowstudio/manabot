@@ -66,6 +66,7 @@ fn treetop_village_enters_tapped_and_becomes_a_3_3_green_ape_until_end_of_turn()
 #[test]
 fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     let mut s = five_color_setup(&["Treetop Village"]);
+    s.allow_priority_floats();
     let object = enter_and_settle(&mut s, "Treetop Village");
     let village = permanent_of(&s, object).unwrap();
     s.game_mut().state.permanents[village]
@@ -80,10 +81,17 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
             .find(|row| row.id == id)
             .map(|row| row.is_summoning_sick)
     };
+    let can_tap = |s: &mut Scenario| {
+        use managym::agent::action::Action;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space().actions.iter().any(|action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == village))
+    };
     assert_eq!(sick(&s), Some(false), "a land is never sick");
+    assert!(can_tap(&mut s));
     activate(&mut s, village, 0);
     settle(&mut s);
     assert_eq!(sick(&s), Some(true), "an Ape that entered this turn");
+    assert!(!can_tap(&mut s));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 
@@ -91,6 +99,30 @@ fn treetop_village_animated_the_turn_it_enters_cannot_attack() {
     s.set_player_mana_pool(0, "1G");
     activate(&mut s, village, 0);
     settle(&mut s);
+    assert!(can_tap(&mut s));
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+}
+
+#[test]
+fn treetop_village_reanimation_overwrites_base_size_but_keeps_modifiers() {
+    use crate::support::game::{set_counters, until_end_of_turn};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    let mut s = five_color_setup(&["Treetop Village"]);
+    let village = s.force_permanent_on_battlefield(0, "Treetop Village");
+    activate(&mut s, village, 0);
+    settle(&mut s);
+    until_end_of_turn(
+        &mut s,
+        village,
+        Modification::SetBasePt {
+            power: Some(5),
+            toughness: Some(5),
+        },
+    );
+    set_counters(&mut s, village, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(village).pt(), (6, 6));
+    activate(&mut s, village, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(village).pt(), (4, 4));
 }

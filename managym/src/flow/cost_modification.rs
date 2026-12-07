@@ -141,6 +141,67 @@ impl Game {
             })
     }
 
+    fn own_spell_modifiers(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> impl Iterator<Item = &CostModification> {
+        cast.spell(&self.state[object])
+            .statics
+            .iter()
+            .filter_map(move |ability| {
+                let modifier = cost_modification(ability)?;
+                (matches!(modifier.subject, CostSubject::This)
+                    && self.static_ability_functions(object, ability)
+                    && self.modifier_condition(modifier, player, object))
+                .then_some(modifier)
+            })
+    }
+
+    fn battlefield_spell_modifier_applies(
+        &self,
+        source: &CostModifierSource,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> bool {
+        let CostSubject::Spells { predicate, origin } = &source.modifier.subject else {
+            return false;
+        };
+        (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
+            && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+            && self.modifier_condition(&source.modifier, source.controller, source.object)
+    }
+
+    /// Usually either half leaves the same total cost. A colored reduction
+    /// can make the halves price differently, so fix them before pricing.
+    pub(super) fn price_depends_on_hybrid_colors(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        cost: &ManaCost,
+    ) -> bool {
+        if cost.hybrid.is_empty() {
+            return false;
+        }
+        let reduces_half = |modifier: &CostModification| {
+            matches!(&modifier.change, CostChange::Reduce {
+                amount: ManaAmount::Mana(reduction),
+                minimum_mana: 0,
+            } if cost.hybrid.iter().flatten().any(|&color| reduction.cost[color as usize] != 0))
+        };
+        self.own_spell_modifiers(player, object, cast)
+            .any(reduces_half)
+            || self.layer_board().play_rules[player.0]
+                .spell_cost_modifiers
+                .iter()
+                .any(|source| {
+                    reduces_half(&source.modifier)
+                        && self.battlefield_spell_modifier_applies(source, object, cast)
+                })
+    }
+
     /// CR 601.2f: price the announced obligations. Before targets are chosen,
     /// a target-dependent reduction applies if a candidate would earn it.
     pub(crate) fn effective_spell_cost(
@@ -150,17 +211,8 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> Option<ManaCost> {
-        let cost = self.unpriced_spell_cost(object, cast)?;
-        let hybrid = cast.hybrid.unwrap_or_default();
-        if cost.hybrid_options(hybrid.count()).is_some() {
-            return None;
-        }
-        let cost = if hybrid.count() > 0 {
-            cost.with_announced_hybrid(hybrid.count(), hybrid.mana)
-        } else {
-            cost
-        };
-        Some(self.price_spell_cost(player, object, cast, targets, cost))
+        let (cost, complete) = self.spell_cost_after_hybrid_choices(player, object, cast)?;
+        complete.then(|| self.price_spell_cost(player, object, cast, targets, cost))
     }
 
     pub(super) fn price_spell_cost(
@@ -178,31 +230,14 @@ impl Game {
                 .spell_cost_modifiers
                 .iter()
                 .filter(move |source| {
-                    if increase != matches!(source.modifier.change, CostChange::Increase(_)) {
-                        return false;
-                    }
-                    let CostSubject::Spells { predicate, origin } = &source.modifier.subject else {
-                        return false;
-                    };
-                    (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
-                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                        && self.modifier_condition(
-                            &source.modifier,
-                            source.controller,
-                            source.object,
-                        )
+                    increase == matches!(source.modifier.change, CostChange::Increase(_))
+                        && self.battlefield_spell_modifier_applies(source, object, cast)
                 })
         };
         // The catalog guard admits own taxes only without a target.
         let own = |targeted: bool| {
-            card_ref.statics.iter().filter_map(move |ability| {
-                let modifier = cost_modification(ability)?;
-                (matches!(modifier.subject, CostSubject::This)
-                    && modifier.target.is_some() == targeted
-                    && self.static_ability_functions(object, ability)
-                    && self.modifier_condition(modifier, player, object))
-                .then_some(modifier)
-            })
+            self.own_spell_modifiers(player, object, cast)
+                .filter(move |modifier| modifier.target.is_some() == targeted)
         };
         let bound = |value: &EffectValue| self.spell_cost_value(value, player, object, card_ref);
         let increases = own(false)
@@ -319,25 +354,34 @@ impl Game {
                 .iter()
                 .filter_map(|source| {
                     let modifier = &source.modifier;
-                    let CostSubject::Activated {
-                        source: predicate,
-                        equip,
-                    } = &modifier.subject
-                    else {
-                        return None;
-                    };
                     if modifier.target.is_some()
                         || !matches!(modifier.change, CostChange::Reduce { .. })
-                        || (*equip && !ability.equip)
                     {
                         return None;
                     }
-                    let asker = self.object_predicate_source(
-                        Asker::Source(source.object),
-                        predicate,
-                        |id| Some(board.view(id)),
-                    );
-                    if !matches_view(self, id, predicate, view, asker)
+                    let subject = match &modifier.subject {
+                        CostSubject::Activated {
+                            source: predicate,
+                            ability: kind,
+                            other,
+                        } => {
+                            kind.is_none_or(|kind| ability.is_kind(kind))
+                                && !(*other && source.object == object)
+                                && {
+                                    let asker = self.object_predicate_source(
+                                        Asker::Source(source.object),
+                                        predicate,
+                                        |id| Some(board.view(id)),
+                                    );
+                                    matches_view(self, id, predicate, view, asker)
+                                }
+                        }
+                        CostSubject::ThisActivated { ability: kind } => {
+                            source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
+                        }
+                        CostSubject::This | CostSubject::Spells { .. } => false,
+                    };
+                    if !subject
                         || !self.modifier_condition(modifier, source.controller, source.object)
                     {
                         return None;
@@ -349,7 +393,7 @@ impl Game {
         });
         let power_up = (ability.restrictions.power_up
             && permanent.entered_this_turn(self.state.turn.turn_number))
-        .then(|| self.state[object].mana_cost.as_ref())
+        .then(|| self.copiable_printed(object).mana_cost.as_ref())
         .flatten()
         .map(|cost| (cost.clone(), 0));
         fold_mana_cost(
@@ -386,17 +430,27 @@ impl Game {
         object: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> bool {
-        let CostSubject::Activated {
-            source: predicate,
-            equip,
-        } = &source.modifier.subject
-        else {
-            return false;
+        let subject = match &source.modifier.subject {
+            CostSubject::Activated {
+                source: predicate,
+                ability: kind,
+                other,
+            } => {
+                kind.is_none_or(|kind| ability.is_kind(kind))
+                    && !(*other && source.object == object)
+                    && (predicate.is_default()
+                        || self.object_matches_predicate(
+                            object,
+                            predicate,
+                            Asker::Source(source.object),
+                        ))
+            }
+            CostSubject::ThisActivated { ability: kind } => {
+                source.object == object && kind.is_none_or(|kind| ability.is_kind(kind))
+            }
+            CostSubject::This | CostSubject::Spells { .. } => false,
         };
-        (!equip || ability.equip)
-            && (predicate.is_default()
-                || self.object_matches_predicate(object, predicate, Asker::Source(source.object)))
-            && self.modifier_condition(&source.modifier, source.controller, source.object)
+        subject && self.modifier_condition(&source.modifier, source.controller, source.object)
     }
 
     /// The printed and battlefield prices are already fixed. Target choices
@@ -442,6 +496,58 @@ impl Game {
                 })
         });
         fold_mana_cost(cost, iter::empty(), own.chain(battlefield))
+    }
+
+    /// When every target-dependent price on this activation is a generic
+    /// reduction earned only by targeting its grantor (CR 601.2f), a host
+    /// other than those grantors pays the untargeted price. Returns those
+    /// grantor permanents, or `None` for any other modifier shape.
+    pub(crate) fn activation_self_discount_hosts(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        ability: &ActivatedAbilityDefinition,
+    ) -> Option<Vec<Target>> {
+        let generic_self_reduction = |modifier: &CostModification| {
+            matches!(modifier.target, Some(CostTarget::This))
+                && matches!(
+                    modifier.change,
+                    CostChange::Reduce {
+                        amount: ManaAmount::Generic(_),
+                        ..
+                    }
+                )
+        };
+        let mut hosts = Vec::new();
+        for modifier in &ability.cost_modifications {
+            if modifier.target.is_none() || !self.modifier_condition(modifier, player, object) {
+                continue;
+            }
+            if !generic_self_reduction(modifier) {
+                return None;
+            }
+            hosts.extend(self.state.permanent_of(object).map(Target::Permanent));
+        }
+        if ability.equip {
+            for source in &self.layer_board().play_rules[player.0].activation_cost_modifiers {
+                if source.modifier.target.is_none()
+                    || !self.activation_modifier_matches(source, object, ability)
+                {
+                    continue;
+                }
+                if !generic_self_reduction(&source.modifier) {
+                    return None;
+                }
+                hosts.extend(
+                    self.state
+                        .permanent_of(source.object)
+                        .map(Target::Permanent),
+                );
+            }
+        }
+        hosts.sort_unstable();
+        hosts.dedup();
+        Some(hosts)
     }
 
     pub(super) fn activation_alternative_cost(

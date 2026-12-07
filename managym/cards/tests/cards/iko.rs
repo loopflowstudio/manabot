@@ -75,6 +75,25 @@ fn fiend_artisan_counts_its_controllers_creature_cards_and_can_lose_toughness() 
 }
 
 #[test]
+fn fiend_artisan_is_small_enough_for_squad_rallier_while_in_the_library() {
+    use crate::support::game::pin_top;
+
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Squad Rallier", "Gray Ogre"]);
+    let rallier = s.force_permanent_on_battlefield(0, "Squad Rallier");
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    let top = pin_top(&mut s, &["Fiend Artisan", "Island", "Forest", "Plains"]);
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, rallier, 0);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), [top[0]]);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+}
+
+#[test]
 fn fiend_artisan_requires_another_creature_and_sorcery_timing() {
     let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Gray Ogre", "Opt"]);
     s.set_player_mana_pool(0, "BU");
@@ -164,7 +183,7 @@ fn fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it() {
     activate(&mut s, source, 0);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert!(s.game().state.events.iter().any(|event| matches!(event,
-        GameEvent::PermanentTapped { permanent, for_mana: true } if *permanent == elves
+        GameEvent::PermanentTapped { permanent, for_mana: true, .. } if *permanent == elves
     )));
     assert!(tapped(&s, source));
     assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
@@ -401,4 +420,110 @@ fn foundations_5f_voracious_greatshark() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     s.assert_life(1, 17);
+}
+
+#[test]
+fn voracious_greatshark_can_enter_without_a_spell_to_counter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Voracious Greatshark"]);
+    let shark = cast(&mut s, "Voracious Greatshark");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, shark), Some(ZoneType::Battlefield));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn drannith_magistrate_allows_noncasting_actions_from_the_graveyard() {
+    let mut s = five_color_setup(&[
+        "Drannith Magistrate",
+        "Muldrotha, the Gravetide",
+        "Reassembling Skeleton",
+    ]);
+    s.force_permanent_on_battlefield(1, "Drannith Magistrate");
+    s.force_permanent_on_battlefield(0, "Muldrotha, the Gravetide");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    let skeleton = plant_in_graveyard(&mut s, 0, "Reassembling Skeleton");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    crate::support::play::activate_card(&mut s, skeleton, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, skeleton), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn bastion_sees_each_creature_die_even_when_destroyed_in_the_same_batch() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Day of Judgment"]);
+    let bastion = s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+    let victims = [
+        bastion,
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+    ]
+    .map(|id| card_of(&s, id));
+    let wrath = crate::support::game::move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[wrath].spell_effects = vec![Effect::destroy(ObjectSelector::each(
+        ObjectClause::permanent(CardPredicate::nonland()),
+    ))];
+    crate::support::play::cast_card(&mut s, wrath);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(victims
+        .into_iter()
+        .all(|id| zone_of(&s, id) == Some(ZoneType::Graveyard)));
+    s.assert_life(0, 22);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn bastion_cannot_drain_before_lethal_damage_ends_the_game() {
+    use managym::state::{
+        ability::{Effect, ObjectClause, ObjectSelector},
+        predicate::CardPredicate,
+    };
+    for life in [2, 3] {
+        let mut s = five_color_setup(&["Bastion of Remembrance", "Gray Ogre", "Pyroclasm"]);
+        s.force_permanent_on_battlefield(0, "Bastion of Remembrance");
+        let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre = card_of(&s, creature);
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        let damage = crate::support::game::move_to_hand(&mut s, "Pyroclasm");
+        s.game_mut().state[damage].spell_effects = vec![Effect::Simultaneously {
+            effects: vec![
+                Effect::deal_damage(
+                    2,
+                    ObjectSelector::each(ObjectClause::permanent(CardPredicate::creature())),
+                ),
+                Effect::deal_damage(2, ObjectSelector::You),
+            ],
+        }];
+        crate::support::play::cast_card(&mut s, damage);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.events.iter().any(|event| matches!(
+            event,
+            GameEvent::DamageDealt { target: managym::flow::event::DamageTarget::Permanent(id), amount: 2, .. }
+                if *id == creature
+        )));
+        assert!(s.game().state.stack_objects.is_empty());
+        if life > 2 {
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.game().is_game_over(), life == 2);
+        s.assert_life(0, if life == 2 { 0 } else { 2 });
+        s.assert_life(1, if life == 2 { 20 } else { 19 });
+    }
 }

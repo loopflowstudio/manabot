@@ -222,6 +222,13 @@ class RetargetView(ProtocolModel):
     )
 
 
+class ManaProgressView(ProtocolModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    remaining: str
+    floating: str
+
+
 class DecisionContextView(ProtocolModel):
     pending: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     recent_facts: list[str]
@@ -232,6 +239,9 @@ class DecisionContextView(ProtocolModel):
     targets: list[DecisionTargetView]
     reserved_sacrifice: DecisionObjectView | None
     mana_cost: str | None
+    mana_progress: ManaProgressView | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     chosen_mode: UInt32 | None
     # The spell or activated ability `source` names is being announced, so it
     # is on the stack by the rules (CR 601.2a, 602.2a) while its costs are paid.
@@ -377,6 +387,9 @@ class LegacyCastPermissionView(ProtocolModel):
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
     pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
+    put_lore_counter_on_source: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
@@ -421,6 +434,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     scried: bool = Field(default=False, exclude_if=lambda value: not value)
     surveilled: bool = Field(default=False, exclude_if=lambda value: not value)
+    flipped_coin: bool = Field(default=False, exclude_if=lambda value: not value)
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     plus_one_counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -622,6 +636,9 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     crewed_vehicles: list[UInt32] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    chosen_permanents: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     ability_resolutions: list[tuple[UInt32, UInt32]] = Field(
@@ -882,6 +899,7 @@ class LegacyHeroObservation(ProtocolModel):
                 or self.decision_context.targets
                 or self.decision_context.reserved_sacrifice is not None
                 or self.decision_context.mana_cost is not None
+                or self.decision_context.mana_progress is not None
                 or self.decision_context.chosen_mode is not None
                 or self.decision_context.announcing is not None
                 or self.decision_context.paid

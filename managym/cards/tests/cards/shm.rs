@@ -123,15 +123,46 @@ fn wilt_leaf_enters_when_paying_an_opponents_ward_discard() {
 }
 
 #[test]
+fn dawnglow_infusion_counts_colors_in_the_whole_payment_as_one_life_gain() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{counters, top_spell},
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::state::mana::Mana;
+
+    for (pool, life) in [("GGGRR", 24), ("GWWRR", 28)] {
+        let mut s = five_color_unfunded_setup(&["Dawnglow Infusion", "Ajani's Pridemate"]);
+        let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Dawnglow Infusion");
+        choose_mode(&mut s, 4);
+        assert_eq!(top_spell(&s).x, 4);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(pool).mana);
+        resolve_top(&mut s);
+        s.assert_life(0, life);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, pridemate),
+            1,
+            "one life-gain trigger for {pool}"
+        );
+    }
+}
+
+#[test]
 fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
-    use crate::support::play::{cast, choose_mode, resolve_top, spend_named};
+    use crate::support::{
+        inspect::counters,
+        play::{cast, choose_mode, resolve_top, spend_named},
+    };
     use managym::state::stack_object::StackObject;
 
-    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork"]);
+    let mut s = five_color_setup(&["Dawnglow Infusion", "Fork", "Ajani's Pridemate"]);
+    let pridemate = s.force_permanent_on_battlefield(0, "Ajani's Pridemate");
     s.set_player_mana_pool(0, "GW");
     cast(&mut s, "Dawnglow Infusion");
     choose_mode(&mut s, 1);
-    choose_mode(&mut s, 0);
     if matches!(
         s.game()
             .state
@@ -159,6 +190,53 @@ fn cr_707_10_dawnglow_infusion_copy_spent_no_mana() {
 
     resolve_top(&mut s);
     s.assert_life(0, 20);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "no life-gain trigger for the copy"
+    );
     resolve_top(&mut s);
     s.assert_life(0, 22);
+    settle(&mut s);
+    assert_eq!(counters(&s, pridemate), 1);
+}
+
+#[test]
+fn wilt_leaf_lieges_owner_chooses_between_discard_replacements() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::zone_of,
+        play::{choose_mode, pass_until, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Wilt-Leaf Liege",
+        "Necrodominance",
+        "Tinybones, Bauble Burglar",
+    ]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let tiny = s.force_permanent_on_battlefield(0, "Tinybones, Bauble Burglar");
+    clear_summoning_sickness(&mut s, tiny);
+    s.force_permanent_on_battlefield(1, "Necrodominance");
+    let liege = move_from_library(&mut s, 1, "Wilt-Leaf Liege", ZoneType::Hand);
+    activate(&mut s, tiny, 0);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, liege);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    assert_eq!(zone_of(&s, liege), Some(ZoneType::Hand));
+
+    let destinations = [0, 1].map(|mode| {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, mode);
+        settle(&mut branch);
+        zone_of(&branch, liege).unwrap()
+    });
+    assert!(destinations.contains(&ZoneType::Battlefield));
+    assert!(destinations.contains(&ZoneType::Exile));
 }

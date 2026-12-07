@@ -19,6 +19,7 @@ from tests.fixtures.scene_nodes import (
     enable_messages,
     focused_target,
     literal_parts,
+    mana_remaining,
     offer_edges,
     printing,
     relation,
@@ -187,8 +188,10 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     names = definition_names(env)
     assert ask_text(fee)[0] == word("variant", "CostComponent::Mana")
     assert columns(fee, 0)["payer"] == 1
-    balance = ask_terms(fee)
-    assert (TOKEN_KINDS["integer"], 1) in balance
+    fee_terms = ask_terms(fee)
+    mana_value = word("field", "mana_value")
+    assert fee_terms[fee_terms.index(mana_value) + 1] == (TOKEN_KINDS["integer"], 1)
+    assert mana_remaining(fee) == 0
     assert fee.nodes[subject].programs[0] == announced.text
     (source,) = [
         e.target for e in fee.edges if e.source == subject and relation(e, "Source")
@@ -224,7 +227,8 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     spend = observe(floated)
     assert ask_text(spend)[0] == word("variant", "CostComponent::Mana")
     assert spend.nodes[about(spend)].programs[0] == announced.text
-    assert ask_terms(spend) == ask_terms(fee)
+    assert ask_terms(spend) == fee_terms
+    assert mana_remaining(spend) == 0
     logits, _ = model(model.prepare(spend))
     assert logits.shape == (2,) and logits.unique().numel() == 2
     spend_labels = choices(floated)

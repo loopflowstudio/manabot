@@ -280,15 +280,39 @@ BROAD_PYTHON = (
     "tests/model/test_prepare_rows.py",
 )
 CONTEXT_DOCS = "tests/infra/test_context_docs.py"
+RULINGS_CENSUS = "tests/infra/test_rulings_census.py"
+EXTERNAL_CENSUS = "tests/infra/test_external_census.py"
+ORACLE_LEDGER = RustCheck(
+    "managym",
+    ("--test", "rules_tests"),
+    "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)",
+    {
+        "managym::rules_tests": (
+            "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",
+        )
+    },
+)
+ORACLE_INPUTS = {
+    "managym/cards/src/oracle_ids.tsv",
+    "managym/tests/fixtures/oracle_rulings.jsonl",
+    "managym/tests/fixtures/oracle_rulings_none.txt",
+    "managym/tests/rules/oracle_rulings_ledger.rs",
+}
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
+    EXTERNAL_CENSUS,
+    RULINGS_CENSUS,
     "tests/infra/test_ci_selection.py",
     "tests/infra/test_release.py",
     "tests/infra/test_verify_plan.py",
 }
 SCRYFALL_CHECK = "tests/infra/test_check_scryfall.py"
 PYTHON_CHECKS = {
+    "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
+    "scripts/rulings_census.py": (RULINGS_CENSUS,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
+    "managym/tests/fixtures/scryfall_exceptions.json": (SCRYFALL_CHECK,),
+    "scripts/refresh_card_fixture.py": (SCRYFALL_CHECK,),
     "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
@@ -431,7 +455,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
                 and path not in PYTHON_CHECKS
             )
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs
+            if path not in ALLOCATION_TARGET.inputs and path not in ORACLE_INPUTS
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -454,6 +478,11 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         file = Path(path)
         if path in PYTHON_CHECKS:
             python.update(PYTHON_CHECKS[path])
+        elif path == "managym/tests/fixtures/scryfall_cards.json":
+            rust.add(rust_binary("conformance_tests"))
+            python.add(SCRYFALL_CHECK)
+        elif path in ORACLE_INPUTS:
+            rust.add(ORACLE_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

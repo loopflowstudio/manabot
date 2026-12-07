@@ -100,6 +100,9 @@ pub struct ActivatedAbilityOnStack {
     /// No catalog identity describes this dynamically granted program.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Captured from the activated definition; no copy of it is ever made.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cant_be_copied: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub source_transforms: u32,
     /// The definition lending the activated ability, fixed at activation.
@@ -162,6 +165,9 @@ pub struct TriggeredAbilityOnStack {
     pub source_face: Option<std::sync::Arc<super::card::PrintedCharacteristics>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub program: bool,
+    /// Whether this occurrence can find its source's departure arrival (CR 400.7e, f).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follows_departure: bool,
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
@@ -349,6 +355,10 @@ impl StackObject {
             StackObject::ActivatedAbility(ability) => &ability.targets,
             StackObject::TriggeredAbility(triggered) => &triggered.targets,
         }
+    }
+
+    pub fn follows_departure(&self) -> bool {
+        matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
     pub fn targets_mut(&mut self) -> &mut [Target] {

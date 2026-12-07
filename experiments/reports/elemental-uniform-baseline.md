@@ -1,102 +1,72 @@
-# MTG-174: the single Elemental baseline stopped on native legality
+# The first uniform Elemental baseline stopped before scoring
 
-**Actual result, 2026-10-22: failed; MTG-174 remains incomplete.** The one
-paid run stopped with `PyAgentError: illegal mana activation` during collection
-following update 4. No updated checkpoint survived. Both task rentals are
-confirmed absent. Inclusive conservative lifetime cost was **$0.051831584**
-of the authorized $10; no replacement run, top-up or paid evaluation followed.
+Could uniform self-play produce a useful baseline across all ten Elemental
+decks? The run covered every ordered deck pairing in its first four updates,
+then the native engine rejected a mana activation during collection. Only
+the initialization checkpoint survived. The run tells us about early deck
+exposure and where training stopped, but gives no estimate of playing
+strength or whether uniform sampling was a good training choice.
 
-All new numbers below trace to [summary.json](../data/mtg174/paid-run-v1/summary.json)
-and its retained [TrainingRun](../data/mtg174/paid-run-v1/remote/run/run.json),
-[training log](../data/mtg174/paid-run-v1/remote/training.log),
-[control receipts](../data/mtg174/paid-run-v1/control/), and
-[provider absence](../data/mtg174/paid-run-v1/provider-absence.json).
-Fetch bytes with `uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg174/paid-run-v1`.
+## What the run covered
 
-## Frozen experiment and actual execution
+Each game drew both decks independently and uniformly from the authored
+ten-deck roster, including mirrors. The run used 256 streams and one learner
+seat per stream. The intended comparison was strength across the full grid,
+with both seats represented, rather than a score on one favored deck or
+matchup.
 
-The [prospective protocol](../protocols/elemental-174.md) was committed before
-allocation at `6006a360addbe2a3dcf093750070b45a3c659223`, retained publicly at
-`mtg174-frozen-uniform-20261022` and as a [source archive](../data/mtg174/paid-run-v1/source.tar).
-The superseded, unexecuted short plan remains beside it. Fresh existing
-`manabot-issuer` admission supported 43,140 seconds without account changes;
-allocation expiry and all shutdown/export reserves remained enforced.
-
-Job `mtg174-elemental-uniform-001`, TrainingRun
-`58c2a9c8aea0464eb45281fbc1756075`, used seed 17402, w10, the exact authored
-ten-deck/Lesson roster, independent uniform ordered pairs at each game root,
-256 streams and one learner seat per stream. Historical 64×2, four-head,
-FiLM=false Ataraxos settings were retained. Linux source/native/toolchain and
-world/ABI identities are in the TrainingRun and bundle; the failed bundle
-contains no Linux extension bytes or updated weights. CUDA numerical checks
-passed; that does not establish native action legality.
-
-| Recorded result | Actual |
-|---|---:|
-| Complete collection/update iterations | 4 |
+| Through the last complete update | Observed |
+| --- | ---: |
+| Collection and update iterations | 4 |
 | Learner / environment decisions | 65,536 / 131,593 |
 | Retained optimizer exposures / optimizer steps | 16,384 / 256 |
 | Game roots / terminal games / truncations | 773 / 517 / 0 |
-| Decks / ordered pairs / mirror pairs observed | 10 / 100 / 10 |
-| Pair/learner-seat cells observed | 197 / 200 |
-| TrainingRun elapsed time | 34.927 seconds |
-| Recorded learner decisions / TrainingRun second | 1,876.36 |
+| Distinct decks / ordered pairs / mirror pairs | 10 / 100 / 10 |
+| Pair and learner-seat cells | 197 / 200 |
+| Training run elapsed time | 34.927 seconds |
+| Recorded learner decisions per second | 1,876.36 |
 
-[Exposure counters](../data/mtg174/paid-run-v1/exposure.json) cover the last
-successful update; the failing collection can consume additional unrecorded
-actions and time. Root sampling does not promise equal transition exposure.
-This short startup sample is not a steady-state throughput estimate.
-The minimum-25-update and no-illegal-step predictions failed; root coverage
-predictions held. Outcome-score predictions and usefulness remain untested.
+Uniform root sampling gave broad matchup coverage quickly. It does not
+guarantee balanced exposure to decisions. Games can contribute different
+numbers of transitions, and the counters stop at the last successful
+update. This startup sample also does not establish steady-state throughput.
 
-## Checkpoints, reporting and evaluation limits
+## The failure was action legality
 
-Only initialization, SHA256
-`57b5ee3d64156e41bd88934767e1b4a60371a80cc787dbd72195c88921858b50`,
-was retained and [successfully reloaded](../data/mtg174/paid-run-v1/reload.json).
-The final manifest has no trained raw/EMA endpoint. It cannot support a gain,
-confidence interval, final replay proof, strength estimate or balance claim.
+The first four optimizer iterations completed, and CUDA numerical checks
+passed. The next collection failed with `PyAgentError: illegal mana activation`.
+Passing numerical checks didn't establish that the native engine would accept
+each action. The log gives the error but does not identify a scalar action
+prefix that reproduces it.
 
-The durable scientific owner was attached before rental. It registered the
-frozen initialization request `25314209a04f`; source publication was still
-in progress when the native failure became known. After stopping the owner,
-the exact stable ID was absent from Etude's launcher: **zero accepted
-scientific eval jobs and zero evaluated games**. No replacement was launched.
-The native [Etude training report](../data/mtg174/paid-run-v1/training-report.html)
-retains the missing request and failed training projection. Its actual local
-location is `.runs/mtg174-execution-v2/owner/reports/mtg174-elemental.html`.
-There is no first successful scientific evaluated checkpoint or learning curve.
-The earlier successful engineering evaluation remains separate evidence under
-`data/mtg174/training-report-v1/`.
+The initialization checkpoint was reloadable. There was no updated raw or
+EMA checkpoint, and Etude accepted no scientific evaluation jobs for the
+run. With zero evaluated games there's no learning curve, win rate, interval,
+or trained replay to interpret. The retained training page records the
+failure, not a strength measurement. The run's conservative lifetime cost
+estimate was $0.051831584, with no replacement or paid evaluation.
 
-The frozen 500-update cadence, initialization/endpoint monitoring, disjoint
-final scoring, both-seat/full-pair evaluation and mirrors were **not completed**.
-The owner was disabled and its installed service removed; configuration,
-ledger, stop and missing-job receipts are retained. Initialization was not
-relabeled an updated endpoint. No bounded strength scoring can repair the
-missing trained artifact.
+## The older result isn't a substitute
 
-## Cost, comparison and next step
+The earlier [scale-ladder baseline](scale-ladder.md) reached update 9,250
+and 151,552,000 learner decisions for $9.88 in pod time, excluding
+separately charged calibration and evaluation. Its heuristic score went
+from 0.11 to 0.69 [0.64, 0.735], with 200 games at that checkpoint. It used
+a different world and heuristic, and none of its weights were imported
+here. That result provides context for what a completed baseline can
+measure. It cannot supply a cross-world Elo or a learning-per-dollar
+estimate for this run.
 
-[Deletion receipts](../data/mtg174/paid-run-v1/control/) sum guardian
-**$0.015915816** plus training/startup/CUDA checks/storage **$0.035915768**.
-These use intent through observed provider absence, not a provider invoice.
-No known prior task rental charges or paid evaluations are omitted.
-A later broad inventory read rejected an unrelated pod shape; exact GETs
-independently confirmed both owned resources absent. No other job was changed.
+## When to try again
 
-The retained [MTG-159 baseline](scale-ladder.md) reached update 9,250 and
-151,552,000 learner decisions at $9.88 pod time, with heuristic score
-0.11 initially and 0.69 [0.64, 0.735] at that checkpoint over 200 games.
-Its cost excluded separately charged calibration/evaluation and its w6 world
-and heuristic differ. Those weights were not imported or retrained here.
-This failed w10 run supplies no comparable strength or learning-per-dollar
-result. Game intervals for one checkpoint would not establish method effects
-across training seeds even if evaluation existed; no cross-world Elo is valid.
+Keep uniform sampling as the clean comparison for curriculum or adaptive
+sampling, without treating it as validated by this run. Revisit once the
+native legality failure is understood and a repaired run can produce and
+reload a trained checkpoint. Then score it across the deck grid and both
+seats. Repeat across training seeds before attributing a strength
+difference to the sampling rule.
 
-The immediate next question is why the frozen native environment rejected this
-collection action. Preserve this source, failure and consumed cost for engine
-owner diagnosis; the log alone does not identify a scalar action-prefix
-reproduction. Repair and admission evidence must precede any separately
-authorized further paid execution. Adaptive sampling and curriculum research
-remain separate from this failed uniform baseline.
+*Provenance. [Run summary](../data/mtg174/paid-run-v1/summary.json) ·
+[Training log](../data/mtg174/paid-run-v1/remote/training.log) ·
+[Exposure counters](../data/mtg174/paid-run-v1/exposure.json) ·
+[Etude training page](../data/mtg174/paid-run-v1/training-report.html).*

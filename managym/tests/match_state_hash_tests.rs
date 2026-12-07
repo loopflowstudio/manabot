@@ -386,6 +386,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         effects: Vec::new(),
         copiable_ability: None,
         program: false,
+        cant_be_copied: false,
         source_transforms: 0,
         inherited_from: None,
         id: PublicId(10),
@@ -426,6 +427,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     );
 
     let mut triggered = TriggeredAbilityOnStack {
+        follows_departure: false,
         inherited_from: None,
         source_face: None,
         program: false,

@@ -78,6 +78,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "face_down",
         "play_lands",
         "pay_life",
+        "put_lore_counter_on_source",
         "until_your_next_end_step",
     ):
         if getattr(permission, key):
@@ -228,6 +229,7 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
         "combat_damage_to_players": list(permanent.combat_damage_to_players) or None,
         "damaged_permanents": list(permanent.damaged_permanents) or None,
         "crewed_vehicles": list(permanent.crewed_vehicles) or None,
+        "chosen_permanents": list(permanent.chosen_permanents) or None,
         "ability_resolutions": list(permanent.ability_resolutions) or None,
         "used_abilities": list(permanent.used_abilities) or None,
         "attacked_this_turn": bool(permanent.attacked_this_turn) or None,
@@ -266,6 +268,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "scried": history.scried,
         "surveilled": history.surveilled,
         "proliferated": history.proliferated,
+        "flipped_coin": history.flipped_coin,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "searched_library": history.searched_library,
         "noncombat_damage_taken": history.noncombat_damage_taken,

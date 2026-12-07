@@ -1,9 +1,10 @@
 //! Scars of Mirrodin.
+use managym_state::ability::ObjectClause;
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        Ability, Actor, BoundController, Effect, EffectValue, ObjectSelector, PlayerSelector,
         TriggerCondition,
     },
     card::{
@@ -120,8 +121,8 @@ fn steel_hellkite() -> CardDefinition {
                     mana_cost: ManaCost::parse("{X}"),
                     restrictions: ActivationRestrictions::once_each_turn(),
                     effects: vec![Effect::destroy(ObjectSelector::Each {
-                        of: Scope::DamagedBySourceInCombat,
-                        predicate: CardPredicate::nonland(),
+                        clause: ObjectClause::permanent(CardPredicate::nonland()),
+                        controller: Some(BoundController::DamagedBySourceInCombat),
                         except: None,
                         max_mana_value: None,
                         exact_mana_value: Some(Box::new(EffectValue::X)),
@@ -240,28 +241,37 @@ fn mimic_vat() -> CardDefinition {
     let create_copy = ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("{3}"),
         costs: vec![PaymentCost::source(How::Tapped)],
-        effects: vec![
-            Effect::create_token_copies(ObjectSelector::ExiledWithSource, 1),
-            Effect::If {
-                condition: Condition::compare(
-                    ObjectSelector::CreatedThisWay.count(),
-                    CompareOp::Gt,
-                    0,
-                ),
-                then: vec![
-                    Effect::ApplyContinuous {
-                        affected: ObjectSelector::CreatedThisWay,
-                        modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
-                        duration: EffectDuration::Indefinite,
-                    },
-                    Effect::at_next_end_step(
-                        ObjectSelector::CreatedThisWay,
-                        vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+        effects: vec![Effect::select_cards(
+            ObjectSelector::ExiledWithSource,
+            CardPredicate::default(),
+            1,
+            1.into(),
+            vec![
+                Effect::create_token_copies(ObjectSelector::Selected, 1),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::CreatedThisWay.count(),
+                        CompareOp::Gt,
+                        0,
                     ),
-                ],
-                otherwise: vec![],
-            },
-        ],
+                    then: vec![
+                        Effect::ApplyContinuous {
+                            affected: ObjectSelector::CreatedThisWay,
+                            modification: Modification::AddKeywords(Keywords::of(&[
+                                Keyword::Haste,
+                            ])),
+                            duration: EffectDuration::Indefinite,
+                        },
+                        Effect::at_next_end_step(
+                            ObjectSelector::CreatedThisWay,
+                            vec![Effect::move_to(ObjectSelector::Remembered, ZoneType::Exile)],
+                        ),
+                    ],
+                    otherwise: vec![],
+                },
+            ],
+            vec![],
+        )],
         ..Default::default()
     };
     CardDefinition {
@@ -293,10 +303,7 @@ fn quicksilver_gargantuan() -> CardDefinition {
             power: Some(7),
             toughness: Some(7),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
-                on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::BATTLEFIELD,
-                    predicate: CardPredicate::creature(),
-                },
+                on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![CopyException::SetBasePt {
                     power: Some(7.into()),
                     toughness: Some(7.into()),

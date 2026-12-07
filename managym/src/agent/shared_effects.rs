@@ -18,13 +18,14 @@ use crate::{
     cards::tokens::TokenKind,
     flow::game::Game,
     state::{
-        effect::Affected,
+        effect::{Affected, EffectDuration},
         game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
     },
 };
 
 /// A current public join plus its exact rules identity. Players have no incarnation.
-/// An unavailable join never follows a physical card into a newer incarnation.
+/// Source joins follow a cast only through its recorded announcement origin.
 /// Private physical-card storage indexes never enter this public projection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
@@ -49,7 +50,7 @@ impl EffectObject {
                 })
                 .or_else(|| game.spell_on_stack(object).map(|spell| spell.id.0 as i32))
                 .or_else(|| {
-                    (game.state.zones.zone_of(object) == Some(crate::state::zone::ZoneType::Exile)
+                    (game.state.zones.zone_of(object) == Some(ZoneType::Exile)
                         && [PlayerId(0), PlayerId(1)]
                             .into_iter()
                             .all(|viewer| !game.hides_face_down_exile(object, viewer)))
@@ -60,6 +61,27 @@ impl EffectObject {
                     .map_or(object.generation(), |event| event.incarnation),
             ),
         }
+    }
+
+    fn source(game: &Game, object: ObjectId, duration: EffectDuration) -> Option<Self> {
+        let source = Self::object(game, object);
+        if duration != EffectDuration::UntilSourceCastFromExile || source.object_id.is_some() {
+            return Some(source);
+        }
+
+        // CR 601.2a, i: the exiled appearance is gone during payment, but
+        // its grant ends only once this exact announcement becomes a cast.
+        // An unrelated departure leaves the grant active without a source row.
+        let (spell, cast) = game.pending_spell_cast()?;
+        let origin = cast.origin?;
+        if origin.object != object || origin.zone != ZoneType::Exile {
+            return None;
+        }
+        let reference = game.object_event_ref(spell)?;
+        Some(Self {
+            object_id: Some(reference.entity.0 as i32),
+            incarnation: Some(reference.incarnation),
+        })
     }
 
     fn player(game: &Game, player: PlayerId) -> Self {
@@ -97,7 +119,7 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
-            .map(|object| EffectObject::object(game, object));
+            .and_then(|object| EffectObject::source(game, object, record.duration));
         let target = match record.affected {
             Affected::Player(player) | Affected::NextSpell(player) => {
                 EffectObject::player(game, player)
@@ -307,6 +329,8 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "UntilSourceCastFromExile" => Some(5),
         "ControllersNextUntapStep" => Some(6),
         "WhileSourceOnBattlefield" => Some(7),
+        "UntilEndOfYourNextTurn" => Some(8),
+        name if name.starts_with("WhileAffectedHasCounter(") => Some(9),
         _ => None,
     }
 }

@@ -428,13 +428,7 @@ fn scene_keeps_the_prepared_designation_on_the_phased_out_source() {
         .scenario_force_battlefield(owner, "Gray Ogre", true)
         .unwrap();
     let unprepared = game.permanent_object(ogre).unwrap();
-    game.apply_continuous(
-        None,
-        owner,
-        [prepared, unprepared].map(Affected::Object),
-        Modification::PhasedOut,
-        crate::state::effect::EffectDuration::Indefinite,
-    );
+    game.phase_out(None, owner, [prepared, unprepared].map(Affected::Object));
     game.refresh_priority_actions(owner);
 
     let scene = project(&game).unwrap().admit().unwrap();
@@ -1039,14 +1033,18 @@ fn radiant_restraints_scene_links_the_chosen_player() {
         .find(|(_, card)| card.owner == owner && card.name == "Radiant Grace")
         .unwrap()
         .0;
-    let front = game.move_object_with_entry(
-        grace,
-        ZoneType::Battlefield,
-        ZoneEntry {
-            attached_to: Some(AttachmentTarget::Permanent(host)),
-            ..ZoneEntry::default()
-        },
-    );
+    let front = game
+        .move_object_with_entry(
+            game.latest_appearance(grace).unwrap(),
+            ZoneType::Battlefield,
+            ZoneEntry {
+                attached_to: Some(AttachmentTarget::Permanent(host)),
+                ..ZoneEntry::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     let attachment = EdgeKind::Attached.word();
     game.refresh_priority_actions(owner);
     let scene = project(&game).unwrap();
@@ -1193,6 +1191,57 @@ pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
     assert_eq!(offers(scene).next().unwrap().target, source);
     assert!(matches!(&scene.nodes[cause].data, NodeData::Object(card) if card.zone == 0));
     assert_eq!(scene.nodes[cause].definition, Some(definition.0));
+}
+
+#[test]
+fn two_leaders_keep_a_departed_conniver_in_the_scene() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Leader, Super-Genius",
+        "Sakashima of a Thousand Faces",
+        "Red Room Recruit",
+    ]);
+    let leader = game
+        .scenario_force_battlefield(player, "Leader, Super-Genius", true)
+        .unwrap();
+    let sakashima = hand_card(&mut game, player, "Sakashima of a Thousand Faces");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3U"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == sakashima),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == leader),
+    );
+
+    let recruit = hand_card(&mut game, player, "Red Room Recruit");
+    let recruit = game.move_object(recruit, ZoneType::Battlefield);
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(game.state.stack_objects.len(), 1);
+    let definition = game.state[recruit].definition_id;
+    game.move_object(recruit, ZoneType::Graveyard);
+    game.resolve_top_of_stack();
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(ask_text(&scene).contains(&EventWord::Connive.word()));
+    assert_eq!(offers(&scene).count(), 2);
+    let subject = &scene.nodes[scene.ask.holder];
+    assert_eq!(subject.definition, Some(definition.0));
+    // The prompt names the past battlefield object, not the new graveyard card.
+    assert!(matches!(&subject.data, NodeData::Object(card)
+        if card.zone == 0 && (card.power, card.toughness) == (1, 2)));
 }
 
 pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
@@ -1435,13 +1484,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
     game.scenario_force_card_in_hand(PlayerId(0), "Memories Returning")
         .unwrap();
     let spell = in_hand(&game, "Memories Returning").unwrap();
-    game.push_spell_to_stack(
-        spell,
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    );
+    game.announce_spell_on_stack(PlayerId(0), spell, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 5, "the caster's first pick");
@@ -1477,13 +1521,8 @@ fn nested_library_selections_show_their_looked_at_pool() {
         vec![lands],
     )];
     game.state[vessel].targeting = Vec::new();
-    game.push_spell_to_stack(
-        vessel,
-        PlayerId(0),
-        Vec::new(),
-        Vec::new(),
-        Default::default(),
-    );
+    game.announce_spell_on_stack(PlayerId(0), vessel, Default::default())
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(looked(&game), 3, "the hand pick");
@@ -1497,4 +1536,161 @@ fn nested_library_selections_show_their_looked_at_pool() {
         }
     ));
     assert_eq!(looked(&game), 3, "the land pick");
+}
+
+#[test]
+fn zenos_scene_links_chosen_permanent() {
+    use crate::state::permanent::EntryChoice;
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
+    let zenos = game
+        .scenario_force_battlefield(PlayerId(0), "Zenos yae Galvus", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let zenos_def = game.state[game.permanent_object(zenos).unwrap()]
+        .definition_id
+        .0;
+    let ogre_obj = game.permanent_object(ogre).unwrap();
+    let ogre_def = game.state[ogre_obj].definition_id.0;
+
+    game.refresh_priority_actions(PlayerId(0));
+    let before = project(&game).unwrap().admit().unwrap();
+    assert_eq!(
+        answers(&before, "chosen").count(),
+        0,
+        "no chosen-permanent edge before Zenos records a choice"
+    );
+
+    game.state.permanents[zenos].as_mut().unwrap().chosen =
+        Some(Arc::new(EntryChoice::Objects(vec![ogre_obj])));
+    let after = project(&game).unwrap().admit().unwrap();
+    let edges: Vec<_> = answers(&after, "chosen").collect();
+    assert_eq!(
+        edges.len(),
+        1,
+        "Scene emits a chosen edge from Zenos to its chosen creature"
+    );
+    assert_eq!(after.nodes[edges[0].source].definition, Some(zenos_def));
+    assert_eq!(after.nodes[edges[0].target].definition, Some(ogre_def));
+}
+
+#[test]
+fn every_permanent_entry_choice_changes_scene() {
+    use crate::state::{
+        mana::Color,
+        permanent::{EntryChoice, Parity},
+    };
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&["Zenos yae Galvus", "Gray Ogre"]);
+    let zenos = game
+        .scenario_force_battlefield(PlayerId(0), "Zenos yae Galvus", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+        .unwrap();
+    let ogre_obj = game.permanent_object(ogre).unwrap();
+    game.refresh_priority_actions(PlayerId(0));
+
+    let baseline = project(&game).unwrap().admit().unwrap();
+    let base_programs: Vec<_> = baseline.nodes.iter().map(|n| n.programs.clone()).collect();
+    let base_edges: Vec<_> = baseline
+        .edges
+        .iter()
+        .map(|e| (e.source, e.target, e.kind, e.label.map(AnswerLabel::word)))
+        .collect();
+
+    let witnesses = [
+        EntryChoice::Color(Color::Red),
+        EntryChoice::CreatureType("Ogre".into()),
+        EntryChoice::CardName("Gray Ogre".into()),
+        EntryChoice::Opponent(PlayerId(1)),
+        EntryChoice::Parity(Parity::Odd),
+        EntryChoice::Objects(vec![ogre_obj]),
+        EntryChoice::Number(2),
+    ];
+    for choice in witnesses {
+        #[deny(unreachable_patterns)]
+        let permanent_carried = match &choice {
+            EntryChoice::Color(_)
+            | EntryChoice::CreatureType(_)
+            | EntryChoice::CardName(_)
+            | EntryChoice::Opponent(_)
+            | EntryChoice::Parity(_)
+            | EntryChoice::Objects(_) => true,
+            // Resolution-only answer; never stored on Permanent.chosen.
+            EntryChoice::Number(_) => false,
+        };
+        if !permanent_carried {
+            continue;
+        }
+        game.state.permanents[zenos].as_mut().unwrap().chosen = Some(Arc::new(choice.clone()));
+        let scene = project(&game).unwrap().admit().unwrap();
+        let programs: Vec<_> = scene.nodes.iter().map(|n| n.programs.clone()).collect();
+        let edges: Vec<_> = scene
+            .edges
+            .iter()
+            .map(|e| (e.source, e.target, e.kind, e.label.map(AnswerLabel::word)))
+            .collect();
+        assert!(
+            programs != base_programs || edges != base_edges,
+            "EntryChoice::{choice:?} must reach the admitted Scene"
+        );
+    }
+}
+
+#[test]
+fn brynhildr_scene_carries_put_lore_counter_on_source() {
+    use crate::state::{
+        ability::Condition,
+        permission::{PlayDuration, PlayTerms},
+    };
+
+    let mut game = priority_fixture(&["Summon: Brynhildr", "Lightning Bolt"]);
+    let saga = game
+        .scenario_force_battlefield(PlayerId(0), "Summon: Brynhildr", true)
+        .unwrap();
+    let saga_obj = game.permanent_object(saga).unwrap();
+    let bolt = game
+        .state
+        .latest_objects()
+        .find(|(_, card)| card.owner == PlayerId(0) && card.name == "Lightning Bolt")
+        .unwrap()
+        .0;
+    let exiled = game.move_object(bolt, ZoneType::Exile);
+    let mut grant = PlayGrant::new(
+        exiled,
+        PlayerId(0),
+        PlayDuration::WhileInZone,
+        PlayTerms {
+            condition: Some(Condition::PutLoreCounterOnSourceThisTurn),
+            ..PlayTerms::default()
+        },
+    );
+    grant.source = Some(saga_obj);
+    game.state.cast_permissions.grant(grant);
+    let field_word = field("put_lore_counter_on_source");
+    let has_field = |scene: &Scene| {
+        scene
+            .nodes
+            .iter()
+            .any(|node| node.programs.iter().any(|prog| prog.contains(&field_word)))
+    };
+
+    game.refresh_priority_actions(PlayerId(0));
+    let before = project(&game).unwrap().admit().unwrap();
+    assert!(
+        !has_field(&before),
+        "without a lore counter this turn, put_lore_counter_on_source stays absent"
+    );
+
+    game.state.turn.record_lore_counter(saga_obj, PlayerId(0));
+    let after = project(&game).unwrap().admit().unwrap();
+    assert!(
+        has_field(&after),
+        "Scene carries put_lore_counter_on_source when a lore counter was put on the Saga this turn"
+    );
 }

@@ -9,9 +9,10 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
-            EffectValue, KeywordAction, ObjectSelector, PaymentCost, PlayerSelector, Scope,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            effect_target_requirements, Ability, Actor, ArithmeticOp, BoundController, CastFrom,
+            Condition, Effect, EffectValue, KeywordAction, ObjectClause, ObjectSelector,
+            PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+            TriggerSubject, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -20,7 +21,6 @@ use crate::{
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
         permanent::CounterKind,
-        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -59,8 +59,8 @@ pub(super) enum Removal {
 
 #[derive(Clone, Copy)]
 pub(super) struct Sweep {
-    pub(super) scope: Scope,
-    pub(super) predicate: &'static CardPredicate,
+    pub(super) clause: &'static ObjectClause,
+    pub(super) controller: Option<BoundController>,
     pub(super) max_mana_value: Option<&'static EffectValue>,
 }
 
@@ -86,26 +86,35 @@ impl Damage {
                 self.add(left, repeat);
                 self.add(right, repeat);
             }
-            EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-                ObjectSelector::Each { of, predicate, .. }
-                    if *of == Scope::controlled_by(Actor::You) =>
+            EffectValue::Objects { of, in_zone: None } => {
+                if let ObjectSelector::Each {
+                    clause,
+                    controller: None,
+                    ..
+                } = of.as_ref()
                 {
-                    match predicate.card_type {
-                        Some(CardType::Creature) => self.creatures += repeat,
-                        Some(CardType::Land) => self.lands += repeat,
-                        _ => {}
+                    if let Some(predicate) =
+                        clause.sole_battlefield_predicate(Whose::controlled_by(Actor::You))
+                    {
+                        match predicate.card_type {
+                            Some(CardType::Creature) => self.creatures += repeat,
+                            Some(CardType::Land) => self.lands += repeat,
+                            _ => {}
+                        }
+                        return;
+                    }
+                    if clause
+                        .sole_zone_owner_predicate(ZoneType::Graveyard)
+                        .is_some_and(|(owner, predicate)| {
+                            owner == Actor::You && predicate.subtype.as_deref() == Some("Lesson")
+                        })
+                    {
+                        self.lessons += repeat;
+                        return;
                     }
                 }
-                ObjectSelector::ZoneMatching {
-                    zone: ZoneType::Graveyard,
-                    owner: Actor::You,
-                    predicate,
-                    ..
-                } if predicate.subtype.as_deref() == Some("Lesson") => {
-                    self.lessons += repeat;
-                }
-                _ => self.fixed += repeat,
-            },
+                self.fixed += repeat;
+            }
             _ => self.fixed += repeat,
         }
     }
@@ -252,17 +261,19 @@ impl Effects {
             self.polarity.include(polarity);
         }
         if let ObjectSelector::Each {
-            of,
-            predicate,
+            clause,
+            controller,
             max_mana_value,
             ..
         } = target
         {
-            self.sweep = Some(Sweep {
-                scope: *of,
-                predicate,
-                max_mana_value: max_mana_value.as_deref(),
-            });
+            if clause.accepts_zone(ZoneType::Battlefield) {
+                self.sweep = Some(Sweep {
+                    clause,
+                    controller: *controller,
+                    max_mana_value: max_mana_value.as_deref(),
+                });
+            }
         }
     }
 
@@ -281,7 +292,7 @@ impl Effects {
                 Polarity::Beneficial
             },
         );
-        self.self_pump |= matches!(target, ObjectSelector::This | ObjectSelector::ExactSource);
+        self.self_pump |= matches!(target, ObjectSelector::This);
         self.pump.add(power, toughness);
     }
 
@@ -451,6 +462,9 @@ impl Effects {
                 }
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
+                Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
+                Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Connive { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Untap { what } => {
                     self.mark(what, Polarity::Beneficial);
                     self.untap = true;
@@ -491,10 +505,7 @@ impl Effects {
                         }
                         Modification::AddKeywords(keywords) => {
                             self.mark(affected, Polarity::Beneficial);
-                            self.self_pump |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.self_pump |= matches!(affected, ObjectSelector::This);
                             self.pump.keywords = self.pump.keywords.union(*keywords);
                         }
                         Modification::LoseAllAbilities
@@ -507,10 +518,7 @@ impl Effects {
                         Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
                         Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
-                            self.animates_source |= matches!(
-                                affected,
-                                ObjectSelector::This | ObjectSelector::ExactSource
-                            );
+                            self.animates_source |= matches!(affected, ObjectSelector::This);
                         }
                         _ => (),
                     }
@@ -756,8 +764,8 @@ impl Profile {
                 }
             } else {
                 profile.board_bonus += if matches!(
-                    effect.scope,
-                    StaticScope::OtherYouControl(_) | StaticScope::YouControl(_)
+                    &effect.scope,
+                    StaticScope::Matching { whose, .. } if whose.controlled_by == Actor::You
                 ) {
                     0.75
                 } else {

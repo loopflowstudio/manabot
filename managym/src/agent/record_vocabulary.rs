@@ -265,16 +265,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         state::{
             ability::{
-                Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
-                DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
-                ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject,
+                Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
+                DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
+                KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, Whose,
             },
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless,
                 GraveyardMover, Keywords, LoyaltyCost, Redirect, ReplacementEffect, Restriction,
-                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, TapCost,
+                SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
+                TransformAction,
             },
             effect::{CopyEffect, CopyException, Modification},
             game_object::PlayerId,
@@ -299,7 +301,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
 
     let player = PlayerId(0);
     let creature = CardPredicate::creature;
-    let lesson = SpendPredicate::CastSubtype("Lesson".into());
+    let lesson = SpendPredicate::Spell(CardPredicate::subtype("Lesson"));
     let predicate = || Box::new(creature());
     let this = ObjectSelector::This;
     let counter = CounterKind::PlusOnePlusOne;
@@ -340,7 +342,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
-        Parity(Parity::Odd),
+        Parity(Parity::Odd);
+        // Chosen objects are permanent relations, never an answer value.
+        omit Objects
+    );
+    witnesses!(out, TransformAction;
+        CreateEmblem { emblem: "emblem.sephiroth".into() },
+        ChooseOpponent,
     );
     witnesses!(out, EntryChoiceKind;
         Color,
@@ -361,7 +369,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
-        Forage, Saddle, Station, GraveyardExile,
+        Forage, Saddle, Station, GraveyardExile, Teamwork,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, EventCause; Effect, Cost, TurnAction);
@@ -369,13 +377,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, DayNight; Day, Night);
     witnesses!(out, DamageKind; Any, Combat, Noncombat);
     witnesses!(out, KeywordAction;
-        Search, Scry, Surveil, Waterbend, Earthbend, Firebend, Airbend, Discard,
+        Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
         Proliferate,
     );
     witnesses!(out, Restriction;
         CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
         CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
-        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack,
+        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
     );
 
     witnesses!(out, LibraryEnd;
@@ -385,13 +393,54 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         BottomRandom,
     );
     witnesses!(out, SpendPredicate;
-        CastSubtype("Lesson".into()),
-        ActivateSubtype("Wizard".into()),
-        CastCreatureSubtype("Wizard".into()),
-        CastSpell(creature()),
-        ActivateCreatureSubtype("Wizard".into()),
-        ActivateCardType(CardType::Artifact),
-        ActivateEquip,
+        Spell(CardPredicate::subtype("Lesson")),
+        Activated { source: CardPredicate::subtype("Wizard"), equip: false },
+    );
+    register_rules(out, &SpendPredicate::equip());
+    let whose = Whose {
+        controlled_by: Actor::You,
+        owned_by: Actor::Opponent,
+    };
+    witnesses!(out, StaticScope;
+        Matching { whose, predicate: predicate(), another: true },
+        This, Attached, SpellsYouControl(creature()), AttackingYou(creature()),
+        AttackingEnchantedPlayer,
+    );
+    witnesses!(out, EntryScope;
+        This,
+        Matching { whose, predicate: predicate() },
+        EnchantedPlayer(predicate()),
+    );
+    witnesses!(out, GraveyardMover;
+        This,
+        ThisPermanent,
+        Matching { whose, predicate: predicate(), include_tokens: true },
+    );
+    witnesses!(out, EntryCopyScope;
+        This(ObjectClause::creature()),
+        Matching { whose, predicate: predicate() },
+    );
+    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat);
+    witnesses!(out, StackAbilityKind; Activated, Triggered);
+    register_rules(
+        out,
+        &ObjectSelector::Target(TargetSpec {
+            objects: ObjectClause::any_of(vec![ObjectClause {
+                not_cast_from_owners_hand: true,
+                ..ObjectClause::spell_matching(creature())
+            }]),
+            abilities: Some(AbilityTarget {
+                controller: Actor::Opponent,
+                kind: Some(StackAbilityKind::Triggered),
+            }),
+            single_target: true,
+            ..Default::default()
+        }),
+    );
+    register_rules(out, &ObjectSelector::chosen(creature()));
+    register_rules(
+        out,
+        &ObjectSelector::each_controlled_by(BoundController::TargetPlayer, creature()),
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
@@ -419,6 +468,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Add(Box::new(EffectValue::Fixed(1))),
         Prevent(1),
         PreventAll,
+        RedirectToSource,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
     witnesses!(out, PlayDuration;
@@ -445,6 +495,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         None,
         ThisWay,
         Surveil,
+        Connive,
         Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
@@ -531,6 +582,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddSubtypes(vec!["Wizard".into()]),
         SetCreatureTypes(vec!["Wizard".into()]),
         AddTypes(vec![CardType::Creature]),
+        SetTypes { types: vec![CardType::Creature], subtypes: vec!["Wizard".into()] },
         SetColors(Default::default()),
         BecomeCreature,
         GrantActivated(activated()),
@@ -552,15 +604,19 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        PreventDamageTo(predicate()),
+        DoubleDamageReceived,
+        EntersWithCounters { kind: counter, count: 1 },
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
-            Saddled, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
+            Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
-            ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
+            CantActivatePowerUp,
+            ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
     );
     witnesses!(out, ReplacementEffect;
@@ -569,35 +625,42 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         AdventureExile,
         ExileIfWouldDie {
-            controlled_by: Actor::You,
+            whose,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
+            linked: true,
+            gain_life: 2,
         },
         GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
+        ConniveInstead { whose, predicate: creature(), effects: vec![] },
         PreventCombatDamage,
-        ModifyLifeGain { who: Actor::You, additional: 1 },
+        ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
+        ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDamage {
             source: DamageSource::any(Actor::You),
             recipient: DamageRecipient::any(Actor::You),
             combat: Some(true),
             transform: DamageTransform::Prevent(1),
         },
-        EntersTapped,
+        EntersTapped { on: EntryScope::This },
+        EntersUntapped,
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
         },
         UnspentManaBecomesRed,
+        AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1,
         },
         MultiplyTokens { multiplier: 2 },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation { predicate: creature(), token: "token.spirit".into() },
         EntersAsCopy {
-            on: EntryCopyScope::This { scope: Scope::TargetPlayerControls, predicate: creature() },
+            on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
         },
@@ -655,6 +718,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
             play_lands: true,
             pay_life: true,
+            put_lore_counter_on_source: true,
             until_your_next_end_step: true,
         },
     );
@@ -687,6 +751,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Scried { player });
     register_rules(out, &GameEvent::Proliferated { player });
     register_rules(out, &GameEvent::Surveilled { player });
+    register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &TriggerCondition::YouCycleThis);
@@ -796,6 +861,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Saddle",
                 "Station",
                 "GraveyardExile",
+                "Teamwork",
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
@@ -873,6 +939,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shroud_fact_shares_the_keyword_token() {
+        let key = (TokenKind::Variant as u16, name_value("Keyword::shroud"));
+        let fact = RecordName {
+            namespace: RecordNamespace::Token,
+            name: "shroud".into(),
+            value: name_value("shroud"),
+            token: Some(key),
+        };
+        assert!(record_names().contains(&fact));
+        assert!(PROGRAM_VOCABULARY.contains(&key));
+    }
+
+    #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
             ability::{Condition, Effect, ObjectSelector},
@@ -932,10 +1011,6 @@ mod tests {
         ]);
         setup.mana_floats = [ManaFloats::All; 2];
         let mut game = Game::new(setup, 609, true);
-        let hybrid = (
-            TokenKind::Structure as u16,
-            name_value("HybridAnnouncement"),
-        );
         let mut saw_hybrid_payment = false;
         for _ in 0..2_000 {
             if game.is_game_over() {
@@ -946,7 +1021,7 @@ mod tests {
             saw_hybrid_payment |= obs
                 .continuation
                 .iter()
-                .any(|frame| frame.effect_execution.contains(&hybrid));
+                .any(|frame| frame.mana_remaining.is_some() && !frame.hybrid.is_empty());
             let actions = &game.action_space().unwrap().actions;
             let slot = if let Some(land) = actions
                 .iter()
@@ -957,8 +1032,7 @@ mod tests {
                 .iter()
                 .position(|action| matches!(action, Action::CastSpell { .. }))
             {
-                // Float extra mana while the spell is legal so generic mana
-                // can be spent from either color after the hybrid choice.
+                // Float surplus mana so there is a choice at payment time.
                 if game.pooled_mana(game.agent_player()).total() < 6 {
                     actions
                         .iter()
@@ -978,7 +1052,7 @@ mod tests {
         assert!(game.is_game_over(), "the seeded game must finish");
         assert!(
             saw_hybrid_payment,
-            "v11 must encode a paid hybrid announcement"
+            "v11 must encode the hybrid pip in a payment frame"
         );
     }
 

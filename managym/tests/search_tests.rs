@@ -408,6 +408,64 @@ fn env_flat_mc_scores_shape_and_bounds() {
 }
 
 #[test]
+fn flat_mc_matches_observed_playouts_and_preserves_both_viewers() {
+    use managym::flow::search::mix_seed;
+
+    let env = make_env(51);
+    let views = || {
+        [0, 1].map(|seat| {
+            (
+                env.observation_for_player_with_events(seat)
+                    .unwrap()
+                    .to_json_with_history(),
+                env.known_decklist(seat).unwrap(),
+            )
+        })
+    };
+    let before = views();
+    let world = make_game(51);
+    let space = world.action_space().unwrap();
+    let hero = space.player.unwrap().0;
+    let mut observed = Vec::new();
+    let mut limits = BTreeSet::from([0]);
+    for action in 0..space.actions.len() {
+        let mut game = world.clone();
+        game.reseed(mix_seed(9, action as u64 + 1));
+        game.step(action).unwrap();
+        let mut steps = 0usize;
+        while !game.is_game_over() {
+            assert!(steps < 2000, "fixture must reach a terminal state");
+            game.random_playout(1, None).unwrap();
+            steps += 1;
+        }
+        limits.extend([steps.saturating_sub(1), steps]);
+        let score = match game.winner_index() {
+            Some(winner) if winner == hero => 1.0,
+            Some(_) => 0.0,
+            None => 0.5,
+        };
+        observed.push((steps, score));
+    }
+    for max_steps in limits {
+        let result = env.flat_mc_scores_fixed_world(1, 9, max_steps).unwrap();
+        assert_eq!(result.simulations, observed.len() as u64);
+        let mut caps = 0;
+        assert_eq!(result.scores.len(), observed.len());
+        for (&score, &(steps, terminal_score)) in result.scores.iter().zip(&observed) {
+            let expected = if steps > max_steps {
+                caps += 1;
+                0.5
+            } else {
+                terminal_score
+            };
+            assert_eq!(score, expected, "step cap {max_steps}");
+        }
+        assert_eq!(result.cap_hits, caps, "step cap {max_steps}");
+    }
+    assert_eq!(views(), before);
+}
+
+#[test]
 fn env_fork_is_independent() {
     let env = make_env(61);
     let mut fork = env.fork().expect("fork should succeed");

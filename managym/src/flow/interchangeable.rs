@@ -30,7 +30,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, GameProcedure,
             GameState, PendingChoice, SpellTargeting,
         },
-        payment::{AnnouncedSpell, CostComponent, Help, Operation, Payment, PaymentProgress},
+        payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
             DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
@@ -51,7 +51,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{Permanent, SpellEntry},
+        permanent::{EntryChoice, Permanent, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -193,7 +193,9 @@ impl<'a> ReferenceCensus<'a> {
         match target {
             Target::Player(_) | Target::StackAbility(_) => {}
             Target::Permanent(id) => self.mark_permanent(id),
-            Target::StackSpell(object) | Target::GraveyardCard(object) => {
+            Target::StackSpell(object)
+            | Target::GraveyardCard(object)
+            | Target::ExiledCard(object) => {
                 self.mark_object(object);
             }
         }
@@ -323,13 +325,13 @@ impl<'a> ReferenceCensus<'a> {
             resolution_owed: _,
         } = priority;
 
-        // Battlefield permanents: only `attached_to` names another battlefield
-        // permanent. A settled permanent's `spell_entry.payment` is vouched as
+        // Battlefield permanents: `attached_to` and chosen objects name other
+        // battlefield permanents. A settled permanent's `spell_entry.payment` is vouched as
         // history.
         if self.has_perm_watch {
             for permanent in permanents.iter().flatten() {
                 let Permanent {
-                    chosen: _,
+                    chosen,
                     transforms: _,
                     manifested: _,
                     id: _,
@@ -353,6 +355,11 @@ impl<'a> ReferenceCensus<'a> {
                     loyalty_activated_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+                if let Some(EntryChoice::Objects(objects)) = chosen.as_deref() {
+                    for &object in objects {
+                        self.mark_object(object);
+                    }
+                }
             }
             if self.all_named() {
                 return;
@@ -482,6 +489,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
+            lore_counters_put_this_turn,
             ability_triggers_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
@@ -508,6 +516,9 @@ impl<'a> ReferenceCensus<'a> {
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
         for hit in combat_hit_sources {
             self.walk_object_lki(&hit.source);
+        }
+        for &(saga, _) in lore_counters_put_this_turn {
+            self.mark_object(saga);
         }
         for &(crewer, vehicle) in crewed_this_turn {
             self.mark_object(crewer);
@@ -656,6 +667,7 @@ impl<'a> ReferenceCensus<'a> {
             permanent,
             battlefield: _,
             attached_to,
+            attachments,
             meld_partner,
             abilities_lost: _,
             dealt_damage_this_turn: _,
@@ -671,6 +683,12 @@ impl<'a> ReferenceCensus<'a> {
         } = lki;
         self.mark_permanent(*permanent);
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
+        for attachment in attachments
+            .iter()
+            .flat_map(|attachments| attachments.iter())
+        {
+            self.mark_object(*attachment);
+        }
         self.mark_opt_object(*meld_partner);
         self.mark_object(*object);
     }
@@ -735,6 +753,7 @@ impl<'a> ReferenceCensus<'a> {
         let TriggeredAbilityOnStack {
             source_face: _,
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_transforms: _,
@@ -787,6 +806,7 @@ impl<'a> ReferenceCensus<'a> {
             effects: _,
             copiable_ability: _,
             program: _,
+            cant_be_copied: _,
             source_transforms: _,
             inherited_from: _,
             id: _,
@@ -815,6 +835,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_pending_trigger(&mut self, trigger: &PendingTrigger) {
         let PendingTrigger {
             program: _,
+            follows_departure: _,
             triggering_amount: _,
             remembered,
             source_identity,
@@ -912,6 +933,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
+            | GameEvent::Connived { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
             | GameEvent::TurnStarted { .. }
@@ -931,7 +953,8 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*vehicle);
             }
-            GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
+            GameEvent::PermanentTransformed { permanent }
+            | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
                     self.mark_permanent(assignment.attacker);
@@ -1010,10 +1033,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(death.departed);
                 }
             }
-            GameEvent::PermanentTapped {
-                permanent,
-                for_mana: _,
-            }
+            GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
@@ -1169,22 +1189,6 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
-    fn walk_announced_spell(&mut self, spell: &AnnouncedSpell) {
-        let AnnouncedSpell {
-            object,
-            cast,
-            chosen_modes: _,
-            targets,
-            target_req_indices: _,
-            target_divisions: _,
-        } = spell;
-        self.mark_object(*object);
-        self.walk_cast_choices(cast);
-        for &target in targets {
-            self.mark_target(target);
-        }
-    }
-
     fn walk_payment(&mut self, payment: &Payment) {
         let Payment {
             operation,
@@ -1193,7 +1197,10 @@ impl<'a> ReferenceCensus<'a> {
             stage: _,
         } = payment;
         match operation {
-            Operation::Spell(spell) => self.walk_announced_spell(spell),
+            Operation::Spell { object, cast } => {
+                self.mark_object(*object);
+                self.walk_cast_choices(cast);
+            }
             Operation::Activation {
                 source,
                 ability_index: _,
@@ -1300,6 +1307,7 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_effect_frame(&mut self, frame: &EffectFrame) {
         let EffectFrame {
             program: _,
+            follows_departure: _,
             copiable_ability: _,
             batch,
             iteration,
@@ -1320,7 +1328,7 @@ impl<'a> ReferenceCensus<'a> {
             life_lost: _,
             cards_drawn: _,
             counters_removed: _,
-            draw_applied,
+            applied_replacements,
             this_way,
             damaged,
             selected,
@@ -1353,7 +1361,10 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
         }
-        for ReplacementId { source, .. } in draw_applied.iter().flat_map(|applied| applied.iter()) {
+        for ReplacementId { source, .. } in applied_replacements
+            .iter()
+            .flat_map(|applied| applied.iter())
+        {
             self.mark_object(*source);
         }
         if let Some(TargetIteration {
@@ -1443,6 +1454,12 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
+            FrameCompletion::Connive { frame, remaining } => {
+                for &object in remaining {
+                    self.mark_object(object);
+                }
+                self.walk_effect_frame(frame);
+            }
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);
@@ -1502,6 +1519,7 @@ impl<'a> ReferenceCensus<'a> {
                     definition: _,
                     controller: _,
                     count: _,
+                    added: _,
                     entry,
                 } => self.walk_zone_entry(entry),
                 ProposedEvent::ZoneMove {
@@ -1514,6 +1532,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.walk_zone_entry(entry);
                 }
                 ProposedEvent::Draw { .. } => {}
+                ProposedEvent::Connive { conniver, .. } => self.mark_object(*conniver),
             }
             if let Some((object, _)) = sacrifice {
                 self.mark_object(*object);
@@ -1537,6 +1556,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Bending { .. }
             | EventBinding::Created { .. }
             | EventBinding::Amass
+            | EventBinding::Connive
             | EventBinding::Draw { .. } => {}
             EventBinding::Countered { by, exiled } => {
                 self.mark_opt_object(*by);
@@ -1624,6 +1644,13 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
         match decision {
+            Decision::ChooseConniver {
+                candidates, others, ..
+            } => {
+                for &object in candidates.iter().chain(others) {
+                    self.mark_object(object);
+                }
+            }
             Decision::OrderMeldedCards { player: _, cards } => {
                 for &card in cards {
                     self.mark_card(card);
@@ -1779,7 +1806,6 @@ impl<'a> ReferenceCensus<'a> {
                         tapped,
                         produced: _,
                         pending,
-                        commit_start: _,
                     } => {
                         self.mark_object(*source);
                         self.mark_object(*tapped);
@@ -1794,7 +1820,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             Decision::ChooseObject {
                 player: _,
-                predicate: _,
+                clause: _,
                 excluded,
                 optional: _,
                 effect: _,
@@ -2759,6 +2785,7 @@ impl Game {
             | Decision::Proliferate { .. }
             | Decision::EachPlayerMay { .. }
             | Decision::AttachOnEntry { .. }
+            | Decision::ChooseConniver { .. }
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }
@@ -3060,7 +3087,10 @@ impl Game {
                 Target::GraveyardCard(object) => self
                     .zone_card_bucket(object, Some(ZoneType::Graveyard))
                     .map(|bucket| (SubjectBucket::Card(bucket), object)),
-                Target::Player(_) | Target::StackSpell(_) | Target::StackAbility(_) => None,
+                Target::Player(_)
+                | Target::StackSpell(_)
+                | Target::StackAbility(_)
+                | Target::ExiledCard(_) => None,
             })
             .collect();
         let Some(rep_of) = self.find_interchangeable_reps(buckets.len(), |i| {

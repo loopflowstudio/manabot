@@ -14,7 +14,6 @@ import numpy as np
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
-from manabot.env.offers import cast_offers, pass_index
 from manabot.infra.config import RewardConfig
 import managym
 
@@ -78,14 +77,7 @@ def target_root(match: Match, space: ObservationSpace, seed: int, seat: int) -> 
     env.scenario_refresh()
     for _ in range(100):
         raw = env.last_raw_obs
-        cast = next(
-            (
-                i
-                for i, name in cast_offers(raw).items()
-                if name == "Igneous Inspiration"
-            ),
-            None,
-        )
+        cast = find_cast_action(raw, "Igneous Inspiration")
         if int(raw.agent.player_index) == seat and cast is not None:
             env.step(cast)
             raw = env.last_raw_obs

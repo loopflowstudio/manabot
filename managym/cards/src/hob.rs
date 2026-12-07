@@ -5,10 +5,11 @@ use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject
 use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttachHost, AttackSize, CompareOp, Condition, DelayedEvent,
-        DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedExile,
-        Modes, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope,
-        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, AttachHost, AttackSize, BoundController, CompareOp, Condition,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, LibraryEnd,
+        LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -231,7 +232,7 @@ fn beorn_the_fierce() -> CardDefinition {
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::OtherYouControl(CardPredicate::subtype("Bear")),
+                scope: StaticScope::other_you_control(CardPredicate::subtype("Bear")),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -459,8 +460,8 @@ fn sting_bilbos_sword() -> CardDefinition {
                     effects: vec![Effect::PutCounters {
                         on: ObjectSelector::This,
                         kind: CounterKind::Hone,
-                        amount: ObjectSelector::each(
-                            Scope::TargetPlayerControls,
+                        amount: ObjectSelector::each_controlled_by(
+                            BoundController::TargetPlayer,
                             CardPredicate::creature(),
                         )
                         .count(),
@@ -696,7 +697,9 @@ fn eagles_rescue() -> CardDefinition {
                     under: None,
                     with_counter: None,
                     linked: None,
-                    attach_to: Some(AttachHost::Permanent(ObjectSelector::Target(small))),
+                    attach_to: Some(AttachHost::Permanent(Box::new(ObjectSelector::Target(
+                        small,
+                    )))),
                     library_end: None,
                     face_down: false,
                     unrevealed: false,
@@ -958,10 +961,7 @@ fn gloin_the_mighty() -> CardDefinition {
         text_box: spell_text.into(),
         spell_effects: vec![Effect::deal_damage(
             1,
-            ObjectSelector::each(
-                Scope::controlled_by(Actor::Opponent),
-                CardPredicate::creature(),
-            ),
+            ObjectSelector::each(ObjectClause::creature_opponent_controls()),
         )],
         ..Default::default()
     };
@@ -1020,7 +1020,7 @@ fn the_arkenstone() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             text_box: front_text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::YouControl(CardPredicate::creature()),
+                scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -1174,7 +1174,7 @@ fn thranduil_sindarin_liege() -> CardDefinition {
             toughness: Some(3),
             text_box: text.into(),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::OtherYouControl(CardPredicate::subtype("Elf")),
+                scope: StaticScope::other_you_control(CardPredicate::subtype("Elf")),
                 condition: None,
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
@@ -1338,15 +1338,13 @@ fn supper_for_spiders() -> CardDefinition {
             unrevealed: false,
             face_down: false,
             library_end: None,
-            what: ObjectSelector::ZoneMatching {
-                except: None,
-                zone: ZoneType::Graveyard,
-                owner: Actor::Opponent,
-                predicate: CardPredicate {
+            what: ObjectSelector::graveyard(
+                Actor::Opponent,
+                CardPredicate {
                     from_battlefield_this_turn: true,
                     ..CardPredicate::creature()
                 },
-            },
+            ),
             to: ZoneType::Battlefield,
             tapped: false,
             transformed: false,
@@ -2009,6 +2007,7 @@ fn roads_go_ever_ever_on() -> CardDefinition {
                 Ability::chapter(
                     4,
                     vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
                         x: None,
                         event: DelayedEvent::Whenever(Box::new(TriggerCondition::attacks(
                             TriggerSubject::you_control(CardPredicate::creature()),
@@ -3649,12 +3648,12 @@ fn dain_ironfoot() -> CardDefinition {
                     intervening_if: None,
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::Each {
-                            of: Scope::BATTLEFIELD,
-                            predicate: CardPredicate {
+                            clause: ObjectClause::permanent(CardPredicate {
                                 attacking: true,
                                 equipped: true,
                                 ..CardPredicate::creature()
-                            },
+                            }),
+                            controller: None,
                             except: None,
                             max_mana_value: None,
                             exact_mana_value: None,
@@ -3690,6 +3689,7 @@ fn the_eagles_are_coming() -> CardDefinition {
                 // CR 603.7c: the count is fixed now; returned tokens count
                 // even after they cease to exist.
                 Effect::CreateDelayedTrigger {
+                    intervening_if: None,
                     event: DelayedEvent::Upkeep,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -3729,7 +3729,7 @@ fn gandalf_wandering_wizard() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![
-                    Effect::move_to(ObjectSelector::ExactSource, ZoneType::Library),
+                    Effect::move_to(ObjectSelector::This, ZoneType::Library),
                     Effect::DrawCards {
                         who: PlayerSelector::SourceOwner,
                         count: 3.into(),
@@ -3786,9 +3786,11 @@ fn head_of_the_hunt() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
             replacement_effects: vec![ReplacementEffect::ExileIfWouldDie {
-                controlled_by: Actor::Opponent,
+                whose: Whose::controlled_by(Actor::Opponent),
                 predicate: CardPredicate::creature(),
                 then: vec![Effect::create_tokens("token.wolf_2_2_g", 1)],
+                linked: false,
+                gain_life: 0,
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4187,8 +4189,8 @@ fn gnashing_of_teeth() -> CardDefinition {
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::player()),
                         effects: vec![Effect::until_end_of_turn(
-                            ObjectSelector::each(
-                                Scope::TargetPlayerControls,
+                            ObjectSelector::each_controlled_by(
+                                BoundController::TargetPlayer,
                                 CardPredicate::creature(),
                             ),
                             Modification::pump(-1, -1),
@@ -4285,6 +4287,7 @@ fn pinecone_strike() -> CardDefinition {
             min: 1,
             up_to: Some(2.into()),
             unchosen: false,
+            when_kicked: None,
             modes: vec![
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(creature.clone()),
@@ -4367,7 +4370,7 @@ fn bards_company() -> CardDefinition {
                     1,
                 )),
                 StaticAbility::continuous(
-                    StaticScope::OtherYouControl(CardPredicate::creature()),
+                    StaticScope::other_you_control(CardPredicate::creature()),
                     None,
                     vec![Modification::pump(1, 1)],
                 ),
@@ -4708,13 +4711,10 @@ fn desert_were_worm() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::Untap {
-                        what: ObjectSelector::each(
-                            Scope::BATTLEFIELD,
-                            CardPredicate {
-                                attacking: true,
-                                ..CardPredicate::creature()
-                            },
-                        ),
+                        what: ObjectSelector::each(ObjectClause::permanent(CardPredicate {
+                            attacking: true,
+                            ..CardPredicate::creature()
+                        })),
                     },
                     Effect::AdditionalCombatPhase { attackers: None },
                 ]
@@ -4862,7 +4862,7 @@ fn fili_the_pathfinder() -> CardDefinition {
         PrintedCharacteristics {
             text_box: text_box.into(),
             statics: vec![with_enduring_story(
-                StaticScope::YouControl(CardPredicate::creature()),
+                StaticScope::you_control(CardPredicate::creature()),
                 vec![Modification::pump(1, 1)],
             )],
             abilities: vec![Ability::when_enters(
@@ -4890,7 +4890,7 @@ fn thorin_oakenshield() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Trample]),
             statics: vec![with_enduring_story(
-                StaticScope::YouControl(CardPredicate {
+                StaticScope::you_control(CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
                 }),
@@ -4959,10 +4959,9 @@ fn smaug_wicked_worm() -> CardDefinition {
             abilities: vec![
                 Ability::enters(vec![Effect::CreateToken {
                     token: "token.treasure".into(),
-                    count: ObjectSelector::each(
-                        Scope::controlled_by(Actor::Opponent),
+                    count: ObjectSelector::each(ObjectClause::permanent_opponent_controls(
                         CardPredicate::card_type(CardType::Artifact),
-                    )
+                    ))
                     .count(),
                     tapped_and_attacking: false,
                     tapped: true,
@@ -5116,8 +5115,8 @@ fn bifur_melodic_rider() -> CardDefinition {
                 .into(),
             }],
             statics: vec![StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-                scope: StaticScope::YouControl(dwarf()),
                 condition: Some(Condition::HasEnduringStory),
+                ..AdditionalTriggers::of(StaticScope::you_control(dwarf()))
             })],
             ..Default::default()
         },
@@ -5149,6 +5148,7 @@ fn gollum_riddle_master() -> CardDefinition {
                     min: 0,
                     up_to: None,
                     unchosen: true,
+                    when_kicked: None,
                     modes: vec![
                         vec![plus_one_counter(ObjectSelector::This)],
                         vec![
@@ -5724,10 +5724,9 @@ fn desolation_of_smaug() -> CardDefinition {
             spell_effects: vec![
                 Effect::deal_damage(
                     3,
-                    ObjectSelector::each(
-                        Scope::BATTLEFIELD,
+                    ObjectSelector::each(ObjectClause::permanent(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
-                    ),
+                    )),
                 ),
                 // Four one-color picks reach every combination with five
                 // offers each, instead of one 70-mode choice.
@@ -5952,7 +5951,7 @@ fn hob_tapped_dual(
         printed: PrintedCharacteristics {
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
@@ -6096,7 +6095,7 @@ fn an_unexpected_party() -> CardDefinition {
                 look_at_opponent_hand: false,
             }],
             statics: vec![StaticAbility::continuous(
-                StaticScope::YouControl(
+                StaticScope::you_control(
                     CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
                 ),
                 None,
@@ -6366,7 +6365,7 @@ fn great_ugly_looking_goblin() -> CardDefinition {
         (4, 4),
         PrintedCharacteristics {
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-                scope: StaticScope::YouControl(CardPredicate {
+                scope: StaticScope::you_control(CardPredicate {
                     with_counter: Some(CounterKind::PlusOnePlusOne),
                     ..CardPredicate::creature()
                 }),
@@ -6501,8 +6500,8 @@ fn moment_of_glory() -> CardDefinition {
             plus_one_counter(ObjectSelector::Target(TargetSpec::creature_you_control())),
             if_cast_from_graveyard(
                 vec![plus_one_counter(ObjectSelector::Each {
-                    of: Scope::controlled_by(Actor::You),
-                    predicate: CardPredicate::creature(),
+                    clause: ObjectClause::creature_you_control(),
+                    controller: None,
                     except: Some(Except::Target),
                     max_mana_value: None,
                     exact_mana_value: None,
@@ -6595,6 +6594,7 @@ fn the_notary_hobbits() -> CardDefinition {
                     count: 2.into(),
                     of: ObjectSelector::This,
                     exceptions: vec![CopyException::Nonlegendary],
+                    tapped: false,
                     tapped_and_attacking: false,
                 }]
                 .into(),

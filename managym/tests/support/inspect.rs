@@ -386,6 +386,17 @@ pub fn can_cast(s: &Scenario, id: ObjectId) -> bool {
     .is_some()
 }
 
+pub fn can_play_land(s: &Scenario, id: ObjectId) -> bool {
+    let id = now(s, id);
+    find_object_action_index(
+        s,
+        id,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == id),
+        |a| matches!(a, Action::PlayLand { .. }),
+    )
+    .is_some()
+}
+
 pub fn can_activate(s: &Scenario, source: PermanentId) -> bool {
     let direct =
         |a: &Action| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == source);

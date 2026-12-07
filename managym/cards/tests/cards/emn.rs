@@ -37,6 +37,82 @@ fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
     );
 }
 
+#[test]
+fn chittering_host_buffs_the_other_creatures_present_when_the_trigger_resolves() {
+    use crate::support::{
+        inspect::{card_of, offered_cards, permanent_of},
+        play::{play_and_settle, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&[
+        "Graf Rats",
+        "Midnight Scavengers",
+        "Gray Ogre",
+        "Spectral Sailor",
+        "Llanowar Elves",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Graf Rats");
+    let scavengers = s.force_permanent_on_battlefield(0, "Midnight Scavengers");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let partner = card_of(&s, scavengers);
+    assert_eq!(offered_cards(&s), [partner]);
+    select_card(&mut s, partner);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Chittering Host").len(),
+        1
+    );
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    s.set_player_mana_pool(0, "U");
+    let sailor = cast(&mut s, "Spectral Sailor");
+    resolve_top(&mut s);
+    let sailor = permanent_of(&s, sailor).unwrap();
+    assert_eq!(s.game().characteristics(sailor).power, 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "G");
+    let late = play_and_settle(&mut s, "Llanowar Elves");
+    let late = s.game().state.permanent_of(late).unwrap();
+    for (creature, power, menace) in [(ogre, 3, true), (sailor, 2, true), (late, 1, false)] {
+        let view = s.game().characteristics(creature);
+        assert_eq!(view.power, power);
+        assert_eq!(view.keywords.has(Keyword::Menace), menace);
+    }
+}
+
+#[test]
+fn midnight_scavengers_can_return_an_x_creature_at_its_graveyard_mana_value() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, offered_targets, zone_of},
+        play::{enter_until_target, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Midnight Scavengers", "Magma Pummeler", "Hill Giant"]);
+    let pummeler = plant_in_graveyard(&mut s, 0, "Magma Pummeler");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_until_target(&mut s, "Midnight Scavengers");
+    let pummeler_now = now(&s, pummeler);
+    let target = Target::GraveyardCard(pummeler_now);
+    assert_eq!(offered_targets(&s), [target]);
+    assert!(s.choose_target(target));
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, pummeler_now);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pummeler), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
 /// A basic land keeps its land subtype, which still corresponds to its one
 /// card type (CR 205.1a, 205.3d), but loses its intrinsic `{T}: Add {G}`
 /// (CR 305.6) with its other abilities: it taps only for `{C}`.
@@ -64,6 +140,91 @@ fn imprisoned_in_the_moon_keeps_a_forest_a_forest_that_taps_only_for_colorless()
     );
 }
 
+#[test]
+fn imprisoned_in_the_moon_keeps_legendary_and_loyalty_allows_later_mana_grant() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, counters_of, permanent_named, tapped},
+        play::{activate, tap_for_mana},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let kaito = "Kaito, Cunning Infiltrator";
+    let moon = "Imprisoned in the Moon";
+    let mut s = five_color_setup(&[kaito, moon, "New Horizons"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast(&mut s, kaito);
+    settle(&mut s);
+    let walker = permanent_named(&s, kaito);
+    cast(&mut s, moon);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let land = s.game().characteristics(walker);
+    assert!(land.is_legendary);
+    assert_eq!(land.activated_abilities.len(), 1);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
+
+    let grant = cast(&mut s, "New Horizons");
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let land = s.game().characteristics(walker);
+    assert_eq!(land.activated_abilities.len(), 2);
+    assert!(land.activated_abilities[1].mana_choices().is_some());
+    move_card(&mut s, grant, ZoneType::Graveyard);
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, walker);
+    assert!(tapped(&s, walker));
+
+    let aura = permanent_named(&s, moon);
+    let aura = card_of(&s, aura);
+    move_card(&mut s, aura, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert!(tapped(&s, walker));
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 1);
+}
+
+#[test]
+fn imprisoned_in_the_moon_drops_creature_attachments_without_losing_counters() {
+    use crate::support::{
+        game::set_counters,
+        inspect::{counters_of, permanent, permanent_named, zone_of},
+        play::activate,
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Imprisoned in the Moon",
+        "Gray Ogre",
+        "Pacifism",
+        "Goldvein Pick",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    cast(&mut s, "Goldvein Pick");
+    settle(&mut s);
+    let equipment = permanent_named(&s, "Goldvein Pick");
+    activate(&mut s, equipment, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(permanent(&s, equipment).attached_object().is_some());
+    let pacifism = cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pacifism), Some(ZoneType::Battlefield));
+
+    cast(&mut s, "Imprisoned in the Moon");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, pacifism), Some(ZoneType::Graveyard));
+    assert!(permanent(&s, equipment).attached_object().is_none());
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
 /// A spell aimed only at the Dragon is copied onto each other creature its
 /// caster controls; the Dragon's controller's other creatures are spared,
 /// and a spell aimed at a player is not copied.
@@ -73,8 +234,19 @@ fn mirrorwing_dragon_redirects_copies_onto_the_casters_creatures() {
     let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Lightning Bolt");
+    let bolt = cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(dragon)));
+    crate::support::play::resolve_top(&mut s);
+    let stack = &s.game().state.stack_objects;
+    assert_eq!(stack.len(), 2);
+    assert_eq!(
+        stack[0].source_object(),
+        crate::support::inspect::now(&s, bolt)
+    );
+    assert_eq!(
+        crate::support::inspect::top_spell(&s).controller,
+        managym::state::game_object::PlayerId(0)
+    );
     settle(&mut s);
     assert!(s.game().state.permanents[mine].is_none());
     assert!(s.game().state.permanents[theirs].is_some());
@@ -278,6 +450,10 @@ fn cemetery_recruitment_draws_only_for_a_zombie() {
         let card = plant_in_graveyard(&mut s, 0, returned);
         cast(&mut s, "Cemetery Recruitment");
         assert!(s.choose_target(Target::GraveyardCard(card)));
+        let mut removed = s.clone();
+        crate::support::game::move_card(&mut removed, card, ZoneType::Exile);
+        settle(&mut removed);
+        assert_eq!(removed.zone_size(0, ZoneType::Hand), 0);
         settle(&mut s);
         let hand = s
             .game()
@@ -448,10 +624,19 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
 fn splendid_reclamation_returns_all_your_lands_tapped() {
     use crate::support::game::plant_in_graveyard;
     use crate::support::inspect::{permanent_of, tapped, zone_of};
-    let mut s = crate::support::game::five_color_setup(&["Splendid Reclamation", "Gray Ogre"]);
-    let forests = [
+    let mut s = crate::support::game::five_color_setup(&[
+        "Splendid Reclamation",
+        "Gray Ogre",
+        "Deathcap Glade",
+    ]);
+    for basic in ["Swamp", "Forest"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    let lands = [
         plant_in_graveyard(&mut s, 0, "Forest"),
         plant_in_graveyard(&mut s, 0, "Forest"),
+        // The two preexisting lands normally let Deathcap Glade enter untapped.
+        plant_in_graveyard(&mut s, 0, "Deathcap Glade"),
     ];
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let theirs = plant_in_graveyard(&mut s, 1, "Island");
@@ -459,8 +644,8 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
     crate::support::play::spend_colorless(&mut s);
     crate::support::play::resolve_top(&mut s);
     crate::support::play::settle(&mut s);
-    for forest in forests {
-        let land = permanent_of(&s, forest).expect("returned");
+    for card in lands {
+        let land = permanent_of(&s, card).expect("returned");
         assert!(tapped(&s, land));
     }
     assert_eq!(
@@ -471,4 +656,71 @@ fn splendid_reclamation_returns_all_your_lands_tapped() {
         zone_of(&s, theirs),
         Some(managym::state::zone::ZoneType::Graveyard)
     );
+}
+
+#[test]
+fn mirrorwing_dragon_copies_repeated_targets_only_to_creatures_legal_for_every_slot() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, choose, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::event::GameEvent,
+        state::{game_object::PlayerId, player::ManaPayment, zone::ZoneType},
+    };
+
+    for same_target in [false, true] {
+        let mut s = five_color_setup(&[
+            "Mirrorwing Dragon",
+            "Sublime Epiphany",
+            "Gray Ogre",
+            "Dryad Arbor",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let dragon = s.force_permanent_on_battlefield(0, "Mirrorwing Dragon");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+        let spell = force_new_card_in_hand(&mut s, 0, "Sublime Epiphany");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        assert!(s.choose_target(Target::Permanent(if same_target { dragon } else { arbor })));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            if same_target { 2 } else { 1 }
+        );
+        if same_target {
+            let casts = s
+                .game()
+                .state
+                .events
+                .iter()
+                .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                .count();
+            resolve_top(&mut s);
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                2,
+                "only the Ogre is legal in both slots"
+            );
+            assert_eq!(top_spell(&s).controller, PlayerId(0));
+            assert_eq!(
+                s.game()
+                    .state
+                    .events
+                    .iter()
+                    .filter(|event| matches!(event, GameEvent::SpellCast { .. }))
+                    .count(),
+                casts
+            );
+            let ogre = card_of(&s, ogre);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
+        }
+    }
 }

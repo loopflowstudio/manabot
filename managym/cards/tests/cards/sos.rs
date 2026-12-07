@@ -61,6 +61,7 @@ fn harmonized_trio_pays_three_distinct_taps_and_orders_brainstorm() {
     ));
     let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
+    // The Trio pays its own {T}; the two fresh Ogres pay the other taps.
     activate(&mut s, trio, 0);
     for payer in [first, second] {
         assert!(!offered_cards(&s).contains(&card_of(&s, trio)));
@@ -180,59 +181,6 @@ fn joined_researchers_checks_the_opponents_end_step_after_the_draw() {
     }
 }
 
-#[test]
-fn copying_a_prepared_creature_and_removing_its_abilities_preserve_one_cast() {
-    use crate::support::{game::move_from_library, play::cast};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::Target;
-
-    // The Researchers prepare at end step. A copy entering later has the
-    // printed trigger, but hasn't resolved it or prepared a spell of its own.
-    let mut s = five_color_setup(&["Joined Researchers", "Clone Legion", "Honest Work"]);
-    let original = s.force_permanent_on_battlefield(0, "Joined Researchers");
-    move_from_library(&mut s, 1, "Island", ZoneType::Hand);
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
-    let prepared = s
-        .game()
-        .state
-        .zones
-        .zone_objects(ZoneType::Exile, PlayerId(0))[0];
-    let mut copied = s.clone();
-    copied.advance_to_active_step(0, StepKind::Main);
-    copied.set_player_mana_pool(0, "7UU");
-    cast(&mut copied, "Clone Legion");
-    assert!(copied.choose_target(Target::Player(PlayerId(0))));
-    settle(&mut copied);
-    assert_eq!(
-        copied
-            .battlefield_permanents_named(0, "Joined Researchers")
-            .len(),
-        2
-    );
-    copied.assert_zone_size(0, ZoneType::Exile, 1);
-    copied.set_player_mana_pool(0, "1WW");
-    assert!(castable(&mut copied, prepared));
-
-    s.advance_to_active_step(1, StepKind::Main);
-    let aura = move_from_library(&mut s, 1, "Honest Work", ZoneType::Hand);
-    s.set_player_mana_pool(1, "U");
-    cast_card(&mut s, aura);
-    assert!(s.choose_target(Target::Permanent(original)));
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(original).name, "Humble Merchant");
-    s.advance_to_active_step(0, StepKind::Main);
-    s.set_player_mana_pool(0, "1WW");
-    let before = [0, 1].map(|p| s.zone_size(p, ZoneType::Hand));
-    cast_card(&mut s, prepared);
-    assert!(s.choose_target(Target::Player(PlayerId(1))));
-    settle(&mut s);
-    for (p, hand_size) in before.into_iter().enumerate() {
-        s.assert_zone_size(p, ZoneType::Hand, hand_size + 3);
-    }
-    s.assert_zone_size(0, ZoneType::Exile, 0);
-}
-
 /// Sanar's Treasure activation waits for an instant or sorcery cast this
 /// turn, however that spell has since left the stack; a creature spell does
 /// not count. Its prepared Wild Idea finds an instant or sorcery, reveals it
@@ -347,6 +295,12 @@ fn only_exiled(s: &Scenario, name: &str) -> ObjectId {
     object
 }
 
+fn is_prepared(s: &Scenario, permanent: PermanentId) -> bool {
+    s.game()
+        .effects_on(permanent)
+        .any(|effect| effect.modification == Modification::Prepared)
+}
+
 #[test]
 fn glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile() {
     use crate::support::inspect::permanent_of;
@@ -355,11 +309,18 @@ fn glasswright_casts_only_its_creature_from_hand_and_its_sorcery_from_exile() {
     let mut s = response_priority_setup(&["Goblin Glasswright"]);
     let glasswright = move_from_library(&mut s, 0, "Goblin Glasswright", ZoneType::Hand);
     assert!(castable(&mut s, glasswright));
-    for action in &s.action_space().actions {
-        if let Action::CastSpell { profile, .. } = action {
-            assert_eq!(*profile, SpellProfile::Front);
-        }
-    }
+    let profiles: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::CastSpell {
+                object, profile, ..
+            } if *object == glasswright => Some(*profile),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(profiles, [SpellProfile::Front]);
     cast_card(&mut s, glasswright);
     settle(&mut s);
     assert!(permanent_of(&s, glasswright).is_some());
@@ -435,13 +396,23 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
     apply(&mut s, 0, glasswright);
     assert_eq!(only_exiled(&s, "Craft with Pride"), original);
 
+    let mut no_inset = s.clone();
+    apply(&mut no_inset, 0, ogre);
+    assert_eq!(only_exiled(&no_inset, "Craft with Pride"), original);
+    assert!(!is_prepared(&no_inset, ogre));
+
     let mut unprepared = s.clone();
-    apply(&mut unprepared, 1, glasswright);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(!castable(&mut unprepared, original));
-    apply(&mut unprepared, 0, ogre);
-    unprepared.assert_zone_size(0, ZoneType::Exile, 0);
-    assert!(unprepared.game().permanent_object(ogre).is_some());
+    for _ in 0..2 {
+        apply(&mut unprepared, 1, glasswright);
+        assert!(!is_prepared(&unprepared, glasswright));
+        assert_eq!(zone_of(&unprepared, original), None);
+        unprepared.assert_zone_size(0, ZoneType::Exile, 0);
+        assert!(!castable(&mut unprepared, original));
+    }
+    apply(&mut unprepared, 0, glasswright);
+    let refreshed = only_exiled(&unprepared, "Craft with Pride");
+    assert_ne!(refreshed, original);
+    assert!(castable(&mut unprepared, refreshed));
 
     cast_card(&mut s, original);
     settle(&mut s);
@@ -456,21 +427,29 @@ fn tomekeeper_prepares_once_unprepares_and_cannot_prepare_without_an_inset() {
 #[test]
 fn prepared_copy_follows_its_controllers_cast_permission() {
     use crate::support::{inspect::top_spell, play::spend_colorless};
-    use managym::flow::turn::StepKind;
 
-    let mut s = response_priority_setup(&["Goblin Glasswright", "Act of Treason"]);
+    let mut s = response_priority_setup(&["Goblin Glasswright", "Confiscate"]);
     let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
     let copy = only_exiled(&s, "Craft with Pride");
+    assert!(castable(&mut s, copy));
     s.advance_to_active_step(1, StepKind::Main);
-    let treason = move_from_library(&mut s, 1, "Act of Treason", ZoneType::Hand);
-    s.set_player_mana_pool(1, "CCR");
-    cast_card(&mut s, treason);
+    let aura = move_from_library(&mut s, 1, "Confiscate", ZoneType::Hand);
+    s.set_player_mana_pool(1, "CCCCUU");
+    cast_card(&mut s, aura);
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(Target::Permanent(glasswright)));
     }
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
+
+    let mut owner_turn = s.clone();
+    owner_turn.advance_to_active_step(0, StepKind::Main);
+    owner_turn.set_player_mana_pool(0, "R");
+    assert_eq!(owner_turn.action_space().player, Some(PlayerId(0)));
+    assert_eq!(only_exiled(&owner_turn, "Craft with Pride"), copy);
+    assert!(!castable(&mut owner_turn, copy));
+
     s.set_player_mana_pool(1, "R");
     assert!(castable(&mut s, copy));
     cast_card(&mut s, copy);
@@ -496,10 +475,19 @@ fn prepared_copy_survives_only_if_cast_before_its_source_leaves() {
     let copy = only_exiled(&setup, "Craft with Pride");
     let source = card_of(&setup, glasswright);
 
+    // Priority and cleanup check state-based actions without removing this copy.
+    let mut persisted = setup.clone();
+    persisted.advance_to_active_step(1, StepKind::Main);
+    persisted.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(only_exiled(&persisted, "Craft with Pride"), copy);
+    assert!(castable(&mut persisted, copy));
+
     for cast_first in [false, true] {
         let mut s = setup.clone();
         if cast_first {
             cast_card(&mut s, copy);
+            s.assert_zone_size(0, ZoneType::Exile, 0);
+            assert!(!is_prepared(&s, glasswright));
         }
         let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
         s.set_player_mana_pool(1, "R");
@@ -619,6 +607,9 @@ fn glasswright_can_prepare_again_after_losing_abilities() {
     let land = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
     let copy = only_exiled(&s, "Craft with Pride");
     until_end_of_turn(&mut s, glasswright, Modification::LoseAllAbilities);
+    assert!(s.game().characteristics(glasswright).abilities_lost);
+    assert!(is_prepared(&s, glasswright));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), copy);
     assert!(castable(&mut s, copy));
     cast_card(&mut s, copy);
     settle(&mut s);
@@ -705,15 +696,87 @@ fn changing_copiable_values_leaves_preparation_as_it_was() {
     glasswright_with_a_different_inset();
 }
 
+#[test]
+fn copying_a_prepared_creature_copies_its_inset_but_not_its_designation() {
+    use crate::support::play::{activate, spend_colorless};
+
+    let mut s = five_color_setup(&["Goblin Glasswright", "Hall of Echoes", "Skycoach Waypoint"]);
+    let original = enter_battlefield(&mut s, "Goblin Glasswright");
+    let hall = s.force_permanent_on_battlefield(0, "Hall of Echoes");
+    let waypoint = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    let prepared = only_exiled(&s, "Craft with Pride");
+
+    s.set_player_mana_pool(0, "CCCCC");
+    activate(&mut s, hall, 0);
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(hall).name, "Goblin Glasswright");
+    assert!(is_prepared(&s, original));
+    assert!(!is_prepared(&s, hall));
+    assert_eq!(only_exiled(&s, "Craft with Pride"), prepared);
+
+    s.set_player_mana_pool(0, "CCC");
+    activate(&mut s, waypoint, 0);
+    assert!(s.choose_target(Target::Permanent(hall)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(is_prepared(&s, hall));
+    let exile = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0));
+    assert_eq!(exile.len(), 2);
+    assert!(exile.contains(prepared));
+    assert!(exile
+        .iter()
+        .all(|&id| s.game().state[id].name == "Craft with Pride"));
+}
+
+#[test]
+fn prepared_inset_stays_castable_after_type_or_copy_change() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::card::CardType;
+
+    let mut root = response_priority_setup(&["Goblin Glasswright", "Sol Ring"]);
+    let glasswright = enter_battlefield(&mut root, "Goblin Glasswright");
+    let original = only_exiled(&root, "Craft with Pride");
+    let ring = root.force_permanent_on_battlefield(1, "Sol Ring");
+
+    for copy in [false, true] {
+        let mut s = root.clone();
+        let name = if copy {
+            copy_permanent(&mut s, ring, [glasswright], EffectDuration::EndOfTurn);
+            "Sol Ring"
+        } else {
+            until_end_of_turn(
+                &mut s,
+                glasswright,
+                Modification::SetTypes {
+                    types: vec![CardType::Artifact],
+                    subtypes: vec![],
+                },
+            );
+            "Goblin Glasswright"
+        };
+        let characteristics = s.game().characteristics(glasswright);
+        assert_eq!(characteristics.name, name);
+        assert!(!characteristics.is_creature());
+        assert!(is_prepared(&s, glasswright));
+        assert_eq!(only_exiled(&s, "Craft with Pride"), original);
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, original));
+        cast_card(&mut s, original);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert!(!is_prepared(&s, glasswright));
+    }
+}
+
 fn phase_out(s: &mut Scenario, permanent: PermanentId) {
     let affected = s.game().affected_permanent(permanent).unwrap();
-    s.game_mut().apply_continuous(
-        None,
-        PlayerId(0),
-        [affected],
-        Modification::PhasedOut,
-        EffectDuration::Indefinite,
-    );
+    s.game_mut().phase_out(None, PlayerId(0), [affected]);
     assert!(s.game().is_phased_out(permanent));
 }
 
@@ -762,10 +825,7 @@ fn prepared_permanent_without_an_inset_keeps_its_designation_on_phase_in() {
         s.advance_to_active_step(1, StepKind::Main);
         s.advance_to_active_step(0, StepKind::Main);
         assert!(!s.game().is_phased_out(glasswright));
-        assert!(s
-            .game()
-            .effects_on(glasswright)
-            .any(|effect| effect.modification == Modification::Prepared));
+        assert!(is_prepared(&s, glasswright));
         if duration == EffectDuration::EndOfTurn {
             assert_ne!(only_exiled(&s, "Craft with Pride"), original);
         } else {
@@ -929,4 +989,331 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     assert_eq!(forked.spent.total(), 0);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}
+
+fn prepared_copy(s: &Scenario, name: &str) -> Option<ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|id| s.game().state[*id].name == name)
+}
+
+/// Cast `copy`, aim it at `target` when it takes one, and resolve it.
+fn cast_copy(s: &mut Scenario, copy: ObjectId, target: Option<Target>) {
+    assert!(castable(s, copy));
+    cast_card(s, copy);
+    // A lone legal target is chosen for the caster.
+    if let Some(target) = target {
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(target), "{:?}", s.action_space());
+        }
+    }
+    settle(s);
+}
+
+#[test]
+fn encouraging_aviator_prepares_on_attack_and_jump_grants_flying() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
+    let mut s = response_priority_setup(&["Encouraging Aviator", "Gray Ogre"]);
+    let aviator = s.force_permanent_on_battlefield(0, "Encouraging Aviator");
+    clear_summoning_sickness(&mut s, aviator);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, aviator).has(Keyword::Flying));
+    assert!(!is_prepared(&s, aviator));
+    assert!(prepared_copy(&s, "Jump").is_none());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, aviator);
+    settle(&mut s);
+    assert!(is_prepared(&s, aviator));
+    let jump = prepared_copy(&s, "Jump").expect("attacking prepares Jump");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    s.set_player_mana_pool(0, "U");
+    cast_copy(&mut s, jump, Some(Target::Permanent(ogre)));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert!(!is_prepared(&s, aviator));
+    assert!(prepared_copy(&s, "Jump").is_none());
+}
+
+#[test]
+fn scathing_shadelock_prepares_each_first_main_and_venomous_words_pumps_deathtouch() {
+    use crate::support::{
+        inspect::{keywords, pt_modifications},
+        play::settle,
+    };
+    let mut s = response_priority_setup(&["Scathing Shadelock", "Gray Ogre"]);
+    let shadelock = s.force_permanent_on_battlefield(0, "Scathing Shadelock");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!is_prepared(&s, shadelock));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(
+        !is_prepared(&s, shadelock),
+        "the opponent's main phase is not ours"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert!(is_prepared(&s, shadelock));
+    let words = prepared_copy(&s, "Venomous Words").expect("first main prepares it");
+    s.set_player_mana_pool(0, "B");
+    cast_copy(&mut s, words, Some(Target::Permanent(ogre)));
+    assert_eq!(pt_modifications(&s, ogre), (2, 0));
+    assert!(keywords(&s, ogre).has(Keyword::Deathtouch));
+    assert!(!is_prepared(&s, shadelock));
+}
+
+#[test]
+fn tam_prepares_on_landfall_only_and_deep_sight_draws_and_gains_life() {
+    use crate::support::{inspect::hand, play::enter_and_settle};
+    let mut s = response_priority_setup(&["Tam, Observant Sequencer", "Gray Ogre"]);
+    let tam = s.force_permanent_on_battlefield(0, "Tam, Observant Sequencer");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert!(!is_prepared(&s, tam), "a nonland entering is not landfall");
+    enter_and_settle(&mut s, "Forest");
+    assert!(is_prepared(&s, tam));
+    let sight = prepared_copy(&s, "Deep Sight").expect("landfall prepares Deep Sight");
+    let (cards, life) = (hand(&s, 0).len(), s.life(0));
+    cast_copy(&mut s, sight, None);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    s.assert_life(0, life + 1);
+    assert!(!is_prepared(&s, tam));
+}
+
+#[test]
+fn abigale_prepares_on_a_creature_spell_and_heroic_stanza_adds_a_counter() {
+    use crate::support::{inspect::counters_of, play::play_and_settle};
+    use managym::state::permanent::CounterKind;
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre"]);
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    assert!(!is_prepared(&s, abigale));
+    let cast = play_and_settle(&mut s, "Gray Ogre");
+    let ogre = crate::support::inspect::permanent_of(&s, cast).expect("the creature resolved");
+    assert!(is_prepared(&s, abigale));
+    let stanza = prepared_copy(&s, "Heroic Stanza").expect("casting a creature prepares it");
+    cast_copy(&mut s, stanza, Some(Target::Permanent(ogre)));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(!is_prepared(&s, abigale));
+}
+
+#[test]
+fn abigale_prepares_before_a_creature_spell_resolves_even_if_countered() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Abigale, Poet Laureate", "Gray Ogre", "Counterspell"]);
+    s.game_mut().skip_trivial = false;
+    let abigale = s.force_permanent_on_battlefield(0, "Abigale, Poet Laureate");
+    let ogre = cast(&mut s, "Gray Ogre");
+    let mut not_countered = s.clone();
+    resolve_top(&mut not_countered);
+    assert!(is_prepared(&not_countered, abigale));
+    assert_eq!(zone_of(&not_countered, ogre), Some(ZoneType::Stack));
+
+    crate::counter_pending_spell(&mut s, ogre, 1);
+    assert!(!is_prepared(&s, abigale));
+    resolve_top(&mut s);
+    assert!(is_prepared(&s, abigale));
+}
+
+#[test]
+fn emeritus_of_abundance_enters_prepared_and_reprepares_only_with_eight_lands() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_lands, move_card, plant_in_graveyard},
+        inspect::hand,
+        play::attack_with,
+    };
+    let mut s = response_priority_setup(&["Emeritus of Abundance", "Gray Ogre"]);
+    let emeritus = enter_battlefield(&mut s, "Emeritus of Abundance");
+    settle(&mut s);
+    clear_summoning_sickness(&mut s, emeritus);
+    assert!(is_prepared(&s, emeritus));
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let regrowth = prepared_copy(&s, "Regrowth").expect("enters prepared");
+    cast_copy(&mut s, regrowth, Some(Target::GraveyardCard(ogre)));
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert!(!is_prepared(&s, emeritus));
+
+    let mut many = s.clone();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, emeritus);
+    settle(&mut s);
+    assert!(!is_prepared(&s, emeritus), "fewer than eight lands");
+
+    force_lands(&mut many, 0, "Forest", 7);
+    many.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut many, emeritus);
+    assert_eq!(many.game().state.stack_objects.len(), 1);
+    let mut loses_land = many.clone();
+    let forest = loses_land.battlefield_permanents_named(0, "Forest")[0];
+    let forest = card_of(&loses_land, forest);
+    move_card(&mut loses_land, forest, ZoneType::Graveyard);
+    settle(&mut loses_land);
+    assert!(!is_prepared(&loses_land, emeritus));
+    settle(&mut many);
+    assert!(is_prepared(&many, emeritus), "eight lands re-prepare it");
+}
+
+#[test]
+fn emeritus_of_conflict_counts_casts_and_prepares_above_a_countered_third_spell() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Counterspell"]);
+    s.game_mut().skip_trivial = false;
+    let first = cast(&mut s, "Gray Ogre");
+    crate::counter_pending_spell(&mut s, first, 1);
+
+    let mut enters_third = s.clone();
+    cast(&mut enters_third, "Gray Ogre");
+    settle(&mut enters_third);
+    cast(&mut enters_third, "Emeritus of Conflict");
+    settle(&mut enters_third);
+    let late = enters_third.battlefield_permanents_named(0, "Emeritus of Conflict")[0];
+    cast(&mut enters_third, "Gray Ogre");
+    settle(&mut enters_third);
+    assert!(!is_prepared(&enters_third, late));
+
+    cast(&mut s, "Emeritus of Conflict");
+    settle(&mut s);
+    let emeritus = s.battlefield_permanents_named(0, "Emeritus of Conflict")[0];
+    let third = cast(&mut s, "Gray Ogre");
+    let mut not_countered = s.clone();
+    resolve_top(&mut not_countered);
+    assert!(is_prepared(&not_countered, emeritus));
+    assert_eq!(zone_of(&not_countered, third), Some(ZoneType::Stack));
+
+    crate::counter_pending_spell(&mut s, third, 1);
+    settle(&mut s);
+    assert!(is_prepared(&s, emeritus));
+}
+
+#[test]
+fn emeritus_of_conflict_reprepares_when_its_bolt_is_the_third_spell() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    for _ in 0..3 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+    }
+    let bolt = only_exiled(&s, "Lightning Bolt");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "6RRR");
+    for _ in 0..2 {
+        cast(&mut s, "Hill Giant");
+        settle(&mut s);
+    }
+    assert_eq!(only_exiled(&s, "Lightning Bolt"), bolt);
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(!is_prepared(&s, emeritus));
+    s.assert_zone_size(0, ZoneType::Exile, 0);
+    resolve_top(&mut s);
+    assert!(is_prepared(&s, emeritus));
+    assert_ne!(only_exiled(&s, "Lightning Bolt"), bolt);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn striking_palette_copies_a_targetless_converge_spell_without_mana_spent() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::top_spell,
+        play::{cast, resolve_top},
+    };
+
+    let mut s = five_color_setup(&["Pigment Wrangler", "Uncle's Musings", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    enter_battlefield(&mut s, "Pigment Wrangler");
+    let palette = only_exiled(&s, "Striking Palette");
+    cast_card(&mut s, palette);
+    settle(&mut s);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "WUGG");
+    let musings = cast(&mut s, "Uncle's Musings");
+    assert_eq!(top_spell(&s).spent.colors(), 3);
+    resolve_top(&mut s);
+    let copy = top_spell(&s);
+    assert_ne!(copy.object, musings);
+    assert_eq!(s.game().state[copy.object].name, "Uncle's Musings");
+    assert_eq!(copy.spent.colors(), 0);
+    resolve_top(&mut s);
+    assert_eq!(top_spell(&s).object, musings);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn skycoach_waypoint_leaves_already_prepared_and_insetless_creatures_unchanged() {
+    use crate::support::play::activate;
+
+    let mut s = response_priority_setup(&["Skycoach Waypoint", "Goblin Glasswright", "Gray Ogre"]);
+    let waypoint = s.force_permanent_on_battlefield(0, "Skycoach Waypoint");
+    let glasswright = enter_battlefield(&mut s, "Goblin Glasswright");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exiled = only_exiled(&s, "Craft with Pride");
+    for target in [glasswright, ogre] {
+        let mut branch = s.clone();
+        activate(&mut branch, waypoint, 0);
+        assert!(branch.choose_target(Target::Permanent(target)));
+        settle(&mut branch);
+        assert_eq!(only_exiled(&branch, "Craft with Pride"), exiled);
+        assert!(is_prepared(&branch, glasswright));
+        assert!(!is_prepared(&branch, ogre));
+    }
+}
+
+#[test]
+fn emeritus_of_conflict_prepares_on_the_third_spell_and_bolts() {
+    use crate::support::play::cast;
+    let mut s = response_priority_setup(&["Emeritus of Conflict", "Gray Ogre"]);
+    let emeritus = s.force_permanent_on_battlefield(0, "Emeritus of Conflict");
+    for spells in 1..=3 {
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(is_prepared(&s, emeritus), spells == 3, "spell {spells}");
+    }
+    let bolt = prepared_copy(&s, "Lightning Bolt").expect("third spell prepares it");
+    cast_copy(&mut s, bolt, Some(Target::Player(PlayerId(1))));
+    s.assert_life(1, 17);
+    assert!(!is_prepared(&s, emeritus));
+}
+
+#[test]
+fn emeritus_of_truce_prepares_only_when_outnumbered_and_swords_exiles() {
+    use crate::support::play::enter_until_target;
+    let mut s = response_priority_setup(&["Emeritus of Truce", "Gray Ogre"]);
+    let mut even = s.clone();
+    let foes: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    let before = s.zone_size(0, ZoneType::Battlefield);
+    enter_until_target(&mut s, "Emeritus of Truce");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Battlefield, before + 2);
+    let truce = s.battlefield_permanents_named(0, "Emeritus of Truce")[0];
+    assert!(
+        is_prepared(&s, truce),
+        "three opposing creatures outnumber two"
+    );
+    let swords = prepared_copy(&s, "Swords to Plowshares").expect("prepared");
+    let doomed = card_of(&s, foes[0]);
+    cast_copy(&mut s, swords, Some(Target::Permanent(foes[0])));
+    assert_eq!(zone_of(&s, doomed), Some(ZoneType::Exile));
+    s.assert_life(1, 22);
+    assert!(!is_prepared(&s, truce));
+
+    enter_until_target(&mut even, "Emeritus of Truce");
+    assert!(even.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut even);
+    let truce = even.battlefield_permanents_named(0, "Emeritus of Truce")[0];
+    assert!(!is_prepared(&even, truce), "no opposing creatures");
+    assert!(prepared_copy(&even, "Swords to Plowshares").is_none());
 }

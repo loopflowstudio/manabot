@@ -458,9 +458,7 @@ def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
         raise TypeError(f"unsupported Manabot player {type(player).__name__}")
     if "registration" in player.config:
         registration = PlayerRegistration.model_validate(player.config["registration"])
-        return CodeSeat(
-            lambda seed: build_code_player(registration.player_spec, seed=seed)
-        )
+        return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
     if player.name == "random":
         return CodeSeat(lambda seed: RandomMatchupPlayer(seed=seed))
     if player.name == "scripted_greedy":

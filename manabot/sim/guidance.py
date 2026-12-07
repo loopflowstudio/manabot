@@ -110,7 +110,7 @@ def build_registered_player(
 
     spec = dict(registration.player_spec)
     if spec.get("kind") in CODE_PLAYER_KINDS:
-        return build_code_player(spec, seed=seed), None
+        return build_code_player(registration, seed=seed), None
     if spec.get("kind") != "policy_prior_puct":
         return _build_policy_player(
             registration, seed=seed, checkpoint_path=checkpoint_path, backend=backend

@@ -119,7 +119,14 @@ impl Game {
                 face,
                 stacked.x(),
             ),
-            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
+            None => self.target_fits_clause(
+                target,
+                requirement,
+                &targeting,
+                source,
+                stacked.x(),
+                stacked.follows_departure(),
+            ),
         };
         let original = stacked.targets();
         let candidates = original
@@ -129,13 +136,15 @@ impl Game {
                 requirements
                     .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
-                        self.target_candidates(&requirement.spec, controller)
-                            .filter(|&target| {
-                                target != *current
-                                    && Some(target) != live
-                                    && fits(target, requirement)
-                            })
-                            .collect()
+                        self.target_candidates(
+                            &requirement.spec,
+                            controller,
+                            Some(self.linked_to_printed(source.object())),
+                        )
+                        .filter(|&target| {
+                            target != *current && Some(target) != live && fits(target, requirement)
+                        })
+                        .collect()
                     })
             })
             .collect();
@@ -179,8 +188,13 @@ impl Game {
         let mates = others()
             .filter(|(other, _)| *other == clause)
             .map(|(_, target)| target);
-        self.can_add_clause_target(requirement, stacked.x(), mates, target)
-            && self.relation_admits(requirement, clause, target, others())
+        self.can_add_clause_target(
+            requirement,
+            stacked.controller(),
+            stacked.x(),
+            mates,
+            target,
+        ) && self.relation_admits(requirement, clause, target, others())
     }
 
     /// Whether `slot` of `assignment` is acceptable: a change obeys every
@@ -437,6 +451,7 @@ impl Game {
             }
         };
         match &mut stacked {
+            StackObject::ActivatedAbility(ability) if ability.cant_be_copied => return None,
             StackObject::Spell(spell) => {
                 if !exceptions.is_empty() {
                     face.as_mut()

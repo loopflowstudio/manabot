@@ -422,6 +422,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     let mut frame = EffectFrame::new(
         OWNER,
         vec![Effect::CreateDelayedTrigger {
+            intervening_if: None,
             x: None,
             event: DelayedEvent::Upkeep,
             frequency: DelayedFrequency::Once,
@@ -452,14 +453,18 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
 
     let mut game = game(&[("Island", 30)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game.move_object_with_entry(
-        top,
-        ZoneType::Exile,
-        ZoneEntry {
-            face_down: true,
-            ..Default::default()
-        },
-    );
+    let exiled = game
+        .move_object_with_entry(
+            game.latest_appearance(top).unwrap(),
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     game.let_look_at_face_down(
         exiled,
         VIEWER,
@@ -495,6 +500,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         let mut frame = EffectFrame::new(
             OWNER,
             vec![Effect::CreateDelayedTrigger {
+                intervening_if: None,
                 x: None,
                 event: DelayedEvent::Upkeep,
                 frequency: DelayedFrequency::Once,
@@ -829,14 +835,18 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
     let result = default_content_pack()
         .definition_id("Ragnarok, Divine Deliverance")
         .unwrap();
-    let melded = game.move_object_with_entry(
-        first,
-        ZoneType::Battlefield,
-        ZoneEntry {
-            face: EntryFace::Melded { partner, result },
-            ..Default::default()
-        },
-    );
+    let melded = game
+        .move_object_with_entry(
+            game.latest_appearance(first).unwrap(),
+            ZoneType::Battlefield,
+            ZoneEntry {
+                face: EntryFace::Melded { partner, result },
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     assert_eq!(game.state.object_of(partner), melded);
     assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
     let mut frame = EffectFrame::new(OWNER, Vec::new());
@@ -859,14 +869,18 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
 
     let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game.move_object_with_entry(
-        top,
-        ZoneType::Exile,
-        ZoneEntry {
-            face_down: true,
-            ..Default::default()
-        },
-    );
+    let exiled = game
+        .move_object_with_entry(
+            game.latest_appearance(top).unwrap(),
+            ZoneType::Exile,
+            ZoneEntry {
+                face_down: true,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .arrival
+        .into_id();
     game.let_look_at_face_down(exiled, OWNER, None);
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,

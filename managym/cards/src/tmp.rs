@@ -2,8 +2,8 @@
 use managym_state::{
     ability::{Ability, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerSubject},
     card::{
-        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
-        PrintedCharacteristics, SacrificeCost, StaticAbility,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword,
+        PrintedCharacteristics, ReplacementEffect, SacrificeCost,
     },
     mana::ManaCost,
     predicate::CardPredicate,
@@ -181,12 +181,11 @@ fn root_maze() -> CardDefinition {
             name: "Root Maze".into(),
             mana_cost: Some(ManaCost::parse("{G}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::EntersTapped {
-                under: EntersUnder::AnyPlayer,
-                predicate: CardPredicate {
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::all(CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Land],
                     ..Default::default()
-                },
+                }),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -873,6 +873,7 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
     )
 
     allowed_exclude_if = {
+        "ArchetypeSettings",  # Preserve unbridged checkpoint metadata bytes.
         "AuthoredMatchup",
         "BaselineReport",
         "Counts",
@@ -893,6 +894,7 @@ def test_active_training_configs_serialize_without_exclude_if() -> None:
         "OpponentDeckHypothesizerMetadata",
         "PlayerRegistration",
         "RunSettings",
+        "SearchDeal",  # Preserve historical Etude deal keys without search_execution.
         "SelfPlay",
         "SelfPlayRecipe",
         "SnapshotRecipe",

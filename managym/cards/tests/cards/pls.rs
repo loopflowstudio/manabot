@@ -71,35 +71,96 @@ fn cr_614_12_voice_of_all_copy_chooses_its_own_color() {
 }
 
 #[test]
-fn cr_616_1g_doubling_season_doubles_voice_before_either_entry_choice() {
+fn cr_616_1g_token_doublers_double_voice_before_either_entry_choice() {
     use crate::support::{inspect::observed, play::choose_mode};
 
-    let mut s = five_color_setup(&["Voice of All", "Rite of Replication", "Doubling Season"]);
-    s.force_permanent_on_battlefield(0, "Doubling Season");
-    let original = cast_voice_and_replicate(&mut s);
+    for doubler in ["Doubling Season", "Anointed Procession"] {
+        let mut s = five_color_setup(&["Voice of All", "Rite of Replication", doubler]);
+        s.force_permanent_on_battlefield(0, doubler);
+        let original = cast_voice_and_replicate(&mut s);
 
-    // The first offer orders two entrants. Neither token has entered yet.
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Voice of All"),
-        [original]
-    );
-    assert_eq!(s.action_space().actions.len(), 2);
-    choose_mode(&mut s, 1);
-    assert_eq!(s.action_space().actions.len(), 5);
-    choose_mode(&mut s, 3); // red
-    assert_eq!(
-        s.battlefield_permanents_named(0, "Voice of All"),
-        [original]
-    );
-    assert_eq!(s.action_space().actions.len(), 5);
-    choose_mode(&mut s, 4); // green
-    settle(&mut s);
+        // The first offer orders two entrants. Neither token has entered yet.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Voice of All"),
+            [original]
+        );
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.action_space().actions.len(), 5);
+        choose_mode(&mut s, 3); // red
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Voice of All"),
+            [original]
+        );
+        assert_eq!(s.action_space().actions.len(), 5);
+        choose_mode(&mut s, 4); // green
+        settle(&mut s);
 
-    let mut protections: Vec<_> = s
-        .battlefield_permanents_named(0, "Voice of All")
-        .into_iter()
-        .map(|id| observed(&s, id).protection_from)
-        .collect();
-    protections.sort();
-    assert_eq!(protections, [vec!["black"], vec!["green"], vec!["red"]]);
+        let mut protections: Vec<_> = s
+            .battlefield_permanents_named(0, "Voice of All")
+            .into_iter()
+            .map(|id| observed(&s, id).protection_from)
+            .collect();
+        protections.sort();
+        assert_eq!(protections, [vec!["black"], vec!["green"], vec!["red"]]);
+    }
+}
+
+/// Thunderscape Familiar makes black and green spells cost {1} less and
+/// leaves red and white ones alone.
+#[test]
+fn thunderscape_familiar_discounts_only_black_and_green_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Thunderscape Familiar",
+        "Bear Cub",
+        "Corrupt Court Official",
+        "Glory Seeker",
+    ]);
+    let cases: Vec<_> = [
+        ("Bear Cub", "G", true),
+        ("Corrupt Court Official", "B", true),
+        ("Glory Seeker", "W", false),
+        ("Thunderscape Familiar", "R", false),
+    ]
+    .iter()
+    .map(|(name, pool, cheaper)| (move_to_hand(&mut s, name), *pool, *cheaper))
+    .collect();
+    s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+    for (card, pool, cheaper) in &cases {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, *card), *cheaper, "{pool}");
+    }
+}
+
+#[test]
+fn thunderscape_familiar_discounts_each_spell_once_per_familiar() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, top_spell},
+        play::cast_card,
+    };
+    use managym::state::mana::Mana;
+
+    for (spell, familiars, insufficient, budget, spent) in [
+        ("Lathril, Blade of the Elves", 1, "BG", "2BG", "1BG"),
+        ("Lathril, Blade of the Elves", 2, "B", "2BG", "BG"),
+        ("Bear Cub", 3, "1", "1G", "G"),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Thunderscape Familiar", spell]);
+        let card = move_to_hand(&mut s, spell);
+        for _ in 0..familiars {
+            s.force_permanent_on_battlefield(0, "Thunderscape Familiar");
+        }
+        s.set_player_mana_pool(0, insufficient);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, card));
+        s.set_player_mana_pool(0, budget);
+        cast_card(&mut s, card);
+        assert_eq!(top_spell(&s).spent.amounts(), Mana::parse(spent).mana);
+    }
 }

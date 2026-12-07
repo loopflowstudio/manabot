@@ -761,7 +761,7 @@ def test_equal_rule_names_learn_opposite_public_preferences(
     with patch.object(
         model.name_candidates,
         "public_definitions",
-        side_effect=lambda programs, *, bucketed: programs,
+        side_effect=lambda programs: programs,
     ):
         indistinguishable, _ = model(device_input(model, paired()))
         torch.testing.assert_close(

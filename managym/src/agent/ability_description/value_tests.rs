@@ -9,6 +9,7 @@ use crate::{
             Aggregate, ArithmeticOp, EffectValue, ObjectProperty, ObjectSelector, PlayerQuantity,
             PlayerSelector, TurnCount,
         },
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::SubtypeCategory,
@@ -47,7 +48,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 20] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 21] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -78,6 +79,11 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the number of cards in your hand";
         GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
             "the number of graveyards with 7 or more cards in them";
+        Devotion { .. } => Devotion {
+                who: PlayerSelector::You,
+                colors: [Color::Red].into_iter().collect(),
+            },
+            "your devotion to red";
     })
 }
 
@@ -178,6 +184,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         LifeTotal => LifeTotal, "each opponent's life total";
         StartingLife => StartingLife, "each opponent's starting life total";
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
+        TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

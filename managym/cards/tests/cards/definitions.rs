@@ -4,18 +4,18 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::{
     ability::{
         effect_target_requirements, Ability, Actor, Aggregate, CastWindow, Condition, Effect,
-        EffectValue, EntryCounters, Modes, ObjectProperty, ObjectSelector, TargetRelation,
-        TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
+        EffectValue, EntryCounters, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        TargetRelation, TargetRequirement, TriggerCondition, TriggerProgram, TurnStep, ValueNeeds,
     },
     card::{
-        ActivatedAbilityDefinition, CardType, DamageTransform, PrintedCharacteristics,
-        ReplacementEffect, StaticAbility, StaticScope, StaticTypeGrant,
+        ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
+        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, StaticTypeGrant,
     },
     effect::{CopyException, Modification},
     permanent::CounterKind,
     predicate::CardPredicate,
     subtype::subtype_category,
-    zone::ZoneType,
+    zone::{ZoneSet, ZoneType},
 };
 use managym_cards::{catalog, emblem_catalog, managym_card_sets, token_catalog};
 use serde_json::Value;
@@ -55,6 +55,7 @@ fn walk_values(
                     matches!(
                         key.as_str(),
                         "Arithmetic"
+                            | "Devotion"
                             | "Objects"
                             | "Player"
                             | "TurnHistory"
@@ -80,10 +81,22 @@ fn walk_values(
                         | "restrictions"
                         | "triggered_mana_abilities",
                     ) => Needs::default(),
+                    // A delayed trigger checks its condition with the frame
+                    // that created it (`EffectFrame::for_delayed_check`).
+                    ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
+                    ("Prohibit", "condition")
+                        if fields.get("what").is_some_and(|what| what == "CastSource") =>
+                    {
+                        Needs::SOURCE
+                    }
                     (_, "FlashIf")
-                    | ("AlternativeMana" | "terms" | "Prohibit", "condition")
+                    | ("AlternativeMana" | "Prohibit", "condition")
                     | ("Modes", "up_to") => Needs::default(),
+                    // An exact-object grant can keep its source to ask about
+                    // it; other play permissions ask the player alone.
+                    ("GrantPlay", "terms") => Needs::SOURCE,
+                    (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (
@@ -143,6 +156,14 @@ fn walk_values(
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
                     | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
                         (value_needs(field), "")
+                    }
+                    // Announcement binds only the controller and X, never the
+                    // source or a triggering event (`can_add_clause_target`).
+                    "total_mana_value_at_most" => {
+                        if value_needs(field).is_some_and(|needs| !needs.fits(ValueNeeds::FRAME)) {
+                            found.push(child);
+                        }
+                        continue;
                     }
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {
@@ -390,7 +411,7 @@ fn cost_reduction_can_read_its_source_but_retained_cda_cannot() {
         }]));
     assert_eq!(
         misplaced_source_relations(&definition),
-        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/predicate/source_relation"]
+        ["/statics/1/Continuous/modifications/0/SetBasePt/power/Property/of/Each/clause/predicate/source_relation"]
     );
 }
 
@@ -401,6 +422,97 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .flat_map(|card| std::iter::once(&card.printed).chain(card.back_face.as_deref()))
         .chain(token_catalog().iter().map(|token| &token.printed))
         .chain(emblem_catalog().iter().map(|emblem| &emblem.printed))
+}
+
+fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<String> {
+    fn visit(value: &Value, path: &str, invalid: &mut Vec<String>) {
+        match value {
+            Value::Object(fields) => {
+                for (key, child) in fields {
+                    let path = format!("{path}/{key}");
+                    let slot = match key.as_str() {
+                        "Chosen" | "Each" => child.get("clause").map(|clause| ("clause", clause)),
+                        "EntersAsCopy" => {
+                            child.pointer("/on/This").map(|clause| ("on/This", clause))
+                        }
+                        _ => None,
+                    };
+                    if let Some((slot, clause)) = slot {
+                        let clause: ObjectClause = serde_json::from_value(clause.clone())
+                            .expect("object clauses round trip");
+                        let supported = if key == "Each" {
+                            clause.only_batch_zones()
+                        } else {
+                            clause.only_battlefield()
+                        };
+                        if !supported {
+                            invalid.push(format!("{path}/{slot}"));
+                        }
+                    }
+                    visit(child, &path, invalid);
+                }
+            }
+            Value::Array(items) => {
+                for (index, child) in items.iter().enumerate() {
+                    visit(child, &format!("{path}/{index}"), invalid);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut invalid = Vec::new();
+    visit(&serde_json::to_value(definition).unwrap(), "", &mut invalid);
+    invalid
+}
+
+#[test]
+fn authored_object_clauses_use_supported_zones() {
+    let check = |definition: &PrintedCharacteristics| {
+        let invalid = unsupported_object_clause_zones(definition);
+        assert!(invalid.is_empty(), "{}: {invalid:?}", definition.name);
+    };
+    authored_definitions().for_each(check);
+    for meld in (managym_card_sets().meld_results)() {
+        check(&meld.printed);
+    }
+}
+
+#[test]
+fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
+    let clause = |zone| {
+        ObjectClause::any_of(vec![
+            ObjectClause::creature(),
+            ObjectClause::new(ZoneSet::single(zone), CardPredicate::creature()),
+        ])
+    };
+    for zone in ZoneType::ALL {
+        let definition = PrintedCharacteristics {
+            spell_effects: vec![
+                Effect::tap(ObjectSelector::chosen_matching(clause(zone))),
+                Effect::tap(ObjectSelector::each(clause(zone))),
+            ],
+            replacement_effects: vec![ReplacementEffect::EntersAsCopy {
+                on: EntryCopyScope::This(clause(zone)),
+                exceptions: vec![],
+                additional_counters: None,
+            }],
+            ..Default::default()
+        };
+        let paths = unsupported_object_clause_zones(&definition);
+        let contains = |suffix| paths.iter().any(|path| path.ends_with(suffix));
+        let off_battlefield = zone != ZoneType::Battlefield;
+        let outside_batch = !matches!(
+            zone,
+            ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Exile
+        );
+        assert_eq!(contains("/Chosen/clause"), off_battlefield, "{zone:?}");
+        assert_eq!(contains("/Each/clause"), outside_batch, "{zone:?}");
+        assert_eq!(
+            contains("/EntersAsCopy/on/This"),
+            off_battlefield,
+            "{zone:?}"
+        );
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -835,14 +947,13 @@ impl TargetAudit {
                 "Target"
                     | "Targets"
                     | "AllTargets"
+                    | "AllTargetsLegal"
                     | "TargetAndSameName"
                     | "TargetPlayersZone"
-                    | "TargetPlayerControls"
                     | "TargetPlayer"
                     | "TargetController"
                     | "TargetOwner"
                     | "TargetMatches"
-                    | "TargetDealtDamageThisTurn"
                     | "TargetCardExiled"
                     | "TargetControlledByYou"
                     | "TargetDivision"
@@ -996,6 +1107,16 @@ fn rejects_invalid_target_provenance() {
             Placement::Spell,
             "target read without a targeting clause",
         ),
+        (
+            vec![Effect::If {
+                condition: Condition::AllTargetsLegal,
+                then: vec![Effect::gain_life(1)],
+                otherwise: vec![],
+            }],
+            vec![],
+            Placement::Spell,
+            "target read without a targeting clause",
+        ),
     ];
     for (effects, requirements, placement, message) in cases {
         let mut audit = TargetAudit::default();
@@ -1105,7 +1226,7 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
         name: "Witness".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::TargetDealtDamageThisTurn),
+            intervening_if: Some(Condition::TargetControlledByYou),
             program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
@@ -1455,8 +1576,8 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
         let subject = &modifier["subject"];
         let own = subject == "This";
         let spells = subject.get("Spells").is_some();
-        let activated = subject.get("Activated");
-        let equip = activated.is_some_and(|subject| subject["equip"] == true);
+        let activated = subject.get("Activated").or(subject.get("ThisActivated"));
+        let equip = activated.is_some_and(|subject| subject["ability"] == "Equip");
         let target = modifier.get("target");
         let matching = target.is_some_and(|target| target.get("Matching").is_some());
         let change = &modifier["change"];
