@@ -5304,7 +5304,7 @@ fn cast_mathemagics(s: &mut Scenario, x: usize, target: PlayerId) {
     assert_eq!(usize::from(spell.spent.total()), 2 * x + 2);
 }
 
-fn limit_mathemagics_library(s: &mut Scenario, player: usize, keep: usize) {
+fn limit_library(s: &mut Scenario, player: usize, keep: usize) {
     let library = crate::support::inspect::library(s, player);
     for &object in &library[keep..] {
         s.game_mut().move_object(object, ZoneType::Graveyard);
@@ -5328,7 +5328,7 @@ fn mathemagics_large_x_draws_the_library_then_loses_to_state_based_actions() {
     use managym::flow::game::{GameOutcome, GameProcedure};
 
     let mut s = response_priority_setup(&["Mathemagics"]);
-    limit_mathemagics_library(&mut s, 1, 5);
+    limit_library(&mut s, 1, 5);
     let before = s.zone_size(1, ZoneType::Hand);
     cast_mathemagics(&mut s, 20, PlayerId(1));
     crate::support::play::resolve_top(&mut s);
@@ -5358,7 +5358,7 @@ fn mathemagics_offers_each_draw_to_replacements_even_when_the_library_is_empty()
         effects: vec![Effect::gain_life(1)],
     }];
     // Isolate replacement on an empty library and count every invocation.
-    limit_mathemagics_library(&mut s, 1, 0);
+    limit_library(&mut s, 1, 0);
     cast_mathemagics(&mut s, 2, PlayerId(1));
     crate::support::play::resolve_top(&mut s);
     s.assert_life(1, 24);
@@ -6064,4 +6064,130 @@ fn slumbering_trudge_offers_order_against_an_independent_entry_replacement() {
         assert_eq!(counters_of(&s, p, CounterKind::Stun), 1);
         assert!(tapped(&s, p));
     }
+}
+
+#[test]
+fn embrace_the_paradox_puts_a_drawn_land_after_the_land_play() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        play::{choose, play_land, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&["Embrace the Paradox", "Gray Ogre"]);
+    play_land(&mut s, "Plains");
+    let spell = move_to_hand(&mut s, "Embrace the Paradox");
+    let top = pin_top(&mut s, &["Forest", "Island", "Gray Ogre"]);
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(declined.zone_size(0, ZoneType::Hand), 3);
+
+    select_card(&mut s, top[0]);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+    let forest = s.battlefield_permanents_named(0, "Forest")[0];
+    assert!(permanent(&s, forest).tapped);
+}
+
+#[test]
+fn stress_dream_looks_without_a_target_but_not_after_its_target_leaves() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::library,
+        play::{choose, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&["Stress Dream", "Gray Ogre", "Unsummon"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let dream = move_to_hand(&mut s, "Stress Dream");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let before = library(&s, 0);
+    let [other, selected] = before[before.len() - 2..] else {
+        unreachable!()
+    };
+    cast_card(&mut s, dream);
+
+    let mut no_target = s.clone();
+    choose(&mut no_target, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut no_target);
+    select_card(&mut no_target, selected);
+    assert_eq!(zone_of(&no_target, selected), Some(ZoneType::Hand));
+    assert_eq!(library(&no_target, 0)[0], other);
+    assert_eq!(
+        no_target.battlefield_permanents_named(1, "Gray Ogre"),
+        [ogre]
+    );
+
+    let mut hit = s.clone();
+    assert!(hit.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut hit);
+    select_card(&mut hit, selected);
+    assert!(hit.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(zone_of(&hit, selected), Some(ZoneType::Hand));
+
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(library(&s, 0), before);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+}
+
+#[test]
+fn stress_dream_and_visionarys_dance_take_the_only_library_card() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::library,
+        play::{activate_card, resolve_top},
+    };
+    for name in ["Stress Dream", "Visionary's Dance"] {
+        let mut s = response_priority_setup(&[name]);
+        let card = move_to_hand(&mut s, name);
+        limit_library(&mut s, 0, 1);
+        let last = library(&s, 0)[0];
+        if name == "Stress Dream" {
+            cast_card(&mut s, card);
+        } else {
+            activate_card(&mut s, card, 0);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, last), Some(ZoneType::Hand), "{name}");
+        assert!(library(&s, 0).is_empty());
+    }
+}
+
+#[test]
+fn visionarys_dance_casts_for_two_tokens_or_discards_for_a_private_pick() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{keywords, library},
+        play::{activate_card, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&["Visionary's Dance"]);
+    let dance = move_to_hand(&mut s, "Visionary's Dance");
+    let mut cast = s.clone();
+    cast_card(&mut cast, dance);
+    resolve_top(&mut cast);
+    let elementals = cast.battlefield_permanents_named(0, "Elemental Token");
+    assert_eq!(elementals.len(), 2);
+    for elemental in elementals {
+        let characteristics = cast.game().characteristics(elemental);
+        assert_eq!((characteristics.power, characteristics.toughness), (3, 3));
+        assert!(keywords(&cast, elemental).has(Keyword::Flying));
+    }
+
+    let top = library(&s, 0);
+    let [other, selected] = top[top.len() - 2..] else {
+        unreachable!()
+    };
+    let def = s.game().state[selected].definition_id;
+    activate_card(&mut s, dance, 0);
+    assert_eq!(zone_of(&s, dance), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    select_card(&mut s, selected);
+    assert_eq!(zone_of(&s, selected), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    assert!(!s.game().state.players[0].known_hand.contains_key(&def));
 }

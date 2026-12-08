@@ -11,10 +11,10 @@ use managym_state::{
         TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
-        CardType, CardTypes, EntryScope, InsetSpell, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticContinuous,
-        StaticScope, TapCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, EntryScope, InsetSpell, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility,
+        StaticContinuous, StaticScope, TapCost,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
@@ -28,6 +28,9 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         moment_of_reckoning(),
+        embrace_the_paradox(),
+        stress_dream(),
+        visionarys_dance(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -3852,6 +3855,96 @@ fn slumbering_trudge() -> CardDefinition {
                     right: Box::new(2.into()),
                 })),
                 condition: None,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn embrace_the_paradox() -> CardDefinition {
+    CardDefinition {
+        key: "sos.embrace_the_paradox",
+        scryfall_id: "c0cf5e0f-3668-46f2-850d-d91a538e8ead",
+        printed: PrintedCharacteristics {
+            name: "Embrace the Paradox".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Draw three cards. You may put a land card from your hand onto the battlefield tapped.".into(),
+            spell_effects: vec![
+                Effect::draw_cards(3.into()),
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Hand),
+                    CardPredicate::land(),
+                    0,
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    vec![],
+                ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn stress_dream() -> CardDefinition {
+    CardDefinition {
+        key: "sos.stress_dream",
+        scryfall_id: "1ec40a1b-51e7-4a35-966c-ab2a10f21a80",
+        printed: PrintedCharacteristics {
+            name: "Stress Dream".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Stress Dream deals 5 damage to up to one target creature. Look at the top two cards of your library. Put one of those cards into your hand and the other on the bottom of your library.".into(),
+            targeting: vec![TargetRequirement::up_to(1, TargetSpec::creature())],
+            spell_effects: vec![
+                Effect::DealDamage {
+                    amount: 5.into(),
+                    what: ObjectSelector::Target(TargetSpec::creature()),
+                    by: None,
+                },
+                Effect::look_at_top(
+                    2,
+                    CardPredicate::default(),
+                    1,
+                    1,
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    LibraryEnd::Bottom,
+                ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn visionarys_dance() -> CardDefinition {
+    CardDefinition {
+        key: "sos.visionarys_dance",
+        scryfall_id: "846a0e79-a530-429e-8f7f-4b87f1b0156e",
+        printed: PrintedCharacteristics {
+            name: "Visionary's Dance".into(),
+            mana_cost: Some(ManaCost::parse("{5}{U}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Create two 3/3 blue and red Elemental creature tokens with flying.\n{2}, Discard this card: Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.".into(),
+            spell_effects: vec![Effect::create_tokens("token.blue_red_elemental", 2)],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::source(How::Discarded)],
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(2.into())),
+                    CardPredicate::default(),
+                    1,
+                    1.into(),
+                    vec![
+                        Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                        Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
+                    ],
+                    vec![],
+                )],
+                ..Default::default()
             }],
             ..Default::default()
         },
