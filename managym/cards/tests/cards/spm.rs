@@ -3389,3 +3389,46 @@ fn angry_rabble_pings_on_a_big_cast_only() {
     settle(&mut s);
     s.assert_life(1, 19);
 }
+
+/// Whoosh! returns the target; only the kicked cast also draws a card.
+#[test]
+fn whoosh_draws_only_when_kicked() {
+    use crate::support::play::{cast, choose, choose_mode, resolve_top, settle};
+    for kicked in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Whoosh!", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Whoosh!");
+        if kicked {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            choose_mode(&mut s, 0);
+        }
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + usize::from(kicked));
+    }
+}
+
+/// Heroes' Hangout's Patrol Night gives +1/+0 and first strike.
+#[test]
+fn heroes_hangout_patrol_night_pumps_and_grants_first_strike() {
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Heroes' Hangout", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Heroes' Hangout");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.power, 3);
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::FirstStrike));
+}
