@@ -1292,6 +1292,7 @@ impl Game {
                         targets,
                         target_divisions: Vec::new(),
                         kicked: announced.kicked,
+                        sneaked: false,
                         x,
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),

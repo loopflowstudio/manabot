@@ -185,7 +185,7 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) => Some(cost.clone()),
+            PlayCost::Mana(cost) | PlayCost::Sneak(cost) => Some(cost.clone()),
             PlayCost::WaterbendManaValue => Some(self.fixed_cost.cloned().unwrap_or_else(|| {
                 ManaCost::default()
                     .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
@@ -886,7 +886,7 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None | Some(PlayKeyword::Mayhem),
+                            None | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,

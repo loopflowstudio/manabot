@@ -725,6 +725,7 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
+            sneaked: _,
             x: _,
             chosen_modes: _,
             spent,

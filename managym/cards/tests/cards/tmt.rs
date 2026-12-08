@@ -4518,3 +4518,41 @@ fn ninja_teen_level_two_pumps_and_grants_menace() {
     assert_eq!(power(&s), before + 1);
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Menace));
 }
+
+/// Ninja Teen level 3 (CR 702.190a): creature cards in your graveyard may be
+/// cast for sneak {3}{B}, returning an unblocked attacker; the creature enters
+/// tapped and attacking the returned creature's defender. At level 1 or
+/// 2 there is no offer.
+#[test]
+fn ninja_teen_level_three_grants_sneak_to_graveyard_creatures() {
+    let mut s = combat_priority_setup(&["Ninja Teen", "Gray Ogre", "Hill Giant"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let dead = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_card(&mut s, dead, ZoneType::Graveyard);
+    for index in [0, 1] {
+        s.set_player_mana_pool(0, "1BB");
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, dead), "not in the declare blockers step");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(ogre);
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, dead), "sneak {{3}}{{B}} from the graveyard");
+    cast_card(&mut s, dead);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "attacker returned");
+    let giants = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(giants.len(), 1);
+    assert!(tapped(&s, giants[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(giants[0]), defender);
+}

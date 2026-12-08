@@ -1569,11 +1569,7 @@ impl Game {
     /// Whether the spell on the stack was cast with its sneak cost, not
     /// merely a spell that has sneak (CR 702.190a).
     fn is_sneak_cast(&self, spell: ObjectId) -> bool {
-        self.spell_on_stack(spell).is_some_and(|on_stack| {
-            on_stack.kicked
-                && crate::cards::content_pack::spell_face(&self.state[spell], on_stack.profile)
-                    .is_some_and(|face| face.sneak_cost().is_some())
-        })
+        self.spell_on_stack(spell).is_some_and(|on_stack| on_stack.sneaked)
     }
 
     pub(super) fn exile_payment_objects(
@@ -1905,7 +1901,7 @@ impl Game {
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
-        if cast.kicked && card.sneak_cost().is_some() {
+        if self.is_sneak(object, cast) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
                     count: 1,

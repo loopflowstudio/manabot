@@ -21,7 +21,7 @@ use managym_state::{
     mana::{Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
-    permission::{PlayScope, PlayTerms, StaticPlay},
+    permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
@@ -4135,7 +4135,23 @@ fn ninja_teen() -> CardDefinition {
                     Modification::pump(1, 0),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
                 ],
-            )],
+            ),
+            StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                keyword: Some(PlayKeyword::Sneak),
+                ..StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::creature(),
+                        flash: true,
+                        condition: Some(Condition::SourceClassLevelAtLeast(3)),
+                        cost: PlayCost::Sneak(ManaCost::parse("{3}{B}")),
+                        ..PlayTerms::default()
+                    },
+                )
+            }))],
             activated_abilities: vec![
                 class_level_up("{1}{B}", 2),
                 class_level_up("{B}", 3),

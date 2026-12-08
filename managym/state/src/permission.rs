@@ -105,16 +105,19 @@ pub enum PlayKeyword {
     Adventure,
     Prepared,
     Mayhem,
+    /// Sneak granted to a card without it (CR 702.190a).
+    Sneak,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
         Self::Adventure,
         Self::Prepared,
         Self::Mayhem,
+        Self::Sneak,
     ];
 }
 
@@ -142,6 +145,9 @@ pub enum PlayCost {
     OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
+    /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
+    /// attacker returned, in place of its mana cost.
+    Sneak(ManaCost),
     /// Generic mana equal to mana value, fixed when the grant is created.
     WaterbendManaValue,
     /// Read from the printing occupying a face-down foretell slot.

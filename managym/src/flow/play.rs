@@ -45,7 +45,7 @@ use crate::{
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
-        permission::{LeaveStack, PlayCost, PlayFace, PlayLimit, PlayScope, PlayTerms},
+        permission::{LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms},
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,
@@ -114,7 +114,8 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 }
 
 impl SpellTargeting {
-    fn write_choices_to(self, spell: &mut SpellOnStack) {
+    fn write_choices_to(self, spell: &mut SpellOnStack, sneaked: bool) {
+        spell.sneaked = sneaked;
         spell.x = self.cast.x;
         spell.kicked = self.cast.kicked;
         spell.chosen_modes = self.chosen_modes;
@@ -369,7 +370,21 @@ impl Game {
         {
             cast.kicked = true;
         }
+        // A granted sneak is its own alternative cost, always paid with it.
+        if permission.is_some_and(|p| p.keyword == Some(PlayKeyword::Sneak)) {
+            cast.kicked = true;
+        }
         cast
+    }
+
+    /// Whether this cast pays sneak (CR 702.190a): the card's own, chosen
+    /// through `kicked`, or one a permission grants.
+    pub(crate) fn is_sneak(&self, object: ObjectId, cast: CastChoices) -> bool {
+        cast.kicked
+            && (cast.spell(&self.state[object]).sneak_cost().is_some()
+                || self
+                    .cast_play_permission(object, cast)
+                    .is_some_and(|p| p.keyword == Some(PlayKeyword::Sneak)))
     }
 
     /// CR 702.190a: during the caster's own declare blockers step they control
@@ -616,6 +631,8 @@ impl Game {
             (Asker::SourceNotKept, player)
         };
         (!permission.terms.own_turn_only || self.active_player() == player)
+            // CR 702.190a: a granted sneak needs its timing and a creature to return.
+            && (permission.keyword != Some(PlayKeyword::Sneak) || self.can_sneak(player))
             && self.play_terms_permit_face(object, profile, face, &permission.terms, asker)
             && permission
                 .terms
@@ -2416,7 +2433,8 @@ impl Game {
             cast,
             ..
         } = targeting;
-        targeting.write_choices_to(self.announced_spell_mut(object)?);
+        let sneaked = self.is_sneak(object, cast);
+        targeting.write_choices_to(self.announced_spell_mut(object)?, sneaked);
         self.begin_payment(player, Operation::Spell { object, cast })
     }
 
@@ -2526,8 +2544,9 @@ impl Game {
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
             _ => return Ok(()),
         };
+        let sneaked = self.is_sneak(targeting.object, targeting.cast);
         let spell = self.announced_spell_mut(targeting.object)?;
-        targeting.write_choices_to(spell);
+        targeting.write_choices_to(spell, sneaked);
         Ok(())
     }
 
