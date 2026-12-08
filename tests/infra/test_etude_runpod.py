@@ -113,7 +113,7 @@ def test_missing_credentials_raise_without_calling_ssh() -> None:
         etude_runpod.wrap_controller_command(ssh_cmd, b"{}", {"R2_ACCOUNT_ID": "a"})
 
 
-def test_main_reexecs_under_nested_doppler_when_credentials_missing(
+def test_main_reexecs_under_doppler_when_credentials_missing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     for key in (*etude_runpod.CREDENTIAL_KEYS, etude_runpod._DOPPLER_GUARD):
@@ -135,22 +135,8 @@ def test_main_reexecs_under_nested_doppler_when_credentials_missing(
     file, argv, guard = recorded[0]
     assert file == "doppler"
     assert guard == "1"
-    assert argv[:14] == [
-        "doppler",
-        "run",
-        "-p",
-        "manabot",
-        "-c",
-        "prd",
-        "--",
-        "doppler",
-        "run",
-        "-p",
-        "etude",
-        "-c",
-        "prd",
-        "--preserve-env=R2_ACCOUNT_ID,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY",
-    ]
+    assert argv[:7] == ["doppler", "run", "-p", "manabot", "-c", "prd", "--"]
+    assert "etude" not in argv[:7]
     assert argv[-3:] == ["launch", "experiments/foo.py", "--quote"]
 
 

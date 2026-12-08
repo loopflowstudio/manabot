@@ -102,7 +102,7 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "ControllerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -621,7 +621,7 @@ impl TargetAudit {
                     self.modification_grants(modification, &format!("{path}/modifications/{i}"));
                 }
             }
-            StaticAbility::ControllerHas { modification, .. } => {
+            StaticAbility::PlayerHas { modification, .. } => {
                 self.modification_grants(modification, path)
             }
             _ => {}

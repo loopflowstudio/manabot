@@ -22,7 +22,7 @@ use managym::{
             Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
             TriggerCondition, TriggerSubject,
         },
-        card::{BlockRestriction, CardType, StaticAbility},
+        card::{BlockRestriction, CardType, Restriction, StaticAbility},
         effect::Modification,
         game_object::PlayerId,
         permanent::CounterKind,
@@ -563,7 +563,11 @@ fn cant_be_blocked_this_turn_blocks_all_blocks() {
         .as_mut()
         .unwrap()
         .summoning_sick = false;
-    until_end_of_turn(&mut s, attacker, Modification::CantBeBlocked);
+    until_end_of_turn(
+        &mut s,
+        attacker,
+        Modification::Restriction(Restriction::CantBeBlocked),
+    );
     s.force_permanent_on_battlefield(1, "Gray Ogre");
 
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

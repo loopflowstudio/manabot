@@ -5,8 +5,8 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType,
-    CardTypes, Keyword, Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
-    StaticScope,
+    CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction, SacrificeCost,
+    StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
@@ -70,7 +70,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
                     },
                     Effect::ApplyContinuous {
                         affected: ObjectSelector::Target(target),
-                        modification: Modification::CantActivateAbilities,
+                        modification: Modification::Restriction(Restriction::CantActivateAbilities),
                         duration: EffectDuration::EndOfTurn,
                     },
                 ]),

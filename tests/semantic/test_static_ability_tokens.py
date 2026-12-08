@@ -31,7 +31,7 @@ VARIANTS = [
     ("Allies at Last", "CostChange::Reduce"),
     ("Kíli the Resourceful", "CostChange::Alternative"),
     ("Kíli the Resourceful", "TurnCount::EquipActivations"),
-    ("Proft's Eidetic Memory", "StaticAbility::ControllerHas"),
+    ("Proft's Eidetic Memory", "StaticAbility::PlayerHas"),
     ("Proft's Eidetic Memory", "MaxHandSize::Unlimited"),
     ("Necrodominance", "MaxHandSize::Set"),
     ("First-Time Flyer", "StaticAbility::Continuous"),

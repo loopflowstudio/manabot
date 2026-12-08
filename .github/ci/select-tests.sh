@@ -28,7 +28,7 @@ select_path() {
         select_jobs python_unit ;;
       managym/cards/tests/cards/check_scryfall.py|managym/tests/fixtures/scryfall_exceptions.json|scripts/refresh_card_fixture.py)
         select_jobs python_unit ;;
-      managym/tests/fixtures/scryfall_cards.json) select_jobs rust python_unit semantic_conformance ;;
+      managym/tests/fixtures/scryfall_cards/*.jsonl) select_jobs rust python_unit semantic_conformance ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;
@@ -36,7 +36,8 @@ select_path() {
         select_jobs academy_integration protocol_v1 frontend ;;
       managym/academy/card_faces.py) select_jobs python_unit academy_integration protocol_v1 ;;
       managym/academy/*) select_jobs academy_integration protocol_v1 ;;
-      managym/cards/src/oracle_ids.tsv|managym/tests/fixtures/oracle_rulings.jsonl|managym/tests/fixtures/oracle_rulings_none.txt) select_jobs rust ;;
+      managym/cards/src/printings/*) select_jobs rust integration ;;
+      managym/tests/fixtures/oracle_rulings/*|managym/tests/fixtures/mechanic_rulings/*) select_jobs rust ;;
       content/*|conformance/*|manabot/managym/*|managym/src/*|managym/state/src/*|managym/cards/src/*|managym/cards/sets/*|managym/cards/shared/*|managym/cards/tokens/*|managym/*.py|managym/*.pyi)
         all ;;
       tests/semantic/fixtures/elemental/*) select_jobs academy_integration ;;

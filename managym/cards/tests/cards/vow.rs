@@ -23,6 +23,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::TriggerProgram;
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
@@ -37,7 +38,7 @@ use managym::{
         },
         card::{
             CardType, EntryCopyScope, EntryScope, Keyword, Keywords, ReplacementEffect,
-            SpellProfile, StaticAbility, StaticScope,
+            Restriction, SpellProfile, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
@@ -570,7 +571,16 @@ fn ill_tempered_loner_does_not_trigger_on_prevented_damage() {
     let loner = s.force_permanent_on_battlefield(0, "Ill-Tempered Loner");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     clear_summoning_sickness(&mut s, loner);
-    until_end_of_turn(&mut s, loner, Modification::PreventCombatDamage);
+    until_end_of_turn(
+        &mut s,
+        loner,
+        Modification::replacement(ReplacementEffect::ModifyDamage {
+            source: DamageSource::any(),
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::PreventAll,
+        }),
+    );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, loner);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -629,7 +639,7 @@ fn ballista_wielder_keeps_a_damaged_creature_from_blocking() {
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 1);
-    assert!(s.game().cant_block(giant));
+    assert_eq!(cant_block_sources(&s, giant), [None]);
 
     activate(&mut s, ballista, 0);
     assert_eq!(settle_counting_opponent_targets(&mut s), 1);
@@ -652,7 +662,7 @@ fn ballista_faces_keep_their_own_blocking_effects() {
     assert_eq!(name(&s, ballista), "Ballista Wielder");
     settle(&mut s);
     assert_eq!(permanent(&s, giant).damage, 1);
-    assert!(!s.game().cant_block(giant));
+    assert!(cant_block_sources(&s, giant).is_empty());
 
     activate(&mut s, ballista, 0);
     assert!(s.choose_target(Target::Permanent(giant)));
@@ -849,7 +859,11 @@ fn kessig_wolfrider_exiles_the_clone_it_sacrificed_for_mana() {
         .unwrap();
     clear_summoning_sickness(&mut two_treasures, token);
     let mut redirected = two_treasures.clone();
-    until_end_of_turn(&mut redirected, clone, Modification::ExileIfWouldDie);
+    until_end_of_turn(
+        &mut redirected,
+        clone,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+    );
     redirected.game_mut().scenario_refresh_priority().unwrap();
     assert!(
         !can_activate(&redirected, wolfrider),
@@ -2001,7 +2015,10 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
                 what: ObjectSelector::ClauseTarget(1),
                 by: Some(ObjectSelector::ClauseTarget(0)),
             },
-            Effect::until_end_of_turn(ObjectSelector::DamagedThisWay, Modification::CantBlock),
+            Effect::until_end_of_turn(
+                ObjectSelector::DamagedThisWay,
+                Modification::Restriction(Restriction::CantBlock),
+            ),
         ],
     );
     s.set_player_mana_pool(0, "RRR");
@@ -2012,7 +2029,7 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
     move_card(&mut s, giant_card, ZoneType::Hand);
     resolve_top(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-    assert!(!s.game().cant_block(ogre));
+    assert!(cant_block_sources(&s, ogre).is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -2198,7 +2215,7 @@ fn anarchist_damage_feeds_howlpack_avenger_and_ballista_wielder_clears_a_blocker
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
-    assert!(s.game().cant_block(ogre));
+    assert_eq!(cant_block_sources(&s, ogre), [None]);
     s.assert_life(1, 16);
 }
 
@@ -5421,7 +5438,7 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     sacrifice_blood(&mut s, first);
     settle_targeting(&mut s, Target::Permanent(ogre));
     s.assert_life(0, 21);
-    assert!(s.game().cant_block(ogre));
+    assert_eq!(cant_block_sources(&s, ogre), [None]);
 
     s.set_player_mana_pool(0, "CC");
     let second = card_of(&s, second);
@@ -5435,7 +5452,7 @@ fn gluttonous_guest_gains_per_blood_and_blood_hypnotist_once_a_turn() {
     settle(&mut s);
     s.assert_life(0, 24);
     s.assert_life(1, 18);
-    assert!(!s.game().cant_block(giant));
+    assert!(cant_block_sources(&s, giant).is_empty());
 }
 
 #[test]
@@ -8077,6 +8094,7 @@ fn militia_rallier_never_attacks_alone() {
             vec![managym::experience::RestrictionView {
                 kind: managym::experience::PermanentRestriction::CantAttackAlone,
                 source: None,
+                amount: None,
             }]
         );
     }
@@ -8895,7 +8913,11 @@ fn blood_hypnotist_cant_block_and_reports_itself_once() {
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert_eq!(cant_block_sources(&s, hypnotist), [None]);
-    until_end_of_turn(&mut s, hypnotist, Modification::CantBlock);
+    until_end_of_turn(
+        &mut s,
+        hypnotist,
+        Modification::Restriction(Restriction::CantBlock),
+    );
     assert_eq!(cant_block_sources(&s, hypnotist), [None]);
     assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }

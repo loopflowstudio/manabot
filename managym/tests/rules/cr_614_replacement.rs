@@ -748,7 +748,7 @@ fn resolve_damage_with_death_replacement(s: &mut Scenario) {
         Effect::deal_damage(3, ObjectSelector::each(ObjectClause::creature())),
         Effect::until_end_of_turn(
             ObjectSelector::DamagedThisWay,
-            Modification::ExileIfWouldDie,
+            Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         ),
     ];
     cast_card(s, spell);

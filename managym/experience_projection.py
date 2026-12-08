@@ -191,6 +191,7 @@ def _serialize_permanent(
             for field in (
                 "transforms",
                 "exhausted_abilities",
+                "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
             )
@@ -310,6 +311,7 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
     for effect in effects:
         values: dict[str, Any] = {
             "modification": effect.modification,
+            "description": effect.description,
             "power": effect.power,
             "toughness": effect.toughness,
             "amount": effect.amount,
@@ -619,12 +621,9 @@ def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
         data["decision_context"] = context
     names = definition_names(env)
     data["stack_objects"] = stack_entries(env, observation, names)
-    # The manifest covers both decklists, so a closed opponent narrows it.
-    visible = (
-        names.keys()
-        if observation.opponent.main_counts is not None
-        else _definitions_known_to_viewer(observation)
-    )
+    visible = _definitions_known_to_viewer(observation)
+    visible.update(observation.opponent.main_counts or {})
+    visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")

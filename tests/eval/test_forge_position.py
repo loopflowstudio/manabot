@@ -37,7 +37,7 @@ def test_captured_forge_positions_publish_playable_native_decisions() -> None:
         "stack": ActionSpaceEnum.PRIORITY,
     }
     for name, capture in captures.items():
-        env, ids = _build_external_position(json.dumps(capture), setup, seed=42)
+        env, ids, _ = _build_external_position(json.dumps(capture), setup, seed=42)
         observation = env.decision_observation()
         assert observation.validate()
         assert observation.decklists_closed
@@ -68,7 +68,7 @@ def test_native_control_projects_the_same_opening_choice() -> None:
     deck = {card.name: card.count for card in smoke_fdn_deck()}
     live = Env(seed=21, skip_trivial=False)
     expected, _ = live.reset([PlayerConfig("A", deck), PlayerConfig("B", deck)])
-    rebuilt, _ = _build_external_position(live, seed=3)
+    rebuilt, _, _ = _build_external_position(live, seed=3)
     actual = rebuilt.decision_observation()
     assert [card.registry_key for card in actual.agent_cards] == [
         card.registry_key for card in expected.agent_cards

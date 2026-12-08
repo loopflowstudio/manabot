@@ -3,12 +3,12 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, AttackedKind, CastFrom,
+        Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, AttackedKind, CastFrom,
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, Effect, EffectValue,
-        EntryCounters, Except, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
-        TurnStep, WhenKicked, Whose,
+        EntryCounters, Except, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, SpellTargetFilter,
+        SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerProgram, TriggerSubject, TurnCount, TurnStep, WhenKicked, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -18,8 +18,8 @@ use managym_state::{
         StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
-    effect::{CopyException, EffectDuration, Modification},
-    mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
+    mana::{Color, Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay},
@@ -30,6 +30,22 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ironheart_clever_champion(),
+        the_masters_of_evil(),
+        absorbing_man(),
+        taskmaster_mercenary_mimic(),
+        secret_invasion(),
+        super_soldier_serum(),
+        the_wondrous_wasp(),
+        thunderbolts_conspiracy(),
+        iron_man_armor(),
+        thor_god_of_thunder(),
+        the_super_hero_civil_war(),
+        the_mighty_thor_jane_foster(),
+        shuri_wakandan_inventor(),
+        ultron_artificial_malevolence(),
+        wiccan_rising_magician(),
+        iron_fist_living_weapon(),
+        ms_marvel_kamala_khan(),
         quicksilver_brash_blur(),
         monica_rambeau(),
         construct_a_cosmic_cube(),
@@ -65,6 +81,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         hour_of_defeat(),
         arc_reactor(),
         avengers_under_siege(),
+        armor_wars(),
+        world_war_hulk(),
+        wakandan_drone_flock(),
+        the_kingpin_of_crime(),
+        speed_young_avenger(),
+        storm_windrider(),
+        speedball_new_warrior(),
+        namor_the_sub_mariner(),
+        the_astonishing_ant_man(),
+        spider_man_to_the_rescue(),
+        baron_helmut_zemo(),
+        training_regimen(),
+        vision_of_love(),
+        undercover_skrull(),
+        white_widow_free_agent(),
+        vision_quest(),
+        winter_soldier_icy_assassin(),
+        the_ten_rings(),
         invisible_woman_sue_storm(),
         rewrite_history(),
         robot_domination(),
@@ -1325,9 +1359,9 @@ fn hero_mdfcs() -> Vec<CardDefinition> {
 
 /// "During your turn, your opponents can't cast spells."
 fn opponents_cant_cast_on_your_turn() -> StaticAbility {
-    StaticAbility::CantCast {
+    StaticAbility::PlayerHas {
         who: Actor::Opponent,
-        spells: CardPredicate::default(),
+        modification: Box::new(Modification::CantCast(Box::default())),
         condition: Some(Condition::YourTurn),
     }
 }
@@ -2212,7 +2246,8 @@ fn captain_america() -> CardDefinition {
                 condition: None,
             }],
             statics: vec![
-                StaticAbility::ControllerHas {
+                StaticAbility::PlayerHas {
+                    who: Actor::You,
                     modification: Box::new(Modification::Hexproof),
                     condition: Some(shielded()),
                 },
@@ -3297,8 +3332,7 @@ fn madame_hydra() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::subtype("Villain"),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3451,7 +3485,7 @@ fn pym_particles() -> CardDefinition {
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::Target(creature),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                     Effect::draw_cards(1.into()),
                 ],
@@ -3488,8 +3522,7 @@ fn quake_agent_of_shield() -> CardDefinition {
                     who: Actor::You,
                     predicate: CardPredicate::noncreature(),
                     nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                },
+                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -3879,6 +3912,134 @@ fn yellowjacket_heartless_marauder() -> CardDefinition {
     )
 }
 
+fn armor_wars() -> CardDefinition {
+    let artifacts = || CardPredicate::card_type(CardType::Artifact);
+    let opponent = TargetSpec::opponent();
+    CardDefinition {
+        key: "msh.armor_wars",
+        scryfall_id: "11a13397-1d31-4257-87c2-a757a751c601",
+        printed: PrintedCharacteristics {
+            name: "Armor Wars".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::choose_one(vec![
+                        vec![
+                            Effect::draw_cards(
+                                ObjectSelector::each_you_control(artifacts()).count(),
+                            ),
+                            // "If you do": a draw of zero cards gives opponents nothing.
+                            Effect::If {
+                                condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                                then: vec![Effect::DrawCards {
+                                    who: PlayerSelector::EachOpponent,
+                                    count: 1.into(),
+                                }],
+                                otherwise: vec![],
+                            },
+                        ],
+                        vec![],
+                    ])],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
+                            CostSubject::spells(artifacts()),
+                            1,
+                        ))),
+                    )],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![on_target(
+                        opponent.clone(),
+                        vec![Effect::DealDamageToPlayer {
+                            player: PlayerSelector::Target(Box::new(opponent)),
+                            amount: EffectValue::Property {
+                                of: Box::new(ObjectSelector::each_you_control(artifacts())),
+                                property: ObjectProperty::ManaValue,
+                                aggregate: Aggregate::Max,
+                            },
+                            by: Some(ObjectSelector::This),
+                        }],
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} You may draw a card for each artifact you control. If you do, each opponent draws a card.\nII \u{2014} Artifact spells you cast this turn cost {1} less to cast.\nIII \u{2014} This Saga deals X damage to target opponent, where X is the greatest mana value among artifacts you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn world_war_hulk() -> CardDefinition {
+    let red_or_green_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        colors_any: vec![Color::Red, Color::Green],
+        ..Default::default()
+    };
+    let mine = || TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.world_war_hulk",
+        scryfall_id: "51524f8a-030c-4522-bfc0-d55c2c7c9326",
+        printed: PrintedCharacteristics {
+            name: "World War Hulk".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::NextSpellFree(Box::new(red_or_green_creature)),
+                    )],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![on_target(
+                        mine(),
+                        vec![Effect::put_counters(
+                            ObjectSelector::Target(mine()),
+                            CounterKind::PlusOnePlusOne,
+                            3,
+                        )],
+                    )],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![on_target(
+                        mine(),
+                        vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::Target(mine()),
+                                Modification::ModifyPt {
+                                    power: ObjectSelector::Target(mine())
+                                        .property(ObjectProperty::Power, Aggregate::Sum),
+                                    toughness: ObjectSelector::Target(mine())
+                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                                },
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::Target(mine()),
+                                Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                            ),
+                        ],
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} The next red or green creature spell you cast this turn can be cast without paying its mana cost.\nII \u{2014} Put three +1/+1 counters on target creature you control.\nIII \u{2014} Choose target creature you control. Until end of turn, double its power and toughness and it gains trample.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 fn avengers_under_siege() -> CardDefinition {
     let villains = || CardPredicate::subtype("Villain");
     let non_villain_creatures = CardPredicate {
@@ -4189,7 +4350,7 @@ fn spider_woman_secret_agent() -> CardDefinition {
                         Effect::tap(ObjectSelector::Target(TargetSpec::creature_opponent_controls())),
                         Effect::ApplyContinuous {
                             affected: ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
-                            modification: Modification::CantBecomeUntapped,
+                            modification: Modification::Restriction(Restriction::CantBecomeUntapped),
                             duration: EffectDuration::WhileYouControlSource,
                         },
                     ],
@@ -5080,6 +5241,10 @@ fn events_cards() -> Vec<CardDefinition> {
         beast_erudite_aerialist(),
         justice_vance_astrovik(),
         kid_loki(),
+        black_widow_super_spy(),
+        klaw_sonic_subjugator(),
+        worlds_within_worlds(),
+        cloak_and_dagger_entwined(),
         loki_god_of_mischief(),
         the_vision(),
         cosmic_cube(),
@@ -5091,6 +5256,7 @@ fn events_cards() -> Vec<CardDefinition> {
         the_ruinous_wrecking_crew(),
         heroic_feast(),
         red_guardian_super_soldier(),
+        elektra_daughter_of_the_hand(),
         captain_america_living_legend(),
         avengers_assemble(),
         iron_man_master_of_machines(),
@@ -5131,6 +5297,7 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             player: None,
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
+        cast_from: None,
     }
 }
 
@@ -5536,6 +5703,196 @@ fn beast_erudite_aerialist() -> CardDefinition {
     )
 }
 
+fn black_widow_super_spy() -> CardDefinition {
+    let nonland = CardPredicate::nonland();
+    legendary_creature(
+        "msh.black_widow_super_spy",
+        "63ce0909-7d7d-410d-ab6c-c87fa3e23877",
+        "Black Widow, Super Spy",
+        "{1}{B}",
+        &["Human", "Spy", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                program: vec![Effect::ExileUntil {
+                    player: PlayerSelector::TriggeringPlayer,
+                    predicate: nonland,
+                    effects: vec![
+                        Effect::Remember {
+                            what: ObjectSelector::Selected,
+                        },
+                        Effect::SelectCards {
+                            from: ObjectSelector::This,
+                            predicate: CardPredicate::default(),
+                            max_mana_value: None,
+                            min: 1,
+                            max: 1.into(),
+                            may: true,
+                            distinct_names: false,
+                            random: false,
+                            effects: vec![plus_one(ObjectSelector::Selected)],
+                            if_declined: vec![Effect::GrantPlay {
+                                what: ObjectSelector::Remembered,
+                                until: PlayDuration::ThisTurn,
+                                terms: Box::new(PlayTerms {
+                                    spending: Some(ManaSpending::AnyType),
+                                    ..PlayTerms::default()
+                                }),
+                            }],
+                        },
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Menace\nWhenever Black Widow deals combat damage to a player, that player exiles cards from the top of their library until they exile a nonland card. You may put a +1/+1 counter on Black Widow. If you don't, you may cast the exiled nonland card until end of turn and mana of any type can be spent to cast that spell.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn klaw_sonic_subjugator() -> CardDefinition {
+    // The target player picks the cards to reveal from their own hand, so the
+    // rest stay hidden; `min == max` makes the count exact (or the whole hand).
+    let reveal = EffectValue::from(1).plus(
+        ObjectSelector::Zone(ZoneType::Graveyard)
+            .matching(CardPredicate::creature())
+            .count(),
+    );
+    legendary_creature(
+        "msh.klaw_sonic_subjugator",
+        "c79a86f8-24e9-49a2-8b1c-72a72fed1985",
+        "Klaw, Sonic Subjugator",
+        "{2}{B}",
+        &["Human", "Rogue", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::EachPlayerChooses {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                own: true,
+                starting_with_you: false,
+                chooser: Some(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+                per_chooser: false,
+                min: reveal.clone(),
+                max: Some(reveal),
+                max_total_power: None,
+                effects: vec![
+                    Effect::Reveal {
+                        what: ObjectSelector::Selected,
+                    },
+                    Effect::select_cards(
+                        ObjectSelector::Selected,
+                        CardPredicate::default(),
+                        1,
+                        1.into(),
+                        vec![Effect::Discard {
+                            what: ObjectSelector::Selected,
+                            count: 1.into(),
+                        }],
+                        Vec::new(),
+                    ),
+                ],
+            }])],
+            text_box: "Sonic Attack \u{2014} When Klaw enters, target player reveals a number of cards from their hand equal to one plus the number of creature cards in your graveyard. You choose one of them. That player discards that card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cloak_and_dagger_entwined() -> CardDefinition {
+    let their_hand = || ObjectSelector::ClausePlayersZone {
+        clause: 0,
+        zone: ZoneType::Hand,
+    };
+    legendary_creature(
+        "msh.cloak_and_dagger_entwined",
+        "fa01d35f-1064-4a7c-9475-4504566df850",
+        "Cloak and Dagger, Entwined",
+        "{1}{W}{B}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink]),
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
+                    effects: Vec::new(),
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        relation: Some(TargetRelation::SameControllerAs(0)),
+                        ..TargetRequirement::up_to(1, TargetSpec::creature())
+                    },
+                    effects: Vec::new(),
+                },
+                Effect::Reveal { what: their_hand() },
+                Effect::SelectCards {
+                    from: ObjectSelector::Union(vec![
+                        their_hand().matching(CardPredicate::nonland()),
+                        ObjectSelector::ClauseTarget(1),
+                    ]),
+                    predicate: CardPredicate::default(),
+                    min: 0,
+                    max: 1.into(),
+                    effects: vec![Effect::exile_linked(
+                        ObjectSelector::Selected,
+                        LinkedExile::UntilSourceLeaves,
+                    )],
+                    if_declined: Vec::new(),
+                    may: true,
+                    distinct_names: false,
+                    random: false,
+                    max_mana_value: None,
+                },
+            ])],
+            text_box: "Deathtouch, lifelink\nWhen Cloak and Dagger enter, choose target opponent and up to one target creature they control. They reveal their hand. You may exile a nonland card from their hand or the chosen creature until Cloak and Dagger leave the battlefield.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn worlds_within_worlds() -> CardDefinition {
+    CardDefinition {
+        key: "msh.worlds_within_worlds",
+        scryfall_id: "4765e39c-cbf2-4605-9bf1-3baad7d92cfb",
+        printed: PrintedCharacteristics {
+            name: "Worlds Within Worlds".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{U}")),
+            types: sorcery(),
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::each(ObjectClause::permanent(
+                    CardPredicate::creature(),
+                ))),
+                Effect::Remember {
+                    what: ObjectSelector::Moved,
+                },
+                Effect::EachPlayerChooses {
+                    from: ObjectSelector::Zone(ZoneType::Hand).matching(CardPredicate::creature()),
+                    own: true,
+                    starting_with_you: false,
+                    chooser: None,
+                    per_chooser: false,
+                    min: 0.into(),
+                    max: None,
+                    max_total_power: None,
+                    effects: vec![Effect::return_to_owner(ObjectSelector::Selected, false, None)],
+                },
+                Effect::return_to_hand(ObjectSelector::Remembered),
+                Effect::exile(ObjectSelector::This),
+            ],
+            text_box: "Exile all creatures. Each player may put any number of creature cards from their hand onto the battlefield. Then put all cards exiled this way into their owners' hands. Exile Worlds Within Worlds.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 fn kid_loki() -> CardDefinition {
     legendary_creature(
         "msh.kid_loki",
@@ -5728,7 +6085,7 @@ fn hawkeye_master_marksman() -> CardDefinition {
                                     creature.clone(),
                                     vec![Effect::until_end_of_turn(
                                         ObjectSelector::Target(creature),
-                                        Modification::CantBlock,
+                                        Modification::Restriction(Restriction::CantBlock),
                                     )],
                                 )],
                                 vec![on_target(
@@ -5962,6 +6319,30 @@ fn red_guardian_super_soldier() -> CardDefinition {
                 vec![Effect::destroy(ObjectSelector::Target(target))],
             )])],
             text_box: "Flash\nWhen Red Guardian enters, destroy target creature an opponent controls that dealt damage this turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn elektra_daughter_of_the_hand() -> CardDefinition {
+    let target = TargetSpec::permanent_opponent_controls(CardPredicate {
+        max_power: Some(3),
+        ..CardPredicate::creature()
+    });
+    legendary_creature(
+        "msh.elektra_daughter_of_the_hand",
+        "0c58b938-f856-4828-9d75-2e4db4547df7",
+        "Elektra, Daughter of the Hand",
+        "{2}{B}{B}",
+        &["Human", "Ninja", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{1}{B}{B}"))],
+            abilities: vec![Ability::enters(vec![on_target(
+                target.clone(),
+                vec![Effect::destroy(ObjectSelector::Target(target))],
+            )])],
+            text_box: "Sneak {1}{B}{B} (You may cast this spell for {1}{B}{B} if you also return an unblocked attacker you control to hand during the declare blockers step. She enters tapped and attacking.)\nWhen Elektra enters, destroy target creature an opponent controls with power 3 or less.".into(),
             ..Default::default()
         },
     )
@@ -7074,8 +7455,7 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer,
-                },
+                    owner: Actor::AnyPlayer, cast_from: None, },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -7539,6 +7919,1402 @@ fn moonstone_harsh_mistress() -> CardDefinition {
                 .into(),
             }],
             text_box: "Flying\nWhenever you discard a card, you may exile that card from your graveyard. If you do, until the end of your next turn, you may play that card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn wakandan_drone_flock() -> CardDefinition {
+    CardDefinition {
+        key: "msh.wakandan_drone_flock",
+        scryfall_id: "4b12dc1f-2218-4c71-aafa-ea6a26eeb0aa",
+        printed: PrintedCharacteristics {
+            name: "Wakandan Drone Flock".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::Scry { count: 2 }])],
+            text_box: "Flying\nWhen this creature enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn training_regimen() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "msh.training_regimen",
+        scryfall_id: "a27aee6d-1fc3-4307-bb16-b964d723fe2f",
+        printed: PrintedCharacteristics {
+            name: "Training Regimen".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    card_type: Some(CardType::Creature),
+                    with_counter: Some(CounterKind::PlusOnePlusOne),
+                    ..Default::default()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Trample]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![on_target(
+                    mine(),
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(mine()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                )]
+                .into(),
+            }],
+            text_box: "Creatures you control with +1/+1 counters on them have trample.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vision_of_love() -> CardDefinition {
+    instant_spell(
+        "msh.vision_of_love",
+        "5604cee1-a2ea-48ed-88f4-6878bd053fc8",
+        "Vision of Love",
+        "{1}{R}",
+        "You may sacrifice an artifact or discard a card. If you do, draw two cards.",
+        vec![Effect::OptionalPayment {
+            cost: PaymentCost::AnyOf(vec![
+                PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Artifact),
+                        ..Default::default()
+                    },
+                    another: false,
+                    attached_to_source: false,
+                }),
+                PaymentCost::Discard,
+            ]),
+            if_paid: vec![Effect::draw_cards(2.into())],
+            if_declined: Vec::new(),
+        }],
+    )
+}
+
+fn undercover_skrull() -> CardDefinition {
+    creature_card(
+        "msh.undercover_skrull",
+        "90b9a3c0-3fd6-403e-9d6c-201342fea0ad",
+        "Undercover Skrull",
+        "{1}{G}",
+        &["Skrull", "Shapeshifter", "Villain"],
+        (1, 1),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::Zone(ZoneType::Graveyard)
+                        .matching(CardPredicate::creature())
+                        .count(),
+                    2,
+                )),
+                vec![
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(2),
+                        toughness: EffectValue::Fixed(2),
+                    },
+                    Modification::AllCreatureTypes,
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::one_mana_of_any_color(None)],
+                ..Default::default()
+            }],
+            text_box: "As long as there are two or more creature cards in your graveyard, this creature gets +2/+2 and is all creature types.\n{T}: Add one mana of any color.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn white_widow_free_agent() -> CardDefinition {
+    let creatures = TargetSpec::creature();
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    legendary_creature(
+        "msh.white_widow_free_agent",
+        "57da765f-7d87-42ac-9eb0-a49c296fbbf8",
+        "White Widow, Free Agent",
+        "{3}{W}",
+        &["Human", "Hero", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(2, creatures.clone()),
+                        effects: vec![Effect::put_counters(
+                            ObjectSelector::Targets(creatures),
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                    }],
+                    vec![on_target(
+                        card.clone(),
+                        vec![Effect::return_to_hand(ObjectSelector::Target(card))],
+                    )],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "When White Widow enters, choose one —\n• Put a +1/+1 counter on each of up to two target creatures.\n• Return target artifact or enchantment card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vision_quest() -> CardDefinition {
+    let artifact_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        card_types_any: vec![CardType::Artifact],
+        ..Default::default()
+    };
+    let put = || {
+        vec![
+            Effect::Move {
+                unrevealed: false,
+                face_down: false,
+                what: ObjectSelector::Selected,
+                to: ZoneType::Battlefield,
+                tapped: false,
+                transformed: false,
+                attacking: false,
+                under: None,
+                with_counter: Some(EntryCounters {
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: EffectValue::X,
+                }),
+                entry_modifications: Vec::new(),
+                linked: None,
+                attach_to: None,
+                library_end: None,
+            },
+            Effect::If {
+                condition: Condition::at_least(EffectValue::X, 4),
+                then: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Moved,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                )],
+                otherwise: Vec::new(),
+            },
+        ]
+    };
+    let search = |from, min, effects, if_declined| Effect::SelectCards {
+        from,
+        predicate: artifact_creature.clone(),
+        max_mana_value: Some(Box::new(EffectValue::X)),
+        min,
+        max: 1.into(),
+        may: false,
+        distinct_names: false,
+        random: false,
+        effects,
+        if_declined,
+    };
+    let graveyard = |min| {
+        search(
+            ObjectSelector::Zone(ZoneType::Graveyard),
+            min,
+            put(),
+            Vec::new(),
+        )
+    };
+    // CR 701.23b: a library search may find nothing and then the graveyard is
+    // searched; only a library search shuffles.
+    let library_then_graveyard = search(
+        ObjectSelector::Zone(ZoneType::Library),
+        0,
+        [put(), vec![Effect::ShuffleLibrary]].concat(),
+        vec![graveyard(0), Effect::ShuffleLibrary],
+    );
+    CardDefinition {
+        key: "msh.vision_quest",
+        scryfall_id: "271ee6c8-164b-4d6a-a7c0-3aa8dea10b7d",
+        printed: PrintedCharacteristics {
+            name: "Vision Quest".into(),
+            mana_cost: Some(ManaCost::parse("{X}{U}{R}")),
+            types: sorcery(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![graveyard(1)],
+                vec![library_then_graveyard],
+            ])],
+            text_box: "Search your library and/or graveyard for an artifact creature card with mana value X or less and put it onto the battlefield with X additional +1/+1 counters on it. If X is 4 or greater, it gains haste until end of turn. If you search your library this way, shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn winter_soldier_icy_assassin() -> CardDefinition {
+    let equipment = CardPredicate::subtype("Equipment");
+    legendary_creature(
+        "msh.winter_soldier_icy_assassin",
+        "ebf71ffc-6e3e-4ca0-a84a-3c1ebd2b64b1",
+        "Winter Soldier, Icy Assassin",
+        "{W}{B}",
+        &["Human", "Assassin", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Menace]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: EffectValue::Arithmetic {
+                        op: ArithmeticOp::Mul,
+                        left: Box::new(
+                            ObjectSelector::AttachedTo(Box::new(ObjectSelector::This))
+                                .matching(equipment.clone())
+                                .count(),
+                        ),
+                        right: Box::new(2.into()),
+                    },
+                    toughness: 0.into(),
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{W}{B}"),
+                effects: vec![
+                    Effect::Move {
+                        unrevealed: false,
+                        face_down: false,
+                        what: ObjectSelector::This,
+                        to: ZoneType::Battlefield,
+                        tapped: false,
+                        transformed: false,
+                        attacking: false,
+                        under: None,
+                        with_counter: Some(CounterKind::Finality.into()),
+                        entry_modifications: Vec::new(),
+                        linked: None,
+                        attach_to: None,
+                        library_end: None,
+                    },
+                    Effect::Attach {
+                        attachment: ObjectSelector::chosen(equipment),
+                        what: ObjectSelector::Moved,
+                        optional: true,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "Vigilance, menace\nWinter Soldier gets +2/+0 for each Equipment attached to him.\n{3}{W}{B}: Return this card from your graveyard to the battlefield with a finality counter on him. Then you may attach an Equipment you control to him. (If a creature with a finality counter on it would die, exile it instead.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_ten_rings() -> CardDefinition {
+    CardDefinition {
+        key: "msh.the_ten_rings",
+        scryfall_id: "2332bc91-b0f2-4911-844d-d1cc915cd6c8",
+        printed: PrintedCharacteristics {
+            name: "The Ten Rings".into(),
+            mana_cost: Some(ManaCost::parse("{8}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Artifact]),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Set(10),
+            ))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::compare(
+                    EffectValue::Player {
+                        who: PlayerSelector::You,
+                        quantity: PlayerQuantity::CardsInHand,
+                    },
+                    CompareOp::Lt,
+                    10,
+                )),
+                program: vec![Effect::draw_cards(EffectValue::Arithmetic {
+                    op: ArithmeticOp::Sub,
+                    left: Box::new(10.into()),
+                    right: Box::new(EffectValue::Player {
+                        who: PlayerSelector::You,
+                        quantity: PlayerQuantity::CardsInHand,
+                    }),
+                })]
+                .into(),
+            }],
+            text_box: "Your maximum hand size is ten.\nAt the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spell_targets_your_creature() -> TriggerCondition {
+    TriggerCondition::Casts {
+        owner: Default::default(),
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+        nth: None,
+        targets: SpellTargetFilter::Matches {
+            quantifier: SpellTargetQuantifier::Any,
+            player: None,
+            permanent: Some(TriggerSubject::matching(
+                Actor::You,
+                CardPredicate::creature(),
+                false,
+            )),
+        },
+        cast_from: None,
+    }
+}
+
+fn wiccan_rising_magician() -> CardDefinition {
+    let spec = || TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()));
+    legendary_creature(
+        "msh.wiccan_rising_magician",
+        "5d27ddec-716d-47e5-ac48-365e91b88ff1",
+        "Wiccan, Rising Magician",
+        "{4}{U}",
+        &["Mutant", "Warlock", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::another(spec()),
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(spec())),
+                        Effect::at_next_end_step(
+                            ObjectSelector::Moved,
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        ),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "Flying\nWhenever you cast a noncreature spell, exile another target nonland, nontoken permanent. Return that card to the battlefield under its owner's control at the beginning of the next end step.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn iron_fist_living_weapon() -> CardDefinition {
+    let ping = ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::another_target(TargetSpec::any_target(), |spec| {
+            vec![Effect::deal_damage(
+                ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                ObjectSelector::Target(spec),
+            )]
+        })],
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.iron_fist_living_weapon",
+        "5cc2d948-ac8b-4466-b604-3fabc0ab6bb9",
+        "Iron Fist, Living Weapon",
+        "{2}{R}",
+        &["Human", "Warrior", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: spell_targets_your_creature(),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::GrantActivated(Box::new(ping)),
+                )]
+                .into(),
+            }],
+            text_box: "Whenever you cast a spell that targets a creature you control, Iron Fist gains \"{T}: Iron Fist deals damage equal to his power to any other target\" until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ms_marvel_kamala_khan() -> CardDefinition {
+    let hand = EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand);
+    legendary_creature(
+        "msh.ms_marvel_kamala_khan",
+        "9dd2d627-10fc-4045-8545-03bcf75e60ca",
+        "Ms. Marvel, Kamala Khan",
+        "{2}{U}",
+        &["Mutant", "Inhuman", "Hero"],
+        (1, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Vigilance]),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
+            ))],
+            abilities: vec![Ability::Triggered {
+                condition: spell_targets_your_creature(),
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::GrantStatic(Box::new(StaticAbility::continuous(
+                            StaticScope::This,
+                            None,
+                            vec![Modification::SetBasePt {
+                                power: Some(hand),
+                                toughness: None,
+                            }],
+                        ))),
+                    ),
+                ]
+                .into(),
+            }],
+            text_box: "Reach, vigilance\nYou have no maximum hand size.\nEmbiggen Fist \u{2014} Whenever you cast a spell that targets a creature you control, draw a card. Until end of turn, Ms. Marvel gains \"Ms. Marvel's base power is equal to the number of cards in your hand.\"".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_masters_of_evil() -> CardDefinition {
+    let mut card = legendary_creature(
+        "msh.the_masters_of_evil",
+        "65ba4439-3282-4179-85b9-67a25e2e5d24",
+        "The Masters of Evil",
+        "{5}{B}",
+        &["Human", "Villain"],
+        (5, 6),
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Matching {
+                    whose: Whose::controlled_by(Actor::You),
+                    predicate: Box::new(CardPredicate::subtype("Villain")),
+                    another: true,
+                },
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
+            text_box: "Other Villains you control get +2/+1.\n{1}{B}, Discard this card: Search your library for a Plan card, reveal it, put it into your hand, then shuffle.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        costs: vec![PaymentCost::source(How::Discarded)],
+        mana_cost: ManaCost::parse("{1}{B}"),
+        effects: vec![Effect::search_library(
+            CardPredicate::subtype("Plan"),
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
+        ..Default::default()
+    }];
+    card
+}
+
+fn the_wondrous_wasp() -> CardDefinition {
+    let victim = TargetSpec::creature();
+    legendary_creature(
+        "msh.the_wondrous_wasp",
+        "484e80a4-1d5f-4c27-98a8-ee2ef9d6cbdc",
+        "The Wondrous Wasp",
+        "{1}{U}",
+        &["Human", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, victim.clone()),
+                effects: vec![
+                    Effect::tap(ObjectSelector::Target(victim.clone())),
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::Target(victim),
+                        modification: Modification::LoseAllAbilities,
+                        duration: EffectDuration::WhileSourceOnBattlefield,
+                    },
+                ],
+            }])],
+            text_box: "Flash\nFlying\nWasp's Sting \u{2014} When The Wondrous Wasp enters, tap up to one target creature. It loses all abilities for as long as The Wondrous Wasp remains on the battlefield.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn thunderbolts_conspiracy() -> CardDefinition {
+    CardDefinition {
+        key: "msh.thunderbolts_conspiracy",
+        scryfall_id: "f498c1a4-54d2-4e87-952f-8cf7e408930c",
+        printed: PrintedCharacteristics {
+            name: "Thunderbolts Conspiracy".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![trigger(
+                TriggerCondition::dies(TriggerSubject::you_control(CardPredicate::subtype(
+                    "Villain",
+                ))),
+                vec![Effect::Move {
+                    unrevealed: false,
+                    face_down: false,
+                    what: ObjectSelector::Triggering,
+                    to: ZoneType::Battlefield,
+                    tapped: false,
+                    transformed: false,
+                    attacking: false,
+                    under: Some(PlayerSelector::Owner),
+                    with_counter: Some(CounterKind::Finality.into()),
+                    entry_modifications: vec![Modification::AddSubtypes(vec!["Hero".into()])],
+                    linked: None,
+                    attach_to: None,
+                    library_end: None,
+                }],
+            )],
+            text_box: "Flash\nWhenever a Villain you control dies, return it to the battlefield under its owner's control with a finality counter on it. That creature is a Hero in addition to its other types. (If a creature with a finality counter on it would die, exile it instead.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn iron_man_armor() -> CardDefinition {
+    let artifacts = ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
+    let grow = StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::ModifyPt {
+            power: artifacts.clone().count(),
+            toughness: artifacts.count(),
+        }],
+    );
+    let animate = |modification| Effect::until_end_of_turn(ObjectSelector::This, modification);
+    let mut card = equipment_card(
+        "msh.iron_man_armor",
+        "361c2f3b-f04e-446b-a683-9195e238daf0",
+        "Iron Man Armor",
+        "{3}",
+        "{2}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                ],
+            )],
+            abilities: vec![Ability::enters(vec![on_target(
+                TargetSpec::creature_you_control(),
+                vec![Effect::Attach {
+                    attachment: ObjectSelector::This,
+                    what: ObjectSelector::ClauseTarget(0),
+                    optional: false,
+                }],
+            )])],
+            text_box: "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1 and has flying.\n{2}: If this Equipment isn't a creature, it becomes a 0/0 Construct Hero artifact creature with flying and \"This creature gets +1/+1 for each artifact you control\" until end of turn.\nEquip {2}".into(),
+            ..Default::default()
+        },
+    );
+    card.printed
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![Effect::If {
+                condition: Condition::Not(Box::new(Condition::SourceMatches(
+                    CardPredicate::creature(),
+                ))),
+                then: vec![
+                    animate(Modification::AddTypes(vec![CardType::Creature])),
+                    animate(Modification::AddSubtypes(vec![
+                        "Construct".into(),
+                        "Hero".into(),
+                    ])),
+                    animate(Modification::SetBasePt {
+                        power: Some(0.into()),
+                        toughness: Some(0.into()),
+                    }),
+                    animate(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
+                    animate(Modification::GrantStatic(Box::new(grow))),
+                ],
+                otherwise: Vec::new(),
+            }],
+            ..Default::default()
+        });
+    card
+}
+
+fn thor_god_of_thunder() -> CardDefinition {
+    let spell_or_equipment = CardPredicate {
+        any_of: vec![
+            CardPredicate::subtype("Equipment"),
+            CardPredicate::instant_or_sorcery(),
+        ],
+        ..Default::default()
+    };
+    let card = TargetSpec::graveyard_card_you_own(spell_or_equipment);
+    legendary_creature(
+        "msh.thor_god_of_thunder",
+        "cddd314c-c271-475a-b076-01a8599c8015",
+        "Thor, God of Thunder",
+        "{3}{R}{R}",
+        &["God", "Warrior", "Hero"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![on_target(
+                    card,
+                    vec![
+                        Effect::exile(ObjectSelector::ClauseTarget(0)),
+                        Effect::GrantPlay {
+                            what: ObjectSelector::Moved,
+                            until: PlayDuration::ThroughYourNextTurn,
+                            terms: Box::new(PlayTerms::default()),
+                        },
+                    ],
+                )]),
+                trigger(
+                    TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                    vec![on_target(
+                        TargetSpec::any_target(),
+                        vec![Effect::deal_damage(
+                            ObjectSelector::Triggering
+                                .property(ObjectProperty::ManaValue, Aggregate::Sum),
+                            ObjectSelector::Target(TargetSpec::any_target()),
+                        )],
+                    )],
+                ),
+            ],
+            text_box: "Flying\nWhen Thor enters, exile target Equipment, instant, or sorcery card from your graveyard. Until the end of your next turn, you may play that card.\nWhenever you cast a noncreature spell, Thor deals damage equal to that spell's mana value to any target.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn the_super_hero_civil_war() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let mine = TargetSpec::creature_you_control();
+    let team = ObjectSelector::each_you_control(CardPredicate::creature());
+    CardDefinition {
+        key: "msh.the_super_hero_civil_war",
+        scryfall_id: "fbd1f333-5640-41f8-b9dd-1c322ac7724a",
+        printed: PrintedCharacteristics {
+            name: "The Super Hero Civil War".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement {
+                            total_mana_value_at_most: Some(6.into()),
+                            ..TargetRequirement::up_to(2, creature.clone())
+                        },
+                        effects: vec![Effect::GainControl {
+                            player: PlayerSelector::You,
+                            what: ObjectSelector::Targets(creature),
+                            duration: EffectDuration::WhileSourceOnBattlefield,
+                        }],
+                    }],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![
+                        Effect::until_end_of_turn(team.clone(), Modification::pump(1, 1)),
+                        Effect::until_end_of_turn(
+                            team,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                        ),
+                    ],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::one(mine),
+                            effects: Vec::new(),
+                        },
+                        Effect::TargetClause {
+                            requirement: TargetRequirement {
+                                relation: Some(TargetRelation::DistinctFromEarlier),
+                                ..TargetRequirement::up_to(1, TargetSpec::creature())
+                            },
+                            effects: vec![Effect::fight_last_target()],
+                        },
+                    ],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u{2014} Gain control of up to two target creatures with total mana value 6 or less for as long as this Saga remains on the battlefield.\nII \u{2014} Creatures you control get +1/+1 and gain vigilance until end of turn.\nIII \u{2014} Target creature you control fights up to one other target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_mighty_thor_jane_foster() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..CardPredicate::nontoken()
+    });
+    legendary_creature(
+        "msh.the_mighty_thor_jane_foster",
+        "082cc8cc-bbea-4ca7-a0e8-da1f865d6626",
+        "The Mighty Thor, Jane Foster",
+        "{1}{W}{U}",
+        &["Human", "God", "Hero"],
+        (3, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                trigger(
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, spec.clone()),
+                        effects: vec![
+                            Effect::exile(ObjectSelector::Target(spec)),
+                            Effect::return_to_owner(ObjectSelector::Moved, true, None),
+                        ],
+                    }],
+                ),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Equipment")),
+                    vec![Effect::draw_cards(1.into())],
+                ),
+            ],
+            text_box: "Flying\nWhenever The Mighty Thor attacks, exile up to one target nontoken artifact or creature, then return that card to the battlefield tapped under its owner's control.\nWhenever an Equipment you control enters, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn shuri_wakandan_inventor() -> CardDefinition {
+    let artifact =
+        || TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let mut card = legendary_creature(
+        "msh.shuri_wakandan_inventor",
+        "65005522-555e-4479-939c-be16e0262f6f",
+        "Shuri, Wakandan Inventor",
+        "{1}{U}",
+        &["Human", "Artificer", "Hero"],
+        (2, 1),
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
+                1,
+            )
+            .into()],
+            text_box: "Artifact spells you cast cost {1} less to cast.\n{1}, {T}: Target artifact you control becomes a copy of a second target artifact you control until end of turn, except it isn't legendary. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions::sorcery(),
+        costs: vec![PaymentCost::source(How::Tapped)],
+        mana_cost: ManaCost::parse("{1}"),
+        effects: vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(artifact()),
+                effects: Vec::new(),
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement {
+                    relation: Some(TargetRelation::DistinctFromEarlier),
+                    ..TargetRequirement::one(artifact())
+                },
+                effects: vec![Effect::BecomeCopy {
+                    what: ObjectSelector::ClauseTarget(0),
+                    of: ObjectSelector::ClauseTarget(1),
+                    exceptions: vec![CopyException::Nonlegendary],
+                    retain_ability: false,
+                    duration: Some(EffectDuration::EndOfTurn),
+                }],
+            },
+        ],
+        ..Default::default()
+    }];
+    card
+}
+
+fn ultron_artificial_malevolence() -> CardDefinition {
+    let copy = || Effect::CreateTokenCopy {
+        count: 1.into(),
+        of: ObjectSelector::Triggering,
+        exceptions: Vec::new(),
+        tapped: false,
+        tapped_and_attacking: false,
+    };
+    // The token is copied as it is, then becomes a creature afterwards, so it
+    // never enters as a creature and the animation is not copiable.
+    let not_a_creature = || {
+        ObjectSelector::CreatedThisWay.matching(CardPredicate::excluding(CardPredicate::creature()))
+    };
+    let artifact = CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token());
+    let mut card = legendary_creature(
+        "msh.ultron_artificial_malevolence",
+        "32ddd5ac-57ed-4e78-8932-a65980191f6e",
+        "Ultron, Artificial Malevolence",
+        "{3}",
+        &["Robot", "Villain"],
+        (2, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(artifact),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                    if_paid: vec![
+                        copy(),
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+                        ),
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::SetBasePt {
+                                power: Some(2.into()),
+                                toughness: Some(2.into()),
+                            },
+                        ),
+                        // Last: the other two clauses select what is not yet a creature.
+                        Effect::indefinitely(
+                            not_a_creature(),
+                            Modification::AddTypes(vec![CardType::Creature]),
+                        ),
+                    ],
+                    if_declined: Vec::new(),
+                }],
+            )],
+            text_box: "Whenever another nontoken artifact you control enters, you may pay {2}. If you do, create a token that's a copy of it. If the token isn't a creature, it becomes a 2/2 Robot Villain creature in addition to its other types.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+/// "At the beginning of your first main phase, until your next turn, [this]
+/// becomes a copy of up to one target `spec`, except ..." (Absorbing Man,
+/// Taskmaster).
+fn first_main_copy(spec: TargetSpec, exceptions: Vec<CopyException<EffectValue>>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+        intervening_if: None,
+        program: vec![Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec),
+            effects: vec![Effect::BecomeCopy {
+                what: ObjectSelector::This,
+                of: ObjectSelector::ClauseTarget(0),
+                exceptions,
+                retain_ability: false,
+                duration: Some(EffectDuration::UntilYourNextTurn),
+            }],
+        }]
+        .into(),
+    }
+}
+
+fn absorbing_man() -> CardDefinition {
+    let target = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::card_type(CardType::Enchantment).and_not(CardPredicate::subtype("Aura")),
+            CardPredicate::card_type(CardType::Land),
+        ],
+        ..Default::default()
+    };
+    let mut card = legendary_creature(
+        "msh.absorbing_man",
+        "7114ef87-53ff-43e9-864c-9faa455d86ef",
+        "Absorbing Man",
+        "{1}{G}{U}",
+        &["Human", "Villain"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            text_box: "Vigilance\nAt the beginning of your first main phase, until your next turn, Absorbing Man becomes a copy of up to one target artifact, non-Aura enchantment, or land, except his name is Absorbing Man, he's a legendary 4/4 Human Villain creature in addition to his other types, and he has vigilance.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.abilities = vec![first_main_copy(
+        TargetSpec::permanent(target),
+        vec![
+            CopyException::SetName("Absorbing Man".into()),
+            CopyException::Legendary,
+            CopyException::AddTypes(vec![CardType::Creature]),
+            CopyException::AddSubtypes(vec!["Human".into(), "Villain".into()]),
+            CopyException::SetBasePt {
+                power: Some(4.into()),
+                toughness: Some(4.into()),
+            },
+            CopyException::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+        ],
+    )];
+    card
+}
+
+fn taskmaster_mercenary_mimic() -> CardDefinition {
+    let creature = CardPredicate::creature();
+    let mut card = legendary_creature(
+        "msh.taskmaster_mercenary_mimic",
+        "0d4265fd-cbfa-4e57-89fd-a1d757acfe81",
+        "Taskmaster, Mercenary Mimic",
+        "{2}{U}{B}",
+        &["Human", "Mercenary", "Villain"],
+        (3, 5),
+        PrintedCharacteristics {
+            text_box: "Photographic Reflexes — At the beginning of your first main phase, until your next turn, Taskmaster becomes a copy of up to one target creature on the battlefield or creature card in a graveyard, except his name is Taskmaster, Mercenary Mimic and he's a legendary Human Mercenary Villain creature.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.abilities = vec![first_main_copy(
+        TargetSpec {
+            objects: ObjectClause::any_of(vec![
+                ObjectClause::permanent(creature.clone()),
+                ObjectClause::graveyard_card_by(Actor::AnyPlayer, creature),
+            ]),
+            ..Default::default()
+        },
+        vec![
+            CopyException::SetName("Taskmaster, Mercenary Mimic".into()),
+            CopyException::Legendary,
+            CopyException::SetTypes {
+                types: vec![CardType::Creature],
+                subtypes: vec!["Human".into(), "Mercenary".into(), "Villain".into()],
+            },
+        ],
+    )];
+    card
+}
+
+fn secret_invasion() -> CardDefinition {
+    CardDefinition {
+        key: "msh.secret_invasion",
+        scryfall_id: "97728b94-7807-45d8-9048-996ece5447e1",
+        printed: PrintedCharacteristics {
+            name: "Secret Invasion".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature_you_control())],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    relation: Some(TargetRelation::OtherThanHost),
+                    ..TargetRequirement::up_to(1, TargetSpec::creature())
+                },
+                effects: vec![
+                    Effect::Remember {
+                        what: ObjectSelector::ClauseTarget(0),
+                    },
+                    Effect::exile_linked(
+                        ObjectSelector::ClauseTarget(0),
+                        LinkedExile::UntilSourceLeaves,
+                    ),
+                    Effect::BecomeCopy {
+                        what: ObjectSelector::Attached,
+                        of: ObjectSelector::Remembered,
+                        exceptions: Vec::new(),
+                        retain_ability: false,
+                        duration: Some(EffectDuration::WhileSourceOnBattlefield),
+                    },
+                ],
+            }])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::GrantStatic(Box::new(StaticAbility::Ward(
+                    PaymentCost::Mana(ManaCost::parse("{2}")),
+                )))],
+            )],
+            text_box: "Enchant creature you control\nWhen this Aura enters, exile up to one target creature other than enchanted creature until this Aura leaves the battlefield. Enchanted creature becomes a copy of that creature until this Aura leaves the battlefield.\nEnchanted creature has ward {2}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn super_soldier_serum() -> CardDefinition {
+    CardDefinition {
+        key: "msh.super_soldier_serum",
+        scryfall_id: "845b0be1-4f85-4a8c-8205-dc85c8cf9a61",
+        printed: PrintedCharacteristics {
+            name: "Super-Soldier Serum".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::Attached, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::Attached,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        max: TargetRequirement::ANY_NUMBER,
+                        ..TargetRequirement::one(TargetSpec::permanent_you_control(
+                            CardPredicate::subtype("Equipment"),
+                        ))
+                    },
+                    effects: vec![Effect::Attach {
+                        attachment: ObjectSelector::ClauseTarget(0),
+                        what: ObjectSelector::Attached,
+                        optional: false,
+                    }],
+                }]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::AddKeywords(Keywords::of(&[
+                        Keyword::FirstStrike,
+                        Keyword::Vigilance,
+                    ])),
+                    Modification::Legendary,
+                    Modification::AddSubtypes(vec!["Soldier".into()]),
+                ],
+            )],
+            text_box: "Enchant creature\nEnchanted creature gets +2/+2, has first strike and vigilance, and is a legendary Soldier in addition to its other types.\nWhenever enchanted creature attacks or blocks, attach any number of target Equipment you control to it.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_kingpin_of_crime() -> CardDefinition {
+    legendary_creature(
+        "msh.the_kingpin_of_crime",
+        "495c08ea-5502-4bfe-aa15-fa85556755ae",
+        "The Kingpin of Crime",
+        "{1}{W}{B}",
+        &["Human", "Villain"],
+        (1, 5),
+        PrintedCharacteristics {
+            abilities: vec![
+                // Extort (CR 702.101a); `LoseLife` then `LifeLostThisWay`
+                // gains nothing when the opponent's life total can't change.
+                trigger(
+                    TriggerCondition::casts(Actor::You, CardPredicate::default()),
+                    vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{W/B}")),
+                        if_paid: vec![
+                            Effect::LoseLife {
+                                player: PlayerSelector::EachOpponent,
+                                amount: 1.into(),
+                            },
+                            Effect::gain_life(EffectValue::LifeLostThisWay),
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                ),
+                trigger(
+                    TriggerCondition::attacks(
+                        TriggerSubject::you_control(CardPredicate::creature()),
+                        Per::Batch,
+                    ),
+                    vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Life(2),
+                        if_paid: vec![Effect::until_end_of_turn(
+                            ObjectSelector::You,
+                            Modification::CombatRule(managym_state::card::CombatRule::AssignDamageWithToughnessWhenGreater),
+                        )],
+                        if_declined: Vec::new(),
+                    }],
+                ),
+            ],
+            text_box: "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you attack, you may pay 2 life. If you do, until end of turn, creatures you control with toughness greater than their power assign combat damage equal to their toughness rather than their power.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn speed_young_avenger() -> CardDefinition {
+    let hasty = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Haste),
+        ..CardPredicate::creature()
+    });
+    legendary_creature(
+        "msh.speed_young_avenger",
+        "d15d187b-dc5d-482d-a79a-b9b98193ad7a",
+        "Speed, Young Avenger",
+        "{1}{R}",
+        &["Mutant", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![trigger(
+                TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::one(hasty.clone()),
+                            effects: vec![Effect::until_end_of_turn(
+                                ObjectSelector::Target(hasty),
+                                Modification::CantBeBlockedBy(Box::new(CardPredicate::excluding(
+                                    CardPredicate::keyword(Keyword::Haste),
+                                ))),
+                            )],
+                        }]
+                        .into(),
+                    }],
+                    if_declined: Vec::new(),
+                }],
+            )],
+            text_box: "Haste\nWhenever you cast a noncreature spell, you may pay {1}. When you do, target creature with haste can't be blocked this turn except by creatures with haste.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn storm_windrider() -> CardDefinition {
+    let flying_creatures = CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    };
+    legendary_creature(
+        "msh.storm_windrider",
+        "e90196a9-5a76-42f8-9b40-097d02b47f33",
+        "Storm, Windrider",
+        "{1}{G}{W}{W}",
+        &["Mutant", "Hero"],
+        (4, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![
+                StaticAbility::restriction(
+                    StaticScope::all(flying_creatures.clone()),
+                    Restriction::CantAttackYou,
+                ),
+                StaticAbility::restriction(
+                    StaticScope::all(flying_creatures),
+                    Restriction::CantBlockYourCreatures,
+                ),
+            ],
+            abilities: vec![trigger(
+                TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::default(),
+                    nth: None,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::matching(
+                            Actor::AnyPlayer,
+                            CardPredicate::creature(),
+                            false,
+                        )),
+                    },
+                    owner: Actor::AnyPlayer, cast_from: None, },
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )],
+            )],
+            text_box: "Flying\nCreatures with flying can't attack you or block creatures you control.\nWhenever you cast a spell that targets one or more creatures, those creatures gain flying until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn speedball_new_warrior() -> CardDefinition {
+    legendary_creature(
+        "msh.speedball_new_warrior",
+        "e040b456-9853-4e94-9bf8-9374888168bb",
+        "Speedball, New Warrior",
+        "{2}{U/R}",
+        &["Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::Casts {
+                    who: Actor::AnyPlayer,
+                    predicate: CardPredicate::default(),
+                    nth: None,
+                    targets: SpellTargetFilter::Matches {
+                        quantifier: SpellTargetQuantifier::Any,
+                        player: None,
+                        permanent: Some(TriggerSubject::This),
+                    },
+                    owner: Actor::AnyPlayer, cast_from: None, },
+                vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(2, 2),
+                    ),
+                    Effect::ChangeTarget {
+                        what: ObjectSelector::Triggering,
+                        may_keep: true,
+                    },
+                ],
+            )],
+            text_box: "Whenever a player casts a spell that targets Speedball, he gets +2/+2 until end of turn. You may choose new targets for that spell.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn namor_the_sub_mariner() -> CardDefinition {
+    legendary_creature(
+        "msh.namor_the_sub_mariner",
+        "7aaefcf9-fbe1-4767-92a5-09825761d116",
+        "Namor the Sub-Mariner",
+        "{1}{U}{U}",
+        &["Mutant", "Merfolk", "Villain"],
+        (0, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(ObjectSelector::each_you_control(CardPredicate::subtype("Merfolk")).count()),
+                toughness: None,
+            }])],
+            abilities: vec![trigger(
+                TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate { colors_any: vec![Color::Blue], ..CardPredicate::noncreature() },
+                ),
+                vec![Effect::create_tokens(
+                    "token.merfolk_1_1_u",
+                    ObjectSelector::Triggering.property(
+                        ObjectProperty::ManaSymbols(Color::Blue),
+                        Aggregate::Sum,
+                    ),
+                )],
+            )],
+            text_box: "Flying\nNamor's power is equal to the number of Merfolk you control.\nWhenever you cast a noncreature spell with one or more blue mana symbols in its mana cost, create that many 1/1 blue Merfolk creature tokens.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// Ant-Man grows when his controller draws; his ability removes any number
+/// of those counters (zero included, CR 107.1c) for that many Insects.
+fn the_astonishing_ant_man() -> CardDefinition {
+    legendary_creature(
+        "msh.the_astonishing_ant_man",
+        "5d98073e-2828-4365-a8d6-f631aac0cca9",
+        "The Astonishing Ant-Man",
+        "{G}{U}",
+        &["Human", "Scientist", "Hero"],
+        (1, 1),
+        PrintedCharacteristics {
+            abilities: vec![trigger(
+                TriggerCondition::Draws { who: Actor::You, nth: None },
+                vec![Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::RemoveCountersX { kind: CounterKind::PlusOnePlusOne },
+                ],
+                effects: vec![Effect::create_tokens("token.insect_1_1_g", EffectValue::X)],
+                ..Default::default()
+            }],
+            text_box: "Whenever you draw a card, put a +1/+1 counter on The Astonishing Ant-Man.\n{2}{G}, {T}, Remove any number of +1/+1 counters from The Astonishing Ant-Man: Create that many 1/1 green Insect creature tokens.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+/// Spider-Man taps himself as a resolving payment (not a {T} cost, so
+/// summoning sickness is no bar, CR 302.6); only then does the reflexive
+/// trigger shield another creature that is not attacking.
+fn spider_man_to_the_rescue() -> CardDefinition {
+    let shielded =
+        TargetSpec::permanent_you_control(CardPredicate::creature().and_not(CardPredicate {
+            attacking: true,
+            ..Default::default()
+        }));
+    legendary_creature(
+        "msh.spider_man_to_the_rescue",
+        "e5db6968-1ca3-46bd-8cf9-e2c411ab29c1",
+        "Spider-Man, To the Rescue",
+        "{2}{G/W}",
+        &["Spider", "Human", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach, Keyword::Vigilance]),
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: PaymentCost::source(How::Tapped),
+                if_paid: vec![Effect::WhenYouDo {
+                    x: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement { another: true, ..TargetRequirement::one(shielded.clone()) },
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(shielded),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        )],
+                    }]
+                    .into(),
+                }],
+                if_declined: Vec::new(),
+            }])],
+            text_box: "Flash\nReach, vigilance\nNo One Dies! \u{2014} When Spider-Man enters, you may tap him. When you do, another target nonattacking creature you control gains indestructible until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn baron_helmut_zemo() -> CardDefinition {
+    let black = || CardPredicate {
+        colors_any: vec![Color::Black],
+        ..Default::default()
+    };
+    legendary_creature(
+        "msh.baron_helmut_zemo",
+        "c2aadc25-7755-4bc8-a8af-b01d27eec364",
+        "Baron Helmut Zemo",
+        "{B}{B}{B}",
+        &["Human", "Noble", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, black()).from_zone(ZoneType::Hand),
+                intervening_if: None,
+                program: vec![Effect::connive(ObjectSelector::This)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::ExileFromGraveyardSymbols {
+                    predicate: black(),
+                    color: Color::Black,
+                    min_symbols: 15,
+                }],
+                restrictions: ActivationRestrictions {
+                    once_each_turn: true,
+                    condition: Some(Condition::SourceMatches(CardPredicate {
+                        attacked_this_turn: true,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                effects: vec![Effect::MayCast(CastWindow {
+                    max_casts: Some(3),
+                    ..CastWindow::new(CastFrom::CopiesOf(ObjectSelector::Paid(How::Exiled))).free()
+                })],
+                ..Default::default()
+            }],
+            text_box: "Whenever you cast a black spell from your hand, Baron Helmut Zemo connives.\nBoast \u{2014} Exile any number of black cards from your graveyard with fifteen or more black mana symbols among their mana costs: Copy those exiled cards. You may cast up to three of the copies without paying their mana costs. (Activate only if this creature attacked this turn and only once each turn.)".into(),
             ..Default::default()
         },
     )

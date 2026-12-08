@@ -870,6 +870,10 @@ impl Game {
             inherited_from: trigger.inherited_from,
             acquired: trigger.acquired,
         }));
+        #[cfg(any(test, feature = "python"))]
+        if let Some(batch) = &mut self.external_trigger_batch {
+            batch.record(trigger.id, id);
+        }
         self.presentation_placing(trigger.id);
         self.emit(GameEvent::AbilityTriggered {
             source_object: trigger.source_identity.object(),
@@ -3647,6 +3651,7 @@ impl Game {
                     nth,
                     targets: filter,
                     owner,
+                    cast_from,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3662,6 +3667,10 @@ impl Game {
                 });
                 who.includes(source_controller, caster)
                     && owner.includes(source_controller, self.state[*object].owner)
+                    && cast_from.is_none_or(|zone| {
+                        self.spell_on_stack(*object)
+                            .is_some_and(|spell| spell.cast_from == zone)
+                    })
                     && self.object_matches_predicate(
                         *object,
                         predicate,

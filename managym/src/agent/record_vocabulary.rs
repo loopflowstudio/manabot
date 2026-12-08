@@ -24,7 +24,7 @@ use crate::{
         tokens::{catalog_tokens, name_value, quality_token, TokenKind},
     },
     state::{
-        card::{Keyword, SourceQuality},
+        card::{Keyword, Restriction, SourceQuality},
         mana::Color,
         permanent::CounterKind,
         subtype::subtypes,
@@ -154,7 +154,26 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         out.variant(&format!("Color::{color:?}"));
     }
     for name in MODIFICATION_NAMES {
-        out.variant(&format!("Modification::{name}"));
+        let record = format!("Modification::{name}");
+        if matches!(
+            name,
+            "EntersWithCounters" | "GraveyardInstead" | "ModifyDamage" | "MultiplyTokens"
+        ) {
+            out.record(Token, &record, None);
+            continue;
+        }
+        match Restriction::ALL.iter().find(|kind| kind.name() == name) {
+            // The old program and record shared this vector, and the program
+            // has a single successor. Other restrictions had separate
+            // printed and temporary tokens, which can have different weights.
+            Some(Restriction::MustBeBlockedByAllAble) => out.record(
+                Token,
+                &record,
+                Some((TokenKind::Variant, &format!("Restriction::{name}"))),
+            ),
+            Some(_) => out.record(Token, &record, None),
+            None => out.variant(&record),
+        }
     }
     for subtype in subtypes() {
         out.record(Token, subtype, Some((TokenKind::Text, subtype)));
@@ -381,11 +400,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Search, Scry, Surveil, Connive, Waterbend, Earthbend, Firebend, Airbend, Discard,
         Proliferate,
     );
-    witnesses!(out, Restriction;
-        CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBecomeUntapped, CantBeBlocked,
-        CantBeBlockedByMoreThanOne, MinBlockers(3), CantBeAttackedByMoreThanOne, AttacksEachCombat,
-        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack, CantActivateAbilities, MustBeBlocked,
-    );
+    for kind in Restriction::ALL {
+        register_rules(out, &kind);
+    }
 
     witnesses!(out, LibraryEnd;
         Top,
@@ -558,6 +575,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Forage { exiled: 1 },
         GetCounters(counter, 1),
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
+        ExileFromGraveyardSymbols {
+            predicate: creature(),
+            color: Color::Black,
+            min_symbols: 15,
+            symbols: 1,
+        },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -587,6 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
+        RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
         Behold(creature()),
         Object { what: this, how: How::Tapped },
@@ -595,6 +619,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddCounters { kind: counter, count: 1 },
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
+        ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
     );
     register_rules(
         out,
@@ -612,6 +637,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         GrantStaticIfAbsent(static_ability()),
         Nonlegendary,
+        SetName("Absorbing Man".into()),
+        Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
     );
@@ -626,20 +653,24 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
-        PreventDamageTo(predicate()),
-        DoubleDamageReceived,
-        EntersWithCounters { kind: counter, count: Box::new(EffectValue::Fixed(1)) },
+        Restriction(Restriction::CantBeBlocked),
+        Replacement(Box::new(ReplacementEffect::ModifyDamage {
+            source: DamageSource::This,
+            recipient: DamageRecipient::This,
+            combat: Some(true),
+            transform: DamageTransform::Prevent(1),
+        })),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
-            BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap, CantBecomeUntapped,
-            Saddled, Harnessed, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
-            ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
-            NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
+            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
+            ExileIfWouldLeave, KeepUnspentMana,
+            MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
+            NextCreatureCastFlash, SpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
+            SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
-            HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
+            HasAbilitiesOfSource, AllCreatureTypes,
     );
     witnesses!(out, ReplacementEffect;
         AsEntersChoose {
@@ -658,7 +689,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
-        PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
         ModifyDamage {
@@ -668,7 +698,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },
-        EntersUntapped,
+        EntersUntapped { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
@@ -779,6 +809,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
+    register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,
@@ -838,10 +869,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
         ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["PreventAll"][..]),
-        (
-            "ReplacementEffect",
-            &["PreventCombatDamage", "AdventureExile"][..],
-        ),
+        ("ReplacementEffect", &["AdventureExile"][..]),
         ("EventCause", &["Effect", "Cost", "TurnAction"][..]),
         (
             "EventBinding",

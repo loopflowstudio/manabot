@@ -59,9 +59,11 @@ def selected(
         ("scripts/audit_rules.py", {"python_unit"}),
         ("scripts/external_census.py", {"python_unit"}),
         ("scripts/rulings_census.py", {"python_unit"}),
-        ("managym/cards/src/oracle_ids.tsv", {"rust"}),
-        ("managym/tests/fixtures/oracle_rulings.jsonl", {"rust"}),
-        ("managym/tests/fixtures/oracle_rulings_none.txt", {"rust"}),
+        ("managym/cards/src/printings/msh.tsv", {"rust", "integration"}),
+        ("managym/cards/src/printings/sources.rs", {"rust", "integration"}),
+        ("managym/tests/fixtures/oracle_rulings/msh.jsonl", {"rust"}),
+        ("managym/tests/fixtures/oracle_rulings/msh.none.txt", {"rust"}),
+        ("managym/tests/fixtures/mechanic_rulings/msh.jsonl", {"rust"}),
         ("scripts/cards/coverage.py", {"python_unit"}),
         ("scripts/cards/limited_sheets.py", {"python_unit"}),
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
@@ -69,7 +71,7 @@ def selected(
         ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
         ("scripts/refresh_card_fixture.py", {"python_unit"}),
         (
-            "managym/tests/fixtures/scryfall_cards.json",
+            "managym/tests/fixtures/scryfall_cards/msh.jsonl",
             {"rust", "python_unit", "semantic_conformance"},
         ),
         (

@@ -5,6 +5,7 @@ use crate::support::{
     inspect::permanent_named,
     play::{cast, settle, spend_colorless},
 };
+use managym::state::card::ReplacementEffect;
 use managym::{agent::action::Action, state::game_object::Target};
 
 #[test]
@@ -331,7 +332,9 @@ fn feed_the_cycle_delves_its_food_only_if_it_reaches_the_payers_graveyard() {
     for modification in [
         None,
         Some(Modification::Control),
-        Some(Modification::ExileIfWouldDie),
+        Some(Modification::replacement(
+            ReplacementEffect::exile_this_instead_of_dying(),
+        )),
     ] {
         let mut s = five_color_unfunded_setup(&[
             "Feed the Cycle",
