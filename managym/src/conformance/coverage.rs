@@ -1838,7 +1838,8 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     let casts_from_graveyard = || {
         card.statics
             .iter()
-            .any(|ability| ability.play_scope() == Some(PlayScope::ThisCard(ZoneType::Graveyard)))
+            .filter_map(StaticAbility::play_permission)
+            .any(|play| play.from == PlayScope::ThisCard(ZoneType::Graveyard))
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
     if needs.contains(&Need::EnterAtNight) {

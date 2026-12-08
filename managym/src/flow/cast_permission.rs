@@ -14,7 +14,7 @@
 // Hideaway adds each controller of the exiling permanent while the card
 // stays in exile (CR 702.75a, 406.3). A play grant never grants visibility.
 
-use std::{borrow::Cow, collections::BTreeSet, ops::Deref, sync::Arc};
+use std::{collections::BTreeSet, ops::Deref, sync::Arc};
 
 use crate::{
     agent::action::AgentError,
@@ -162,7 +162,6 @@ pub(super) struct PlayPermission<'a> {
 
 pub(super) enum PermissionTerms<'a> {
     Borrowed(&'a PlayTerms),
-    Keyword(PlayTerms),
     Static(Arc<StaticPlay>),
 }
 
@@ -172,7 +171,6 @@ impl Deref for PermissionTerms<'_> {
     fn deref(&self) -> &PlayTerms {
         match self {
             Self::Borrowed(terms) => terms,
-            Self::Keyword(terms) => terms,
             Self::Static(play) => &play.terms,
         }
     }
@@ -712,18 +710,18 @@ impl Game {
             PlayRoute::SelfCard(slot) => {
                 // Disturb selects the back face for the spell, but the
                 // permission still comes from the original front.
-                let (play, keyword) = self.state[object]
+                let play = self.state[object]
                     .retained_base()
                     .1
                     .statics
                     .get(usize::from(slot))?
                     .play_permission()?;
-                let (scope, limit) = (play.from, play.limit);
-                let terms = match play {
-                    Cow::Borrowed(play) => PermissionTerms::Borrowed(&play.terms),
-                    Cow::Owned(play) => PermissionTerms::Keyword(play.terms),
-                };
-                (terms, scope, keyword, limit)
+                (
+                    PermissionTerms::Borrowed(&play.terms),
+                    play.from,
+                    play.keyword,
+                    play.limit,
+                )
             }
             PlayRoute::Static { source, slot, .. } => {
                 let board = self.layer_board();
@@ -845,7 +843,7 @@ mod tests {
             for face in std::iter::once(front)
                 .chain(front.inset.iter().map(|inset| inset.characteristics()))
             {
-                for (play, keyword) in face
+                for play in face
                     .statics
                     .iter()
                     .filter_map(|ability| ability.play_permission())
@@ -853,12 +851,12 @@ mod tests {
                     let code = PlayPermission {
                         terms: PermissionTerms::Borrowed(&play.terms),
                         scope: Some(play.from),
-                        keyword,
+                        keyword: play.keyword,
                         limit: play.limit,
                         fixed_cost: None,
                     }
                     .code();
-                    let expected = match (play.from, keyword, play.limit) {
+                    let expected = match (play.from, play.keyword, play.limit) {
                         (
                             PlayScope::Zone {
                                 zone: ZoneType::Hand,

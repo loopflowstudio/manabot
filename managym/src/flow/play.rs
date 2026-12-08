@@ -471,7 +471,10 @@ impl Game {
         }
         if card.owner == player {
             for (slot, ability) in self.functioning_object_statics_indexed(object) {
-                if ability.play_scope() == Some(PlayScope::ThisCard(zone)) {
+                if ability
+                    .play_permission()
+                    .is_some_and(|play| play.from == PlayScope::ThisCard(zone))
+                {
                     routes.push(PlayRoute::SelfCard(
                         u8::try_from(slot).expect("static ability slot"),
                     ));

@@ -23,7 +23,7 @@ use crate::{
     },
     state::{
         ability::{Effect, EffectValue},
-        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
+        card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile, StaticAbility},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::ManaCost,
         payment::Toward,
@@ -1022,7 +1022,8 @@ impl Game {
                         || definition
                             .statics
                             .iter()
-                            .any(|s| s.play_scope() == Some(PlayScope::ThisCard(zone)))
+                            .filter_map(StaticAbility::play_permission)
+                            .any(|play| play.from == PlayScope::ThisCard(zone))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
