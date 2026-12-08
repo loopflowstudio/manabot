@@ -7475,3 +7475,220 @@ fn spider_woman_taps_opposing_artifacts_and_creatures_on_entry() {
         "creature entering under the opponent's Spider-Woman is tapped"
     );
 }
+
+/// Doc Ock's Tentacles gives the equipped creature +4/+4.
+#[test]
+fn doc_ocks_tentacles_equips_plus_four() {
+    use crate::support::{game::five_color_setup, play::equip_hammer};
+    let mut s = five_color_setup(&["Doc Ock's Tentacles", "Gray Ogre"]);
+    let tentacles = s.force_permanent_on_battlefield(0, "Doc Ock's Tentacles");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    equip_hammer(&mut s, tentacles, ogre);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (6, 6));
+}
+
+/// Eerie Gravestone draws on entry, then sacrifices to mill four and take a
+/// creature from among them.
+#[test]
+fn eerie_gravestone_draws_then_mills_four_for_a_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::hand,
+        play::{activate, enter_and_settle, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Eerie Gravestone", "Gray Ogre", "Forest"]);
+    let top = pin_top(
+        &mut s,
+        &["Forest", "Gray Ogre", "Forest", "Forest", "Forest"],
+    );
+    enter_and_settle(&mut s, "Eerie Gravestone");
+    assert_eq!(hand(&s, 0).len(), 1, "drew on entry");
+    let stone = s.battlefield_permanents_named(0, "Eerie Gravestone")[0];
+    let hand0 = hand(&s, 0).len();
+    let library = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "1B");
+    activate(&mut s, stone, 0);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Eerie Gravestone")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
+    assert_eq!(hand(&s, 0).len(), hand0 + 1, "kept the milled creature");
+}
+
+/// Mechanical Mobster exiles a graveyard card and connives your creature.
+#[test]
+fn mechanical_mobster_exiles_a_graveyard_card_and_connives() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top, plant_in_graveyard},
+        inspect::counters_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s =
+        five_color_unfunded_setup(&["Mechanical Mobster", "Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    let dead = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    pin_top(&mut s, &["Gray Ogre"]);
+    enter_until_target(&mut s, "Mechanical Mobster");
+    assert!(s.choose_target(Target::GraveyardCard(dead)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Pumpkin Bombardment is cast by discarding a card or paying {2}.
+#[test]
+fn pumpkin_bombardment_deals_three_after_paying_two() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Pumpkin Bombardment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Pumpkin Bombardment");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Subway Train searches for a basic land when its {G} is paid on entry.
+#[test]
+fn subway_train_fetches_a_basic_land_when_paid() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{choose, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Subway Train", "Forest"]);
+    let hand0 = crate::support::inspect::hand(&s, 0).len();
+    let id = crate::support::inspect::library_card(&s, 0, "Subway Train");
+    crate::support::game::move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        s.pass_priority();
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand0 + 1);
+}
+
+/// Spider-Mobile gets +1/+1 for each Spider you control when it attacks.
+#[test]
+fn spider_mobile_grows_per_spider_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::card_of,
+        play::{activate, attack_with, choose, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Spider-Mobile", "Gray Ogre", "Spider-Man India"]);
+    let car = s.force_permanent_on_battlefield(0, "Spider-Mobile");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Spider-Man India");
+    clear_summoning_sickness(&mut s, car);
+    activate(&mut s, car, 0);
+    let object = card_of(&s, ogre);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, car);
+    settle(&mut s);
+    let c = s.game().characteristics(car);
+    assert_eq!((c.power, c.toughness), (4, 4), "one Spider");
+}
+
+/// Passenger Ferry's attack trigger takes {U}; both attackers connect.
+#[test]
+fn passenger_ferry_pays_blue_when_attacking_with_another_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{activate, attack_with, choose, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Passenger Ferry", "Gray Ogre", "Gray Ogre"]);
+    let ferry = s.force_permanent_on_battlefield(0, "Passenger Ferry");
+    let crew = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ferry);
+    clear_summoning_sickness(&mut s, attacker);
+    activate(&mut s, ferry, 0);
+    let object = card_of(&s, crew);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+    );
+    settle(&mut s);
+    assert!(s.game().characteristics(ferry).is_creature(), "crewed");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.set_player_mana_pool(0, "U");
+    attack_with(&mut s, ferry);
+    for _ in 0..4 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(1, 20 - 4);
+}
+
+/// Daily Bugle Building's Smear Campaign gives a legendary creature menace.
+#[test]
+fn daily_bugle_building_smear_campaign_grants_menace() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::keywords,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_unfunded_setup(&["Daily Bugle Building", "Spider-Man, Web-Slinger"]);
+    let land = s.force_permanent_on_battlefield(0, "Daily Bugle Building");
+    let hero = s.force_permanent_on_battlefield(0, "Spider-Man, Web-Slinger");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, land, 1);
+    assert!(s.choose_target(Target::Permanent(hero)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(keywords(&s, hero).has(Keyword::Menace));
+}
+
+/// Web of Life and Destiny puts a creature from the top five onto the
+/// battlefield at the beginning of your combat.
+#[test]
+fn web_of_life_and_destiny_puts_a_creature_from_the_top_five_onto_the_battlefield() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        play::{resolve_top, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Web of Life and Destiny", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Web of Life and Destiny");
+    let top = pin_top(
+        &mut s,
+        &["Forest", "Forest", "Gray Ogre", "Forest", "Forest"],
+    );
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    resolve_top(&mut s);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
