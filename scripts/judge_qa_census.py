@@ -18,7 +18,7 @@ import re
 import sys
 from tempfile import NamedTemporaryFile
 import time
-from typing import Callable
+from typing import Callable, Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -250,36 +250,19 @@ def write_atomic(path: Path, content: bytes) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def write_index(by_column: dict[Column, list[Question]], rules: set[str]) -> None:
+def write_index(columns: Iterable[dict], rules: set[str]) -> None:
     def compact(value: object) -> str:
         return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
-    lines = [
-        "{",
-        f'  "cr_effective_date": {compact(CR_EFFECTIVE_DATE.isoformat())},',
-        f'  "cr_rules": {compact(sorted(rules))},',
-        '  "columns": [',
-        ",\n".join(
-            "    "
-            + compact(
-                {
-                    **asdict(column),
-                    "questions": [
-                        {
-                            "anchor": question.anchor,
-                            "cards": question.cards,
-                            "cites": question.cites,
-                        }
-                        for question in entries
-                    ],
-                }
-            )
-            for column, entries in by_column.items()
-        ),
-        "  ]",
-        "}",
-    ]
-    write_atomic(INDEX, ("\n".join(lines) + "\n").encode("utf-8"))
+    column_lines = ",\n".join(f"    {compact(column)}" for column in columns)
+    index = (
+        "{\n"
+        f'  "cr_effective_date": "{CR_EFFECTIVE_DATE}",\n'
+        f'  "cr_rules": {compact(sorted(rules))},\n'
+        f'  "columns": [\n{column_lines}\n  ]\n'
+        "}\n"
+    )
+    write_atomic(INDEX, index.encode("utf-8"))
 
 
 def fetch(cache_dir: Path, *, delay: float, timeout: float, retries: int) -> None:
@@ -299,6 +282,7 @@ def fetch(cache_dir: Path, *, delay: float, timeout: float, retries: int) -> Non
                 "Accept-Encoding": "gzip",
             },
         )
+        backoff = 2
         for attempt in range(retries + 1):
             if delay and last_request is not None:
                 time.sleep(max(0, delay - (time.monotonic() - last_request)))
@@ -330,14 +314,14 @@ def fetch(cache_dir: Path, *, delay: float, timeout: float, retries: int) -> Non
                 write_atomic(path, content)
                 return result
             if delay:
-                time.sleep(min(30, 2 ** (1 + min(attempt, 4))))
+                time.sleep(backoff)
+                backoff = min(30, backoff * 2)
 
     rules = cached(
         CR, cache_dir / f"MagicCompRules_{CR_EFFECTIVE_DATE:%Y%m%d}.txt", parse_rules
     )
     archive = cache_dir / "cranial_insertion"
-    by_column = {}
-    seen_ids = set()
+    records = {}
     for year in ISSUES:
         filename = "archive.html" if year == 2025 else f"archive_{year}.html"
         url = f"{SITE}/archive?year={year}"
@@ -345,19 +329,44 @@ def fetch(cache_dir: Path, *, delay: float, timeout: float, retries: int) -> Non
             url, archive / filename, lambda source: archive_columns(source, year)
         )
         for column in columns:
-            if column.id in seen_ids:
+            if column.id in records:
                 raise ValueError(
                     f"{url}: duplicate column ID {column.id} across archive years"
                 )
-            seen_ids.add(column.id)
-            by_column[column] = cached(
+            entries = cached(
                 column.url,
                 archive / f"article_{column.id}.html",
                 lambda source: questions(column, source),
             )
+            records[column.id] = {
+                **asdict(column),
+                "questions": [
+                    {"anchor": q.anchor, "cards": q.cards, "cites": q.cites}
+                    for q in entries
+                ],
+            }
         print(f"cached {year}: {len(columns)} columns", flush=True)
-    write_index(by_column, rules)
-    print(f"wrote {INDEX}: {len(by_column)} columns")
+    write_index(records.values(), rules)
+    print(f"wrote {INDEX}: {len(records)} columns")
+
+
+def index_questions(column: Column, entries: list[dict]) -> list[Question]:
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f"column {column.id} has no questions")
+    unanchored = (
+        column.id == 4142 and len(entries) == 20 and entries[0]["anchor"] is None
+    )
+    result = []
+    for ordinal, entry in enumerate(entries, 1):
+        anchor = entry["anchor"]
+        cards, cites = entry["cards"], entry["cites"]
+        if anchor != (None if unanchored else f"q{ordinal}") or not all(
+            isinstance(values, list) and all(isinstance(value, str) for value in values)
+            for values in (cards, cites)
+        ):
+            raise ValueError(f"invalid question {ordinal} in column {column.id}")
+        result.append(Question(column, anchor, tuple(cards), tuple(cites)))
+    return result
 
 
 def load_index() -> tuple[list[Column], list[Question], set[str]]:
@@ -391,30 +400,10 @@ def load_index() -> tuple[list[Column], list[Question], set[str]]:
             if published.isoformat() != column.date:
                 raise ValueError(f"invalid date for column {column.id}")
             years[published.year] += 1
-            entries = record["questions"]
-            if not isinstance(entries, list) or not entries:
-                raise ValueError(f"column {column.id} has no questions")
-            unanchored = (
-                column.id == 4142
-                and len(entries) == 20
-                and entries[0]["anchor"] is None
-            )
-            include = column.date >= SINCE
-            if include:
+            entries = index_questions(column, record["questions"])
+            if column.date >= SINCE:
                 columns.append(column)
-            for ordinal, entry in enumerate(entries, 1):
-                anchor = entry["anchor"]
-                cards, cites = entry["cards"], entry["cites"]
-                if anchor != (None if unanchored else f"q{ordinal}") or not all(
-                    isinstance(values, list)
-                    and all(isinstance(value, str) for value in values)
-                    for values in (cards, cites)
-                ):
-                    raise ValueError(
-                        f"invalid question {ordinal} in column {column.id}"
-                    )
-                if include:
-                    scanned.append(Question(column, anchor, tuple(cards), tuple(cites)))
+                scanned.extend(entries)
         if years != ISSUES:
             raise ValueError(f"expected archive counts {ISSUES}, got {dict(years)}")
     except (OSError, ValueError, KeyError, TypeError) as error:

@@ -287,22 +287,28 @@ def fetch_fixture(census_checkout, tmp_path, monkeypatch):
         ),
     ],
 )
-def test_fetch_retries_then_check_and_mine_read_only_the_index(
-    fetch_fixture, failure, monkeypatch, capsys
-):
-    cache, requests, failures = fetch_fixture
+def test_fetch_retries_transient_failures(fetch_fixture, failure):
+    _, requests, failures = fetch_fixture
     failures.append(failure)
     assert census.main() == 0
     assert requests == [census.CR, ARCHIVE_URL, ANCHORLESS_URL, COLUMN_URL, COLUMN_URL]
-    index = json.loads(census.INDEX.read_text(encoding="utf-8"))
-    assert "since" not in index
-    assert [column["id"] for column in index["columns"]] == [4142, 4318]
-    assert (
-        index["columns"][0]["questions"]
-        == [{"anchor": None, "cards": [], "cites": []}] * 20
+
+
+def test_check_and_mine_read_only_the_fetched_index(
+    fetch_fixture, index_data, monkeypatch, capsys
+):
+    cache, _, _ = fetch_fixture
+    assert census.main() == 0
+    index_data["columns"].insert(
+        0,
+        {
+            "id": 4142,
+            "date": "2024-11-18",
+            "title": "An unanchored column",
+            "questions": [{"anchor": None, "cards": [], "cites": []}] * 20,
+        },
     )
-    assert index["columns"][1]["questions"] == [QUESTION]
-    assert "Fictional rule description" not in census.INDEX.read_text(encoding="utf-8")
+    assert json.loads(census.INDEX.read_text(encoding="utf-8")) == index_data
     capsys.readouterr()
 
     def offline(*args, **kwargs):
