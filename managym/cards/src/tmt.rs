@@ -1,44 +1,3803 @@
 //! Teenage Mutant Ninja Turtles.
+use std::sync::Arc;
+
+use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
-    ability::{Ability, Actor, Condition, Effect, ObjectSelector, TriggerCondition, TurnStep},
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
-    mana::ManaCost,
+    ability::{
+        Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, Effect, EffectValue,
+        LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
+    },
+    card::{
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TriggeredManaAbility,
+        TriggeredManaOutput,
+    },
+    cost_modification::{CostModification, CostSubject, CostTarget},
+    effect::Modification,
+    mana::{Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
+    payment::How,
     permanent::CounterKind,
+    permission::{PlayScope, PlayTerms, StaticPlay},
+    predicate::{CardPredicate, SourceRelation},
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![michelangelo_game_master()]
+    vec![
+        michelangelo_game_master(),
+        leonardo_big_brother(),
+        leonardo_cutting_edge(),
+        splinter_hamato_yoshi(),
+        oroku_saki_shredder_rising(),
+        shredder_unrelenting(),
+        raphael_the_nightwatcher(),
+        foot_ninjas(),
+        donatellos_technique(),
+        jennikas_technique(),
+        kitsunes_technique(),
+        splinters_technique(),
+        new_generations_technique(),
+        the_last_ronins_technique(),
+        leonardos_technique(),
+        raphaels_technique(),
+        michelangelos_technique(),
+        karais_technique(),
+        shredders_technique(),
+        leonardo_leader_in_blue(),
+        turncoat_kunoichi(),
+        karai_future_of_the_foot(),
+        donatello_gadget_master(),
+        michelangelo_improviser(),
+        shark_shredder_killer_clone(),
+        leonardo_sewer_samurai(),
+        dark_leo_and_shredder(),
+        foot_mystic(),
+        insectoid_exterminator(),
+        lord_dregg_insect_invader(),
+        west_wind_avatar(),
+        putrid_pals(),
+        crustacean_commando(),
+        slithering_cryptid(),
+        zoo_escapees(),
+        genghis_frog(),
+        ooze_spill(),
+        ray_fillet_man_ray(),
+        return_to_the_sewers(),
+        mutant_chain_reaction(),
+        michelangelo_mutant_bff(),
+        michelangelo_weirdness_to_11(),
+        mutagen_man_living_ooze(),
+        the_ooze(),
+        dimension_x(),
+        foot_headquarters(),
+        illegitimate_business(),
+        mutant_town(),
+        tcri_building(),
+        anchovy_and_banana_pizza(),
+        spicy_oatmeal_pizza(),
+        guac_and_marshmallow_pizza(),
+        agent_bishop_man_in_black(),
+        east_wind_avatar(),
+        hamato_guardian_stance(),
+        mighty_mutanimals(),
+        buzz_bots(),
+        donatello_turtle_techie(),
+        donatello_way_with_machines(),
+        utrom_scientists(),
+        armaggon_future_shark(),
+        death_in_the_family(),
+        dream_beavers(),
+        squirrelanoids(),
+        mutant_town_musicians(),
+        april_oneil_kunoichi_trainee(),
+        mouser_mark_iii(),
+        technodrome(),
+        rocksteady_crash_courser(),
+        raphael_ninja_destroyer(),
+        madame_null_power_broker(),
+        prehistoric_pet(),
+        don_and_raph_hard_science(),
+        hard_won_jitte(),
+        skateboard(),
+        bespoke_bo(),
+        jennika_bad_apple_big_sister(),
+        stockman_mad_fly_entist(),
+        bebop_warthog_warrior(),
+        zog_triceraton_castaway(),
+        dimensional_exile(),
+        retro_mutation(),
+        uneasy_alliance(),
+        improvised_arsenal(),
+        quintessential_katana(),
+        novel_nunchaku(),
+        shredders_armor(),
+        action_news_crew(),
+        bebop_and_rocksteady(),
+        general_traag_heart_of_stone(),
+        grounded_for_life(),
+        high_flying_ace(),
+        ice_cream_kitty(),
+        krang_master_mind(),
+        leatherhead_swamp_stalker(),
+        metalhead(),
+        rat_king_verminister(),
+        saved_by_the_shell(),
+        stomped_by_the_foot(),
+        triceraton_commander(),
+        baxter_stockman(),
+        epf_point_squad(),
+        foot_elite(),
+        mechanized_ninja_cavalry(),
+        primordial_pachyderm(),
+        punk_frogs(),
+        raphael_tough_turtle(),
+        ravenous_robots(),
+        rock_soldiers(),
+        slash_reptile_rampager(),
+        tenderize(),
+        frog_butler(),
+        groundchuck_and_dirtbag(),
+        mona_lisa_science_geek(),
+        omni_cheese_pizza(),
+        purple_dragon_punks(),
+        transdimensional_bovine(),
+        turtle_lair(),
+        weather_maker(),
+        krang_utrom_warlord(),
+        null_group_biological_assets(),
+        turtle_power(),
+        mind_transfer_protocol(),
+        pain_101(),
+        bot_bashing_time(),
+    ]
 }
 
 fn michelangelo_game_master() -> CardDefinition {
     let text_box = "Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, put a +1/+1 counter on Michelangelo.";
+    legendary(creature_card(
+        "tmt.michelangelo_game_master",
+        "2e914c3d-2eed-48bf-af9a-a8998fd5111d",
+        "Michelangelo, Game Master",
+        "{2}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 3),
+        text_box,
+        PrintedCharacteristics {
+            abilities: vec![disappear_end_step(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+/// A spell with Sneak: `sneak` is its alternative cost (CR 702.190a).
+fn technique(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    sneak: &str,
+    card_type: CardType,
+    rules: &str,
+    spell_effects: Vec<Effect>,
+) -> CardDefinition {
+    let rules = format!(
+        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step.)\n{rules}"
+    );
+    let mut spell = spell_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        card_type,
+        &rules,
+        spell_effects,
+    );
+    spell
+        .printed
+        .additional_costs
+        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+    spell
+}
+
+fn foot_ninjas() -> CardDefinition {
     CardDefinition {
-        key: "tmt.michelangelo_game_master",
-        scryfall_id: "2e914c3d-2eed-48bf-af9a-a8998fd5111d",
+        key: "tmt.foot_ninjas",
+        scryfall_id: "abb1ab9c-b067-4b75-8e5b-a893b7948df1",
         printed: PrintedCharacteristics {
-            name: "Michelangelo, Game Master".into(),
-            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            name: "Foot Ninjas".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W/B}{W/B}")),
             types: CardTypes::new([CardType::Creature]),
-            supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
-            power: Some(3),
-            toughness: Some(3),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::PermanentLeftThisTurn {
-                    who: Actor::You,
-                    nonland: false,
-                }),
-                program: vec![Effect::put_counters(
-                    ObjectSelector::This,
-                    CounterKind::PlusOnePlusOne,
-                    1,
-                )]
-                .into(),
-            }],
-            text_box: text_box.into(),
+            subtypes: vec!["Human".into(), "Ninja".into()],
+            power: Some(5),
+            toughness: Some(5),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{3}{W/B}"))],
+            abilities: vec![Ability::enters(vec![Effect::gain_life(3)])],
+            text_box: "Sneak {3}{W/B} (You may cast this spell for {3}{W/B} if you also return an unblocked attacker you control to hand during the declare blockers step. It enters tapped and attacking.)\nWhen this creature enters, you gain 3 life.".into(),
             ..Default::default()
         },
         ..Default::default()
     }
+}
+
+fn donatellos_technique() -> CardDefinition {
+    technique(
+        "tmt.donatellos_technique",
+        "e570082f-8129-44d2-b471-ec7f46a98dbd",
+        "Donatello's Technique",
+        "{2}{U}",
+        "{U}",
+        CardType::Sorcery,
+        "Draw two cards.",
+        vec![Effect::draw_cards(2.into())],
+    )
+}
+
+fn jennikas_technique() -> CardDefinition {
+    technique(
+        "tmt.jennikas_technique",
+        "df559199-c8b9-455b-aa07-0a042348de96",
+        "Jennika's Technique",
+        "{2}{R}",
+        "{R}",
+        CardType::Instant,
+        "Jennika's Technique deals 2 damage to each creature.",
+        vec![Effect::deal_damage(
+            2,
+            ObjectSelector::each(ObjectClause::creature()),
+        )],
+    )
+}
+
+fn kitsunes_technique() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    technique(
+        "tmt.kitsunes_technique",
+        "9ca5327e-df90-483c-875f-73a23781f56d",
+        "Kitsune's Technique",
+        "{4}{U}{U}",
+        "{1}{U}",
+        CardType::Instant,
+        "Target opponent mills half their library, rounded up.",
+        vec![Effect::MillCards {
+            count: EffectValue::player(
+                PlayerSelector::Target(Box::new(opponent.clone())),
+                PlayerQuantity::CardsInLibrary,
+            )
+            .div_up(2),
+            target: Some(opponent),
+            player: None,
+        }],
+    )
+}
+
+fn splinters_technique() -> CardDefinition {
+    technique(
+        "tmt.splinters_technique",
+        "fd3a5465-074a-4688-b79b-68e232076581",
+        "Splinter's Technique",
+        "{3}{B}",
+        "{1}{B}",
+        CardType::Sorcery,
+        "Search your library for a card, put that card into your hand, then shuffle.",
+        vec![Effect::search_for_card(ZoneType::Hand)],
+    )
+}
+
+fn new_generations_technique() -> CardDefinition {
+    technique(
+        "tmt.new_generations_technique",
+        "f1616a07-e4a1-4574-b341-d6b31d76b3c5",
+        "New Generation's Technique",
+        "{3}{G}",
+        "{2}{G}",
+        CardType::Sorcery,
+        "Search your library for up to two basic land cards, put them onto the battlefield tapped, then shuffle.",
+        vec![Effect::search_library(
+            CardPredicate::basic_land(),
+            2.into(),
+            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+        )],
+    )
+}
+
+/// A legendary creature with Sneak (CR 702.190a); `rules` is the text after the
+/// Sneak reminder and the keyword lines it follows.
+fn sneak_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    sneak: &str,
+    pronoun: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed
+        .additional_costs
+        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+    let rules = format!(
+        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. {pronoun} enters tapped and attacking.)\n{rules}"
+    );
+    legendary(creature_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        subtypes,
+        pt,
+        &rules,
+        printed,
+    ))
+}
+
+fn leonardo_big_brother() -> CardDefinition {
+    let others = ObjectSelector::each_other_you_control(CardPredicate::creature()).count();
+    sneak_creature(
+        "tmt.leonardo_big_brother",
+        "e802838f-cc8c-4313-8c3b-32a6a7248e64",
+        "Leonardo, Big Brother",
+        "{2}{W}",
+        "{W}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 3),
+        "Leonardo gets +1/+0 for each other creature you control.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: others,
+                    toughness: 0.into(),
+                }],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn leonardo_cutting_edge() -> CardDefinition {
+    sneak_creature(
+        "tmt.leonardo_cutting_edge",
+        "74c11ee3-19d1-4ad5-a727-1d74c565d6a5",
+        "Leonardo, Cutting Edge",
+        "{1}{W}",
+        "{W}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 1),
+        "Lifelink\nWhenever you gain life, put a +1/+1 counter on Leonardo.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            ..Default::default()
+        },
+    )
+}
+
+fn splinter_hamato_yoshi() -> CardDefinition {
+    sneak_creature(
+        "tmt.splinter_hamato_yoshi",
+        "9ea9d072-aa98-405e-a475-26f93cc37e53",
+        "Splinter, Hamato Yoshi",
+        "{1}{B}",
+        "{B}",
+        "He",
+        &["Mutant", "Ninja", "Rat"],
+        (1, 3),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nOther Ninjas you control get +1/+1.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(CardPredicate::subtype("Ninja")),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn oroku_saki_shredder_rising() -> CardDefinition {
+    sneak_creature(
+        "tmt.oroku_saki_shredder_rising",
+        "e65ff1f4-a061-4c31-a78e-92af6e7bc56f",
+        "Oroku Saki, Shredder Rising",
+        "{2}{B}",
+        "{1}{B}",
+        "He",
+        &["Human", "Ninja"],
+        (3, 1),
+        "Whenever Oroku Saki deals combat damage to a player, you draw a card and lose 1 life.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 1.into(),
+                    },
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn shredder_unrelenting() -> CardDefinition {
+    let grant = || {
+        Effect::another_target(
+            TargetSpec::permanent_you_control(CardPredicate::creature()),
+            |spec| {
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(spec),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                )]
+            },
+        )
+    };
+    sneak_creature(
+        "tmt.shredder_unrelenting",
+        "88a48867-5c65-483c-92b0-f70c53ea2a9e",
+        "Shredder, Unrelenting",
+        "{4}{B}",
+        "{3}{B}",
+        "He",
+        &["Human", "Ninja"],
+        (6, 4),
+        "Deathtouch\nWhenever Shredder enters or attacks, another target creature you control gains deathtouch until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![
+                Ability::enters(vec![grant()]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![grant()].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn raphael_the_nightwatcher() -> CardDefinition {
+    sneak_creature(
+        "tmt.raphael_the_nightwatcher",
+        "6af50b50-3776-4383-b493-7c5dd732c965",
+        "Raphael, the Nightwatcher",
+        "{2}{R}{R}",
+        "{1}{R}{R}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 3),
+        "Attacking creatures you control have double strike.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::DoubleStrike,
+                ]))],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn the_last_ronins_technique() -> CardDefinition {
+    let token = |tapped_and_attacking| Effect::CreateToken {
+        token: "token.ninja_turtle_spirit_1_1_w".into(),
+        count: 3.into(),
+        tapped_and_attacking,
+        tapped: false,
+        base_pt: None,
+    };
+    technique(
+        "tmt.the_last_ronins_technique",
+        "dfb18239-d373-4795-8598-c82abae2cb62",
+        "The Last Ronin's Technique",
+        "{3}{W}",
+        "{1}{W}",
+        CardType::Instant,
+        "Create three 1/1 white Ninja Turtle Spirit creature tokens. If this spell's sneak cost was paid, they enter tapped and attacking.",
+        vec![Effect::If {
+            condition: Condition::Kicked,
+            then: vec![token(true)],
+            otherwise: vec![token(false)],
+        }],
+    )
+}
+
+fn michelangelos_technique() -> CardDefinition {
+    technique(
+        "tmt.michelangelos_technique",
+        "3a63c06a-7c59-4b72-b916-e5b6ad78c684",
+        "Michelangelo's Technique",
+        "{4}{G}",
+        "{3}{G}",
+        CardType::Sorcery,
+        "Look at the top eight cards of your library. Put up to two creature cards with total mana value 6 or less from among them onto the battlefield and the rest on the bottom of your library in a random order.",
+        vec![Effect::SelectCards {
+            from: ObjectSelector::LibraryTop(Box::new(8.into())),
+            predicate: CardPredicate::creature(),
+            max_mana_value: None,
+            max_total_mana_value: Some(Box::new(6.into())),
+            slots: Vec::new(),
+            min: 0,
+            max: 2.into(),
+            may: false,
+            distinct_names: false,
+            random: false,
+            effects: vec![
+                Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+            ],
+            if_declined: vec![Effect::put_in_library(
+                ObjectSelector::Unselected,
+                LibraryEnd::BottomRandom,
+            )],
+        }],
+    )
+}
+
+fn raphaels_technique() -> CardDefinition {
+    technique(
+        "tmt.raphaels_technique",
+        "7ce8b00f-5a4f-4206-8eb3-e79308e91f47",
+        "Raphael's Technique",
+        "{4}{R}{R}",
+        "{2}{R}",
+        CardType::Instant,
+        "Each player may discard their hand and draw seven cards.",
+        vec![Effect::EachPlayerMay {
+            effects: vec![
+                Effect::DiscardHand {
+                    who: PlayerSelector::Accepting,
+                },
+                Effect::DrawCards {
+                    who: PlayerSelector::Accepting,
+                    count: 7.into(),
+                },
+            ],
+        }],
+    )
+}
+
+fn leonardos_technique() -> CardDefinition {
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    technique(
+        "tmt.leonardos_technique",
+        "405e4057-e26c-4882-89a9-706868548c37",
+        "Leonardo's Technique",
+        "{3}{W}",
+        "{1}{W}",
+        CardType::Sorcery,
+        "Return one or two target creature cards each with mana value 3 or less from your graveyard to the battlefield.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 1,
+                max: 2,
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::Target(spec),
+                false,
+            )],
+        }],
+    )
+}
+
+fn karais_technique() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let mode = |power: i32| {
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(creature.clone()),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(creature.clone()),
+                Modification::pump(power, power),
+            )],
+        }]
+    };
+    technique(
+        "tmt.karais_technique",
+        "037fe188-3355-4724-b2eb-e2448fc55607",
+        "Karai's Technique",
+        "{1}{W}{B}",
+        "{W}{B}",
+        CardType::Sorcery,
+        "Choose one or both \u{2014}\n\u{2022} Target creature gets +3/+3 until end of turn.\n\u{2022} Target creature gets -3/-3 until end of turn.",
+        vec![Effect::Modal(Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            modes: vec![mode(3), mode(-3)],
+            ..Default::default()
+        })],
+    )
+}
+
+fn shredders_technique() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Creature, CardType::Enchantment],
+        ..Default::default()
+    });
+    technique(
+        "tmt.shredders_technique",
+        "99a24349-7d11-421b-a161-c1edbb8f53b1",
+        "Shredder's Technique",
+        "{2}{B}",
+        "{B}",
+        CardType::Sorcery,
+        "Destroy target creature or enchantment. If an enchantment was destroyed this way, you lose 2 life.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![
+                Effect::destroy(ObjectSelector::Target(spec)),
+                Effect::If {
+                    condition: Condition::AllOf(vec![
+                        Condition::Moved,
+                        Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: false,
+                            predicate: CardPredicate::card_type(CardType::Enchantment),
+                        },
+                    ]),
+                    then: vec![Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 2.into(),
+                    }],
+                    otherwise: vec![],
+                },
+            ],
+        }],
+    )
+}
+
+fn leonardo_leader_in_blue() -> CardDefinition {
+    CardDefinition {
+        key: "tmt.leonardo_leader_in_blue",
+        scryfall_id: "d6eaae35-d513-43d8-be2d-b97c15e25937",
+        printed: PrintedCharacteristics {
+            name: "Leonardo, Leader in Blue".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{3}{W}{W}"))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::Kicked),
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(2, 0),
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sneak {3}{W}{W} (You may cast this spell for {3}{W}{W} if you also return an unblocked attacker you control to hand during the declare blockers step. He enters tapped and attacking.)\nWhen Leonardo enters, if his sneak cost was paid, creatures you control get +2/+0 until end of turn.\n{1}{W}: Leonardo gains first strike until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn turncoat_kunoichi() -> CardDefinition {
+    let spec = TargetSpec::creature_opponent_controls();
+    CardDefinition {
+        key: "tmt.turncoat_kunoichi",
+        scryfall_id: "3ae61336-a4ee-40cd-9a18-392d96b873a4",
+        printed: PrintedCharacteristics {
+            name: "Turncoat Kunoichi".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Fox".into()],
+            power: Some(3),
+            toughness: Some(2),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{2}{W}{B}"))],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::If {
+                    condition: Condition::Kicked,
+                    then: vec![Effect::exile(ObjectSelector::Target(spec.clone()))],
+                    otherwise: vec![Effect::exile_linked(
+                        ObjectSelector::Target(spec),
+                        LinkedExile::UntilSourceLeaves,
+                    )],
+                }],
+            }])],
+            text_box: "Sneak {2}{W}{B} (You may cast this spell for {2}{W}{B} if you also return an unblocked attacker you control to hand during the declare blockers step. It enters tapped and attacking.)\nWhen this creature enters, choose target creature an opponent controls. Exile that creature until this creature leaves the battlefield. If this creature's sneak cost was paid, instead exile the chosen creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn combat_damage_to_player(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn karai_future_of_the_foot() -> CardDefinition {
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    sneak_creature(
+        "tmt.karai_future_of_the_foot",
+        "0dded2d4-1640-4431-809e-403b51b27db6",
+        "Karai, Future of the Foot",
+        "{1}{W}{B}",
+        "{2}{W}{B}",
+        "She",
+        &["Human", "Ninja"],
+        (3, 3),
+        "Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand. If her sneak cost was paid this turn, instead return that card to the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::If {
+                    condition: Condition::AllOf(vec![
+                        Condition::Kicked,
+                        Condition::SourceMatches(CardPredicate {
+                            entered_this_turn: true,
+                            ..Default::default()
+                        }),
+                    ]),
+                    then: vec![Effect::put_onto_battlefield(
+                        ObjectSelector::Target(spec.clone()),
+                        false,
+                    )],
+                    otherwise: vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                }],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn donatello_gadget_master() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    sneak_creature(
+        "tmt.donatello_gadget_master",
+        "8b5dd830-dab8-4628-845f-3d17973f9ffa",
+        "Donatello, Gadget Master",
+        "{2}{U}",
+        "{1}{U}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 2),
+        "Whenever Donatello deals combat damage to a player, create a token that's a copy of target artifact you control.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::create_token_copies(
+                    ObjectSelector::Target(spec),
+                    1,
+                )],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn michelangelo_improviser() -> CardDefinition {
+    sneak_creature(
+        "tmt.michelangelo_improviser",
+        "955848c0-5092-4e13-97c9-5978d44d5586",
+        "Michelangelo, Improviser",
+        "{3}{G}",
+        "{2}{G}{G}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Whenever Michelangelo deals combat damage to a player, you may put a creature card and/or a land card from your hand onto the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                max_total_mana_value: None,
+                slots: vec![CardPredicate::creature(), CardPredicate::land()],
+                min: 0,
+                max: 2.into(),
+                may: false,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                if_declined: Vec::new(),
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn shark_shredder_killer_clone() -> CardDefinition {
+    sneak_creature(
+        "tmt.shark_shredder_killer_clone",
+        "8f946b3d-7d2a-4210-a909-d16078757e3b",
+        "Shark Shredder, Killer Clone",
+        "{2}{B}{B}",
+        "{3}{B}{B}",
+        "It",
+        &["Shark", "Octopus", "Ninja"],
+        (4, 4),
+        "First strike\nWhenever Shark Shredder deals combat damage to a player, put up to one target creature card from that player's graveyard onto the battlefield under your control. It enters tapped and attacking that player.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(
+                    1,
+                    TargetSpec::graveyard_card_opponent_owns(CardPredicate::creature()),
+                ),
+                effects: vec![{
+                    let mut enter =
+                        Effect::put_onto_battlefield(ObjectSelector::ClauseTarget(0), true);
+                    if let Effect::Move {
+                        attacking,
+                        attacking_player,
+                        ..
+                    } = &mut enter
+                    {
+                        *attacking = true;
+                        *attacking_player = Some(PlayerSelector::TriggeringPlayer);
+                    }
+                    enter
+                }],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn leonardo_sewer_samurai() -> CardDefinition {
+    let small = CardPredicate {
+        any_of: vec![
+            CardPredicate {
+                max_power: Some(1),
+                ..CardPredicate::default()
+            },
+            CardPredicate {
+                max_toughness: Some(1),
+                ..CardPredicate::default()
+            },
+        ],
+        ..CardPredicate::creature()
+    };
+    sneak_creature(
+        "tmt.leonardo_sewer_samurai",
+        "0e3a0a26-c163-4f31-bed8-1be52a35feea",
+        "Leonardo, Sewer Samurai",
+        "{3}{W}",
+        "{2}{W}{W}",
+        "He",
+        &["Mutant", "Ninja", "Turtle", "Samurai"],
+        (3, 3),
+        "Double strike\nDuring your turn, you may cast creature spells with power or toughness 1 or less from your graveyard. If you cast a spell this way, that creature enters with a finality counter on it. (If a creature with a finality counter on it would die, exile it instead.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    predicate: small,
+                    own_turn_only: true,
+                    enters_with: Some(CounterKind::Finality),
+                    ..PlayTerms::default()
+                },
+            )))],
+            ..Default::default()
+        },
+    )
+}
+
+fn dark_leo_and_shredder() -> CardDefinition {
+    let ninjas = CardPredicate::subtype("Ninja");
+    let damaged = PlayerSelector::TriggeringPlayer;
+    CardDefinition {
+        key: "tmt.dark_leo_and_shredder",
+        scryfall_id: "bab93474-2f98-49a1-874f-b794bf81bd0c",
+        printed: PrintedCharacteristics {
+            name: "Dark Leo & Shredder".into(),
+            mana_cost: Some(ManaCost::parse("{W}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into(), "Human".into()],
+            power: Some(1),
+            toughness: Some(3),
+            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse("{W}{B}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    attacking: true,
+                    ..ninjas.clone()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch]))],
+            )],
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::create_tokens("token.ninja_1_1_b", 1),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::each_you_control(ninjas).count(),
+                        CompareOp::Ge,
+                        5,
+                    ),
+                    then: vec![Effect::LoseLife {
+                        player: damaged.clone(),
+                        amount: EffectValue::player(damaged, PlayerQuantity::LifeTotal).div_up(2),
+                    }],
+                    otherwise: vec![],
+                },
+            ])],
+            text_box: "Sneak {W}{B}\nAttacking Ninjas you control have deathtouch.\nWhenever Dark Leo & Shredder deal combat damage to a player, create a 1/1 black Ninja creature token. Then if you control five or more Ninjas, that player loses half their life, rounded up.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// A creature card with `rules` as its text box.
+fn creature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.power = Some(pt.0);
+    printed.toughness = Some(pt.1);
+    printed.text_box = rules.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+/// Disappear (an ability word): "if a permanent left the battlefield under
+/// your control this turn", checked on trigger and on resolution (CR 603.4).
+fn disappear() -> Condition {
+    Condition::PermanentLeftThisTurn {
+        who: Actor::You,
+        nonland: false,
+    }
+}
+
+fn disappear_end_step(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: Some(disappear()),
+        program: effects.into(),
+    }
+}
+
+fn foot_mystic() -> CardDefinition {
+    creature_card(
+        "tmt.foot_mystic",
+        "61e40a18-6cc8-436d-826b-1cf8cd037df3",
+        "Foot Mystic",
+        "{3}{B}",
+        &["Human", "Ninja", "Warlock"],
+        (2, 4),
+        "Lifelink\nDisappear — When this creature enters, if a permanent left the battlefield under your control this turn, create a 1/1 black Ninja creature token.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(disappear()),
+                program: vec![Effect::create_tokens("token.ninja_1_1_b", 1)].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn insectoid_exterminator() -> CardDefinition {
+    creature_card(
+        "tmt.insectoid_exterminator",
+        "ff26f7ff-7f70-4204-9b48-de9e21dc89ec",
+        "Insectoid Exterminator",
+        "{2}{B}",
+        &["Insect", "Mutant"],
+        (2, 2),
+        "Flying\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, scry 1.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![disappear_end_step(vec![Effect::Scry { count: 1 }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn lord_dregg_insect_invader() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.lord_dregg_insect_invader",
+        "8d1a9c8a-d0b6-4d83-a168-8078de4b14c7",
+        "Lord Dregg, Insect Invader",
+        "{3}{B}",
+        &["Insect", "Warrior"],
+        (3, 2),
+        "Flying\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Insect Warrior creature token with flying.\n{3}{G}, Sacrifice a token: Draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![disappear_end_step(vec![Effect::create_tokens(
+                "token.insect_warrior_1_1_b_flying",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{G}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::token(),
+                    another: false,
+                    attached_to_source: false,
+                })],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn west_wind_avatar() -> CardDefinition {
+    let token_or_land = CardPredicate {
+        any_of: vec![
+            CardPredicate::token(),
+            CardPredicate::card_type(CardType::Land),
+        ],
+        ..Default::default()
+    };
+    let may_sacrifice_for_life = vec![
+        Effect::may_sacrifice(token_or_land, false),
+        Effect::if_you_do(vec![Effect::gain_life(3)]),
+    ];
+    creature_card(
+        "tmt.west_wind_avatar",
+        "f4b8f7e6-9bff-430b-b2f5-4308d57d1194",
+        "West Wind Avatar",
+        "{5}{G}{G}",
+        &["Cat", "Spirit", "Avatar"],
+        (7, 7),
+        "Trample\nWhenever this creature enters or attacks, you may sacrifice a token or a land. If you do, you gain 3 life.\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::This,
+                            per: Per::Object,
+                        },
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    ]),
+                    intervening_if: None,
+                    program: may_sacrifice_for_life.into(),
+                },
+                disappear_end_step(vec![Effect::draw_cards(1.into())]),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn putrid_pals() -> CardDefinition {
+    creature_card(
+        "tmt.putrid_pals",
+        "42cdb88d-675a-43bb-b85c-51c4cc526315",
+        "Putrid Pals",
+        "{2}{B/G}{B/G}",
+        &["Human", "Ooze", "Mutant"],
+        (3, 3),
+        "Deathtouch\nDisappear — This creature enters with two +1/+1 counters on it if a permanent left the battlefield under your control this turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 2.into(),
+                condition: Some(disappear()),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn create_mutagen() -> Effect {
+    Effect::create_tokens("token.mutagen", 1)
+}
+
+fn crustacean_commando() -> CardDefinition {
+    creature_card(
+        "tmt.crustacean_commando",
+        "9528cc07-df4b-417f-ad65-c2fae6fc2d49",
+        "Crustacean Commando",
+        "{1}{U}",
+        &["Crab", "Mutant", "Soldier"],
+        (0, 3),
+        "When this creature enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            ..Default::default()
+        },
+    )
+}
+
+fn slithering_cryptid() -> CardDefinition {
+    creature_card(
+        "tmt.slithering_cryptid",
+        "6d35cb39-8832-4cf1-be73-8de49fbea529",
+        "Slithering Cryptid",
+        "{2}{G/U}",
+        &["Fish", "Mutant"],
+        (2, 3),
+        "When this creature enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            ..Default::default()
+        },
+    )
+}
+
+fn zoo_escapees() -> CardDefinition {
+    creature_card(
+        "tmt.zoo_escapees",
+        "f57ba8ff-2f8c-4ca1-9b13-42a7cc213e99",
+        "Zoo Escapees",
+        "{1}{G}",
+        &["Boar", "Rhino"],
+        (2, 2),
+        "When this creature leaves the battlefield, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![create_mutagen()].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn genghis_frog() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.genghis_frog",
+        "7df26085-eedb-4bdd-a60a-aabfbe9c3157",
+        "Genghis Frog",
+        "{G}{U}",
+        &["Frog", "Mutant", "Rogue"],
+        (1, 3),
+        "Trample\nWhenever Genghis Frog or another Mutant you control enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::subtype("Mutant")),
+                vec![create_mutagen()],
+            )],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn spell_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    card_type: CardType,
+    rules: &str,
+    spell_effects: Vec<Effect>,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([card_type]),
+            spell_effects,
+            text_box: rules.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ooze_spill() -> CardDefinition {
+    spell_card(
+        "tmt.ooze_spill",
+        "beef76b7-856e-48ab-bc73-e4f456c3a100",
+        "Ooze Spill",
+        "{1}{U}{U}",
+        CardType::Instant,
+        "Counter target spell. Create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn return_to_the_sewers() -> CardDefinition {
+    spell_card(
+        "tmt.return_to_the_sewers",
+        "52e99505-17dc-4051-99f6-e23559fc6c95",
+        "Return to the Sewers",
+        "{3}{U}",
+        CardType::Instant,
+        "Target creature's owner puts it on their choice of the top or bottom of their library. You create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::OwnerPutsIntoLibrary {
+                if_top: Vec::new(),
+                target: TargetSpec::creature(),
+                top: true,
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn mutant_chain_reaction() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::card_type(CardType::Enchantment),
+            CardPredicate {
+                keyword: Some(Keyword::Flying),
+                ..CardPredicate::creature()
+            },
+        ],
+        ..Default::default()
+    });
+    spell_card(
+        "tmt.mutant_chain_reaction",
+        "8763e0ee-a48e-424f-8bce-132582d5944b",
+        "Mutant Chain Reaction",
+        "{2}{G}",
+        CardType::Sorcery,
+        "Destroy up to one target artifact, enchantment, or creature with flying. Create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, target.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn ray_fillet_man_ray() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.ray_fillet_man_ray",
+        "14e0892c-a556-43c3-974f-6be44188da2e",
+        "Ray Fillet, Man Ray",
+        "{3}{U}",
+        &["Fish", "Mutant"],
+        (3, 3),
+        "Flying\nWhen Ray Fillet enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\n{2}, Remove a +1/+1 counter from a creature you control: Draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::RemoveCounters {
+                    from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                    count: 1,
+                }],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn legendary(mut card: CardDefinition) -> CardDefinition {
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn michelangelo_mutant_bff() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.michelangelo_mutant_bff",
+        "02f7281f-b50c-4a1c-a2fc-3caeb6ab7d41",
+        "Michelangelo, Mutant BFF",
+        "{2}{G}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Each creature you control with a counter on it can't be blocked by more than one creature.\nWhenever Michelangelo enters or attacks, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::you_control(
+                    CardPredicate::creature().and_not(CardPredicate {
+                        no_counters: true,
+                        ..Default::default()
+                    }),
+                ),
+                kind: Restriction::CantBeBlockedByMoreThanOne,
+                unless: None,
+            })],
+            abilities: vec![
+                Ability::enters(vec![create_mutagen()]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![create_mutagen()].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn michelangelo_weirdness_to_11() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.michelangelo_weirdness_to_11",
+        "18477047-218d-4b2a-a086-37431b6a3025",
+        "Michelangelo, Weirdness to 11",
+        "{1}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 1),
+        "When Michelangelo enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\nIf one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: Some(CounterKind::PlusOnePlusOne),
+                predicate: CardPredicate::creature(),
+                multiplier: 1,
+                additional: 1,
+                who: Actor::You,
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mutagen_man_living_ooze() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mutagen_man_living_ooze",
+        "9f9085f0-3702-462c-8c81-b4576236792d",
+        "Mutagen Man, Living Ooze",
+        "{X}{G}{G}",
+        &["Ooze", "Mutant"],
+        (2, 3),
+        "Trample\nActivated abilities of artifact tokens you control cost {1} less to activate.\nWhen Mutagen Man enters, create X Mutagen tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![CostModification::reduce(
+                CostSubject::activated(CardPredicate {
+                    token: true,
+                    ..CardPredicate::card_type(CardType::Artifact)
+                }),
+                ManaCost::parse("{1}"),
+            )
+            .into()],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.mutagen",
+                EffectValue::X,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn the_ooze() -> CardDefinition {
+    let counted = CardPredicate {
+        with_counter: Some(CounterKind::PlusOnePlusOne),
+        ..CardPredicate::creature()
+    };
+    let mut card = spell_card(
+        "tmt.the_ooze",
+        "1f9bd4da-4626-40ba-95f4-14e3de36f989",
+        "The Ooze",
+        "{2}",
+        CardType::Artifact,
+        "Whenever a creature you control with a +1/+1 counter on it leaves the battlefield, create a Mutagen token for each +1/+1 counter on it. (A Mutagen token is an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\n{T}: Exile target card from a graveyard. Create a Mutagen token.",
+        Vec::new(),
+    );
+    card.printed.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::you_control(counted),
+            to: None,
+        },
+        intervening_if: None,
+        program: vec![Effect::create_tokens(
+            "token.mutagen",
+            EffectValue::Property {
+                of: Box::new(ObjectSelector::Triggering),
+                property: ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                aggregate: Aggregate::Sum,
+            },
+        )]
+        .into(),
+    }];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![
+            Effect::exile(ObjectSelector::Target(TargetSpec::graveyard_card(
+                CardPredicate::default(),
+            ))),
+            create_mutagen(),
+        ],
+        ..Default::default()
+    }];
+    legendary(card)
+}
+
+fn dimension_x() -> CardDefinition {
+    gain_land(
+        "tmt.dimension_x",
+        "1c244fc2-70f0-4149-b0d2-d49fc6bac2b0",
+        "Dimension X",
+        ["R", "W"],
+    )
+}
+
+fn foot_headquarters() -> CardDefinition {
+    gain_land(
+        "tmt.foot_headquarters",
+        "45e68113-3f05-4547-947d-4cb9ebfa73c7",
+        "Foot Headquarters",
+        ["W", "B"],
+    )
+}
+
+fn illegitimate_business() -> CardDefinition {
+    gain_land(
+        "tmt.illegitimate_business",
+        "71597acf-1ce6-46a8-b6c0-88755c8a377c",
+        "Illegitimate Business",
+        ["B", "G"],
+    )
+}
+
+fn mutant_town() -> CardDefinition {
+    gain_land(
+        "tmt.mutant_town",
+        "c6eac43d-08b6-45a4-803b-10a321a241d7",
+        "Mutant Town",
+        ["G", "U"],
+    )
+}
+
+fn tcri_building() -> CardDefinition {
+    gain_land(
+        "tmt.tcri_building",
+        "8817a1d6-ef39-4e7c-8277-74aea012803b",
+        "TCRI Building",
+        ["U", "R"],
+    )
+}
+
+/// A Food artifact whose enter trigger is `enters` (the Food ability is
+/// shared with the Food token).
+fn pizza(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    flash: bool,
+    rules: &str,
+    enters: Vec<Effect>,
+) -> CardDefinition {
+    let mut card = spell_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        CardType::Artifact,
+        &format!("{rules}\n{{2}}, {{T}}, Sacrifice this artifact: You gain 3 life."),
+        Vec::new(),
+    );
+    card.printed.subtypes = vec!["Food".into()];
+    if flash {
+        card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    }
+    card.printed.abilities = vec![Ability::enters(enters)];
+    card.printed.activated_abilities = vec![food_ability()];
+    card
+}
+
+fn anchovy_and_banana_pizza() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    pizza(
+        "tmt.anchovy_and_banana_pizza",
+        "44443ad2-ef8c-4106-ba1b-ee3fb6fd8b17",
+        "Anchovy & Banana Pizza",
+        "{2}{B}{B}",
+        false,
+        "When this artifact enters, destroy target creature.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+        }],
+    )
+}
+
+fn spicy_oatmeal_pizza() -> CardDefinition {
+    let spec = TargetSpec::any_target();
+    pizza(
+        "tmt.spicy_oatmeal_pizza",
+        "c4aeb45b-13ed-43ad-a366-7be10dec6222",
+        "Spicy Oatmeal Pizza",
+        "{2}{R}",
+        false,
+        "When this artifact enters, it deals 4 damage to any target and 3 damage to you.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![
+                Effect::deal_damage(4, ObjectSelector::Target(spec)),
+                Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::You,
+                    amount: 3.into(),
+                },
+            ],
+        }],
+    )
+}
+
+fn guac_and_marshmallow_pizza() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    pizza(
+        "tmt.guac_and_marshmallow_pizza",
+        "a5405de0-16c9-4e5a-8ceb-00508e212f12",
+        "Guac & Marshmallow Pizza",
+        "{G}",
+        true,
+        "Flash\nWhen this artifact enters, target creature gets +2/+2 until end of turn. Untap it.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(target.clone(), Modification::pump(2, 2)),
+                Effect::untap(target),
+            ],
+        }],
+    )
+}
+
+/// "Alliance — Whenever another creature you control enters, ..."
+fn alliance(effects: Vec<Effect>) -> Ability {
+    Ability::when_enters(
+        TriggerSubject::another_you_control(CardPredicate::creature()),
+        effects,
+    )
+}
+
+fn alliance_pump_self() -> Ability {
+    alliance(vec![Effect::until_end_of_turn(
+        ObjectSelector::This,
+        Modification::pump(1, 0),
+    )])
+}
+
+fn agent_bishop_man_in_black() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.agent_bishop_man_in_black",
+        "9c769202-178c-442a-a9e2-aa08b5ae5c9a",
+        "Agent Bishop, Man in Black",
+        "{2}{W}",
+        &["Human", "Soldier"],
+        (1, 2),
+        "At the beginning of combat on your turn, put a +1/+1 counter on each of up to two target creatures.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(spec),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn east_wind_avatar() -> CardDefinition {
+    creature_card(
+        "tmt.east_wind_avatar",
+        "c9d5b56c-ad2a-4958-8783-4eceb8733610",
+        "East Wind Avatar",
+        "{3}{W}",
+        &["Bird", "Spirit", "Avatar"],
+        (2, 4),
+        "Flying, vigilance\nAlliance — Whenever another creature you control enters, this creature gets +1/+0 until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![alliance_pump_self()],
+            ..Default::default()
+        },
+    )
+}
+
+fn hamato_guardian_stance() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let mut effects = Effect::pump_and_grant_until_end_of_turn(
+        ObjectSelector::Target(spec.clone()),
+        1,
+        3,
+        Keyword::Flying,
+    );
+    effects.push(Effect::Scry { count: 1 });
+    spell_card(
+        "tmt.hamato_guardian_stance",
+        "735b540b-b472-46fa-a232-d444cabf6c4c",
+        "Hamato Guardian Stance",
+        "{W}",
+        CardType::Instant,
+        "Target creature gets +1/+3 and gains flying until end of turn. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects,
+        }],
+    )
+}
+
+fn mighty_mutanimals() -> CardDefinition {
+    let spec = TargetSpec::creature_you_control();
+    creature_card(
+        "tmt.mighty_mutanimals",
+        "5dd5369c-174c-450b-b776-553866787f8f",
+        "Mighty Mutanimals",
+        "{2}{W}{W}",
+        &["Mutant", "Rebel"],
+        (2, 1),
+        "When this creature enters, create a 2/2 red Mutant creature token.\nAlliance — Whenever another creature you control enters, put a +1/+1 counter on target creature you control.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)]),
+                alliance(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(spec.clone()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(spec),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }]),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn buzz_bots() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.buzz_bots",
+        "7c375190-f81b-4ab1-a1b6-fe432796821f",
+        "Buzz Bots",
+        "{1}{U}",
+        &["Robot", "Insect"],
+        (1, 1),
+        "Flying, vigilance\nWhen this creature dies, draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn donatello_turtle_techie() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.donatello_turtle_techie",
+        "683cfef0-f164-4db8-b83f-79eb804e50ae",
+        "Donatello, Turtle Techie",
+        "{3}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 4),
+        "When Donatello enters, if you control an artifact, draw a card.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn donatello_way_with_machines() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.donatello_way_with_machines",
+        "14ff6944-fc47-4c90-b577-cad3a1355165",
+        "Donatello, Way with Machines",
+        "{2}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 2),
+        "Flying\nWhenever an artifact you control enters, put a +1/+1 counter on Donatello.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn utrom_scientists() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    let mut card = creature_card(
+        "tmt.utrom_scientists",
+        "6da89625-5278-49d4-813b-a1a631f114f5",
+        "Utrom Scientists",
+        "{2}{U}",
+        &["Utrom", "Robot", "Scientist"],
+        (2, 2),
+        "When this creature enters, tap up to one target creature and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec),
+                effects: vec![
+                    Effect::tap(target.clone()),
+                    Effect::put_counters(target, CounterKind::Stun, 1),
+                ],
+            }])],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn armaggon_future_shark() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.armaggon_future_shark",
+        "00436b30-d342-4c1d-81af-8f305bf53c86",
+        "Armaggon, Future Shark",
+        "{6}{B}{B}",
+        &["Shark", "Horror", "Mutant"],
+        (9, 6),
+        "Flash\nWhen Armaggon enters, destroy up to three target creatures.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn death_in_the_family() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    spell_card(
+        "tmt.death_in_the_family",
+        "2e4f2148-d398-4f3d-9c59-81c87b6a4588",
+        "Death in the Family",
+        "{1}{B}",
+        CardType::Instant,
+        "Exile target creature with mana value 3 or less.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::exile(ObjectSelector::Target(spec))],
+        }],
+    )
+}
+
+fn dream_beavers() -> CardDefinition {
+    creature_card(
+        "tmt.dream_beavers",
+        "600e3bc1-9777-4057-a11e-4f61582636c6",
+        "Dream Beavers",
+        "{B}",
+        &["Beaver", "Nightmare"],
+        (1, 1),
+        "Flying\nWhen this creature enters, each opponent loses 1 life and you gain 1 life. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                },
+                Effect::gain_life(1),
+                Effect::Scry { count: 1 },
+            ])],
+            ..Default::default()
+        },
+    )
+}
+
+fn squirrelanoids() -> CardDefinition {
+    creature_card(
+        "tmt.squirrelanoids",
+        "be08d2b0-375b-434f-9e6d-060809e0ed34",
+        "Squirrelanoids",
+        "{B}",
+        &["Squirrel", "Mutant"],
+        (1, 1),
+        "Deathtouch",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            ..Default::default()
+        },
+    )
+}
+
+fn mutant_town_musicians() -> CardDefinition {
+    creature_card(
+        "tmt.mutant_town_musicians",
+        "2dbe9207-06e8-4837-8227-0f960490771b",
+        "Mutant Town Musicians",
+        "{2}{R}",
+        &["Mutant", "Bard", "Performer"],
+        (2, 4),
+        "Trample\nAlliance — Whenever another creature you control enters, this creature gets +1/+0 until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![alliance_pump_self()],
+            ..Default::default()
+        },
+    )
+}
+
+fn april_oneil_kunoichi_trainee() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.april_oneil_kunoichi_trainee",
+        "8b1982ea-686b-4acd-b677-47571430efb0",
+        "April O'Neil, Kunoichi Trainee",
+        "{1}{W}",
+        &["Human", "Ninja"],
+        (2, 2),
+        "When April O'Neil enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\nApril O'Neil can't be blocked by creatures with power 3 or greater.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::Scry { count: 2 }])],
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBeBlockedBy(CardPredicate {
+                    min_power: Some(3),
+                    ..Default::default()
+                }),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn artifact_creature(mut card: CardDefinition) -> CardDefinition {
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn mouser_mark_iii() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.mouser_mark_iii",
+        "608a13b4-0b94-4be5-ac4b-e939901e8419",
+        "Mouser Mark III",
+        "{1}{U/R}",
+        &["Robot"],
+        (2, 3),
+        "This creature can't attack unless you control another artifact.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttack,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::card_type(
+                        CardType::Artifact,
+                    ))
+                    .count(),
+                    1,
+                )),
+            })],
+            ..Default::default()
+        },
+    ))
+}
+
+fn prehistoric_pet() -> CardDefinition {
+    creature_card(
+        "tmt.prehistoric_pet",
+        "148e6acd-a96a-4bea-8cfe-a129cd8d1003",
+        "Prehistoric Pet",
+        "{W}",
+        &["Dinosaur", "Ninja"],
+        (1, 2),
+        "This creature can't be blocked by creatures with greater power.\n{1}{W}, {T}: Return another target creature you control to its owner's hand. Activate only during your turn.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBeBlockedBy(
+                    CardPredicate::default().with_source(SourceRelation::PowerGreaterThanSource),
+                ),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}{W}"),
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
+                effects: vec![Effect::another_target(
+                    TargetSpec::permanent_you_control(CardPredicate::creature()),
+                    |spec| vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn don_and_raph_hard_science() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.don_and_raph_hard_science",
+        "3a74a878-7fc4-44a6-ac4a-0eb964a56e77",
+        "Don & Raph, Hard Science",
+        "{1}{U/R}{U/R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 4),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever Don & Raph attack, the next noncreature spell you cast this turn has affinity for artifacts. (It costs {1} less to cast for each artifact you control.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::You,
+                    Modification::NextSpellCost(Arc::new(CostModification::reduce(
+                        CostSubject::spells(CardPredicate::noncreature()),
+                        ObjectSelector::each_you_control(CardPredicate::card_type(
+                            CardType::Artifact,
+                        ))
+                        .count(),
+                    ))),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn technodrome() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.technodrome",
+        "287f5ab0-b15b-4507-8a24-585f9a9841ad",
+        "Technodrome",
+        "{2}",
+        &["Construct"],
+        (3, 3),
+        "Reach, trample\nThis creature can't attack or block unless its power is 6 or greater.\n{T}, Sacrifice another artifact: Draw a card. Put a +1/+1 counter on this creature.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::compare(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    CompareOp::Ge,
+                    6,
+                )),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::card_type(CardType::Artifact),
+                        another: true,
+                        attached_to_source: false,
+                    }),
+                ],
+                effects: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn landcycling(subtype: &str) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition::typecycling(ManaCost::parse("{2}"), CardPredicate::subtype(subtype))
+}
+
+fn rocksteady_crash_courser() -> CardDefinition {
+    let one_blocker = |scope| {
+        StaticAbility::Restriction(StaticRestriction {
+            scope,
+            kind: Restriction::CantBeBlockedByMoreThanOne,
+            unless: None,
+        })
+    };
+    legendary(creature_card(
+        "tmt.rocksteady_crash_courser",
+        "ebbb5756-80fa-406f-8daa-be1f5a6c3c80",
+        "Rocksteady, Crash Courser",
+        "{4}{G}{G}",
+        &["Rhino", "Mutant"],
+        (7, 7),
+        "Rocksteady can't be blocked by more than one creature.\nBoars you control can't be blocked by more than one creature.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            statics: vec![
+                one_blocker(StaticScope::This),
+                one_blocker(StaticScope::you_control(CardPredicate::subtype("Boar"))),
+            ],
+            activated_abilities: vec![landcycling("Forest")],
+            ..Default::default()
+        },
+    ))
+}
+
+fn raphael_ninja_destroyer() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.raphael_ninja_destroyer",
+        "183c6c8d-3e5c-4a7b-bd5a-cbaa0a781a58",
+        "Raphael, Ninja Destroyer",
+        "{2}{R}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Raphael must be blocked if able.\nEnrage — Whenever Raphael is dealt damage, add that much {R}. Until end of turn, you don't lose this mana as steps and phases end.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::MustBeBlocked,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::IsDealtDamage {
+                    subject: TriggerSubject::This,
+                    kind: DamageKind::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::AddMana {
+                    mana: Mana::parse("R").with_expiry(ManaExpiry::EndOfTurn),
+                    amount: EffectValue::TriggeringAmount,
+                    until_end_of_combat: false,
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn madame_null_power_broker() -> CardDefinition {
+    let power = || ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum);
+    legendary(creature_card(
+        "tmt.madame_null_power_broker",
+        "4e712d5c-d6fe-40bb-b8e5-5f50c6ea8d4f",
+        "Madame Null, Power Broker",
+        "{2}{B}",
+        &["Demon", "Advisor"],
+        (1, 3),
+        "Deathtouch\nWhenever another creature you control enters, you may pay life equal to its power. If you do, put that many +1/+1 counters on it.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::LifeValue(Box::new(power())),
+                    if_paid: vec![Effect::put_counters(
+                        ObjectSelector::Triggering,
+                        CounterKind::PlusOnePlusOne,
+                        power(),
+                    )],
+                    if_declined: vec![],
+                }],
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+/// A noncreature artifact or enchantment card with `rules` as its text box.
+fn noncreature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    types: &[CardType],
+    subtypes: &[&str],
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new(types.iter().copied());
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.text_box = rules.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn equipment(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+    equip: ActivatedAbilityDefinition,
+) -> CardDefinition {
+    printed.activated_abilities.push(equip);
+    noncreature_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        &[CardType::Artifact],
+        &["Equipment"],
+        rules,
+        printed,
+    )
+}
+
+fn equipped_keywords(keywords: &[Keyword]) -> StaticAbility {
+    StaticAbility::KeywordGrant(StaticKeywordGrant {
+        scope: StaticScope::Attached,
+        condition: None,
+        keywords: Keywords::of(keywords),
+    })
+}
+
+fn hard_won_jitte() -> CardDefinition {
+    equipment(
+        "tmt.hard_won_jitte",
+        "5d3dc219-f024-49de-b88d-dc1e9e84184c",
+        "Hard-Won Jitte",
+        "{1}{R}",
+        "Equipped creature has double strike.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            statics: vec![equipped_keywords(&[Keyword::DoubleStrike])],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+    )
+}
+
+fn skateboard() -> CardDefinition {
+    equipment(
+        "tmt.skateboard",
+        "deadb6d8-3eea-4261-a07c-8536df89e85c",
+        "Skateboard",
+        "{1}",
+        "When this Equipment enters, tap target permanent.\nEquipped creature gets +1/+0 and has haste.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::permanent())),
+                effects: vec![Effect::tap(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::permanent(),
+                )))],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 0)]),
+                equipped_keywords(&[Keyword::Haste]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{1}")),
+    )
+}
+
+fn bespoke_bo() -> CardDefinition {
+    let other = TargetSpec::permanent(CardPredicate::nonland());
+    equipment(
+        "tmt.bespoke_bo",
+        "6c517308-831b-4e41-a82c-02ddf6383a0c",
+        "Bespoke Bō",
+        "{2}{U}",
+        "When this Equipment enters, return up to one other target nonland permanent to its owner's hand.\nEquipped creature gets +2/+1 and has vigilance.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, other.clone())
+                },
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(other))],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(2, 1)]),
+                equipped_keywords(&[Keyword::Vigilance]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{3}")),
+    )
+}
+
+fn jennika_bad_apple_big_sister() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.jennika_bad_apple_big_sister",
+        "64c6cf57-bc43-4b36-a01c-f4b2fadc8ce2",
+        "Jennika, Bad Apple Big Sister",
+        "{4}{W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 3),
+        "When Jennika enters, create a 2/2 red Mutant creature token.\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
+            activated_abilities: vec![landcycling("Plains")],
+            ..Default::default()
+        },
+    ))
+}
+
+fn stockman_mad_fly_entist() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.stockman_mad_fly_entist",
+        "01ca65e2-898e-4150-a6bf-e61b183fd98a",
+        "Stockman, Mad Fly-entist",
+        "{4}{U}",
+        &["Insect", "Mutant", "Scientist"],
+        (3, 4),
+        "Flying\nWhen Stockman enters, draw a card, then discard a card.\nIslandcycling {2} ({2}, Discard this card: Search your library for an Island card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(1.into()),
+                Effect::discard(),
+            ])],
+            activated_abilities: vec![landcycling("Island")],
+            ..Default::default()
+        },
+    ))
+}
+
+fn bebop_warthog_warrior() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.bebop_warthog_warrior",
+        "371ba16d-73f7-450c-8b1f-c05012a4ca93",
+        "Bebop, Warthog Warrior",
+        "{4}{B}",
+        &["Boar", "Mutant", "Warrior"],
+        (5, 4),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nRhinos you control have menace.\nSwampcycling {2} ({2}, Discard this card: Search your library for a Swamp card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::you_control(CardPredicate::subtype("Rhino")),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Menace]),
+            })],
+            activated_abilities: vec![landcycling("Swamp")],
+            ..Default::default()
+        },
+    ))
+}
+
+fn zog_triceraton_castaway() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.zog_triceraton_castaway",
+        "a83a70ba-448e-45f3-b23b-6f38af54811f",
+        "Zog, Triceraton Castaway",
+        "{4}{R}",
+        &["Dinosaur", "Soldier"],
+        (5, 4),
+        "Reach, trample\nWhen Zog enters, target creature can't block this turn.\nMountaincycling {2} ({2}, Discard this card: Search your library for a Mountain card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(creature.clone()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(creature),
+                    Modification::Restriction(Restriction::CantBlock),
+                )],
+            }])],
+            activated_abilities: vec![landcycling("Mountain")],
+            ..Default::default()
+        },
+    ))
+}
+
+/// An Aura card: it enters attached to a target matching `spec` (CR 303.4).
+fn aura_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    spec: TargetSpec,
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.spell_effects = vec![Effect::enchant(spec.clone())];
+    printed.targeting = vec![TargetRequirement::one(spec)];
+    noncreature_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        &[CardType::Enchantment],
+        &["Aura"],
+        rules,
+        printed,
+    )
+}
+
+fn dimensional_exile() -> CardDefinition {
+    aura_card(
+        "tmt.dimensional_exile",
+        "be8d96fb-a1be-4fff-b844-e38d185884e1",
+        "Dimensional Exile",
+        "{1}{W}",
+        TargetSpec::permanent_you_control(CardPredicate::basic_land()),
+        "Enchant basic land you control\nWhen this Aura enters, exile target creature an opponent controls until this Aura leaves the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::creature_opponent_controls(),
+                1,
+            )])],
+            ..Default::default()
+        },
+    )
+}
+
+fn retro_mutation() -> CardDefinition {
+    aura_card(
+        "tmt.retro_mutation",
+        "4af284ba-fa54-43c5-8c76-3e1128957452",
+        "Retro-Mutation",
+        "{2}{U}",
+        TargetSpec::creature(),
+        "Flash\nEnchant creature\nEnchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities. (It also loses all other creature types.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![
+                        Modification::SetCreatureTypes(vec!["Turtle".into()]),
+                        Modification::LoseAllAbilities,
+                        Modification::SetBasePt {
+                            power: Some(0.into()),
+                            toughness: Some(1.into()),
+                        },
+                    ],
+                ),
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::Attached,
+                    kind: Restriction::CantAttack,
+                    unless: None,
+                }),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn uneasy_alliance() -> CardDefinition {
+    aura_card(
+        "tmt.uneasy_alliance",
+        "5d9a4f9a-1e3a-4de8-a7c0-7158c6703b4e",
+        "Uneasy Alliance",
+        "{1}{W}",
+        TargetSpec::creature(),
+        "Enchant creature\nEnchanted creature can't attack or block.\n{5}, Sacrifice this Aura: Exile enchanted creature. You create a 1/1 black Ninja creature token. Activate only as a sorcery.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Attached,
+                kind: Restriction::CantAttackOrBlock,
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Attached),
+                    Effect::create_tokens("token.ninja_1_1_b", 1),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn improvised_arsenal() -> CardDefinition {
+    equipment(
+        "tmt.improvised_arsenal",
+        "003265d9-b2fc-4916-afc8-53ed2d6aa053",
+        "Improvised Arsenal",
+        "{1}{R}",
+        "Equipped creature gets +1/+0 for each artifact you control.\n{4}{R}: Create a token that's a copy of this Equipment.\nEquip {R}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::ModifyPt {
+                    power: ObjectSelector::each_you_control(CardPredicate::card_type(
+                        CardType::Artifact,
+                    ))
+                    .count(),
+                    toughness: 0.into(),
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{R}"),
+                effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{R}")),
+    )
+}
+
+fn quintessential_katana() -> CardDefinition {
+    equipment(
+        "tmt.quintessential_katana",
+        "ef9e227e-c581-479c-a962-2f191352b07f",
+        "Quintessential Katana",
+        "{W}",
+        "Equipped creature gets +1/+1 and has \"Whenever this creature deals combat damage, untap it and you gain 2 life.\"\nWhenever a Ninja you control enters, you may attach this Equipment to it.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::DealsCombatDamage {
+                            subject: TriggerSubject::This,
+                            to: None,
+                            per: Per::Object,
+                        },
+                        intervening_if: None,
+                        program: vec![
+                            Effect::untap(ObjectSelector::This),
+                            Effect::gain_life(2),
+                        ]
+                        .into(),
+                    })),
+                ],
+            )],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Ninja")),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![Effect::attach(ObjectSelector::Triggering)],
+                    if_declined: vec![],
+                }],
+            )],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+    )
+}
+
+fn novel_nunchaku() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control();
+    let theirs = TargetSpec::creature_opponent_controls();
+    equipment(
+        "tmt.novel_nunchaku",
+        "f37ef012-c566-4d16-acf8-6079244907be",
+        "Novel Nunchaku",
+        "{2}{G}",
+        "When this Equipment enters, attach it to target creature you control. When you do, equipped creature fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\nEquipped creature gets +1/+1 and has trample.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(mine.clone()),
+                effects: vec![
+                    Effect::attach(ObjectSelector::Target(mine)),
+                    Effect::if_you_do(vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, theirs.clone()),
+                            effects: vec![Effect::Fight {
+                                first: ObjectSelector::Attached,
+                                second: ObjectSelector::Target(theirs),
+                            }],
+                        }]
+                        .into(),
+                    }]),
+                ],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 1)]),
+                equipped_keywords(&[Keyword::Trample]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{3}")),
+    )
+}
+
+fn shredders_armor() -> CardDefinition {
+    let mut equip = ActivatedAbilityDefinition::equip(ManaCost::default());
+    equip.costs = vec![PaymentCost::Sacrifice(SacrificeCost {
+        count: 1,
+        predicate: CardPredicate::nonland(),
+        another: true,
+        attached_to_source: false,
+    })];
+    equip.restrictions = ActivationRestrictions {
+        sorcery_timing: true,
+        once_each_turn: true,
+        ..Default::default()
+    };
+    equipment(
+        "tmt.shredders_armor",
+        "d2cbe512-725f-4884-ac49-a98a78e7d14e",
+        "Shredder's Armor",
+        "{1}{B}",
+        "Equipped creature gets +2/+1.\nWhen this Equipment enters, attach it to target creature you control.\nEquip—Sacrifice another nonland permanent. Activate only once each turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::attach(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
+            ..Default::default()
+        },
+        equip,
+    )
+}
+
+fn action_news_crew() -> CardDefinition {
+    creature_card(
+        "tmt.action_news_crew",
+        "bc0f5ca8-47bd-4451-8fd1-a312ff7d31ec",
+        "Action News Crew",
+        "{1}{W}",
+        &["Human", "Citizen"],
+        (2, 2),
+        "Vigilance\nChannel \u{2014} {6}, Discard this card: Put a +1/+1 counter on each creature you control. Draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                costs: vec![PaymentCost::source(How::Discarded)],
+                mana_cost: ManaCost::parse("{6}"),
+                effects: vec![
+                    Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    ),
+                    Effect::draw_cards(1.into()),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn bebop_and_rocksteady() -> CardDefinition {
+    let attacks_or_blocks = |condition| Ability::Triggered {
+        condition,
+        intervening_if: None,
+        program: vec![Effect::OptionalPayment {
+            cost: PaymentCost::Discard,
+            if_paid: vec![],
+            if_declined: vec![Effect::sacrifice(CardPredicate::permanent())],
+        }]
+        .into(),
+    };
+    legendary(creature_card(
+        "tmt.bebop_and_rocksteady",
+        "535461bd-f763-408b-816f-64b7bfb9210d",
+        "Bebop & Rocksteady",
+        "{1}{B/G}{B/G}",
+        &["Boar", "Rhino", "Mutant"],
+        (7, 5),
+        "Whenever Bebop & Rocksteady attack or block, sacrifice a permanent unless you discard a card.",
+        PrintedCharacteristics {
+            abilities: vec![
+                attacks_or_blocks(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
+                attacks_or_blocks(TriggerCondition::Blocks {
+                    subject: TriggerSubject::This,
+                    attacker: None,
+                }),
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn general_traag_heart_of_stone() -> CardDefinition {
+    let victim = TargetSpec::creature();
+    let mut card = legendary(creature_card(
+        "tmt.general_traag_heart_of_stone",
+        "e02e971f-6008-4c82-acd2-2aed13009ccb",
+        "General Traag, Heart of Stone",
+        "{3}{R}{R}",
+        &["Elemental", "Soldier"],
+        (4, 3),
+        "Trample\nWhen General Traag enters, you may sacrifice another artifact. When you do, General Traag deals 4 damage to target creature.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![
+                Effect::may_sacrifice(CardPredicate::card_type(CardType::Artifact), true),
+                Effect::if_you_do(vec![Effect::WhenYouDo {
+                    x: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(victim.clone()),
+                        effects: vec![Effect::deal_damage(4, ObjectSelector::Target(victim))],
+                    }]
+                    .into(),
+                }]),
+            ])],
+            ..Default::default()
+        },
+    ));
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn grounded_for_life() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.grounded_for_life",
+        "72388199-85fa-4eba-9a9c-c2904e6da9ed",
+        "Grounded for Life",
+        "{4}{W}",
+        CardType::Instant,
+        "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature.",
+        vec![Effect::destroy(ObjectSelector::Target(TargetSpec::creature()))],
+    );
+    card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 3)
+        .if_targets(CostTarget::Matching {
+            predicate: CardPredicate {
+                tapped: true,
+                card_type: Some(CardType::Creature),
+                ..Default::default()
+            },
+            per_counter: None,
+        })
+        .into()];
+    card
+}
+
+fn high_flying_ace() -> CardDefinition {
+    let grounded = || {
+        TargetSpec::permanent(
+            CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+        )
+    };
+    creature_card(
+        "tmt.high_flying_ace",
+        "e927eb0b-1c69-421a-8acd-01e92f729ffb",
+        "High-Flying Ace",
+        "{2}{W}",
+        &["Bird", "Mutant"],
+        (2, 3),
+        "Flying\n{3}{W}: Target creature without flying gains flying until end of turn. Activate only as a sorcery.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{W}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(grounded()),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(grounded()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    )],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn ice_cream_kitty() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.ice_cream_kitty",
+        "66081fd3-2457-4602-96c4-3075ddfec1c2",
+        "Ice Cream Kitty",
+        "{1}{B/G}",
+        &["Food", "Cat", "Mutant"],
+        (1, 3),
+        "{2}, Sacrifice another creature or token: Draw a card. Activate only as a sorcery.\n{2}, {T}, Sacrifice this creature: You gain 3 life.",
+        PrintedCharacteristics {
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate {
+                            any_of: vec![
+                                CardPredicate::creature(),
+                                CardPredicate {
+                                    token: true,
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                        another: true,
+                        attached_to_source: false,
+                    })],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::draw_cards(1.into())],
+                    ..Default::default()
+                },
+                food_ability(),
+            ],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn krang_master_mind() -> CardDefinition {
+    let artifacts =
+        || ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
+    let hand = || EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand);
+    let mut card = legendary(creature_card(
+        "tmt.krang_master_mind",
+        "d27fa497-e842-4812-80fe-28517544e1c5",
+        "Krang, Master Mind",
+        "{6}{U}{U}",
+        &["Utrom", "Warrior"],
+        (1, 4),
+        "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nWhen Krang enters, if you have fewer than four cards in hand, draw cards equal to the difference.\nKrang gets +1/+0 for each other artifact you control.",
+        PrintedCharacteristics {
+            statics: vec![
+                CostModification::reduce(CostSubject::This, artifacts().count()).into(),
+                StaticAbility::continuous(
+                    StaticScope::This,
+                    None,
+                    vec![Modification::ModifyPt {
+                        power: ObjectSelector::each_other_you_control(CardPredicate::card_type(
+                            CardType::Artifact,
+                        ))
+                        .count(),
+                        toughness: EffectValue::Fixed(0),
+                    }],
+                ),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::compare(hand(), CompareOp::Lt, 4)),
+                program: vec![Effect::draw_cards(EffectValue::Fixed(4).minus(hand()))].into(),
+            }],
+            ..Default::default()
+        },
+    ));
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn metalhead() -> CardDefinition {
+    let bounce = TargetSpec::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::creature(),
+        ],
+        ..Default::default()
+    });
+    let mut card = legendary(creature_card(
+        "tmt.metalhead",
+        "3c2d8b09-8694-45ab-be01-f8dc17378cf0",
+        "Metalhead",
+        "{4}{U}",
+        &["Robot", "Turtle"],
+        (4, 4),
+        "When Metalhead enters, return up to one other target artifact or creature to its owner's hand.\n{R}, Sacrifice another artifact: Put a +1/+1 counter on Metalhead. He gains menace and haste until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, bounce.clone())
+                },
+                effects: vec![Effect::return_to_hand(ObjectSelector::Target(bounce))],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{R}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    another: true,
+                    attached_to_source: false,
+                })],
+                effects: {
+                    let mut effects = vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )];
+                    effects.push(Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Menace, Keyword::Haste])),
+                    ));
+                    effects
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ));
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn rat_king_verminister() -> CardDefinition {
+    let graveyard_creature = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    legendary(creature_card(
+        "tmt.rat_king_verminister",
+        "be464d88-8933-46e8-97b0-3be05f1976a3",
+        "Rat King, Verminister",
+        "{1}{B}",
+        &["Rat", "Avatar"],
+        (1, 1),
+        "Disappear \u{2014} At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Rat creature token and put a +1/+1 counter on Rat King.\n{T}, Sacrifice three Rats: Return target creature card and all other cards with the same name as that card from your graveyard to the battlefield tapped.",
+        PrintedCharacteristics {
+            abilities: vec![disappear_end_step(vec![
+                Effect::create_tokens("token.rat", 1),
+                Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 3,
+                        predicate: CardPredicate::subtype("Rat"),
+                        another: false,
+                        attached_to_source: false,
+                    }),
+                ],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(graveyard_creature.clone()),
+                    effects: vec![Effect::put_onto_battlefield(
+                        ObjectSelector::TargetAndSameName(graveyard_creature),
+                        true,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn saved_by_the_shell() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    let mut card = spell_card(
+        "tmt.saved_by_the_shell",
+        "f6314c7f-41dc-4bbd-99db-3a8a1d2977b2",
+        "Saved by the Shell",
+        "{1}{G}",
+        CardType::Instant,
+        "This spell costs {1} less to cast if you control a Turtle.\nPut a +1/+1 counter on target creature you control. It gains trample, hexproof, and indestructible until end of turn.",
+        vec![
+            Effect::put_counters(ObjectSelector::Target(mine()), CounterKind::PlusOnePlusOne, 1),
+            Effect::until_end_of_turn(
+                ObjectSelector::Target(mine()),
+                Modification::AddKeywords(Keywords::of(&[
+                    Keyword::Trample,
+                    Keyword::Hexproof,
+                    Keyword::Indestructible,
+                ])),
+            ),
+        ],
+    );
+    card.printed.targeting = vec![TargetRequirement::one(mine())];
+    card.printed.statics = vec![CostModification::reduce(CostSubject::This, 1)
+        .when(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::subtype("Turtle")).count(),
+            1,
+        ))
+        .into()];
+    card
+}
+
+fn stomped_by_the_foot() -> CardDefinition {
+    let target = || ObjectSelector::Target(TargetSpec::creature());
+    let mut card = spell_card(
+        "tmt.stomped_by_the_foot",
+        "3fdec16f-77f5-4792-9698-b9099a204028",
+        "Stomped by the Foot",
+        "{1}{B}",
+        CardType::Instant,
+        "Kicker\u{2014}Sacrifice an artifact or creature. (You may sacrifice an artifact or creature in addition to any other costs as you cast this spell.)\nTarget creature gets -2/-2 until end of turn. If this spell was kicked, that creature gets -5/-5 until end of turn instead.",
+        vec![Effect::If {
+            condition: Condition::Kicked,
+            then: vec![Effect::until_end_of_turn(target(), Modification::pump(-5, -5))],
+            otherwise: vec![Effect::until_end_of_turn(target(), Modification::pump(-2, -2))],
+        }],
+    );
+    card.printed.targeting = vec![TargetRequirement::one(TargetSpec::creature())];
+    card.printed.additional_costs = vec![AdditionalCost::Kicker(PaymentCost::Sacrifice(
+        SacrificeCost {
+            count: 1,
+            predicate: CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Creature],
+                ..Default::default()
+            },
+            another: false,
+            attached_to_source: false,
+        },
+    ))];
+    card
+}
+
+fn triceraton_commander() -> CardDefinition {
+    let dinosaurs = || ObjectSelector::each_other_you_control(CardPredicate::subtype("Dinosaur"));
+    let mut pump = vec![Effect::until_end_of_turn(
+        dinosaurs(),
+        Modification::pump(1, 1),
+    )];
+    pump.push(Effect::until_end_of_turn(
+        dinosaurs(),
+        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+    ));
+    creature_card(
+        "tmt.triceraton_commander",
+        "6445b690-71ce-4371-ae9c-bac0e70dda81",
+        "Triceraton Commander",
+        "{X}{X}{W}{W}",
+        &["Dinosaur", "Soldier"],
+        (2, 2),
+        "Flying\nWhen this creature enters, create X 2/2 white Dinosaur Soldier creature tokens.\nWhenever this creature attacks, Dinosaurs you control other than this creature get +1/+1 and gain flying until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens(
+                    "token.dinosaur_soldier_2_2_w",
+                    EffectValue::X,
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: pump.into(),
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn leatherhead_swamp_stalker() -> CardDefinition {
+    // Combat damage to a player in a two-player game hits an opponent.
+    let victim = TargetSpec::permanent_opponent_controls(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    legendary(creature_card(
+        "tmt.leatherhead_swamp_stalker",
+        "b1f6b5b5-12ca-468d-bc53-dd0cde60e7b6",
+        "Leatherhead, Swamp Stalker",
+        "{2}{G}{G}",
+        &["Crocodile", "Mutant", "Rogue"],
+        (5, 4),
+        "Trample\nLeatherhead enters with a hexproof counter on her.\nWhenever Leatherhead deals combat damage to a player, you may remove a counter from her. When you do, destroy target artifact or enchantment that player controls.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Hexproof,
+                count: 1.into(),
+                condition: None,
+            }],
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::remove_counters(ObjectSelector::This, 1, true),
+                Effect::If {
+                    condition: Condition::at_least(EffectValue::CountersRemovedThisWay, 1),
+                    then: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::one(victim.clone()),
+                            effects: vec![Effect::destroy(ObjectSelector::Target(victim))],
+                        }]
+                        .into(),
+                    }],
+                    otherwise: vec![],
+                },
+            ])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn artifact_creature_predicate() -> CardPredicate {
+    CardPredicate {
+        card_type: Some(CardType::Artifact),
+        card_types_any: vec![CardType::Creature],
+        ..Default::default()
+    }
+}
+
+fn baxter_stockman() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(artifact_creature_predicate());
+    let target = ObjectSelector::Target(spec.clone());
+    legendary(creature_card(
+        "tmt.baxter_stockman",
+        "117b1341-2cf0-466e-b3a8-7e1afa42cd4c",
+        "Baxter Stockman",
+        "{3}{U}{R}",
+        &["Human", "Scientist"],
+        (3, 3),
+        "When Baxter Stockman enters, create a 1/1 colorless Robot artifact creature token.\nAt the beginning of combat on your turn, target artifact creature you control gets +3/+0 and gains first strike and vigilance until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.robot_1_1", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(spec),
+                        effects: vec![
+                            Effect::until_end_of_turn(target.clone(), Modification::pump(3, 0)),
+                            Effect::until_end_of_turn(
+                                target,
+                                Modification::AddKeywords(Keywords::of(&[
+                                    Keyword::FirstStrike,
+                                    Keyword::Vigilance,
+                                ])),
+                            ),
+                        ],
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn epf_point_squad() -> CardDefinition {
+    creature_card(
+        "tmt.epf_point_squad",
+        "faab52c0-ce79-40af-a156-b193a62d439e",
+        "EPF Point Squad",
+        "{1}{R/W}{R/W}",
+        &["Human", "Soldier"],
+        (2, 1),
+        "Alliance — Whenever another creature you control enters, put a +1/+1 counter on this creature.",
+        PrintedCharacteristics {
+            abilities: vec![alliance(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )])],
+            ..Default::default()
+        },
+    )
+}
+
+fn foot_elite() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(CardPredicate::creature());
+    let target = ObjectSelector::Target(spec.clone());
+    creature_card(
+        "tmt.foot_elite",
+        "24bd571e-652a-4e7c-afc6-a45f0ccf62f6",
+        "Foot Elite",
+        "{2}{W/B}",
+        &["Human", "Ninja"],
+        (2, 4),
+        "Whenever this creature attacks, another target creature you control gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::another_target(spec, |_| {
+                    vec![
+                        Effect::until_end_of_turn(target.clone(), Modification::pump(1, 0)),
+                        Effect::until_end_of_turn(
+                            target.clone(),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        ),
+                    ]
+                })]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn mechanized_ninja_cavalry() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.mechanized_ninja_cavalry",
+        "2cb65388-dc6c-4e2a-93ac-49ea484849e9",
+        "Mechanized Ninja Cavalry",
+        "{1}{R/W}",
+        &["Robot", "Ninja"],
+        (1, 1),
+        "When this creature enters, create a 1/1 colorless Robot artifact creature token.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.robot_1_1",
+                1,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn primordial_pachyderm() -> CardDefinition {
+    creature_card(
+        "tmt.primordial_pachyderm",
+        "e1a866e6-4108-4290-9680-8f1652fbcf77",
+        "Primordial Pachyderm",
+        "{3}{G}",
+        &["Elephant", "Avatar"],
+        (4, 4),
+        "Reach, trample\nWhen this creature enters, you gain 2 life.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
+            ..Default::default()
+        },
+    )
+}
+
+fn punk_frogs() -> CardDefinition {
+    creature_card(
+        "tmt.punk_frogs",
+        "375c91a3-53c4-4f2d-bf7b-2c79a219d3ae",
+        "Punk Frogs",
+        "{3}{G/U}{G/U}",
+        &["Frog", "Mutant", "Rebel"],
+        (4, 5),
+        "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{3}")))],
+            ..Default::default()
+        },
+    )
+}
+
+fn raphael_tough_turtle() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    legendary(creature_card(
+        "tmt.raphael_tough_turtle",
+        "f24c90c8-ed04-4b4e-8b19-c7d07a90c6b8",
+        "Raphael, Tough Turtle",
+        "{1}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 3),
+        "Alliance — Whenever another creature you control enters, Raphael deals 1 damage to target opponent.",
+        PrintedCharacteristics {
+            abilities: vec![alliance(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(opponent.clone()),
+                effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::Target(Box::new(opponent)),
+                    amount: 1.into(),
+                }],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn ravenous_robots() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.ravenous_robots",
+        "3b303ea3-9f4d-4c28-9446-285a23f841a0",
+        "Ravenous Robots",
+        "{1}{R}",
+        &["Robot"],
+        (2, 1),
+        "Whenever you cast an artifact spell, create a 1/1 colorless Robot artifact creature token.\n{R}, {T}: Creature tokens you control gain haste until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate::card_type(CardType::Artifact),
+                ),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.robot_1_1", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{R}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        token: true,
+                        ..CardPredicate::creature()
+                    }),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn rock_soldiers() -> CardDefinition {
+    let spec = TargetSpec::permanent(
+        CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+    );
+    artifact_creature(creature_card(
+        "tmt.rock_soldiers",
+        "0fada65d-fd8d-4be9-b2bb-ea5cac78fdd7",
+        "Rock Soldiers",
+        "{3}{R}",
+        &["Elemental", "Soldier"],
+        (4, 3),
+        "When this creature enters, destroy up to one target noncreature artifact.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn slash_reptile_rampager() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.slash_reptile_rampager",
+        "c6dc0dbf-0d41-4677-a200-62a966876c1d",
+        "Slash, Reptile Rampager",
+        "{3}{R}{R}",
+        &["Mutant", "Berserker", "Turtle"],
+        (7, 5),
+        "Alliance — Whenever another creature you control enters, Slash deals 2 damage to each opponent.\nWhenever Slash attacks, create a 2/2 red Mutant creature token.",
+        PrintedCharacteristics {
+            abilities: vec![
+                alliance(vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.mutant_2_2_r", 1)].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn tenderize() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.tenderize",
+        "bc19807b-09e8-4923-abc3-d4bbe8cde5fc",
+        "Tenderize",
+        "{1}{G}",
+        CardType::Instant,
+        "Target creature you control deals damage equal to its power to target creature an opponent controls.",
+        vec![Effect::DealDamage {
+            amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+            what: ObjectSelector::ClauseTarget(1),
+            by: Some(ObjectSelector::ClauseTarget(0)),
+        }],
+    );
+    card.printed.targeting = vec![
+        TargetRequirement::one(TargetSpec::creature_you_control()),
+        TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+    ];
+    card
+}
+
+fn tap_cost() -> Vec<PaymentCost> {
+    vec![PaymentCost::source(How::Tapped)]
+}
+
+fn frog_butler() -> CardDefinition {
+    creature_card(
+        "tmt.frog_butler",
+        "d1a72d09-9cfc-463a-a9ec-3359003d54da",
+        "Frog Butler",
+        "{1}{G}",
+        &["Frog", "Spirit"],
+        (1, 1),
+        "Deathtouch\n{T}: Add one mana of any color.\n{2}: This creature gains reach until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: tap_cost(),
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+                    )],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn groundchuck_and_dirtbag() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.groundchuck_and_dirtbag",
+        "1563592e-0f21-4488-a3ec-ca766386e423",
+        "Groundchuck & Dirtbag",
+        "{4}{G}{G}",
+        &["Ox", "Mole", "Mutant"],
+        (8, 8),
+        "Trample\nWhenever you tap a land for mana, add {G}.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::You,
+                predicate: CardPredicate::card_type(CardType::Land),
+                output: TriggeredManaOutput::Fixed(Mana::parse("G")),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mona_lisa_science_geek() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mona_lisa_science_geek",
+        "c2164204-120c-4dff-86ac-46ca9012ccd9",
+        "Mona Lisa, Science Geek",
+        "{2}{G}",
+        &["Lizard", "Mutant"],
+        (1, 3),
+        "Reach\n{T}: Add X mana of any one color, where X is Mona Lisa's power.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: ObjectSelector::This
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: None,
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn omni_cheese_pizza() -> CardDefinition {
+    let mut card = pizza(
+        "tmt.omni_cheese_pizza",
+        "f2c8397c-2014-4a43-9ed7-41795880011f",
+        "Omni-Cheese Pizza",
+        "{2}",
+        false,
+        "When this artifact enters, draw a card.\n{1}, {T}, Sacrifice this artifact: Add one mana of any color.",
+        vec![Effect::draw_cards(1.into())],
+    );
+    card.printed.activated_abilities.insert(
+        0,
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{1}"),
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        },
+    );
+    card
+}
+
+fn purple_dragon_punks() -> CardDefinition {
+    let restriction = ManaRestriction::only_predicates(
+        [
+            SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::Activated {
+                source: CardPredicate::default(),
+                equip: false,
+            },
+        ]
+        .into(),
+    );
+    creature_card(
+        "tmt.purple_dragon_punks",
+        "bbe1d7e5-68e2-4458-aa3f-5e97fa8e7cae",
+        "Purple Dragon Punks",
+        "{1}{R}",
+        &["Human", "Rogue"],
+        (2, 2),
+        "{T}: Add {R}. Spend this mana only to cast an artifact spell or to activate an ability.",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::add_mana(Mana::restricted_to(
+                    restriction,
+                    [0, 0, 0, 1, 0, 0],
+                ))],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn transdimensional_bovine() -> CardDefinition {
+    creature_card(
+        "tmt.transdimensional_bovine",
+        "56b62da5-80eb-4058-bcad-b7e2b374a9ba",
+        "Transdimensional Bovine",
+        "{2}{G}",
+        &["Ox", "Avatar"],
+        (0, 4),
+        "Flying\n{T}: Add two mana of any one color.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: 2.into(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: None,
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn ninja_or_turtle() -> CardPredicate {
+    CardPredicate {
+        subtypes_any: vec!["Ninja".into(), "Turtle".into()],
+        ..CardPredicate::creature()
+    }
+}
+
+fn turtle_lair() -> CardDefinition {
+    let spec = TargetSpec::permanent(ninja_or_turtle());
+    let mut card = spell_card(
+        "tmt.turtle_lair",
+        "c50c4580-979b-4863-86b9-16e258198972",
+        "Turtle Lair",
+        "{0}",
+        CardType::Land,
+        "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Ninja or Turtle spell.\n{3}, {T}: Target Ninja or Turtle can't be blocked this turn.",
+        Vec::new(),
+    );
+    card.printed.mana_cost = None;
+    card.printed.mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("C"),
+    }];
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: tap_cost(),
+            effects: vec![Effect::one_mana_of_any_color(Some(ManaRestriction::only(
+                ["Ninja", "Turtle"],
+                [],
+            )))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{3}"),
+            costs: tap_cost(),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(spec),
+                    Modification::Restriction(Restriction::CantBeBlocked),
+                )],
+            }],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn weather_maker() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.weather_maker",
+        "73a5749e-eec1-4dfc-acbc-b6e4fcabe9a4",
+        "Weather Maker",
+        "{3}",
+        CardType::Artifact,
+        "Landfall — Whenever a land you control enters, put a charge counter on this artifact.\n{T}: Add one mana of any color.\n{T}, Remove two charge counters from this artifact: Add {C}{C}.\n{T}, Remove three charge counters from this artifact: It deals 3 damage to any target.",
+        Vec::new(),
+    );
+    let any = TargetSpec::any_target();
+    let remove = |count| {
+        vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::remove_counters(CounterKind::Charge, count),
+        ]
+    };
+    card.printed.abilities = vec![Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::Charge,
+            1,
+        )],
+    )];
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: tap_cost(),
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: remove(2),
+            effects: vec![Effect::add_mana(Mana::parse("CC"))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: remove(3),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(any.clone()),
+                effects: vec![Effect::deal_damage(3, ObjectSelector::Target(any))],
+            }],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn krang_utrom_warlord() -> CardDefinition {
+    let keywords = Keywords::of(&[
+        Keyword::Flying,
+        Keyword::Trample,
+        Keyword::Indestructible,
+        Keyword::Haste,
+    ]);
+    legendary(artifact_creature(creature_card(
+        "tmt.krang_utrom_warlord",
+        "51409265-aa99-423e-be34-f62e122dbac3",
+        "Krang, Utrom Warlord",
+        "{9}",
+        &["Utrom", "Robot"],
+        (9, 9),
+        "Flying, trample, indestructible, haste\nOther artifact creatures you control have flying, trample, indestructible, and haste.",
+        PrintedCharacteristics {
+            keywords: keywords.clone(),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::matching(
+                    Whose::controlled_by(Actor::You),
+                    artifact_creature_predicate(),
+                    true,
+                ),
+                condition: None,
+                keywords,
+            })],
+            ..Default::default()
+        },
+    )))
+}
+
+fn null_group_biological_assets() -> CardDefinition {
+    creature_card(
+        "tmt.null_group_biological_assets",
+        "eb44c134-fcd8-4ad8-841c-f1723ba93216",
+        "Null Group Biological Assets",
+        "{2}{R}",
+        &["Mutant", "Mercenary"],
+        (3, 1),
+        "During your turn, this creature has first strike.\nWhenever this creature attacks, you may discard a card. If you do, draw a card.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::may_discard(1, vec![Effect::draw_cards(1.into())])].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn turtle_power() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.turtle_power",
+        "4079ca90-dcc3-4184-9dfc-a626e0776332",
+        "Turtle Power!",
+        "{2}{G}",
+        CardType::Enchantment,
+        "Flash\nTurtles you control get +2/+2.",
+        Vec::new(),
+    );
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card.printed.statics = vec![StaticAbility::continuous(
+        StaticScope::you_control(CardPredicate::subtype("Turtle")),
+        None,
+        vec![Modification::pump(2, 2)],
+    )];
+    card
+}
+
+fn mind_transfer_protocol() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    });
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.mind_transfer_protocol",
+        "2ddfcc4d-dd5f-42f1-8f33-a8e8b5354534",
+        "Mind Transfer Protocol",
+        "{2}{U}",
+        CardType::Instant,
+        "Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/5.\nDraw a card.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::SetTypes {
+                        types: vec![CardType::Artifact, CardType::Creature],
+                        subtypes: vec![],
+                    },
+                ),
+                Effect::until_end_of_turn(target, Modification::base_pt(Some(4), Some(5))),
+                Effect::draw_cards(1.into()),
+            ],
+        }],
+    )
+}
+
+fn pain_101() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.pain_101",
+        "a1c70bf2-b2bd-4585-ba50-304f4dad8e62",
+        "Pain 101",
+        "{1}{B}",
+        CardType::Instant,
+        "Until end of turn, target creature gains deathtouch and \"When this creature dies, return it to the battlefield tapped under its owner's control.\"",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                ),
+                Effect::until_end_of_turn(
+                    target,
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::dies(TriggerSubject::This),
+                        intervening_if: None,
+                        program: vec![Effect::return_to_owner(ObjectSelector::This, true, None)]
+                            .into(),
+                    })),
+                ),
+            ],
+        }],
+    )
+}
+
+fn bot_bashing_time() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.bot_bashing_time",
+        "08b3af61-d516-45ca-aede-2f50ba23cb07",
+        "Bot Bashing Time",
+        "{3}{R}",
+        CardType::Sorcery,
+        "Bot Bashing Time deals 6 damage to target creature. If that creature would die this turn, exile it instead.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::deal_damage(6, target.clone()),
+                Effect::until_end_of_turn(
+                    target,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
+            ],
+        }],
+    )
 }

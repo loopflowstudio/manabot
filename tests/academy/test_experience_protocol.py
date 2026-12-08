@@ -51,6 +51,7 @@ STRUCT_MODELS = (
     "PresentationLabels",
     "PromptView",
     "RecoveryEnvelope",
+    "StackEntryView",
     "StopsConfig",
 )
 

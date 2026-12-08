@@ -12,7 +12,8 @@ use crate::{
     },
     state::{
         ability::{Ability, TargetSpec, TriggerCondition},
-        card::{Keyword, StateBasedAction, StaticAbility},
+        card::{Keyword, StateBasedAction},
+        effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
         stack_object::StackObject,
@@ -76,9 +77,7 @@ impl Game {
     }
 
     pub(crate) fn protected_from_loss(&self, player: PlayerId) -> bool {
-        self.has_functioning_static(Some(player), |_, ability| {
-            matches!(ability, StaticAbility::CantLoseAndOpponentsCantWin)
-        })
+        self.player_has(player, &Modification::CantLoseAndOpponentsCantWin)
     }
 
     pub fn lose_game(&mut self, player: PlayerId) {

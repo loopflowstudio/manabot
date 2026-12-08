@@ -33,6 +33,7 @@ use crate::{
         card::{Keyword, SourceQuality},
         game_object::ObjectId,
         mana::ManaRestriction,
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -568,6 +569,7 @@ pub(super) fn encode_board_rows(
             row[permanent::ATTACHED_TO_ME] = flag(permanent.attached_to == Some(obs.agent.id));
             row[permanent::ATTACHED_TO_OPPONENT] =
                 flag(permanent.attached_to == Some(obs.opponent.id));
+            row[permanent::KICKED] = flag(permanent.kicked);
             row[permanent::BLOCKING] = link(permanent.blocking);
             row[permanent::TIMESTAMP] = Integer(rank(permanent.timestamp()).ok_or(
                 ObservationEncodeError::InvalidShared("missing permanent timestamp"),
@@ -620,6 +622,7 @@ pub(super) fn encode_board_rows(
             row[stack::COMBAT_DAMAGE_TO_OPPONENT],
         ] = combat_damage_flags(&object.combat_damage_to_players);
         row[stack::SOURCE] = link(object.source_permanent_id);
+        row[stack::SNEAK_DEFENDER] = link(object.sneak_defender);
         out.write(Table::Stack, 0, slot, &row)?;
     }
     encode_facts(
@@ -718,6 +721,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
     row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::FLIPPED_COIN] = flag(history.flipped_coin);
+    row[turn_state::PLAYS_OUTSIDE_HAND] = Integer(i64::from(history.plays_outside_hand));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -907,8 +911,8 @@ impl ProjectedCard {
                 .optional_cost()
                 .map_or(0, |cost| i32::from(cost.mana_value)),
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
         };
         Self {
             id: card.id,
@@ -1345,7 +1349,13 @@ fn facts<'a>(
                     FactKind::ChosenColor,
                     name_value_fmt(format_args!("Color::{c:?}")),
                 )),
-                EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                    Some((FactKind::ChosenSubtype, name_value(s)))
+                }
+                EntryChoice::CardType(t) => Some((
+                    FactKind::ChosenSubtype,
+                    name_value_fmt(format_args!("CardType::{t:?}")),
+                )),
                 EntryChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
                     name_value(if player.0 as i32 == obs.agent.player_index {
@@ -2082,6 +2092,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
         let mut frame = EffectFrame::new(player, Vec::new());
@@ -2538,6 +2549,7 @@ mod tests {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: Default::default(),
         }
     }
@@ -2697,6 +2709,7 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: true,
+                sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
@@ -2721,6 +2734,7 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: false,
+                sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
                 spell: None,

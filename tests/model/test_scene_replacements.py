@@ -169,13 +169,14 @@ def test_counter_order_retains_cause_and_current_amount(policy: ScenePolicy) -> 
 def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     policy: ScenePolicy,
 ) -> None:
+    blocker_name = "Anti-Venom, Horrifying Healer"
     env = priority_root(
-        ("Fleeting Flight",), ("Plains", "Gray Ogre"), opponent=("Fog Bank",)
+        ("Fleeting Flight",), ("Plains", "Gray Ogre"), opponent=(blocker_name,)
     )
     actor = env.current_agent_index()
     assert actor is not None
     choose(env, "Fleeting Flight")
-    choose(env, "Fog Bank")
+    choose(env, blocker_name)
     resolve(env)
     projection = serialize_observation(
         env.observation_for_player(1 - actor), include_details=True
@@ -199,7 +200,7 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     resolve(env)
     scene = observe(env)
     names = definition_names(env)
-    assert printing(names, scene, about(scene)) == "Fog Bank"
+    assert printing(names, scene, about(scene)) == blocker_name
     assert printing(names, scene, source_node(scene, "Source")) == "Gray Ogre"
     event = ask_terms(scene)
     assert (TOKEN_KINDS["integer"], 2) in event and (TOKEN_KINDS["boolean"], 1) in event
@@ -209,7 +210,7 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     printed, shield = sorted(offer_edges(scene), key=lambda o: len(literal_parts(o)))
     assert printed.target == shield.target == about(scene)
     (prevention,) = literal_parts(printed)
-    assert word("variant", "DamageTransform::PreventAll") in prevention.text
+    assert word("variant", "DamageTransform::PreventAndAddCounters") in prevention.text
     prevention, origin = literal_parts(shield)
     assert word("variant", "ReplacementEffect::ModifyDamage") in prevention.text
     assert word("variant", "DamageRecipient::This") in prevention.text
@@ -221,11 +222,13 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
     assert names[definition] == "Fleeting Flight"
     viewer = env.current_agent_index()
     assert viewer is not None
-    for offer in offer_edges(scene):
+    for offer, expected_counters in ((printed, 3), (shield, 1)):
         branch = env.clone_env()
         branch.step(position.actions[offer.offered])
         (blocker,) = branch.observation_for_player(viewer).agent_permanents
-        assert blocker.characteristics.name == "Fog Bank" and blocker.damage == 0
+        assert blocker.characteristics.name == blocker_name
+        assert blocker.damage == 0
+        assert blocker.plus1_counters == expected_counters
 
 
 def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -> None:

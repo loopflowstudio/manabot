@@ -366,6 +366,8 @@ pub enum GameEvent {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
+        /// The zone the land was played from (CR 305.1), read before it moves.
+        from: ZoneType,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample

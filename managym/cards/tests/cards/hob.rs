@@ -5855,6 +5855,25 @@ mod attack_tax {
         id
     }
 
+    pub(super) fn must_attack_elves(s: &mut Scenario) -> PermanentId {
+        use managym::state::{
+            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
+            effect::Modification,
+        };
+
+        let elves = attacker(s, "Llanowar Elves");
+        crate::support::game::until_end_of_turn(
+            s,
+            elves,
+            Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                kind: Restriction::AttacksEachCombat,
+                scope: StaticScope::This,
+                unless: None,
+            }))),
+        );
+        elves
+    }
+
     pub(super) fn walker(s: &mut Scenario) -> PermanentId {
         let id = s.force_permanent_on_battlefield(1, CHANDRA);
         set_counters(s, id, CounterKind::Loyalty, 3);
@@ -6086,26 +6105,10 @@ fn dain_tax_checks_that_a_creature_that_cant_attack_alone_can_afford_a_partner()
 
 #[test]
 fn dain_tax_preserves_a_later_required_attack_on_a_planeswalker() {
-    use crate::support::game::until_end_of_turn;
-    use managym::{
-        flow::combat::AttackTarget,
-        state::{
-            card::{Restriction, StaticAbility, StaticRestriction, StaticScope},
-            effect::Modification,
-        },
-    };
+    use managym::flow::combat::AttackTarget;
 
     let mut s = dain_board(true);
-    let elves = attack_tax::attacker(&mut s, "Llanowar Elves");
-    until_end_of_turn(
-        &mut s,
-        elves,
-        Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
-            kind: Restriction::AttacksEachCombat,
-            scope: StaticScope::This,
-            unless: None,
-        }))),
-    );
+    let elves = attack_tax::must_attack_elves(&mut s);
     attack_tax::attacker(&mut s, "Gray Ogre");
     let walker = attack_tax::walker(&mut s);
     let walker = Some(AttackTarget::Permanent(
@@ -6117,6 +6120,119 @@ fn dain_tax_preserves_a_later_required_attack_on_a_planeswalker() {
     assert_eq!(attack_tax::offers(&s), vec![walker]);
     attack_tax::declare(&mut s, walker);
     assert_eq!(attack_tax::attackers(&s), vec![elves]);
+}
+
+#[test]
+fn dain_tax_can_be_paid_by_a_required_attacker_with_vigilance() {
+    use managym::{
+        flow::combat::AttackTarget,
+        state::{card::Keywords, effect::Modification},
+    };
+
+    let mut s = dain_board(true);
+    let elves = attack_tax::must_attack_elves(&mut s);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        elves,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+    );
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    let walker = attack_tax::walker(&mut s);
+    let walker = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    attack_tax::to_declaration(&mut s);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!crate::support::inspect::tapped(&s, elves));
+    s.step_action(0);
+    assert!(crate::support::inspect::tapped(&s, elves));
+}
+
+#[test]
+fn dain_tax_allows_an_attack_when_only_the_second_completion_is_payable() {
+    use managym::flow::combat::AttackTarget;
+
+    let mut s = dain_board(true);
+    let elves = attack_tax::must_attack_elves(&mut s);
+    let juggernaut = attack_tax::attacker(&mut s, "Juggernaut");
+    let ogre = attack_tax::attacker(&mut s, "Gray Ogre");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let walker = attack_tax::walker(&mut s);
+    let walker = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![attack_tax::PLAYER, None, walker]
+    );
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    // Juggernaut could pay a second tax with the Elves, but they must also attack.
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(attack_tax::offers(&s), vec![walker]);
+    attack_tax::declare(&mut s, walker);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    s.step_action(0);
+    assert!(crate::support::inspect::tapped(&s, plains));
+    assert_eq!(attack_tax::attackers(&s), vec![ogre, juggernaut, elves]);
+}
+
+#[test]
+fn dain_tax_keeps_both_choices_after_forced_planeswalker_attacks() {
+    use managym::{decision::Command, flow::combat::AttackTarget};
+
+    let mut s = dain_board(true);
+    let optional = attack_tax::attacker(&mut s, "Gray Ogre");
+    let elves = attack_tax::must_attack_elves(&mut s);
+    let forced = (0..3)
+        .map(|_| attack_tax::attacker(&mut s, "Juggernaut"))
+        .collect::<Vec<_>>();
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let walker = attack_tax::walker(&mut s);
+    let target = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    s.game_mut().skip_trivial = true;
+    attack_tax::to_declaration(&mut s);
+    let start = s.snapshot();
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(forced
+        .into_iter()
+        .chain([elves])
+        .all(|id| combat.defender(id) == target));
+    assert_eq!(attack_tax::offers(&s), vec![target, None]);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let [defender] = frame.object_candidates.as_slice() else {
+        panic!("expected one planeswalker defender");
+    };
+    let command = Command {
+        command_id: "ogre-attacks-chandra".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![defender.clone()],
+    };
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(optional),
+        target
+    );
+    let end = s.snapshot();
+
+    s.restore(&start);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(
+        s.game().semantic_decision_frame().unwrap().offers,
+        frame.offers
+    );
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
 }
 
 mod treasure_provenance {

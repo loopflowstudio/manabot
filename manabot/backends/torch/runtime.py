@@ -8,15 +8,18 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 
 import torch
 
+from manabot.backends.torch import state
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import apply_matmul_precision
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
@@ -77,15 +80,21 @@ def create_policy(
     return model
 
 
-def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
-    return ScenePolicy(
-        config.width,
-        config.heads,
-        depth=config.depth,
-        encoder=config.encoder,
-        card_frames=config.card_frames,
-        space=space,
-    )
+def create_scene_policy(
+    space: SceneSpace,
+    config: SceneConfig,
+    *,
+    pretrained: SceneCheckpoint | None = None,
+) -> ScenePolicy:
+    if pretrained is not None:
+        pretrained.require_model(config)
+        if pretrained.space != space:
+            raise ValueError("pretrained Scene policy has another observation config")
+    agent = ScenePolicy(**asdict(config), space=space)
+    if pretrained is not None:
+        state.load_policy_arrays(agent, pretrained.bound_parameters(agent.vocabulary))
+        agent.world_binding = pretrained.world_binding
+    return agent
 
 
 def prepare_teacher(

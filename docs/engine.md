@@ -216,6 +216,23 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
+If you discard Spider-Islanders to cast Thrill of Possibility, both cards
+are in the graveyard after Thrill resolves. Only the discarded copy qualifies for Mayhem.
+
+| Graveyard card | `put_into_graveyard_this_turn` | `discarded_this_turn` |
+| --- | --- | --- |
+| Spider-Islanders discarded to pay for Thrill | true | true |
+| Thrill of Possibility after resolution | true | false |
+| Spider-Islanders already there from a prior turn | false | false |
+
+Observation JSON includes `"discarded_this_turn": true` for the discarded copy.
+An absent key reads as false, including in older captures. The flag expires at
+turn change and belongs to that graveyard appearance (CR 400.7). A discard
+redirected to exile never sets it. Semantic text appends `; discarded this turn`
+to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
+it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
+all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield
@@ -328,9 +345,15 @@ Replay pins the deal seed, both players' setups and every chosen action, and
 every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
-The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
-canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens.
+`GameState::deterministic_hash()` hashes the mutable match state as canonical
+JSON with BLAKE3. `Env.state_digest()` also includes legal actions, the pending
+choice and trivial-skipping settings. `GameSnapshot.state_digest` and
+`VectorEnv.state_digests()` return that same digest for each position. Both
+hashes use `MATCH_STATE_HASH_VERSION`, stable card keys and the definitions
+referenced by the state, including runtime tokens.
+
+Version 26
+records each life gain's ordinal when it happens.
 Printed ability counts serialize in
 `ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
 abilities use the optional `acquired_ability_triggers` and
@@ -366,9 +389,12 @@ Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
 `cargo test --test match_state_hash_tests` in `managym/` proves clone and
-allocation independence, mutation sensitivity and RNG non-mutation. Consumers
-compare version and digest together; a content change changes the hash on
-purpose.
+allocation independence, mutation sensitivity, catalog-shift invariance and RNG
+non-mutation. Consumers compare version and digest together; adding unrelated
+cards leaves unaffected digests unchanged, while editing a referenced card or
+token, rules behavior, or the hash format moves the digest. In-process search
+witnesses and `GameState::loop_fingerprint` keep numeric definition IDs so hot
+loops never re-key definitions.
 
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. `Game::determinize` in
@@ -436,12 +462,12 @@ memory capture, then optionally commit a first action. Restore checks that
 the action still identifies the same choice after sampling.
 
 The private snapshot replay reproduces the original setup, external actions and
-ordered interventions and verifies the resulting digest. Pending mana payments
-store the announced mana activation (v35), and pending non-mana activations
-retain their finalized ability definition across X selection, targeting and
-payment (v36). The v37 match-state digest includes the entry turn in last
-known battlefield characteristics. Restore earlier snapshot replays with the
-engine revision that wrote them.
+ordered interventions. It accepts a replay from another catalog when the restored
+`state_digest` matches. Pending mana payments store the announced mana activation
+(v35), and pending non-mana activations retain their finalized ability definition
+across X selection, targeting and payment (v36). The v37 match-state digest
+includes the entry turn in last known battlefield characteristics. Restore earlier
+snapshot replays with the engine revision that wrote them.
 The [Python snapshot guide](engine-python.md#save-and-restore-game-positions)
 covers the mode contracts, replay limits and Academy Watch import.
 
@@ -1280,6 +1306,20 @@ with each other or with a card. For model inputs, `managym.catalog_tokens()`
 returns tokenized rules text in `CardDefId` order alongside `keys` and
 `registry_names`.
 
+Use `managym.definitions_digest(names)` to bind a position to the definitions
+it references. Pass any iterable of card names (either face or a meld result),
+stable keys, or token and emblem display names.
+
+```python
+digest = managym.definitions_digest(["Mountain", "Gray Ogre", "token.treasure"])
+```
+
+The result is a 64-character lowercase BLAKE3 hex digest. Order, duplicates
+and unrelated catalog additions leave it unchanged. Either face binds both
+faces of a double-faced card. A shared token display name binds every matching
+token. Empty input hashes empty bytes, and an unknown reference raises
+`ValueError` naming the reference.
+
 ### Program-token vocabulary
 
 A catalog policy reads printed rules from `managym.catalog_tokens()`, indexed
@@ -1539,8 +1579,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand` or `CreaturesAttackedThisTurn`) over the
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
-    (such as cards drawn, life gained, or creatures that died) over the
-    selected players in the current or preceding turn. Resolution-frame reads
+    (such as cards drawn, life gained, noncombat damage taken, or creatures
+    that died) over the selected players in the current or preceding turn.
+    Resolution-frame reads
     (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
@@ -1646,6 +1687,20 @@ Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
 as well. Academy describes simple exclusions using phrases such as
 “nontoken” and “without flying” and renders compound exclusions as “not (…)”.
 
+Namor the Sub-Mariner uses this mana-symbol predicate on noncreature spells.
+
+```rust
+CardPredicate {
+    has_mana_symbol: Some(Color::Blue),
+    ..CardPredicate::noncreature()
+}
+```
+
+Like `ObjectProperty::ManaSymbols`, this counts blue symbols in the mana cost,
+including hybrid and Phyrexian symbols. A colorless spell costing `{1}{U}`
+qualifies. A blue spell costing `{1}`, a card without a cost, and a departed
+permanent all have a count of zero for this predicate.
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```rust
@@ -1721,6 +1776,18 @@ permanents controlled by the target player, the chosen player, or a player
 dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
+
+### Conditions
+
+| Condition | Rules meaning |
+| --- | --- |
+| `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Use `attached_matches(predicate)` when the source itself is the attachment. |
+| `Compare` over `EffectValue::TurnHistory` | Use `this_turn_at_least` or `turn_history_at_least` for player totals such as `NoncombatDamageTaken`. `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
+| `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Use `attacked_this_turn()` for unrestricted raid. |
+| `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Use `target_matches(predicate)` or `target_controlled_by(who)` for a single restriction. |
+
+[Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
 
 ### Source identity
 
@@ -2023,33 +2090,55 @@ for other creatures you control. Ancient Adamantoise uses
 `player_or_permanents` to include its controller alongside other permanents
 they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
 
+Player and creature protection both supply a `DamageTransform::PreventAll`
+candidate (CR 702.16e). The affected player orders it with other damage
+replacements (CR 616.1), including when a spell such as Teferi's Protection
+grants protection. If you control Absolute Virtue and Ancient Adamantoise,
+you can prevent an opponent's combat damage to you or redirect it to
+Adamantoise. If the attacker has lifelink, its controller gains life only when
+the damage is redirected. When damage can't be prevented (CR 615.12), Adamantoise redirects
+it without a choice between the two abilities. When several `PreventAll`
+effects apply, the first represents them in the choice and applies automatically
+if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
 Flight, `DamageRecipient::This` is the protected creature, even if it loses
 all abilities. For Lightning, Army of One, `Actor::You` is the player affected
-by its damage-doubling record.
+by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs)
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction (all 16 `Restriction` kinds, including `MustBeBlockedByAllAble`) | `StaticAbility::restriction(scope, Restriction::*)` | `Modification::Restriction(Restriction::*)` |
+| Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player-affecting static rule (`CantCast`, `AdditionalLandPlay`, `MaxHandSize`, etc.) | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
+| Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
 
-`PlayerHas.condition` reads the source's controller. For “during your turn,
-your opponents can't cast spells,” the prohibition applies on that controller's
-turn, and `who: Actor::Opponent` selects the affected seat. Use
-`StaticAbility::Continuous` for modifications applied in a layer.
+Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
+For “as long as,” negate the condition. Gutter Skulker's exception is
+`Condition::not(Condition::SourceAttackingAlone)`. A spell's own `CastOnlyIf`
+takes a positive condition. Proft counts seven graveyard cards, excluding
+itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/src/vow.rs) · [Tiger-Dillo](../managym/cards/src/tla.rs) · [Proft](../managym/cards/src/fra.rs)
+
+Evaluate `PlayerHas.condition` from the source controller's perspective.
+The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
+Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`.
+The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
+`UntilYourNextTurn`. The player observation's `hand_only_until` names the
+controller whose next turn ends that effect. Herald of Eternal Dawn grants
+`Modification::CantLoseAndOpponentsCantWin` with `StaticAbility::controller_has`.
+A temporary grant uses the same modification with `Effect::ApplyContinuous` on
+a player. Use `StaticAbility::Continuous` for modifications applied
+in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs) · [Herald of Eternal Dawn](../managym/cards/src/fdn.rs)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
 uses the optional `description` for display. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
 [Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs)
-
-[Fleeting Flight](../managym/cards/src/fdn.rs) · [Lightning, Army of One](../managym/cards/src/fin.rs) · [Void Winnower](../managym/cards/src/bfz.rs) · [Rites of Flourishing](../managym/cards/src/fut.rs) · [Theorist's Proxy](../managym/cards/src/fra.rs)
 
 ### Play permissions
 
@@ -2066,6 +2155,7 @@ StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::LibraryTop { owner: Actor::You },
     who: Actor::You,
     limit: PlayLimit::OnceEachTurn,
+    keyword: None,
     terms: PlayTerms {
         predicate: CardPredicate::default()
             .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
@@ -2133,12 +2223,20 @@ Effect::GrantPlay {
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
-- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
-  disturb expand to a static permission. Foretell is a hand special action
-  that grants a later cast from exile. Use
+- **Printed keywords.** Use `StaticAbility::flashback(mana)`,
+  `flashback_with_extra(mana, costs)`, `disturb(mana)`, or `mayhem(cost)`.
+  Use `mayhem(Some(mana))` for spells and `mayhem(None)` for lands. Each
+  constructor stores the keyword and its complete graveyard play terms in
+  the card definition. This exposes conditions such as `discarded_this_turn`
+  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/src/fra.rs) ·
+  [Drogskol Infantry](../managym/cards/src/vow.rs) ·
+  [Spider-Islanders and Oscorp Industries](../managym/cards/src/spm.rs)
+- **Granted flashback.** Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
   records exile on leaving the stack.
+- **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
+  a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
@@ -2208,9 +2306,30 @@ ActivatedAbilityDefinition {
   `CostSubject::spells(predicate)`,
   `CostSubject::activated(source)` and `CostSubject::equip()` function on the
   battlefield. The actor defaults to `Actor::You`, bound to the static's
-  controller. Set a different actor with `.who(actor)`. `CastOrigin::OutsideHand`
-  restricts a spell modifier to casts from zones other than hand (Bilbo,
-  Thief in the Night).
+  controller. Set a different actor with `.who(actor)`. `CastOrigin` restricts
+  a spell modifier by casting zone: `Any`, `OutsideHand` (Bilbo, Thief in the
+  Night), or `Graveyard`.
+- **Duration-limited spell modifiers.** Temporary player effects wrap a
+  `CostModification` in `Modification::SpellCost` (all matching spells until
+  expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II
+  discounts the controller's artifact spells by `{1}` for the turn:
+
+  ```rust
+  Effect::until_end_of_turn(
+      ObjectSelector::You,
+      Modification::SpellCost(Arc::new(CostModification::reduce(
+          CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
+          1,
+      ))),
+  )
+  ```
+
+  Both statics and records check the casting zone, spell predicate, and
+  `.when(condition)`. Conditions and dynamic amounts use the effect's
+  controller. The engine locks matching one-shot modifiers when it fixes the
+  price (CR 601.2f) and spends them when casting completes. Live records
+  expose the filter, origin, price change, floor, and condition through
+  `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostModification::increase` and `reduce` accept a number or
   `EffectValue` for generic mana and a `ManaCost` for colored and generic
   pips. Negative values clamp to 0. Excess colored reduction spills over to
@@ -2551,12 +2670,11 @@ X-ATM092 requires at least three blockers. Academy shows its threshold as
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `StaticAbility::restriction(scope, Restriction::MinBlockers(n))` or `Modification::Restriction(Restriction::MinBlockers(n))` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and Scene expose the printed definition and the active effect record. |
 | Attacker-specific "can't block [predicate]" | `StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` with a nonempty `CardPredicate` | Checked per attacker–blocker pair only; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
-The catalog test rejects empty `CardPredicate::default()` in both
-`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`. Use
-`StaticAbility::restriction(scope, Restriction::CantBlock)` for unconditional
-"can't block" and `StaticAbility::restriction(scope, Restriction::CantBeBlocked)`
-for unconditional "can't be blocked" (or wrap either `Restriction` in
-`Modification::Restriction` for a duration-limited effect).
+The catalog test rejects an empty `CardPredicate` in both
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
+Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
+applies regardless of the other creature.
+[Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
 
@@ -2915,6 +3033,27 @@ High Fae Trickster changes the timing of an otherwise legal cast. Harbinger of
 the Tides can supply its own flash permission for two more mana, including
 when Omniscience pays its printed cost. If another effect grants flash,
 Harbinger also offers the cast without the surcharge.
+
+World War Hulk's chapter I (`Modification::NextSpellFree`) asks whether to
+waive the mana cost before announcing X or kicker. Goblin Bushwhacker costs
+`{0}` with the waiver or `{R}` without it. Kicking it adds `{R}` to either
+price (CR 118.9d). A free cast fixes X at zero and excludes other
+alternative costs (CR 107.3b, 118.9a). Declining leaves those alternatives
+available. The engine skips forced choices and quotes the priority price
+when the remaining announcements leave it fixed.
+
+Amazing Spider-Man grants web-slinging `{G}{W}{U}` to colored legendary
+spells. Scarlet Spider, Ben Reilly can pay its printed web-slinging `{R}{G}`,
+the granted `{G}{W}{U}`, or its normal `{1}{R}{G}`. The engine offers distinct
+payable prices in that order (CR 702.188b). After choosing the granted cost,
+the caster can sacrifice Amazing Spider-Man for mana and still finish the
+cast at that price (CR 601.2f).
+
+Spells with a printed `{X}` can web-sling only at X = 0 (CR 107.3b). Flash
+surcharges, kicker, bargain, and teamwork still apply (CR 118.9d). Declining
+web-slinging keeps other alternatives available (CR 118.9a). For example,
+Elektra, Daughter of the Hand can choose between web-slinging and sneak during
+declare blockers if another effect grants flash and both costs are payable.
 
 Sphinx of Forgotten Lore grants its chosen graveyard card flashback at that
 card’s mana cost until cleanup. The permission survives the Sphinx leaving
@@ -3330,9 +3469,12 @@ zone.
 ## Experimental Scene graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
-Player nodes carry life, zone counts, opening-hand progress, floating mana,
+Player nodes carry life, zone counts, opening-hand progress, floating mana
+(including combat-expiring, spend-restricted, and spend-effect mana classes),
 and how many lands the active player has played this turn (zero for the
-non-active player; lands put onto the battlefield by effects do not count).
+non-active player; lands put onto the battlefield by effects do not count),
+plus sparse programs for player counters, schedule entries, and turn history
+([runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
 
 Each object node links to its printing when disclosed and uses one of two
 column layouts selected by `SceneConfig.card_frames` (both share the object's
@@ -3394,14 +3536,16 @@ hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including `Harnessed`,
-`NextCreatureCastFlash`, `CantActivatePowerUp`, and continuous `MinBlockers`),
+`NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
+`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
-(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding these
-runtime facts as node programs leaves both the 20-column and 47-column layouts
-unchanged so 0.3.x Scene checkpoints keep loading, giving newly added program
-words a zero embedding while preserving existing weights.
+(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
+runtime facts as sparse node programs and standing edges leaves both the
+20-column and 47-column layouts unchanged so 0.3.x Scene checkpoints keep
+loading, giving newly added program words a zero embedding while preserving
+existing weights.
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -3427,34 +3571,44 @@ have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
 The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"`) or the default two-layer
-pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
-states inside each edge's span; shorter programs bypass the sequence encoder
-and pool raw token embeddings directly. The Transformer encoder runs packed
-variable-length attention with the same head count as the board blocks
-(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
-(requiring an even head width), a `2 × width` ReLU feed-forward layer per
-block, and a final `LayerNorm` before pooling, without padded length buckets.
+either a contextual packed GRU (`encoder="gru"` / `"separate-gru"`) or the
+default pre-norm Transformer (`encoder="transformer"`, `program_depth=2` layers
+by default), then pools the contextual token states inside each edge's span;
+shorter programs bypass the sequence encoder and pool raw token embeddings
+directly. The Transformer encoder runs packed variable-length attention with the
+same head count as the board blocks (`SceneConfig.heads`), per-head QK RMSNorm,
+FP32 rotary position embeddings (requiring an even head width), a feed-forward
+layer per block (`2 × width` ReLU on `backbone="layernorm_relu"`, or a
+64-aligned parameter-matched `SwiGLU` on `backbone="rmsnorm_swiglu"`), and a
+final norm (`LayerNorm`, or `RMSNorm` with `eps=1e-5` on `rmsnorm_swiglu`)
+before pooling, without padded length buckets.
 That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
-column streams separately before combining them; absent streams remain zero
-and multiplicity stays on the count path. After attention, every block
-exchanges messages in both directions on committed and offered edges. Each
-direction uses separate incoming degree normalization for the two statuses.
-The graph keeps the same attention tokens as the visible position. The output
-projections for messages start at zero and learn with the rest of the policy.
+column streams separately with `LayerNorm` before combining them; absent streams
+remain zero and multiplicity stays on the count path. After attention, every
+board block exchanges messages in both directions on committed and offered edges,
+followed by a feed-forward block whose expansion multiplier is `SceneConfig.mlp_mult`
+(or `SceneConfig.heads` when `mlp_mult` is `None`). Each direction uses separate
+incoming degree normalization for the two statuses. The graph keeps the same
+attention tokens as the visible position. Fresh policies scale residual output
+projections by `1 / sqrt(2 * num_layers)` (`depth` in board blocks,
+`program_depth` in program blocks), start edge-message output projections at
+zero, and initialize the final critic projection with `gain=0.01`.
 
 To score an offer, the policy reads its two endpoint states, its binding,
 and the elementwise product of the holder state and binding through a hidden
-ReLU layer to a scalar logit. The value head computes a count-weighted mean
-over live nodes (after a ReLU hidden projection, accumulated in fp32 so
-stacked copies match their unstacked expansion), concatenates it with the
-chooser's player node and the turn node, and maps that through a hidden ReLU
-layer to a scalar value. Both the 20-column (`card_frames=False`) and
-47-column (`card_frames=True`) layouts load through the Scene checkpoint
-reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Checkpoints with `encoder="transformer"`
+`ReLU` (or `SiLU` on `rmsnorm_swiglu`) layer to a scalar logit. The value head
+computes a count-weighted mean over live nodes (after a `ReLU`/`SiLU` hidden
+projection, accumulated in fp32 so stacked copies match their unstacked
+expansion), concatenates it with the chooser's player node and the turn node,
+and maps that through a hidden `ReLU`/`SiLU` layer in fp32 to a scalar value.
+Both the 20-column (`card_frames=False`) and 47-column (`card_frames=True`)
+layouts and both backbones load through the Scene checkpoint reader; checkpoints
+written before `card_frames` was recorded infer it from their saved object-node
+columns, and checkpoints omitting `program_depth`, `mlp_mult`, or `backbone`
+from both `architecture` and `agent_hypers` default to `2`, `None`, and
+`"layernorm_relu"`. Checkpoints with `encoder="transformer"`
 record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
 transformer checkpoints without it are refused on load with their writing
 revision, while `encoder="gru"` checkpoints keep their existing receipt
@@ -3486,6 +3640,87 @@ Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
 action-type-uniform learning reference. Step outcomes and replay records use
 the ordinary vector game path.
+
+### Runtime facts, history gating and coverage
+
+A permanent carries its effective types and keywords in `EffectiveCharacteristics`.
+Additional programs record differences from its shown printing in color, subtype
+(including Ally, Lesson, and all creature types), name, ward, conditional
+hexproof, and protection. For example, Honest Work changes a Gray Ogre's name
+to Humble Merchant and its subtype to Citizen. Its color stays red, so there
+is no color program. Face-down objects and anonymous tokens have an empty
+printed baseline for these comparisons. `AbilitiesLost` clears printed
+abilities and `HexproofFromLost` clears printed conditional hexproof. Later
+grants appear even when they restore a printed ability.
+
+**History and folding.** Two identical Gray Ogres can fold into one node even
+if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
+its boast ability reads that history. The attacker then carries
+`AttackedThisTurn` and has its own node. Scene and
+[object interchangeability](../managym/README.md#indistinguishable-objects)
+use the same history mask over both rosters, sideboards and reachable cards.
+Closed decklists enable all history. Source-specific reads also follow the
+permanent's effective abilities.
+
+- Player nodes carry positive counts as `[word, n]` and previous-turn counts as
+  `[word, LastTurn, n]`. Flags omit the count. Creature deaths use the
+  respective player's `CreaturesDied` count.
+- Permanent history distinguishes damage taken (`DealtDamageThisTurn`), damage
+  dealt (`HasDealtDamageThisTurn`), combat damage, attacking, and becoming
+  tapped. `Damaged` and `Crewed` edges identify other live permanents.
+  `DealtCombatDamageTo` links a live source to the hit player. The player's
+  deduplicated `CombatDamageSource` summaries retain legendary status, types,
+  colors and creature types after the source leaves.
+- With a graveyard-arrival reader such as Night Nurse, a card that entered the
+  graveyard this turn carries `PutIntoGraveyardThisTurn`. A card that arrived
+  from the battlefield also carries `FromBattlefieldThisTurn`. With
+  Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
+  eligible for Mayhem.
+- A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
+  reads mana or colors spent, the decklists are closed, or the spent mana
+  grants entry counters, keywords or copy triggers.
+- `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
+  encoding.
+
+**Current state.** Player nodes carry counters, enduring story, previous-turn
+ownership, extra turns, additional combats and additional end steps. Scheduled
+turns and combats appear in play order per player, with consecutive identical
+entries counted together. Permanents carry transform count, first-strike
+participation, loyalty activation, granted firebending and unblockability.
+`EntryController` identifies the original controller after control changes.
+Spent graveyard types belong to the granting permanent, with a false boolean
+when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
+and `AbilityTriggered` identify the ability by its text. Acquired trigger
+counts follow the effective grant while it lasts.
+
+**Zone cards.** Each non-`Prepared` play grant on a visible card has its own
+program and span alongside the card's counter programs. Tokens and spell copies
+set `is_token`. A viewer with permission to see a face-down exile card sees
+its identity and `face_down` bit. Other viewers see the concealed exile count.
+
+**Stack objects.** `EffectiveCharacteristics` records keywords that differ
+from the printing in either column layout. A physical card cast from outside
+the hand carries `[CastFrom, <zone>]`. Stack objects carry source power when their instructions
+read it, including last known power after a sacrifice. Activated abilities
+carry the paid amount when their effects read it.
+When the source has left the battlefield, its stacked activation carries any
+roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
+the `AbilityResolved` count.
+
+**Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
+`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
+unseen pool and the remaining sideboard, so it omits initial main and sideboard
+counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
+The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
+vocabulary for every object history bit and project each player history bit
+in isolation for both the current and previous turn.
+[Scene field inventory](../managym/src/scene/coverage.rs)
+
+When a 0.3.x checkpoint rebinds, a new one-token flag such as
+`WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits
+and values. Facts that reuse learned words, carry numbers, or add edges can
+change scores through the checkpoint's existing weights.
 
 ## Resolution contracts
 
@@ -3794,6 +4029,12 @@ The pay and decline offers each give the mana cost preview before targets
 are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
+When a temporary free-cast grant covers a spell with kicker (such as World War
+Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
+`{0}` against the spell's mana cost, then follows with the kicker choice priced
+from that selection. For each web-slinging choice, Scene shows the current
+cost's instructions. An answer that forces a follow-up cost shows the resulting
+price. If another choice remains, Scene quotes the current route only if payable.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips

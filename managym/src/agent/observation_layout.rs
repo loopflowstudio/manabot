@@ -303,6 +303,7 @@ columns! { turn_state {
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
     33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
+    34: PLAYS_OUTSIDE_HAND => ("plays_outside_hand", ValueLayout::COUNT),
 } }
 
 columns! { card {
@@ -434,6 +435,8 @@ columns! { permanent {
     // An Aura enchanting a player (CR 303.4, 702.5d), relative to the viewer.
     64: ATTACHED_TO_ME => ("attached_to_me", ValueLayout::FLAG),
     65: ATTACHED_TO_OPPONENT => ("attached_to_opponent", ValueLayout::FLAG),
+    // Cast with its additional cost paid (kicker, Sneak); CR 400.7d.
+    66: KICKED => ("kicked", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -488,6 +491,8 @@ columns! { stack {
     45: PAID_AMOUNT => ("paid_amount", ValueLayout::NUMBER_TENTHS),
     46: CAST_FROM_GRAVEYARD => ("cast_from_graveyard", ValueLayout::FLAG),
     47: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
+    // The defender a Sneak spell enters attacking (CR 702.190b).
+    48: SNEAK_DEFENDER => ("sneak_defender", ValueLayout::OBJECT_REFERENCE),
 } }
 
 columns! { action {
@@ -1218,8 +1223,8 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 66),
-                ("player_turn_state", turn_state::WIDTH, 34),
+                ("agent_permanents", permanent::WIDTH, 67),
+                ("player_turn_state", turn_state::WIDTH, 35),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",
@@ -1243,7 +1248,7 @@ mod tests {
                 assert_eq!(width, abi, "{key}");
             }
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
-            assert_eq!(stack::WIDTH, 48);
+            assert_eq!(stack::WIDTH, 49);
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");

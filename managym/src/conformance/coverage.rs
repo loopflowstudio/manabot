@@ -1,6 +1,7 @@
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
+    fmt::Write,
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -8,7 +9,7 @@ use std::{
 use serde::Serialize;
 
 use super::{
-    atomic_write_json,
+    atomic_write, atomic_write_json,
     bounded::{case_clock, run_case, Actions, Case, PermanentCounters},
     FailureReceipt, Start,
 };
@@ -1085,10 +1086,6 @@ fn static_grants_mana(ability: &StaticAbility) -> bool {
 
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     match condition {
-        Condition::DealtNoncombatDamage {
-            who: Actor::Opponent,
-            turn: HistoryTurn::ThisTurn,
-        } => return Some(Need::BurnOpponent(BurnTiming::NoncombatDamage)),
         Condition::PerformedThisTurn { who, any_of } => {
             return any_of
                 .iter()
@@ -1109,6 +1106,14 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         _ => return None,
     };
     match left.as_ref() {
+        EffectValue::TurnHistory {
+            who: PlayerSelector::EachOpponent,
+            count: TurnCount::NoncombatDamageTaken,
+            turn: HistoryTurn::ThisTurn,
+            ..
+        } if minimum == 1 && *op != CompareOp::Eq => {
+            Some(Need::BurnOpponent(BurnTiming::NoncombatDamage))
+        }
         EffectValue::TurnHistory {
             who: PlayerSelector::You | PlayerSelector::EachPlayer,
             count: TurnCount::CreaturesDied,
@@ -1789,7 +1794,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         {
             visit_condition(condition, &mut |condition| {
                 if is_intervening {
-                    if *condition == Condition::AttackedThisTurn {
+                    if matches!(condition, Condition::AttackedThisTurn(predicate) if predicate.is_default())
+                    {
                         needs.push(Need::Raid);
                     }
                     life_gained |= matches!(condition,
@@ -1831,9 +1837,8 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
     let casts_from_graveyard = || {
-        card.statics
-            .iter()
-            .any(|ability| ability.play_scope() == Some(PlayScope::ThisCard(ZoneType::Graveyard)))
+        card.play_permissions()
+            .any(|play| play.from == PlayScope::ThisCard(ZoneType::Graveyard))
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
     if needs.contains(&Need::EnterAtNight) {
@@ -2079,6 +2084,86 @@ struct Report<'a> {
     failures: Vec<Failure<'a>>,
 }
 
+const REPLAY_COMMAND: &str =
+    "cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay";
+
+fn summary_markdown(report: &Report<'_>) -> String {
+    let mut summary = format!(
+        "# Ability Coverage\n\n{} cases, {} commands, {} failures in {} s.\n",
+        report.cases,
+        report.commands,
+        report.failures.len(),
+        report.elapsed_ms as f64 / 1000.0,
+    );
+    if let Some(key) = report.stopped_at {
+        writeln!(summary, "Stopped at {}.", code_span(key)).unwrap();
+    }
+    if !report.totals.is_empty() {
+        summary.push_str("\n## Coverage\n\n");
+        for (kind, counts) in &report.totals {
+            let detail = counts
+                .iter()
+                .map(|(status, count)| format!("{}: {count}", serialized_name(status)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(summary, "- {}: {detail}", serialized_name(kind)).unwrap();
+        }
+    }
+    if !report.failures.is_empty() {
+        summary.push_str("\n## Failures\n\n");
+        for failure in &report.failures {
+            let receipt = failure.receipt.to_string_lossy();
+            let replay = code_span(&format!("{REPLAY_COMMAND} {}", shell_quote(&receipt)));
+            writeln!(
+                summary,
+                "- {}\n  Reproduce with {replay}.",
+                code_span(failure.error)
+            )
+            .unwrap();
+        }
+    }
+    summary
+}
+
+fn serialized_name(value: &impl Serialize) -> String {
+    let serde_json::Value::String(name) = serde_json::to_value(value).unwrap() else {
+        unreachable!("ability kinds and statuses serialize as strings");
+    };
+    name
+}
+
+fn code_span(text: &str) -> String {
+    let line = text
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .lines()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let longest = line
+        .split(|character| character != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat(longest + 1);
+    if longest > 0 || line.starts_with(' ') || line.ends_with(' ') {
+        format!("{fence} {line} {fence}")
+    } else {
+        format!("{fence}{line}{fence}")
+    }
+}
+
+fn shell_quote(path: &str) -> Cow<'_, str> {
+    if !path.is_empty()
+        && path
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_@%+=:,./-".contains(&byte))
+    {
+        Cow::Borrowed(path)
+    } else {
+        Cow::Owned(format!("'{}'", path.replace('\'', "'\"'\"'")))
+    }
+}
+
 #[derive(Debug)]
 pub struct CoverageSummary {
     pub cases: usize,
@@ -2117,6 +2202,7 @@ struct Sweep<'a> {
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &'a Path,
+    summary_md_path: Option<&'a Path>,
     failure_directory: &'a Path,
     began: Instant,
     counts: BTreeMap<CoverageKey, AbilityCounts>,
@@ -2146,9 +2232,8 @@ impl Sweep<'_> {
         &self,
         stopped: Option<(&str, &FailureReceipt)>,
     ) -> Result<CoverageSummary, String> {
-        let timeout_receipt = stopped
-            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
-            .transpose();
+        let timeout = stopped
+            .map(|(key, receipt)| (&receipt.error, receipt.persist(self.failure_directory, key)));
         let stopped_at = stopped.map(|(key, _)| key);
         let not_run = stopped_at.map_or_else(Vec::new, |key| {
             self.definitions
@@ -2180,8 +2265,19 @@ impl Sweep<'_> {
                 .entry(ability.status)
                 .or_default() += 1;
         }
+        let mut failures = self
+            .failures
+            .iter()
+            .map(|(error, (_, receipt))| Failure { error, receipt })
+            .collect::<Vec<_>>();
+        if let Some((error, Ok(path))) = &timeout {
+            failures.push(Failure {
+                error,
+                receipt: path,
+            });
+        }
         let status = |key| totals.values().filter_map(|row| row.get(&key)).sum();
-        let mut summary = CoverageSummary {
+        let summary = CoverageSummary {
             cases: self.completed.len(),
             commands: self.commands,
             definitions: cards.len(),
@@ -2191,20 +2287,8 @@ impl Sweep<'_> {
             never_reached: status(Status::NeverReached),
             applied: status(Status::Applied),
             never_applied: status(Status::NeverApplied),
-            failures: self.failures.len(),
+            failures: failures.len(),
         };
-        let mut failures = self
-            .failures
-            .iter()
-            .map(|(error, (_, receipt))| Failure { error, receipt })
-            .collect::<Vec<_>>();
-        if let (Some((_, receipt)), Ok(Some(path))) = (stopped, &timeout_receipt) {
-            failures.push(Failure {
-                error: &receipt.error,
-                receipt: path,
-            });
-            summary.failures += 1;
-        }
         let report = Report {
             schema_version: 2,
             content_digest: default_content_pack().content_digest(),
@@ -2223,12 +2307,14 @@ impl Sweep<'_> {
             failures,
         };
         atomic_write_json(self.report_path, &report)?;
-        if let Some((_, receipt)) = stopped {
-            let path = timeout_receipt?.expect("a timeout writes a receipt");
+        if let Some(path) = self.summary_md_path {
+            atomic_write(path, summary_markdown(&report).as_bytes())?;
+        }
+        if let Some((error, path)) = timeout {
+            let path = path?;
             println!("{summary}");
             return Err(format!(
-                "{}; replay {}; partial report {}",
-                receipt.error,
+                "{error}; replay {}; partial report {}",
                 path.display(),
                 self.report_path.display()
             ));
@@ -2260,6 +2346,7 @@ pub fn coverage(
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &Path,
+    summary_md_path: Option<&Path>,
     failure_directory: &Path,
 ) -> Result<CoverageSummary, String> {
     coverage_with(
@@ -2268,6 +2355,7 @@ pub fn coverage(
         max_commands,
         case_timeout_ms,
         report_path,
+        summary_md_path,
         failure_directory,
         case_clock,
         || {},
@@ -2280,6 +2368,7 @@ fn coverage_with(
     max_commands: usize,
     case_timeout_ms: u64,
     report_path: &Path,
+    summary_md_path: Option<&Path>,
     failure_directory: &Path,
     clock: impl Fn() -> std::time::Duration + Sync,
     mut after_step: impl FnMut(),
@@ -2295,6 +2384,7 @@ fn coverage_with(
         max_commands,
         case_timeout_ms,
         report_path,
+        summary_md_path,
         failure_directory,
         began: Instant::now(),
         counts: BTreeMap::new(),
@@ -2664,6 +2754,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &root.join("coverage.json"),
+            None,
             &root,
         )
         .unwrap();
@@ -2687,6 +2778,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &root.join("coverage.json"),
+            None,
             &root,
         )
         .unwrap();
@@ -2813,6 +2905,7 @@ mod tests {
             128,
             DEFAULT_CASE_TIMEOUT_MS,
             &report,
+            None,
             &root,
         )
         .unwrap();
@@ -2982,6 +3075,33 @@ mod tests {
     }
 
     #[test]
+    fn coverage_writes_a_summary_with_a_quoted_replay_for_a_failed_case() {
+        let root = std::env::temp_dir().join(format!("coverage-failure-{}", std::process::id()));
+        let report_path = root.join("coverage.json");
+        let summary_path = root.join("summary.md");
+        let failure_dir = root.join("it's `evidence`");
+        let summary = coverage_with(
+            CoverageScope::Cards("lea.lightning_bolt"),
+            24301,
+            1,
+            DEFAULT_CASE_TIMEOUT_MS,
+            &report_path,
+            Some(&summary_path),
+            &failure_dir,
+            || Duration::ZERO,
+            || panic!("failed with ``code``\r\n@someone <img>"),
+        )
+        .unwrap();
+        assert_eq!(summary.failures, 1);
+        let markdown = std::fs::read_to_string(&summary_path).unwrap();
+        assert!(markdown.contains("- ``` panic: failed with ``code`` @someone <img> ```\n"));
+        assert!(markdown.contains(&format!("  Reproduce with `` {REPLAY_COMMAND} '")));
+        assert!(markdown.contains("/it'\"'\"'s `evidence`/lea.lightning_bolt-game-"));
+        assert!(markdown.ends_with(".json' ``.\n"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn coverage_watchdog_child() {
         let Some(root) = std::env::var_os("MANAGYM_COVERAGE_WATCHDOG_DIR").map(PathBuf::from)
         else {
@@ -2997,6 +3117,7 @@ mod tests {
             1,
             1_000,
             &root.join("coverage.json"),
+            Some(&root.join("summary.md")),
             &root.join("failures"),
             || Duration::from_millis(cpu_ms.load(Ordering::Relaxed)),
             || {
@@ -3018,15 +3139,18 @@ mod tests {
         use std::{fs, process::Command};
 
         let root = std::env::temp_dir().join(format!("coverage-timeout-{}", std::process::id()));
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "conformance::coverage::tests::coverage_watchdog_child",
-                "--nocapture",
-            ])
-            .env("MANAGYM_COVERAGE_WATCHDOG_DIR", &root)
-            .output()
-            .unwrap();
+        let run_watchdog = || {
+            Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "conformance::coverage::tests::coverage_watchdog_child",
+                    "--nocapture",
+                ])
+                .env("MANAGYM_COVERAGE_WATCHDOG_DIR", &root)
+                .output()
+                .unwrap()
+        };
+        let output = run_watchdog();
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains("timeout: step exceeded 1000 ms"));
         assert!(
@@ -3059,6 +3183,34 @@ mod tests {
             report["failures"][0]["error"].as_str().unwrap()
         );
         assert!(receipt.last_matching_checkpoint.is_some());
+        let summary = fs::read_to_string(root.join("summary.md")).unwrap();
+        assert_eq!(
+            summary,
+            format!(
+                concat!(
+                    "# Ability Coverage\n\n1 cases, 1 commands, 1 failures in {} s.\n",
+                    "Stopped at `jou.dictate_of_kruphix`.\n\n",
+                    "## Coverage\n\n- triggered: never_reached: 1\n\n",
+                    "## Failures\n\n- `{}`\n",
+                    "  Reproduce with {}.\n",
+                ),
+                report["elapsed_ms"].as_u64().unwrap() as f64 / 1000.0,
+                receipt.error,
+                code_span(&format!(
+                    "cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay {}",
+                    shell_quote(path.to_str().unwrap())
+                )),
+            )
+        );
+        fs::remove_dir_all(&root).unwrap();
+
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("failures"), "").unwrap();
+        let output = run_watchdog();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let summary = fs::read_to_string(root.join("summary.md")).unwrap();
+        assert!(summary.contains("Stopped at `jou.dictate_of_kruphix`."));
+        assert!(!summary.contains("## Failures"));
         fs::remove_dir_all(root).unwrap();
     }
 

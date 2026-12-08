@@ -331,6 +331,41 @@ fn fixture(controller: PlayerId) -> (Game, PermanentId, PermanentId) {
 }
 
 #[test]
+fn distinct_names_checks_the_retained_slots_and_ignores_missing_names() {
+    use crate::state::ability::TargetsTogether::DistinctNames;
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let object = game.permanent_object(first).unwrap();
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    let exile = game.move_object(graveyard, ZoneType::Exile);
+    game.state[exile].name.clear();
+    let departed = Target::Permanent(first);
+    let live = Target::Permanent(second);
+    let nameless = Target::ExiledCard(exile);
+    let stale = Target::GraveyardCard(graveyard);
+    let requirement = TargetRequirement {
+        together: Some(DistinctNames),
+        ..TargetRequirement::one(TargetSpec::creature())
+    };
+
+    for (prefix, candidate, legal) in [
+        (vec![departed], live, false),
+        (vec![departed, live], nameless, false),
+        (vec![departed, nameless], stale, true),
+        (vec![nameless, stale], live, true),
+    ] {
+        let chosen = prefix.iter().copied();
+        let can_add = game.clause_target_filter(&requirement, player, 0, chosen.clone());
+        assert_eq!(can_add(candidate), legal);
+        assert_eq!(
+            game.targets_hold_together(DistinctNames, chosen.chain([candidate])),
+            legal
+        );
+    }
+}
+
+#[test]
 fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     use crate::flow::trigger::TriggerPlacement;
     use crate::state::game_object::AbilitySource;
@@ -1603,6 +1638,8 @@ fn completed_private_capture(player: PlayerId) -> Game {
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -1757,6 +1794,8 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -1872,6 +1911,8 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
             random: false,
             from: ObjectSelector::Remembered,
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -2783,7 +2824,7 @@ fn surveil_kept_order_retains_private_choices_forks_and_suffix() {
             Entry::Spell,
             player,
             vec![
-                Effect::Surveil { count: 4 },
+                Effect::surveil(4),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             vec![],
@@ -2935,10 +2976,7 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
             )))),
         },
     };
-    let mut child = EffectFrame::new(
-        player,
-        vec![Effect::sacrifice_this(), Effect::Surveil { count: 2 }],
-    );
+    let mut child = EffectFrame::new(player, vec![Effect::sacrifice_this(), Effect::surveil(2)]);
     child.bind_source(Some(object), Some(source_ref));
     // A rules-level child choice isolates completion ownership. Entry
     // replacement suspension is a separate event-batch integration witness.
@@ -3010,7 +3048,7 @@ fn own_ordered_library_top_survives_hidden_world_sampling() {
             &mut game,
             Entry::Spell,
             player,
-            vec![Effect::Surveil { count: 4 }],
+            vec![Effect::surveil(4)],
             vec![],
             vec![],
         );
@@ -3295,6 +3333,8 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 0,
                 max: 1.into(),
@@ -3537,7 +3577,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             .unwrap();
         Payment {
             stage: Default::default(),
-            operation: Operation::Spell { object, cast },
+            operation: Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: Vec::new(),
+            },
             owed: Vec::new(),
             receipt: Default::default(),
         }
@@ -3823,7 +3867,7 @@ fn surveil_commits_the_partition_once_and_announces_only_after_kept_order() {
             &mut game,
             Entry::Spell,
             player,
-            vec![Effect::Surveil { count: 4 }, Effect::gain_life(3)],
+            vec![Effect::surveil(4), Effect::gain_life(3)],
             vec![],
             vec![],
         );
@@ -3899,7 +3943,7 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
                 vec![if scry {
                     Effect::Scry { count }
                 } else {
-                    Effect::Surveil { count }
+                    Effect::surveil(count as i32)
                 }],
                 vec![],
                 vec![],
@@ -3938,6 +3982,8 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 random: false,
                 from: ObjectSelector::Moved,
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: EffectValue::Fixed(1),
@@ -4010,6 +4056,8 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
             predicate: CardPredicate::default(),
@@ -4152,7 +4200,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         &mut game,
         Entry::Triggered,
         player,
-        vec![Effect::Surveil { count: 1 }, Effect::sacrifice_this()],
+        vec![Effect::surveil(1), Effect::sacrifice_this()],
         vec![],
         vec![],
     );
@@ -4909,6 +4957,8 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: 1.into(),
@@ -5273,6 +5323,8 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                 random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 0,
                 max: 1.into(),
@@ -5607,7 +5659,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
     };
     for effect in [
         Effect::Scry { count: 3 },
-        Effect::Surveil { count: 3 },
+        Effect::surveil(3),
         Effect::look_at_top(
             3,
             CardPredicate::default(),
@@ -5747,6 +5799,62 @@ fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
     panic!("sampled prefixes cover both a creature and none");
 }
 
+/// A slotted choice from a hidden hand keeps its slots in every sampled
+/// world: the opponent's resampled hand offers exactly the cards that fill
+/// some slot, and a total mana value budget excludes the cards over it.
+#[test]
+fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    // A land matches only the ninth slot.
+    let mut slots = vec![CardPredicate::creature(); 8];
+    slots.push(CardPredicate::land());
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::SelectCards {
+            may: true,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: CardPredicate::default(),
+            max_total_mana_value: Some(Box::new(EffectValue::Fixed(2))),
+            slots: slots.clone(),
+            max_mana_value: None,
+            min: 0,
+            max: 2.into(),
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let mut offered = false;
+    for seed in 0..32 {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let Decision::SelectCards { candidates, .. } =
+            &branch.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("a pending hand selection");
+        };
+        let hand = branch
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .to_vec();
+        for &object in &hand {
+            let fills = slots
+                .iter()
+                .any(|slot| branch.object_matches_predicate(object, slot, Asker::SourceNotKept))
+                && branch.object_mana_value(object) <= 2;
+            assert_eq!(candidates.contains(&object), fills);
+            offered |= fills;
+        }
+    }
+    assert!(offered, "some sampled hand holds a land or cheap creature");
+}
+
 /// A resolved mana-value bound joins the selection predicate; a bound
 /// below zero admits no card, and zero admits only lands.
 #[test]
@@ -5763,6 +5871,8 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: Some(Box::new(EffectValue::Fixed(limit))),
                 min: 1,
                 max: 1.into(),
@@ -6312,7 +6422,7 @@ fn hidden_knowledge_public_prefix_survives_a_pending_inspection() {
                     LibraryEnd::Bottom,
                 )
             } else {
-                Effect::Surveil { count: 3 }
+                Effect::surveil(3)
             }],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
@@ -6933,6 +7043,8 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate {
@@ -7145,6 +7257,8 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -7245,6 +7359,8 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -7539,6 +7655,8 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
@@ -8226,6 +8344,40 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
             power
         );
     }
+}
+
+#[test]
+fn mana_symbol_predicate_agrees_with_the_permanent_property_before_and_after_departure() {
+    use super::{EffectFrame, ResolutionTarget};
+    use crate::state::mana::Color;
+
+    let mut game = preparation_position(&["Wind Drake"]);
+    let player = game.active_player();
+    let drake = game
+        .scenario_force_battlefield(player, "Wind Drake", true)
+        .unwrap();
+    let object = game.permanent_object(drake).unwrap();
+    let predicate = CardPredicate {
+        has_mana_symbol: Some(Color::Blue),
+        ..Default::default()
+    };
+    let symbols = ObjectSelector::Target(TargetSpec::creature())
+        .property(ObjectProperty::ManaSymbols(Color::Blue), Aggregate::Sum);
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.targets.push(ResolutionTarget {
+        target: Target::Permanent(drake),
+        requirement: 0,
+        legal: true,
+        division: 0,
+    });
+
+    assert_eq!(game.effect_value(&symbols, &frame), 1);
+    assert!(game.permanent_matches_predicate(drake, &predicate, Asker::Rules));
+
+    game.move_object(object, ZoneType::Graveyard);
+    let lki = game.object_lki(object).unwrap();
+    assert_eq!(game.effect_value(&symbols, &frame), 0);
+    assert!(!game.lki_matches_predicate(lki, &predicate, Asker::Rules));
 }
 
 #[test]
@@ -9142,7 +9294,11 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         .unwrap();
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
-                        operation: crate::flow::payment::Operation::Spell { object, cast },
+                        operation: crate::flow::payment::Operation::Spell {
+                            object,
+                            cast,
+                            next_spell_costs: Vec::new(),
+                        },
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };

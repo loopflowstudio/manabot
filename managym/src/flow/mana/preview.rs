@@ -177,13 +177,20 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
+                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose whether to cast without paying the mana cost before previewing payment.",
+                    ));
+                };
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast) else {
+                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast, Some(0))
+                else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",
@@ -242,8 +249,10 @@ impl Game {
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
-                            >= requirements[targeting.targets.clause]
-                                .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
+                            >= requirements[targeting.targets.clause].max_for(
+                                i32::from(targeting.cast.x),
+                                targeting.cast.marks_kicked(),
+                            );
                     if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
                     {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,

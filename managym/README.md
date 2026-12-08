@@ -491,12 +491,17 @@ snapshot (`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) used by the offli
 catalog and Oracle text checks.
 [Scryfall printing check](cards/tests/cards/README.md#scryfall-printing-check)
 
-Canonical match state hashes (`MATCH_STATE_HASH_VERSION = 52`) serialize stable
-card keys and bind only the definitions referenced by the state, so adding
-unrelated cards leaves unaffected state digests, Academy fixtures, conformance
-receipts, and tactics admissions unchanged. Retained recordings and snapshot
-replays verify the numeric `Env.state_digest()` under the whole-world identity
-in `world_identity()["card_digest"]`, which also binds checkpoints. When rules
+`Env.state_digest()`, `GameSnapshot.state_digest`, and
+`VectorEnv.state_digests()` all emit canonical match state hashes
+(`MATCH_STATE_HASH_VERSION = 54`), which serialize stable card keys and bind
+only the definitions referenced by the state (including runtime-created
+tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
+recordings, new Academy played games, Academy fixtures, conformance receipts,
+and tactics admissions (which bind referenced definitions through
+`managym.definitions_digest`) unchanged. `GameSnapshot.from_replay_json` accepts
+snapshots from other catalogs when the restored state digest matches. Digest-less
+recordings and checkpoints still check the whole-world identity in
+`world_identity()["card_digest"]`. When rules
 behavior, the hash format, or a card referenced by a conformance matchup
 changes, inspect any drifted cases first, then re-record the canonical
 conformance receipts in place with `./scripts/record-conformance` (git history
@@ -849,6 +854,7 @@ The ledger covers English Cranial Insertion columns from January 2021 through
 the July 2025 hiatus. Verify each interaction against current Oracle text and
 the Comprehensive Rules effective November 6, 2026.
 [Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Archive index](tests/fixtures/judge_qa_index.json) ·
 [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
 [Cranial Insertion](https://www.cranial-insertion.com/)
 
@@ -879,24 +885,49 @@ the Bear Cub witness tests damage assignment under CR 510.1c, and its
 `superseded` note records when Foundations removed blocker ordering.
 [Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
 
-From the repository root, run the offline guard to check the ledger and its
-test references. To audit archive completeness, fetch once into
-`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
-1.5 seconds by default. After changing scope, use `mine` to list candidates
-and `check` to identify missing rows, stale rows, and newly catalogued cards.
+For `judge_qa.jsonl` edits, `scripts/verify_plan.py` runs the Rust guard and
+offline census without building the native extension. Local card-source checks
+are Rust-only. Before publishing a card batch, run `check` to see which rows
+are missing or stale. Use `mine` to print qualifying candidates as JSON lines.
+CI's Python Unit Tests run `check` on catalog, ledger, index, and census script
+changes. Update newly qualified questions and catalogued `needs` slugs in the
+same PR, with witnesses for `tested` rows.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
-uv run --no-project python scripts/judge_qa_census.py fetch
-uv run --no-project python scripts/judge_qa_census.py mine
 uv run --no-project python scripts/judge_qa_census.py check
+uv run --no-project python scripts/judge_qa_census.py mine | head -3
 ```
 
-The census found 50 qualifying questions across 236 columns (4,307 questions).
-45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
-superseded. There are no disagreements, ignored divergences, or missing or
-stale rows.
+A clean census prints output like:
+
+```text
+index: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 51 (tested 45, blocked 3, out-of-scope 3)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
+```
+
+If `judge_qa_index.json` is missing or disagrees with the pinned archive counts
+or Comprehensive Rules effective date, `mine` and `check` exit 1 and prompt you
+to run `fetch`. `fetch` is the only networked command (`--delay 1.5`,
+`--cache-dir`, `--timeout 60`, `--retries 3`): it downloads the pinned archive
+and Comprehensive Rules into `${XDG_CACHE_HOME:-~/.cache}/managym/judge_qa`,
+validates each source by parsing before writing it to the cache, retries
+transient HTTP, timeout, and truncated-body errors with backoff, and rewrites
+`judge_qa_index.json` once every pinned source parses. Rerunning `fetch` after
+a failure resumes from valid cached files. Run it after changing `ISSUES` or
+the CR pin. `mine` and `check` apply `SINCE` when reading the index.
+
+```bash
+uv run --no-project python scripts/judge_qa_census.py fetch
+```
+
+To audit the index against upstream, pass a fresh directory to `--cache-dir`
+and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 
 ### Ability coverage fuzzing
 
@@ -910,16 +941,22 @@ with native trivial-decision skipping enabled. Run it in debug (without
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
   coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
   --report target/semantic-conformance/ability-coverage.json \
+  --summary-md target/semantic-conformance/summary.md \
   --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-A passing sweep writes the JSON report and prints its summary:
+A passing sweep prints the report paths and counts.
 
 ```text
 coverage: <definitions> definitions, <abilities> abilities (resolved <N>/<M> rated, <S> stacked_never_resolved, <U> never_reached; <A> applied, <P> never_applied), 0 failures
 report: target/semantic-conformance/ability-coverage.json
+summary: target/semantic-conformance/summary.md
 played <cases> cases / <commands> commands
 ```
+
+The optional `--summary-md` writes the Markdown that nightly CI publishes,
+including coverage totals by ability kind and status and a replay command for
+each recorded failure.
 
 Scope selection takes either `--sets all|<csv>` (for example `--sets fdn` or
 `--sets vow,fra,hob,tla,fdn`) or `--cards <csv>` using comma-separated catalog
@@ -1022,10 +1059,10 @@ receipts require those defaults and empty edits for an ordinary turn-one start.
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
 wall time. A timed-out step writes a receipt with the pending action on the
-tape and exits non-zero. Coverage also writes a partial report for the
-completed cases and prints its `coverage:` summary line. Its `stopped_at`
-names the card that timed out, and `not_run` lists the remaining front-face
-keys. Pass those keys back as
+tape and exits non-zero. Coverage writes partial reports for the completed cases
+and prints its `coverage:` summary line. The Markdown names the stopped card.
+In the JSON, `stopped_at` names that card and `not_run` lists the remaining
+front-face keys. Pass those keys back as
 `--cards "$(jq -r '.not_run | join(",")' report.json)"` when the list is nonempty.
 A completed sweep also exits non-zero if any failure was recorded. The
 `fuzz` watchdog uses the same 30-second default.
@@ -1216,13 +1253,29 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
-Costs chosen while casting use the kicker choice: bargain
-(`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
-marks the spell kicked, and a conditional alternative
-(`AdditionalCost::AlternativeMana`) replaces the mana cost while its condition
-holds. `PrintedCharacteristics::cast_option` says which of these a card's
-choice is, so the instruction, the offer label and the text observation say
-"bargained" or "cast for its alternative cost" where the flag says `kicked`.
+Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
+`PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
+waiver records `AlternativeCost::Free`, still asks kicker (`kicked = true`,
+total `{R}`), and rejects any second alternative such as cleave, web-slinging,
+or sneak on spells that offer one (CR 118.9a). `CastChoices` enforces that
+exclusivity with one `alternative: Option<AlternativeCost>` field (`Free`,
+`Permission`, `Cleave`, `WebSlinging(usize)`, `Sneak`, `AlternativeMana`,
+`ExileFromHand`), written only through `CastChoices::choose_alternative`.
+`PendingChoice::CastCostChoice` asks every other optional additional cost and
+alternative cost—printed and granted web-slinging costs first in announcement
+order (keeping its offer cursor on `CastCostChoice.web_slinging_index` rather
+than `CastChoices`), then the spell's remaining option (kicker, optional
+waterbend, bargain via `AdditionalCost::Bargain`, gift, teamwork, sneak,
+conditional alternative mana via `AdditionalCost::AlternativeMana`, or
+exile-from-hand). `CastChoices.kicked` records only optional additional costs;
+`CastChoices::marks_kicked()` combines `kicked` with `Sneak`, `AlternativeMana`,
+and `ExileFromHand` when writing `SpellOnStack.kicked` or checking
+kicked-dependent target and mode rules. The current cast choice supplies its
+instructions and offer labels, and `PrintedCharacteristics::cast_option` names
+the printing's cost choice in catalog metadata. Bargaining adds a `Sacrifice`
+component toward `Bargain` and marks the spell kicked.
+[Casting rules](../docs/engine.md#zone-changes)
+
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
 an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
 is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
@@ -1503,6 +1556,14 @@ treat as interchangeable. Each physical source keeps its place in the
 offers or their aliases. Reserving one Clone for another cost or redirecting
 its death to exile keeps it separate. Executable payment plans keep their
 canonical order.
+
+Web-slinging checks the tapped-creature return together with mana and life
+at cast admission and after each proposed payment. A mana ability, teamwork,
+convoke, or waterbend can tap the creature that will return. Bargain or a mana
+ability can sacrifice a creature only if the return remains payable. Suburban
+Sanctuary offers only colors that leave a way to finish. On an ordinary board,
+a tapped creature that no payment competes for lets the pure solver handle the
+remaining costs without forking.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine reserves one Druid’s tap and matches its possible outputs and
@@ -1858,6 +1919,12 @@ policies, search, Python callers and Academy — sees the shorter action space:
   targeted on the stack or carries a counter, or if one of two identical cards
   in hand or library is pinned by a reveal (`ObjectBinding.known_to` or an
   active library reveal), it stays in its own class and keeps its own offer.
+  Turn-history differences fold only when no card in the match can read them:
+  two identical Forests where one was tapped and untapped earlier this turn
+  fold into one `TapForMana` offer when neither decklist nor sideboard reads
+  first-tap-this-turn, and stay separate when Captain America, Living Legend is
+  in a player's decklist (even while still in hand) or when the opposing
+  decklist is closed.
 
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:
@@ -1865,10 +1932,30 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares only whether it was paid, whether it was kicked and its X value.
-  Plain non-creature, non-animating lands ignore summoning sickness and turn of
-  entry; creatures, non-lands, self-animating lands (such as Soulstone
-  Sanctuary) and permanents with `power_up` abilities compare both.
+  compares whether it was paid, whether it was kicked, its X value, and the
+  zone it was cast from.
+  Plain non-creature, non-animating lands ignore summoning sickness; creatures,
+  non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
+  Per-object history facts are checked only when gated in below.
+- **No match-pool reader for differing turn history.** Per-object turn-history
+  fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
+  damage this turn, counters put this turn, attacks, crewing, turn of entry,
+  damage pairs, combat-hit sources, graveyard arrivals, and discards —
+  distinguish two otherwise identical objects only when a card in the match's
+  card pool can read that fact. The pool covers both rosters, sideboards, and
+  definitions they can create (named tokens, back faces, and meld results), so
+  a reader still in a hand keeps objects distinct before it is cast without
+  inspecting private hands. Self-only checks (`power_up` reading turn of entry,
+  `Condition::SourceDealtCombatDamage` reading lifetime combat damage, and
+  source-scoped counter checks) additionally check the candidates' shared
+  layered abilities, so a single `power_up` card in the pool does not stop
+  plain lands from folding across turn of entry. Under a closed opposing
+  decklist, every gated history fact counts as read so folded action spaces
+  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
+  closed-decklist gate throughout its continuation. Always-active legality
+  fields (such as `activated_this_turn`, `loyalty_activated_this_turn`, `spent_abilities`,
+  `control_differs_from_entry`, `casts`, and per-turn ability trigger or
+  resolution counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
@@ -1982,8 +2069,9 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   Any distinguishing state — a land targeted on the stack,
   enchanted, animated, carrying counters, or referenced by a trigger or
   continuous effect — places that permanent in its own class and keeps the
-  prompt. Plain non-creature, non-animating lands played this turn are
-  interchangeable with earlier copies, while creatures, non-lands,
+  prompt. Plain non-creature, non-animating lands played this turn stay
+  interchangeable with earlier copies when no card in the match pool reads turn
+  of entry and the opposing decklist is open; creatures, non-lands,
   self-animating lands (such as Soulstone Sanctuary), and permanents with
   `power_up` abilities stay distinct when summoning sickness or turn of entry
   differs.

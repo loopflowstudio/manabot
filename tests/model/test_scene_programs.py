@@ -4,16 +4,19 @@ from contextlib import closing
 from dataclasses import replace
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 import torch
 
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
+from manabot.policy.readings import input_width
 from manabot.scene.config import Encoder
 from manabot.scene.input import (
     JaggedPrograms,
     RecurrentPrograms,
     SceneInput,
+    prepare,
 )
 from manabot.scene.rows import PackedScenes, SceneRows
 from manabot.semantic.learning import TOKEN_KINDS
@@ -274,29 +277,55 @@ def test_node_normalization_keeps_card_rules_live_text_and_columns_separate() ->
     )
 
 
+@torch.no_grad()
 def test_owner_and_controller_columns_reach_the_scorer() -> None:
     env = priority_root(
         ("Unsummon",), ("Island", "Hill Giant"), opponent=("Gray Ogre",)
     )
     choose(env, "(Unsummon)")
     native = observe(env)
-    target = focused_target(offer_edges(native)[0])
+    flags = ("viewer_owns", "viewer_controls")
+    offer = next(
+        edge
+        for edge in offer_edges(native)
+        if all(columns(native, focused_target(edge))[flag] == 0 for flag in flags)
+    )
+    target = focused_target(offer)
     packed = PackedScenes.from_scenes([native])
     node = packed.nodes[target]
-    torch.manual_seed(609)
-    model = ScenePolicy(32, 4, depth=2).eval()
+    model = ScenePolicy(16, 2, depth=0, encoder="gru").eval()
+    kind = native.nodes[target].kind
+    readings = model.vocabulary.columns[kind]
+    projection = model.columns[list(model.vocabulary.columns).index(kind)].projection
+
+    # Route one flag at a time through channel 0. The actor reads the offered
+    # target's channel and the critic reads its contribution to the board mean.
+    for parameter in model.parameters():
+        parameter.zero_()
+    model.column_norm.weight.fill_(1)
+    model.norm.weight.fill_(1)
+    projection[2].weight[0, 0] = 1
+    model.score[0].weight[0, model.config.width] = 1
+    model.score[2].weight[0, 0] = 1
+    model.value_node.weight[0, 0] = 1
+    model.value[0].weight[0, 0] = 1
+    model.value[2].weight[0, 0] = 1
+
     names = list(columns(native, target))
-    cases = [packed.row(0)]
-    for column in ("viewer_owns", "viewer_controls"):
-        index = node["value_start"] + names.index(column)
+    for flag in flags:
+        column = names.index(flag)
+        feature = sum(map(input_width, readings[:column]))
+        projection[0].weight.zero_()
+        projection[0].weight[0, feature] = 1
         values = packed.values.copy()
-        values[index] = 1 - values[index]
-        cases.append(replace_packed(packed, values=values).row(0))
-    base, owner, controller = model.prepare_many(cases)
-    (logits, value), *alternatives = model.forward_many([base, owner, controller])
-    for alternative_logits, alternative_value in alternatives:
-        assert not torch.allclose(logits, alternative_logits, atol=1e-7, rtol=0)
-        assert not torch.allclose(value, alternative_value, atol=1e-7, rtol=0)
+        values[node["value_start"] + column] = 1
+        changed = replace_packed(packed, values=values)
+        base, alternative = model.prepare_many([packed.row(0), changed.row(0)])
+        (logits, value), (new_logits, new_value) = model.forward_many(
+            [base, alternative]
+        )
+        assert new_logits[offer.offered] > logits[offer.offered], flag
+        assert new_value > value, flag
 
 
 def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None:
@@ -389,11 +418,21 @@ def test_card_rules_handle_empty_and_repeated_definitions() -> None:
 def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     encoder: Encoder,
 ) -> None:
-    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
-    for block in model.blocks:
-        assert not block.forward_message.weight.count_nonzero()
-        assert not block.reverse_message.weight.count_nonzero()
-    enable_messages(model)
+    # Scalar and batched kernels accumulate in different orders. Use float64
+    # to keep float32 roundoff from overwhelming the gradient comparison.
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+        for block in model.blocks:
+            assert not block.forward_message.weight.count_nonzero()
+            assert not block.reverse_message.weight.count_nonzero()
+        enable_messages(model)
+    model.double()
+
+    def tensor(array: np.ndarray) -> torch.Tensor:
+        value = torch.from_numpy(array)
+        return value.double() if value.is_floating_point() else value
+
     env = priority_root(("Unsummon", "Unsummon"), ("Island", "Island", "Hill Giant"))
     before = observe(env)
     choose(env, "(Unsummon)")
@@ -407,8 +446,11 @@ def test_batch_shares_card_rules_and_preserves_logits_and_gradients(
     smaller = observe(priority_root(("Forest",), ()))
     assert len(smaller.nodes) != len(after.nodes)
     native = [before, after, targeting, smaller]
-    scalar = [model.prepare(scene) for scene in native]
-    together = model.prepare_many(native)
+    scalar = [
+        prepare([scene], model.vocabulary, tensor, encoder=encoder)[0]
+        for scene in native
+    ]
+    together = prepare(native, model.vocabulary, tensor, encoder=encoder)
     assert together[0].programs is together[1].programs
     assert len(together[0].programs.words) < sum(
         len(scene.programs.words) for scene in scalar

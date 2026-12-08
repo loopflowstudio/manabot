@@ -7,7 +7,7 @@ import type { CardState, ExperienceFrame, PermanentState } from '$lib/types';
 import { NO_RIBBON_OVERRIDES, fitRow, inspectableCards, footprint, handFan, handStrip, pileWidth, offerPlacements, possessive, ribbonIsOut, splitHalf, toggleRibbon, stackProvenance, stackAccessibleName, stackName, stackSubjectName, boardView, fieldItems, NO_VISIBLE_ZONE_CARDS, openZoneCards, unpilePlanned, type ZoneSelection, type PermanentItem, type PileShape, type BoardView } from './view';
 import { decidesBy, shortName } from '$lib/opponent-name';
 import { counterTerms, inspected, offeredCards, permissionTerms, stackInspection, type InspectBoard, type InspectSelection } from './inspect';
-import { targetNamer } from './recent';
+import { subjectNamer } from './recent';
 import type { HistoryLine, HistoryTurn } from './history';
 import type { Segment } from './tell';
 
@@ -700,9 +700,9 @@ describe('the spell being cast', () => {
     expect(names(stop)).toEqual(atStop);
     // The live tip has neither target: reading it would say "a spell" and "a card no longer there".
     const [counter, trigger] = boardView(stop, PLAYERS).stack;
-    const atNow = targetNamer(now, { you: 'You', opponent: 'Heuristic' });
-    expect(atNow(counter.entry)).toEqual(['a spell']);
-    expect(atNow(trigger.entry)).toEqual(['a card no longer there']);
+    const atNow = subjectNamer(now, { you: 'You', opponent: 'Heuristic' });
+    expect(counter.entry.targets!.map(atNow)).toEqual(['a spell']);
+    expect(trigger.entry.targets!.map(atNow)).toEqual(['a card no longer there']);
   });
 
   /**
@@ -1067,6 +1067,16 @@ describe('stack provenance', () => {
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
+  });
+
+  it('names the defender a sneaked creature will attack', () => {
+    const frame = structuredClone(retained[0].frame);
+    const defender = { kind: 'player' as const, id: frame.projection.opponent.player_index };
+    frame.projection.stack_objects = [{ ...spell, sneak_defender: defender }];
+    const [row] = boardView(frame, PLAYERS).stack;
+    expect(row.targets).toEqual([]);
+    expect(stackProvenance(row.entry)).toEqual(['sneak']);
+    expect(stackProvenance(row.entry, row.sneakDefender)).toEqual(['sneak → Heuristic']);
   });
 });
 

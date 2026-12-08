@@ -4,8 +4,9 @@
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectKind, PlayerId};
-use super::mana::Color;
+use super::mana::{Color, ManaCost};
 use super::permanent::{CounterKind, EntryChoice, Parity};
+use super::zone::ZoneType;
 
 /// How the candidate relates to the source of the asking ability.
 #[derive(
@@ -15,6 +16,8 @@ pub enum SourceRelation {
     Namesake,
     ChosenColor,
     ChosenSubtype,
+    /// A spell of the card type this source chose (CR 205.2a).
+    ChosenCardType,
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
@@ -38,6 +41,13 @@ pub enum SourceRelation {
     /// Laufeyson's "mana value less than or equal to Loki's power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     ManaValueAtMostSourcePower,
+    /// Power greater than the asking source's current power (Skulk, CR
+    /// 702.118a: "can't be blocked by creatures with greater power"). Read
+    /// from the source's battlefield power; a source that left reads nothing.
+    PowerGreaterThanSource,
+    /// Mana value equal to the asking source's current power (Jackal,
+    /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
+    ManaValueEqualsSourcePower,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +76,7 @@ impl SourceRelation {
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
+        power: impl FnOnce() -> i32,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -74,6 +85,9 @@ impl SourceRelation {
             }
             Self::ChosenSubtype => {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
+            }
+            Self::ChosenCardType => {
+                matches!(source.chosen, Some(EntryChoice::CardType(t)) if has_type(*t))
             }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))
@@ -99,16 +113,37 @@ impl SourceRelation {
                 Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueAtMostSourcePower => source
                 .power
-                .is_some_and(|power| i32::from(mana_value()) <= power),
+                .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
+            Self::PowerGreaterThanSource => source
+                .power
+                .is_some_and(|source_power| power() > source_power),
+            Self::ManaValueEqualsSourcePower => source
+                .power
+                .is_some_and(|source_power| i32::from(mana_value()) == source_power),
         }
     }
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct GraveyardArrival {
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub enum GraveyardArrival {
+    Other,
+    Battlefield,
+    Discarded,
+}
+
+impl GraveyardArrival {
+    pub fn from_move(from: Option<ZoneType>, discarded: bool) -> Self {
+        let from_battlefield = from == Some(ZoneType::Battlefield);
+        debug_assert!(!(discarded && from_battlefield));
+        if discarded {
+            Self::Discarded
+        } else if from_battlefield {
+            Self::Battlefield
+        } else {
+            Self::Other
+        }
+    }
 }
 
 /// A structural predicate over cards. Every populated field must match.
@@ -172,12 +207,19 @@ pub struct CardPredicate {
     /// (Abyssal Harvester): answered by the game from turn history.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub put_into_graveyard_this_turn: bool,
+    /// "card in a graveyard that its owner discarded this turn" (mayhem,
+    /// CR 702.187a): the exact graveyard appearance, from turn history.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub discarded_this_turn: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub subtypes_any: Vec<String>,
     /// Has at least one of these colors ("white or blue"), as its
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_mana_symbol: Option<Color>,
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
@@ -240,6 +282,10 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
+    /// attached Equipment, or an attached Aura its controller controls.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modified: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -294,8 +340,10 @@ impl CardPredicate {
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
+                discarded_this_turn: false,
                 subtypes_any: _,
                 colors_any,
+                has_mana_symbol: None,
                 no_abilities: false,
                 has_flashback: false,
                 even_mana_value: false,
@@ -315,6 +363,7 @@ impl CardPredicate {
                 has_dealt_damage_this_turn: false,
                 counter_put_by_you_this_turn: None,
                 equipped: false,
+                modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
             } if colors_any.is_empty()
@@ -324,6 +373,16 @@ impl CardPredicate {
     pub fn matches_card_types(&self, has_type: impl Fn(CardType) -> bool) -> bool {
         self.card_type.is_none_or(&has_type)
             && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
+    }
+
+    /// Read the mana cost only when this atom is present.
+    pub fn matches_mana_symbols<'a>(
+        &self,
+        mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
+    ) -> bool {
+        self.has_mana_symbol.is_none_or(|color| {
+            mana_cost().is_some_and(|cost| cost.symbols_of(&[color].into()) > 0)
+        })
     }
 
     pub(crate) fn matches_subtypes(&self, has_subtype: impl Fn(&str) -> bool) -> bool {
@@ -338,8 +397,18 @@ impl CardPredicate {
         }
     }
 
+    pub fn land() -> Self {
+        Self::card_type(CardType::Land)
+    }
+
+    /// Chainable: also requires this graveyard appearance was discarded this turn.
+    pub fn discarded_this_turn(mut self) -> Self {
+        self.discarded_this_turn = true;
+        self
+    }
+
     pub fn nonland() -> Self {
-        Self::excluding(Self::card_type(CardType::Land))
+        Self::excluding(Self::land())
     }
 
     pub fn creature() -> Self {
@@ -483,6 +552,7 @@ impl CardPredicate {
         self.min_power.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
+            || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
             || self.children().any(Self::reads_power)
     }
 
@@ -495,9 +565,15 @@ impl CardPredicate {
         self.equipped || self.children().any(Self::reads_equipped)
     }
 
+    /// Whether matching reads counters and attachments (CR 700.9).
+    pub fn reads_modified(&self) -> bool {
+        self.modified || self.children().any(Self::reads_modified)
+    }
+
     pub fn reads_graveyard_arrival(&self) -> bool {
         self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
+            || self.discarded_this_turn
             || self.children().any(Self::reads_graveyard_arrival)
     }
 
@@ -535,10 +611,19 @@ impl CardPredicate {
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
+        power: impl FnOnce() -> i32,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| {
-                relation.matches(source, name, has_color, has_subtype, has_type, mana_value)
+                relation.matches(
+                    source,
+                    name,
+                    has_color,
+                    has_subtype,
+                    has_type,
+                    mana_value,
+                    power,
+                )
             })
         })
     }
@@ -548,7 +633,11 @@ impl CardPredicate {
         self.even_mana_value
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+                Some(
+                    SourceRelation::ChosenParity
+                        | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueEqualsSourcePower
+                )
             )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()
@@ -574,7 +663,7 @@ impl CardPredicate {
             kind,
             spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value),
             spell.power.unwrap_or(0),
-            GraveyardArrival::default(),
+            None,
             source,
         )
     }
@@ -587,7 +676,7 @@ impl CardPredicate {
         kind: ObjectKind,
         mana_value: u8,
         power: i32,
-        arrival: GraveyardArrival,
+        arrival: Option<GraveyardArrival>,
         source: Option<PredicateSource<'_>>,
     ) -> bool {
         let has_type = |ty| object.types.types.contains(&ty);
@@ -601,10 +690,12 @@ impl CardPredicate {
                 && !p.has_dealt_damage_this_turn
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.equipped
+                && !p.modified
                 && !p.tapped
                 && !p.entered_this_turn
-                && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
-                && (!p.put_into_graveyard_this_turn || arrival.put_into_graveyard_this_turn)
+                && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
+                && (!p.put_into_graveyard_this_turn || arrival.is_some())
+                && (!p.discarded_this_turn || arrival == Some(GraveyardArrival::Discarded))
                 && (!p.no_abilities || !object.has_abilities())
                 && (!p.has_flashback || object.has_flashback())
                 && (!p.even_mana_value || mana_value.is_multiple_of(2))
@@ -618,6 +709,7 @@ impl CardPredicate {
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
+                && p.matches_mana_symbols(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
@@ -633,6 +725,7 @@ impl CardPredicate {
                     |s| object.has_subtype(s),
                     has_type,
                     || mana_value,
+                    || power,
                 )
         })
     }
@@ -656,6 +749,39 @@ mod tests {
             ..Default::default()
         };
         predicate.matches_printed_spell(&creature, kind, None)
+    }
+
+    #[test]
+    fn mana_symbol_predicate_counts_symbols_independently_of_color() {
+        let predicate = CardPredicate {
+            has_mana_symbol: Some(Color::Blue),
+            ..Default::default()
+        };
+        assert!(!predicate.only_types_and_subtypes());
+        for (mana_cost, color_override, expected) in [
+            (Some("{1}{U}"), Some(Default::default()), true),
+            (Some("{R}"), Some([Color::Blue].into()), false),
+            (Some("{U/R}"), None, true),
+            (Some("{2/U}"), None, true),
+            (Some("{U/P}"), None, true),
+            (None, Some([Color::Blue].into()), false),
+        ] {
+            let printing = PrintedCharacteristics {
+                mana_cost: mana_cost.map(ManaCost::parse),
+                color_override,
+                ..Default::default()
+            };
+            let blue_symbols = printing
+                .mana_cost
+                .as_ref()
+                .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
+            assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
+            assert_eq!(
+                predicate.matches_printed_spell(&printing, ObjectKind::Card, None),
+                expected,
+                "{mana_cost:?}"
+            );
+        }
     }
 
     #[test]
@@ -719,15 +845,10 @@ mod tests {
         let matches = |arrival| {
             predicate.matches_printing_with_source(&printing, ObjectKind::Card, 0, 0, arrival, None)
         };
-        assert!(!matches(GraveyardArrival::default()));
-        assert!(matches(GraveyardArrival {
-            put_into_graveyard_this_turn: true,
-            ..Default::default()
-        }));
-        assert!(!matches(GraveyardArrival {
-            from_battlefield_this_turn: true,
-            put_into_graveyard_this_turn: true
-        }));
+        assert!(!matches(None));
+        assert!(matches(Some(GraveyardArrival::Other)));
+        assert!(matches(Some(GraveyardArrival::Discarded)));
+        assert!(!matches(Some(GraveyardArrival::Battlefield)));
     }
 
     #[cfg(debug_assertions)]

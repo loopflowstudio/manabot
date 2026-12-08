@@ -476,8 +476,9 @@ engine and a warm launch cannot expose serialized startup.
 
 Run these checks on the final card slice. Together they cover registered cards
 against the Scryfall fixture, printings and set tables, admitted-card test
-coverage, card-attached Oracle rulings, release-note mechanic rulings, native
-state edits, decision and field labels in LLM text, and policy input readings.
+coverage, card-attached Oracle rulings, release-note mechanic rulings, Cranial
+Insertion judge Q&A closure, native state edits, decision and field labels in
+LLM text, and policy input readings.
 Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
@@ -549,6 +550,7 @@ Then run the Python checks from the repository root:
 ```bash
 uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
 uv run --no-project python scripts/rulings_census.py --set <set>
+uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
@@ -558,6 +560,10 @@ snapshot, status counts, ignored witnesses, and divergences fixed or filed in
 the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
 Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
+
+Resolve missing or stale judge Q&A rows reported by `judge_qa_census.py check`
+in the card PR.
+[Judge rules Q&A ledger](../managym/README.md#judge-rules-qa-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -648,7 +654,8 @@ test file is covered by a directory or explicit file selection; add missing
 files to the group with the most room.
 Engine Budget is the exception: it builds and measures the change and its
 reference on one runner and keeps that shape, whatever it takes. The macOS
-nightly reuses the same groups without this limit.
+nightly reuses the same groups. Their step and job timeouts allow for slower
+macOS runners.
 
 **Selection.** Detect Changes pipes the NUL-delimited diff (`--no-renames`, so
 both sides of a rename) into `.github/ci/select-tests.sh`. Manual dispatch, an
@@ -662,12 +669,13 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/cards/src/printings/` | Rust, Integration |
 | `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
-| `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
+| `managym/tests/fixtures/scryfall_exceptions.json`, `managym/tests/fixtures/judge_qa_index.json` | Python unit |
+| `managym/tests/fixtures/judge_qa.jsonl` | Rust, Python unit |
 | `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
-| `managym/examples/bench_footprint.rs` | Rust |
+| `managym/examples/bench_footprint.rs`, `managym/examples/bench_states.rs`, `managym/examples/bench_states/` | Rust |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
@@ -682,8 +690,10 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py` | Python unit |
-| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
+| `manabot-integration.yml` | Python unit, integration |
+| `academy-integration.yml` | Python unit, Academy integration |
+| `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
 | Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
@@ -697,12 +707,68 @@ when adding a package or consumer.
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
 `macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
-dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
-receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
-variant nightly on seeds 197, 281 and 419 and combines them with
-`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
-1024 native games with `manabot.eval.cards verify` (see
+dispatch) on `ubuntu-latest`, uploading its JSON report, `summary.md`, and any
+failure receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs
+the registered [stress states](#stress-states) nightly and on manual dispatch.
+`baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
+and combines them with `manabot.verify.learning_regression`. All four publish
+commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
+`card-evaluation.yml` (manual) verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
+
+### Nightly reports and failure alerts
+
+The Actions job summary lists up to 50 commits since the last successful
+scheduled run on `main`, with a link to the full comparison. On a failed run,
+the **Failing jobs** section in the summary and alert issue links each failing
+job or matrix cell and names its failed steps. If no step identifies the
+failure, the row shows the job conclusion. One macOS run reported this failure.
+
+- [`Integration / Integration (macos-latest, sim)`](https://github.com/manabot-community/manabot/actions/runs/47799086021/job/146560216562): `Simulation, belief and semantic tests`
+
+Stress States and Ability Coverage also upload `summary.md`. macOS Integration
+and Baseline Learning list each upstream job result above the producer report,
+when one is available. For baseline, that report comes from the
+`baseline-result` artifact.
+
+A scheduled failure opens one `nightly-failure` issue per workflow. It links
+the run, includes reproduction commands when available, and mentions linked
+non-bot commit authors. If no author is available, the reporter uses the
+repository variable `NIGHTLY_ALERT_OWNERS` (comma- or whitespace-separated
+GitHub logins, with optional `@`), then `GITHUB_TRIGGERING_ACTOR`.
+
+A later failure refreshes the issue and mentions authors of new commits since
+the previous failure. A green run comments and closes it. For workflows with
+several jobs, any failure alerts, even if another job was cancelled. All jobs
+must succeed to close the issue. Other result combinations, manual dispatches,
+and reruns of older scheduled runs only publish the summary.
+
+To preview an alert, run this from the checkout with an authenticated `gh`.
+It reads GitHub history, prints the proposed issue action, and writes the
+summary locally. Set `GITHUB_RUN_ID` to the failed run you want to inspect.
+
+```bash
+GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
+GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=47799086021 GITHUB_SERVER_URL=https://github.com \
+GITHUB_TRIGGERING_ACTOR=$(gh api user --jq .login) \
+uv run --no-project --python 3.13 python scripts/nightly_report.py \
+  --workflow macos-nightly.yml --title "macOS Integration" \
+  --job "Integration=failure" --job "Academy Integration=success" \
+  --summary-md /tmp/macos-nightly-summary.md --dry-run
+```
+
+To adopt the reporter, copy the publish step from
+[Stress States](../.github/workflows/stress-states-nightly.yml) for one job
+(`NIGHTLY_JOB_STATUS: ${{ job.status }}`). For several jobs, copy the final
+`report` job from [macOS Integration](../.github/workflows/macos-nightly.yml).
+List its dependencies in `needs` and pass each result through `env` to a
+`--job "Name=$RESULT"` argument. Grant `issues: write` only to the reporting
+job in a multi-job workflow.
+
+Set `--workflow`, `--title`, and `--summary-md` for the new workflow. Disable
+checkout credential persistence and pass `GH_TOKEN` only to the publish step.
+Keep run-step timeouts within the job limit so a hung step can report failure.
+GitHub API errors appear as warnings in the log and summary.
 
 ## Pinned pilots
 
@@ -1049,7 +1115,7 @@ wheels. *ms* is the median of repeated runs and is comparable only between two
 builds on one machine. The closing digest folds every state's legal actions and
 first payment witnesses, so an optimization that changes behavior shows as a
 changed digest beside its faster numbers. It also folds engine state digests
-(`MATCH_STATE_HASH_VERSION = 51`), which serialize stable card keys and bind
+versioned by `MATCH_STATE_HASH_VERSION`. These serialize stable card keys and bind
 only the definitions referenced by the state, so adding unrelated cards leaves
 unaffected state digests unchanged; changing a referenced card, a rules type,
 or the hash format still moves digests, in which case compare the rows' `work`
@@ -1091,16 +1157,46 @@ makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
 and directed tests in the cohort file. Append one entry to `cohorts!` in
 `managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
 keep independent additions through `merge=union`. Keep existing entries in
-order so combined workload digests stay comparable.
+order so combined workload digests stay comparable. The nightly discovers new
+states through `bench_states --list-json`.
 
 A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
 and keep sizes small enough that the whole harness finishes in about a
 minute. Stop a state at the size where its cost is already clear.
 
-The harness is not a CI job and asserts no ceiling. Nothing fails when a
-number grows; the table is read by whoever changes the code under it.
-`bench_payment boards` (its source mixes) and `bench_layers` remain for
-attributing one layer in detail once a state has pointed at it.
+**Nightly CI.** Before merging a new state, check it with the release runner.
+This example selects two states.
+
+```bash
+CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
+  --manifest-path managym/Cargo.toml --example bench_states
+uv run --no-project --python 3.13 python scripts/stress_states.py \
+  --states teamwork-elves,diverse-mana
+```
+
+Omit `--states` to run the whole catalog. Manual dispatch accepts the same
+`states`, `suites`, `sizes` and `layers` filters, for example
+`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`.
+
+The runner finishes the remaining states after a benchmark error, a per-state
+timeout (30 s), or a work count above its ceiling, then exits with a failure.
+Ceilings live in `managym/perf/stress_states.json`. When a state exceeds
+half a default, set its `known_heavy` override to the smallest value of the
+form 1, 2 or 5 times a power of ten that is at least twice the measured peak.
+An unfiltered run also checks that every override names a registered state.
+
+The job summary shows slowest cells, work peaks by suite and state, and per-state
+reproduction commands (`scripts/stress_states.py --states <name>`) under
+`## Failures` when a state fails. The `stress-states` artifact retains
+`summary.md`, `summary.json`, `rows.jsonl` and any `failures.json` for 30 days.
+Locally, pass `--artifact <dir>` to write the same files. See
+[nightly failure alerts](#nightly-reports-and-failure-alerts) for CI reporting.
+Compare work counts across machines. For PR timing comparisons, run the affected states before and
+after on the same machine and put both tables in the PR. macOS also records
+retired instructions via `/usr/bin/time -l`. On hosted Linux,
+`instructions_retired` is `null`. `bench_payment boards` (its source mixes) and
+`bench_layers` remain for attributing one layer in detail once a state has
+pointed at it.
 
 #### The reported game
 

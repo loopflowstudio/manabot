@@ -135,7 +135,10 @@ pub enum FrameCompletion {
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
-    PlayLand(CardId),
+    PlayLand {
+        card: CardId,
+        from: ZoneType,
+    },
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -232,7 +235,7 @@ impl FrameCompletion {
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
             | Self::Continue
-            | Self::PlayLand(_)
+            | Self::PlayLand { .. }
             | Self::EndTurn
             | Self::Spell { .. } => true,
             Self::StateBased { .. }
@@ -1094,7 +1097,7 @@ pub enum Decision {
         player: PlayerId,
         #[serde(rename = "card")]
         object_id: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         replacement_index: usize,
     },
@@ -1219,6 +1222,13 @@ pub enum Decision {
         candidates: Vec<ObjectId>,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         selected: Vec<ObjectId>,
+        /// The chosen cards' mana values may sum to at most this.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_total_mana_value: Option<u8>,
+        /// One predicate per slot of a "creature card and/or a land card"
+        /// selection; each pick fills a distinct slot it matches.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slots: Option<std::sync::Arc<[CardPredicate]>>,
         min: usize,
         max: usize,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1685,7 +1695,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
-                | FrameCompletion::PlayLand(_)
+                | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
             }
@@ -1774,6 +1784,14 @@ impl Game {
             .or_default() += 1;
     }
 
+    pub(crate) fn remaining_selection_mana_value(&self, limit: u8, selected: &[ObjectId]) -> i32 {
+        i32::from(limit)
+            - selected
+                .iter()
+                .map(|&id| i32::from(self.object_mana_value(id)))
+                .sum::<i32>()
+    }
+
     /// The power a total-power limit counts for `object` (zero off the battlefield).
     fn selection_power(&self, object: ObjectId) -> i32 {
         self.state
@@ -1854,6 +1872,8 @@ impl Game {
                     pool,
                     look: None,
                     selected: Vec::new(),
+                    max_total_mana_value: None,
+                    slots: None,
                     min,
                     max,
                     may: false,
@@ -2337,12 +2357,13 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
-                    FrameCompletion::PlayLand(card) => {
+                    FrameCompletion::PlayLand { card, from } => {
                         let land = self.state.object_of(card);
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
                                 player: frame.controller,
                                 land,
+                                from,
                             });
                             self.process_game_events();
                         }
@@ -2382,6 +2403,7 @@ impl Game {
                                     payment: self.state[object]
                                         .is_card()
                                         .then(|| frame.spent.clone()),
+                                    cast_from,
                                 };
                                 (
                                     ZoneType::Battlefield,
@@ -2391,7 +2413,12 @@ impl Game {
                                         // CR 702.190b, 508.4a: tapped and attacking
                                         // the returned creature's defender if it is
                                         // still there to be attacked.
-                                        tapped: sneak_defender.is_some(),
+                                        tapped: frame.kicked
+                                            && crate::cards::content_pack::spell_face(
+                                                &self.state[object],
+                                                profile,
+                                            )
+                                            .is_some_and(|face| face.sneak_cost().is_some()),
                                         attack_target: sneak_defender.filter(|&defender| {
                                             self.state.combat.is_some()
                                                 && self.is_active_player(frame.controller)
@@ -2562,6 +2589,18 @@ impl Game {
                 frame.life_lost = results.iter().fold(0_i32, |lost, result| {
                     lost.saturating_sub(result.life_delta.min(0))
                 });
+            }
+            EventBinding::LifeExchange { player } => {
+                frame.life_lost = batch
+                    .events
+                    .iter()
+                    .zip(results.iter())
+                    .filter(|(event, _)| {
+                        matches!(event.event, ProposedEvent::LifeChange { player: p, .. } if p == player)
+                    })
+                    .fold(0_i32, |lost, (_, result)| {
+                        lost.saturating_sub(result.life_delta.min(0))
+                    });
             }
             EventBinding::Bending { player, kind } => {
                 if kind == crate::flow::turn::Bending::Air {
@@ -2804,9 +2843,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|id| Action::ChooseTarget {
+                    .map(|target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(*id),
+                        target: *target,
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
@@ -2879,7 +2918,8 @@ impl Game {
                     }
                     Some(
                         CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -3194,16 +3234,26 @@ impl Game {
                     .collect(),
                 focus: self.object_focus(&[*aura]),
             },
-            Decision::EachPlayerMay { player, .. } => ActionSpace {
+            Decision::EachPlayerMay {
+                player, effects, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: vec![
-                    Action::ChooseMode {
-                        player: *player,
-                        mode: 0,
-                    },
-                    Action::Decline { player: *player },
-                ],
+                // A player who cannot discard cannot choose to (CR 608.2d), so
+                // "each player who doesn't" still catches them.
+                actions: (!(effects.iter().any(|e| matches!(e, Effect::Discard { .. }))
+                    && self
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, *player)
+                        .is_empty()))
+                .then_some(Action::ChooseMode {
+                    player: *player,
+                    mode: 0,
+                })
+                .into_iter()
+                .chain(std::iter::once(Action::Decline { player: *player }))
+                .collect(),
                 focus: source_focus(),
             },
             Decision::Proliferate {
@@ -3601,14 +3651,13 @@ impl Game {
                 choice,
             ) => {
                 let of = match choice {
-                    Action::ChooseTarget {
-                        target: Target::Permanent(id),
-                        ..
-                    } if candidates.contains(id) => Some(*id),
+                    Action::ChooseTarget { target, .. } if candidates.contains(target) => {
+                        Some(*target)
+                    }
                     Action::Decline { .. } => None,
                     _ => {
                         *self.state.suspended_decision_mut() = Some(suspended);
-                        return Err(AgentError("illegal creature to copy".into()));
+                        return Err(AgentError("illegal object to copy".into()));
                     }
                 };
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");
@@ -3698,6 +3747,16 @@ impl Game {
                         *self.state.suspended_decision_mut() = Some(suspended);
                     }
                     Some(NameOption::Name(row)) => {
+                        if question.kind == EntryChoiceKind::Riot {
+                            suspended
+                                .frame
+                                .batch
+                                .as_mut()
+                                .expect("entry batch")
+                                .answer_riot(row == 0, *player);
+                            self.run_frame(suspended.frame);
+                            return Ok(());
+                        }
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
                             EntryChoiceKind::Opponent => {
@@ -3720,9 +3779,16 @@ impl Game {
                                 }
                                 EntryChoice::Number(life)
                             }
+                            EntryChoiceKind::NoncreatureCardType => EntryChoice::CardType(
+                                crate::state::card::CardType::NONCREATURE[row],
+                            ),
+                            EntryChoiceKind::BasicLandType => EntryChoice::BasicLandType(
+                                crate::state::subtype::BASIC_LAND_TYPES[row].into(),
+                            ),
                             EntryChoiceKind::Parity => {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
+                            EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
@@ -3833,7 +3899,8 @@ impl Game {
                 payment.current(),
                 Some(
                     CostComponent::Sacrifice(..)
-                        | CostComponent::ReturnToHand(_)
+                        | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -4400,7 +4467,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
+                        attacking: None,
                     },
                     DiscardCause::effect(&suspended.frame),
                     [*object_id],
@@ -4583,7 +4650,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: !*public && take_face_up,
-                        attacking: false,
+                        attacking: None,
                     },
                     events,
                 ));
@@ -4901,6 +4968,31 @@ impl Game {
             || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
     }
 
+    /// Maximum number of cards that can each fill a distinct matching slot.
+    pub(super) fn filled_selection_slots<'s>(
+        &self,
+        slots: impl Iterator<Item = &'s CardPredicate> + Clone,
+        cards: impl Iterator<Item = ObjectId>,
+        asker: Asker<'_>,
+    ) -> usize {
+        let count = slots.clone().count();
+        let matches = |object| {
+            slots.clone().enumerate().filter_map(move |(i, slot)| {
+                self.object_matches_predicate(object, slot, asker)
+                    .then_some(i)
+            })
+        };
+        let mut assigned = vec![None; count];
+        let mut seen = vec![false; count];
+        cards
+            .filter(|&object| {
+                seen.fill(false);
+                super::matching::augment(object, &matches, &mut assigned, &mut seen)
+            })
+            .take(count)
+            .count()
+    }
+
     fn available_selections<'a>(
         &'a self,
         decision: &'a Decision,
@@ -4911,11 +5003,32 @@ impl Game {
             selected,
             distinct_names,
             walk,
+            max_total_mana_value,
+            slots,
             ..
         } = decision
         else {
             unreachable!("pending card selection")
         };
+        // A candidate can take any slot the existing picks can leave open.
+        let open_slots = slots.as_ref().map(|slots| {
+            slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, slot)| {
+                    let others = slots[..i].iter().chain(&slots[i + 1..]);
+                    (selected.is_empty()
+                        || self.filled_selection_slots(
+                            others,
+                            selected.iter().copied(),
+                            Asker::SourceNotKept,
+                        ) == selected.len())
+                    .then_some(slot)
+                })
+                .collect::<Vec<_>>()
+        });
+        let mv_left =
+            max_total_mana_value.map(|limit| self.remaining_selection_mana_value(limit, selected));
         let power_left = walk
             .as_ref()
             .and_then(|walk| walk.max_total_power)
@@ -4938,6 +5051,12 @@ impl Game {
                 && (!*distinct_names
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)
+                && mv_left.is_none_or(|left| i32::from(self.object_mana_value(object)) <= left)
+                && open_slots.as_ref().is_none_or(|open| {
+                    open.iter().any(|slot| {
+                        self.object_matches_predicate(object, slot, Asker::SourceNotKept)
+                    })
+                })
         })
     }
 
@@ -7068,7 +7187,7 @@ mod event_result_tests {
                 shuffle: false,
                 library_end: None,
                 reveal: false,
-                attacking: false,
+                attacking: None,
             };
             game.bind_event_results(&mut frame, batch, &results);
             assert_eq!(frame.this_way, [discarded]);

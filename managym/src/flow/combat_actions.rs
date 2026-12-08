@@ -19,6 +19,9 @@ use crate::{
     },
 };
 
+/// The declarations checked on a fork, in the order they must be made.
+pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
+
 /// The next blocker whose share of the attacker’s damage is still a choice.
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
@@ -37,28 +40,6 @@ pub(crate) enum AttackObligation {
 }
 
 impl Game {
-    pub(crate) fn cant_attack_or_block(
-        &self,
-        id: PermanentId,
-        view: &Characteristics,
-        controller: PlayerId,
-    ) -> bool {
-        self.has_restriction(id, Restriction::CantAttackOrBlock)
-            || view.static_abilities.iter().any(|ability| match ability {
-                StaticAbility::CantAttackOrBlockUnlessYouControlAnother(predicate) => {
-                    !self.iter_battlefield_permanents(controller).any(|other| {
-                        other != id
-                            && self.permanent_matches_predicate(
-                                other,
-                                predicate,
-                                Asker::Source(self.live_permanent(id).object),
-                            )
-                    })
-                }
-                _ => false,
-            })
-    }
-
     fn combat_rule(
         &self,
         id: PermanentId,
@@ -145,37 +126,6 @@ impl Game {
         } else {
             view.power.max(0)
         }
-    }
-
-    /// Distinct sources that keep `id` from blocking, in first-seen order: a
-    /// creature with its own "can't block" and a "can't block this turn" effect
-    /// reports itself once.
-    pub(crate) fn unconditional_block_prohibitions(&self, id: PermanentId) -> Vec<PermanentId> {
-        self.with_layer_board(|board| {
-            let mut sources = Vec::new();
-            for source in self.restriction_sources(board, id, Restriction::CantBlock) {
-                if !sources.contains(&source) {
-                    sources.push(source);
-                }
-            }
-            sources
-        })
-    }
-
-    pub(crate) fn cant_be_blocked_unconditionally(
-        &self,
-        id: PermanentId,
-        view: &Characteristics,
-        controller: PlayerId,
-    ) -> bool {
-        // "As long as it's attacking alone" asks about the creature itself.
-        let source = self.permanent_object(id);
-        self.cant_be_blocked(id)
-            || view.static_abilities.iter().any(|ability| {
-                matches!(ability,
-            StaticAbility::CantBeBlockedIf(condition)
-                if self.condition_holds(condition, controller, None, source, None))
-            })
     }
 
     /// Whether `attacker` is attacking `player` itself, not a planeswalker
@@ -337,7 +287,16 @@ impl Game {
     /// player controls stays attackable (CR 506.3).
     fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
         let AttackTarget::Player(defender) = target else {
-            return true;
+            // "Attacks a player other than you if able": a planeswalker
+            // doesn't satisfy it while the player can be attacked without
+            // paying an attack cost (CR 508.1d).
+            let controller = self.live_permanent(attacker).controller;
+            let player = AttackTarget::Player(self.next_player(controller));
+            return !self
+                .attack_requirement_sources(attacker)
+                .any(|source| source == controller)
+                || !self.attack_permitted(attacker, player)
+                || self.attack_tax(player).is_some();
         };
         let board = self.layer_board();
         let barred = self
@@ -376,16 +335,24 @@ impl Game {
     /// A tax can make a required future attack or a lone attacker's partner
     /// unpayable. Test the remaining declaration on a fork before allowing
     /// a choice that could leave no legal way to finish.
-    pub(crate) fn leaves_payable_attack_declaration(
+    pub(super) fn attack_completion(
         &self,
         attacker: PermanentId,
         target: Option<AttackTarget>,
-    ) -> bool {
+    ) -> Option<AttackCompletion> {
+        if self.attack_needs_completion(attacker, target) {
+            self.clone().complete_attack_declaration(attacker, target)
+        } else {
+            Some(AttackCompletion::new())
+        }
+    }
+
+    fn attack_needs_completion(&self, attacker: PermanentId, target: Option<AttackTarget>) -> bool {
         let Some(combat) = &self.state.combat else {
-            return true;
+            return false;
         };
         if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
-            return true;
+            return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];
         let lone = match (declared, target) {
@@ -404,32 +371,57 @@ impl Game {
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        if (!needs_partner && !needs_untaxed_attack) || self.attack_tax(opponent).is_none() {
-            return true;
-        }
+        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+    }
 
-        let mut draft = self.clone();
-        if draft.declare_attacker(attacker, target).is_err() {
-            return false;
+    // Each candidate already meets its obligation and can pay at this prefix.
+    // Keep the prefix for alternatives; advance the final (often only) choice in place.
+    fn complete_attack_declaration(
+        &mut self,
+        mut attacker: PermanentId,
+        mut target: Option<AttackTarget>,
+    ) -> Option<AttackCompletion> {
+        let mut prefix = AttackCompletion::new();
+        loop {
+            prefix.push_back((attacker, target));
+            if let Some(defender) = target {
+                if !self.permanent_can_attack(attacker) {
+                    return None;
+                }
+                self.record_attacker(attacker, defender);
+            } else {
+                self.state
+                    .decline_declarer(DeclarationKind::Attackers, attacker);
+            }
+            let next = self
+                .state
+                .next_declarer(DeclarationKind::Attackers)
+                .expect("attack_needs_completion requires a remaining attacker");
+            let obligation = self.attack_obligation(next);
+            let targets = self
+                .declaration_targets(self.active_player())
+                .filter(|&defender| {
+                    obligation != AttackObligation::CantAttack
+                        && self.attack_affordable(next, defender)
+                });
+            let mut choices = (obligation != AttackObligation::MustAttack)
+                .then_some(None)
+                .into_iter()
+                .chain(targets.map(Some));
+            let mut choice = choices.next()?;
+            for alternative in choices {
+                if let Some(mut suffix) = self.attack_completion(next, choice) {
+                    prefix.append(&mut suffix);
+                    return Some(prefix);
+                }
+                choice = alternative;
+            }
+            if !self.attack_needs_completion(next, choice) {
+                return Some(prefix);
+            }
+            attacker = next;
+            target = choice;
         }
-        let next = draft
-            .state
-            .combat
-            .as_mut()
-            .unwrap()
-            .attackers_to_declare
-            .pop()
-            .expect("an attacker is still to declare");
-        let obligation = draft.attack_obligation(next);
-        (obligation != AttackObligation::MustAttack
-            && draft.leaves_payable_attack_declaration(next, None))
-            || (obligation != AttackObligation::CantAttack
-                && draft
-                    .declaration_targets(draft.active_player())
-                    .any(|defender| {
-                        draft.attack_affordable(next, defender)
-                            && draft.leaves_payable_attack_declaration(next, Some(defender))
-                    }))
     }
 
     /// CR 508.1h: once every creature has answered, the active player pays
@@ -479,23 +471,27 @@ impl Game {
             return Ok(());
         };
 
-        let has_vigilance = {
-            if self.state.permanents[permanent_id].is_none() {
-                return Err(AgentError("attacker permanent not found".to_string()));
-            }
-            if !self.permanent_can_attack(permanent_id) {
-                return Err(AgentError("permanent cannot attack".to_string()));
-            }
-            if obligation == AttackObligation::CantAttack {
-                return Err(AgentError("creature can't attack alone".to_string()));
-            }
-            if !self.attack_affordable(permanent_id, target) {
-                return Err(AgentError("can't pay the cost to attack".to_string()));
-            }
-            self.characteristics(permanent_id)
-                .keywords
-                .has(Keyword::Vigilance)
-        };
+        if self.state.permanents[permanent_id].is_none() {
+            return Err(AgentError("attacker permanent not found".to_string()));
+        }
+        if !self.permanent_can_attack(permanent_id) {
+            return Err(AgentError("permanent cannot attack".to_string()));
+        }
+        if obligation == AttackObligation::CantAttack {
+            return Err(AgentError("creature can't attack alone".to_string()));
+        }
+        if !self.attack_affordable(permanent_id, target) {
+            return Err(AgentError("can't pay the cost to attack".to_string()));
+        }
+        self.record_attacker(permanent_id, target);
+        Ok(())
+    }
+
+    fn record_attacker(&mut self, permanent_id: PermanentId, target: AttackTarget) {
+        let has_vigilance = self
+            .characteristics(permanent_id)
+            .keywords
+            .has(Keyword::Vigilance);
         if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
             permanent.attacking = true;
         }
@@ -511,7 +507,6 @@ impl Game {
                 exposure.combat.attackers.push(permanent_id);
             }
         }
-        Ok(())
     }
 
     pub(crate) fn declare_blocker(
@@ -938,7 +933,7 @@ impl Game {
         view.is_creature()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
-            && !self.cant_attack_or_block(permanent_id, &view, permanent.controller)
+            && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
             && !self.has_restriction(permanent_id, Restriction::CantAttack)
             && self
                 .state
@@ -968,7 +963,7 @@ impl Game {
         let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
-            && !self.cant_attack_or_block(id, view, permanent.controller)
+            && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
     }
 
@@ -1025,7 +1020,7 @@ impl Game {
         if self.effect_forbids_block(attacker_id, blocker_id) {
             return false;
         }
-        if self.cant_be_blocked_unconditionally(attacker_id, attacker_view, attacker.controller) {
+        if self.has_restriction_on(board, attacker_id, Restriction::CantBeBlocked) {
             return false;
         }
         // Blockers are declared one at a time; a second blocker is refused.

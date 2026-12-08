@@ -1447,6 +1447,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "discarded_this_turn": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },
@@ -3327,6 +3330,9 @@
           "keyword_counter_timestamps": {
             "kind": "attribute"
           },
+          "kicked": {
+            "kind": "attribute"
+          },
           "loyalty_activated_this_turn": {
             "kind": "attribute"
           },
@@ -3600,6 +3606,9 @@
             "kind": "attribute"
           },
           "permanents_sacrificed": {
+            "kind": "attribute"
+          },
+          "plays_outside_hand": {
             "kind": "attribute"
           },
           "plus_one_counters_put_on_creatures": {
@@ -4023,6 +4032,9 @@
           },
           "paid_amount": {
             "kind": "attribute"
+          },
+          "sneak_defender": {
+            "kind": "property"
           },
           "source_card_registry_key": {
             "kind": "attribute"
@@ -4543,6 +4555,10 @@
       "decision_memory_names": {
         "kind": "function",
         "signature": "()"
+      },
+      "definitions_digest": {
+        "kind": "function",
+        "signature": "(names)"
       },
       "encode_observation_batch": {
         "kind": "function",

@@ -165,6 +165,14 @@ def test_probe_records_disjoint_quality_and_fixed_stream_timings(
     monkeypatch.setenv("ETUDE_SEED", "79101")
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(directory))
+    # Time the challenger regardless of whether two fixture games establish a gain.
+    monkeypatch.setattr(
+        search_exit,
+        "timing_finalists",
+        lambda quality, incumbent: [
+            teacher for teacher in quality if teacher != incumbent
+        ],
+    )
     job.train(job.config)
 
     run = read(directory, "search_exit", name)

@@ -31,6 +31,7 @@ from manabot.semantic.text_observation import (
     TextDecision,
     TextEncodingError,
     capture_text_decision,
+    effect_phrase,
     render_decision,
     resolve_action,
     submit_response,
@@ -61,10 +62,40 @@ from managym.experience_projection import (
     serialize_observation,
 )
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import advance_to_next_turn
 
 
 def test_every_native_decision_code_has_a_label() -> None:
     assert len(_OBLIGATIONS) == managym.MAX_DECISION_CODE + 1
+
+
+@pytest.mark.parametrize(
+    ("modification", "phrase"),
+    [
+        ("CantGainLife", "can't gain life"),
+        ("Suspected", "suspected (menace, can't block)"),
+        ("NothingCanBeCountered", "spells and abilities can't be countered"),
+        (
+            "EachCreatureAttacksAndAvoidsController",
+            "each creature attacks a player other than the effect's controller if able",
+        ),
+        ("CastOnlyFromHand", "can cast spells only from their hand"),
+        (
+            "CantCastOrActivateNonmana",
+            "can't cast spells or activate nonmana abilities",
+        ),
+        (
+            "CantLoseAndOpponentsCantWin",
+            "can't lose the game and their opponents can't win the game",
+        ),
+    ],
+)
+def test_player_rule_effect_text_without_native_description(
+    modification: str, phrase: str
+) -> None:
+    effect = managym.ContinuousEffect()
+    effect.modification = modification
+    assert effect_phrase(effect) == phrase
 
 
 def test_every_native_continuation_stage_is_admitted() -> None:
@@ -150,6 +181,36 @@ def test_prepared_designation_reaches_text() -> None:
     assert re.search(
         r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
     )
+
+
+def test_suspected_creature_reaches_text_without_rust_debug() -> None:
+    """Suspected is one Layer 6 effect; its menace and can't-block static
+    read as rules text, never as `StaticRestriction { .. }`."""
+    deck = {"Mountain": 24, "J. Jonah Jameson": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(600):
+        viewer = env.observation_for_player(env.current_agent_index())
+        if any(
+            effect.modification == "Suspected"
+            for permanent in (*viewer.agent_permanents, *viewer.opponent_permanents)
+            for effect in permanent.effects
+        ):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("no permanent became suspected")
+    text = capture_text_decision(env).text
+    assert "suspected (menace, can't block)" in text
+    assert "StaticRestriction" not in text
 
 
 def test_waiting_mana_trigger_reaches_text() -> None:
@@ -1171,6 +1232,58 @@ def test_put_into_graveyard_this_turn_text_distinguishes_arrival_origin() -> Non
     assert "; put into the graveyard from the battlefield this turn;" in line
     assert "; put into the graveyard this turn;" not in line
 
+    card["discarded_this_turn"] = True
+    line = _single_changed_line(decision.text, render_decision(_redigest(payload)).text)
+    assert (
+        "; put into the graveyard from the battlefield this turn; discarded this turn;"
+        in line
+    )
+
+
+def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
+    env = priority_root(
+        ("Thrill of Possibility", "Spider-Islanders"), ("Mountain",) * 4
+    )
+    owner = env.current_agent_index()
+    _choose(env, "Thrill of Possibility")
+    _choose(env, "Spider-Islanders")
+    for _ in range(2):
+        _choose(env, "Pass priority")
+
+    decision = capture_text_decision(env)
+    obs = _viewer_observation(decision)
+    graveyard = {
+        card.characteristics.name: card
+        for card in obs.agent_cards
+        if card.zone == managym.ZoneEnum.GRAVEYARD
+    }
+    islanders = graveyard["Spider-Islanders"]
+    thrill = graveyard["Thrill of Possibility"]
+    assert all(
+        card.put_into_graveyard_this_turn and not card.from_battlefield_this_turn
+        for card in (islanders, thrill)
+    )
+    assert islanders.discarded_this_turn
+    assert not thrill.discarded_this_turn
+    for card in (islanders, thrill):
+        [line] = [
+            line
+            for line in decision.text.splitlines()
+            if f"({card.characteristics.name}) [" in line
+            and "; zone graveyard;" in line
+        ]
+        assert "; put into the graveyard this turn;" in line
+        assert ("; discarded this turn;" in line) == card.discarded_this_turn
+
+    thrill.discarded_this_turn = True
+    assert thrill.discarded_this_turn
+
+    advance_to_next_turn(env)
+    later = env.observation_for_player(owner)
+    [older_islanders] = [card for card in later.agent_cards if card.id == islanders.id]
+    assert older_islanders.zone == managym.ZoneEnum.GRAVEYARD
+    assert not older_islanders.discarded_this_turn
+
 
 def test_a_transformed_cecil_token_copy_is_named_by_its_shown_face() -> None:
     """Ember Island Production copies Cecil; the token attacks and transforms."""
@@ -1481,6 +1594,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "damage": "damage",
         "is_summoning_sick": "summoning sick",
         "attacked_this_turn": "attacked this turn",
+        "kicked": "kicked",
         "entered_this_turn": "entered this turn",
         "plus1_counters": "+1/+1 counters",
         "cant_be_blocked_this_turn": "cannot be blocked this turn",
@@ -1556,6 +1670,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "announced X",
         "from_battlefield_this_turn": "put into the graveyard from the battlefield this turn",
         "put_into_graveyard_this_turn": "put into the graveyard this turn",
+        "discarded_this_turn": "discarded this turn",
         "counters": "stash counters",
     },
     managym.StackObject: {
@@ -1583,6 +1698,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
         "flashback": "cast with flashback",
     },
@@ -1597,6 +1713,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "surveilled": "surveilled",
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
+        "plays_outside_hand": "from outside their hand",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
@@ -2136,6 +2253,46 @@ def test_permanent_control_and_blocked_status_are_visible() -> None:
     my_line = next(line for line in lines if "entered under Opponent's control" in line)
     assert "; blocked;" in my_line and "; attacking;" in my_line
     assert any("entered under your control" in line for line in lines)
+
+
+def test_armor_wars_spell_cost_reaches_text_observation() -> None:
+    env = priority_root(("Armor Wars",), ("Island", "Mountain", "Island", "Mountain"))
+    caster = env.current_agent_index()
+    env.scenario_clear_hand(1 - caster)
+    env.scenario_refresh()
+    _choose(env, "(Armor Wars)")
+    for _ in range(72):
+        obs = env.decision_observation()
+        player = obs.agent if obs.agent.player_index == caster else obs.opponent
+        grants = [
+            effect for effect in player.effects if effect.modification == "SpellCost"
+        ]
+        if grants:
+            break
+        index = next(
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type
+            in (
+                managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+                managym.ActionEnum.PAY_COST,
+                managym.ActionEnum.TAP_FOR_COST,
+            )
+            or (
+                action.action_type == managym.ActionEnum.CHOOSE_MODE
+                and action.mode_index == 1
+            )
+        )
+        env.step(index)
+    else:
+        pytest.fail("Armor Wars chapter II did not resolve")
+
+    [grant] = grants
+    assert grant.source_name == "Armor Wars"
+    assert grant.program
+    phrase = "artifact spells you cast cost {1} less"
+    assert effect_phrase(grant) == phrase
+    assert f"until end of turn: {phrase} (from D" in capture_text_decision(env).text
 
 
 @pytest.mark.parametrize("historical", (False, True))

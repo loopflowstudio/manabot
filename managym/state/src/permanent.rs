@@ -103,6 +103,12 @@ pub enum CounterKind {
     Invasion,
     /// No rules meaning of its own; Ultima's effects last while a land has one.
     Blight,
+    /// No rules meaning of its own; Peter Parker's Camera counts and removes it.
+    Film,
+    /// CR 122.1b keyword counter.
+    Hexproof,
+    /// No rules meaning of its own; Lady Octopus counts it.
+    Ingenuity,
 }
 
 impl CounterKind {
@@ -157,6 +163,9 @@ impl CounterKind {
             CounterKind::Shield => "shield",
             CounterKind::Invasion => "invasion",
             CounterKind::Blight => "blight",
+            CounterKind::Film => "film",
+            CounterKind::Hexproof => "hexproof",
+            CounterKind::Ingenuity => "ingenuity",
         }
     }
 
@@ -182,6 +191,7 @@ impl CounterKind {
             Self::Menace => Some(Keyword::Menace),
             Self::Reach => Some(Keyword::Reach),
             Self::Vigilance => Some(Keyword::Vigilance),
+            Self::Hexproof => Some(Keyword::Hexproof),
             _ => None,
         }
     }
@@ -193,7 +203,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 48] = [
+    pub const ALL: [CounterKind; 51] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -242,6 +252,9 @@ impl CounterKind {
         CounterKind::Shield,
         CounterKind::Invasion,
         CounterKind::Blight,
+        CounterKind::Film,
+        CounterKind::Hexproof,
+        CounterKind::Ingenuity,
     ];
 }
 
@@ -256,6 +269,11 @@ pub struct Counters(SmallVec<[(CounterKind, i32); 2]>);
 impl Counters {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Every counter on the object, of whatever kind (CR 122.1).
+    pub fn total(&self) -> i32 {
+        self.0.iter().map(|(_, count)| *count).sum()
     }
 
     pub fn get(&self, kind: CounterKind) -> i32 {
@@ -307,6 +325,9 @@ pub struct SpellEntry {
     pub kicked: bool,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
+    /// Where the spell was cast from, kept after it resolves (CR 400.7d).
+    /// `None` for a spell copy.
+    pub cast_from: Option<crate::zone::ZoneType>,
 }
 
 // Keep the field names and order used by recorded game digests.
@@ -330,6 +351,12 @@ fn serialize_spell_entry<S: serde::Serializer>(
     if entry.kicked {
         map.serialize_entry("kicked", &true)?;
     }
+    if let Some(zone) = entry
+        .cast_from
+        .filter(|zone| *zone != crate::zone::ZoneType::Hand)
+    {
+        map.serialize_entry("cast_from", &zone)?;
+    }
     map.end()
 }
 
@@ -339,6 +366,10 @@ pub enum EntryChoice {
     Color(crate::mana::Color),
     CreatureType(String),
     CardName(String),
+    /// "Choose a noncreature card type" (CR 205.2a).
+    CardType(crate::card::CardType),
+    /// "Choose a basic land type" (CR 305.6): the subtype name.
+    BasicLandType(String),
     Opponent(PlayerId),
     Number(u32),
     /// "Choose odd or even" (CR 107.1b: zero is even).
@@ -373,68 +404,75 @@ impl Parity {
     }
 }
 
-/// Damage that still matters after marked damage is removed.
+/// History that survives removing marked damage or untapping.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PermanentDamageHistory(u8);
 
+#[derive(Clone, Copy, Debug, strum::EnumIter)]
+#[repr(u8)]
+pub enum PermanentHistoryFlag {
+    TakenThisTurn = 1,
+    DealtCombat = 2,
+    DealtThisTurn = 4,
+    TappedThisTurn = 8,
+}
+
 impl PermanentDamageHistory {
-    const TAKEN_THIS_TURN: u8 = 1;
-    const DEALT_COMBAT: u8 = 2;
-    const DEALT_THIS_TURN: u8 = 4;
-    const TAPPED_THIS_TURN: u8 = 8;
+    const THIS_TURN: u8 = PermanentHistoryFlag::TakenThisTurn as u8
+        | PermanentHistoryFlag::DealtThisTurn as u8
+        | PermanentHistoryFlag::TappedThisTurn as u8;
+
+    /// The individual facts whose values differ between two permanents.
+    pub fn differences(self, other: Self) -> impl Iterator<Item = PermanentHistoryFlag> {
+        use strum::IntoEnumIterator;
+        let different = self.0 ^ other.0;
+        PermanentHistoryFlag::iter().filter(move |flag| different & *flag as u8 != 0)
+    }
 
     /// This permanent was dealt damage this turn, even if it is no longer marked.
     pub fn taken_this_turn(self) -> bool {
-        self.0 & Self::TAKEN_THIS_TURN != 0
+        self.0 & PermanentHistoryFlag::TakenThisTurn as u8 != 0
     }
 
     /// Return whether this is the first damage dealt to it this turn.
     pub fn record_taken(&mut self) -> bool {
         let first = !self.taken_this_turn();
-        self.0 |= Self::TAKEN_THIS_TURN;
+        self.0 |= PermanentHistoryFlag::TakenThisTurn as u8;
         first
     }
 
     /// This battlefield incarnation has dealt positive combat damage (CR 120.2, 400.7).
     pub fn dealt_combat(self) -> bool {
-        self.0 & Self::DEALT_COMBAT != 0
+        self.0 & PermanentHistoryFlag::DealtCombat as u8 != 0
     }
 
     /// Return whether this is the first combat damage of this incarnation.
     pub fn record_dealt_combat(&mut self) -> bool {
         let first = !self.dealt_combat();
-        self.0 |= Self::DEALT_COMBAT;
+        self.0 |= PermanentHistoryFlag::DealtCombat as u8;
         first
     }
 
     /// This permanent dealt positive damage this turn (CR 120.2, 400.7).
     pub fn dealt_this_turn(self) -> bool {
-        self.0 & Self::DEALT_THIS_TURN != 0
+        self.0 & PermanentHistoryFlag::DealtThisTurn as u8 != 0
     }
 
     /// Return whether this is the first damage it dealt this turn.
     pub fn record_dealt(&mut self) -> bool {
         let first = !self.dealt_this_turn();
-        self.0 |= Self::DEALT_THIS_TURN;
+        self.0 |= PermanentHistoryFlag::DealtThisTurn as u8;
         first
     }
 
     /// This permanent became tapped this turn (CR 701.26a); entering tapped is not that.
     pub fn tapped_this_turn(self) -> bool {
-        self.0 & Self::TAPPED_THIS_TURN != 0
-    }
-
-    /// The same history without the first-tap flag, for comparisons that
-    /// only care about it when a "first time each turn" trigger exists.
-    pub fn without_tapped(self) -> Self {
-        Self(self.0 & !Self::TAPPED_THIS_TURN)
+        self.0 & PermanentHistoryFlag::TappedThisTurn as u8 != 0
     }
 
     fn record_tapped(&mut self) {
-        self.0 |= Self::TAPPED_THIS_TURN;
+        self.0 |= PermanentHistoryFlag::TappedThisTurn as u8;
     }
-
-    const THIS_TURN: u8 = Self::TAKEN_THIS_TURN | Self::DEALT_THIS_TURN | Self::TAPPED_THIS_TURN;
 
     /// Whether any per-turn flag is set, so the cleanup step must clear it.
     pub fn any_this_turn(self) -> bool {

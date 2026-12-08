@@ -1,7 +1,6 @@
 //! Historical learning names and their optional live successors. A successor
-//! inherits the old vector unless the checkpoint learned the successor itself.
-//! Each successor has at most one predecessor. Stored programs keep their
-//! original vectors, including those of retired names.
+//! without a learned row inherits the first learned predecessor in table
+//! order. Stored programs keep their original vectors.
 
 use std::collections::BTreeSet;
 
@@ -46,6 +45,50 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/StaticAbility::ControllerHas",
         Some("/StaticAbility::PlayerHas"),
     ),
+    (Variant, "StaticAbility::CantBeBlockedIf", None),
+    (Structure, "/StaticAbility::CantBeBlockedIf", None),
+    (
+        Variant,
+        "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::PlayersCantGainLife",
+        Some("Modification::CantGainLife"),
+    ),
+    (
+        Variant,
+        "StaticAbility::CantLoseAndOpponentsCantWin",
+        Some("Modification::CantLoseAndOpponentsCantWin"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (
+        Variant,
+        "Effect::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (Variant, "StaticAbility::Prohibit", None),
+    (Structure, "/StaticAbility::Prohibit", None),
+    (
+        Variant,
+        "ProhibitedAction::CastSource",
+        Some("StaticAbility::CastOnlyIf"),
+    ),
+    (
+        Variant,
+        "ProhibitedAction::CastOrActivateNonmana",
+        Some("Modification::CantCastOrActivateNonmana"),
+    ),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),
@@ -59,6 +102,26 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Field, "action", None),
     (Variant, "Modification::CantBeCountered", None),
+    // Printed play permissions now carry the keyword in their rules program.
+    (
+        Variant,
+        "StaticAbility::Flashback",
+        Some("PlayKeyword::Flashback"),
+    ),
+    (Structure, "/StaticAbility::Flashback", None),
+    (Field, "extra", None),
+    (
+        Variant,
+        "StaticAbility::Disturb",
+        Some("PlayKeyword::Disturb"),
+    ),
+    (Structure, "/StaticAbility::Disturb", None),
+    (
+        Variant,
+        "StaticAbility::Mayhem",
+        Some("PlayKeyword::Mayhem"),
+    ),
+    (Structure, "/StaticAbility::Mayhem", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
@@ -877,6 +940,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Structure, "/Condition::CreatureDiedThisTurn", None),
+    // Composed attachment, turn-history and target checks carry these meanings.
+    (Variant, "Condition::AttachedMatches", None),
+    (Structure, "/Condition::AttachedMatches", None),
+    (Variant, "Condition::AttachedToYours", None),
+    (Structure, "/Condition::AttachedToYours", None),
+    (Variant, "Condition::DealtNoncombatDamage", None),
+    (Structure, "/Condition::DealtNoncombatDamage", None),
+    (Variant, "Condition::LandEnteredThisTurn", None),
+    (Variant, "Condition::AttackedWithThisTurn", None),
+    (
+        Structure,
+        "/Condition::AttackedWithThisTurn",
+        Some("/Condition::AttackedThisTurn"),
+    ),
+    (Variant, "Condition::TargetControlledByYou", None),
+    (Variant, "Condition::TargetIsSource", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),
@@ -1560,16 +1639,11 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
-        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
-                assert!(
-                    successors.insert(key),
-                    "duplicate successor: {old} -> {new}"
-                );
             }
         }
     }
@@ -1609,6 +1683,36 @@ mod tests {
         let old = "Condition::TargetDealtDamageThisTurn";
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
         assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
+    fn composed_conditions_keep_retired_checkpoint_tokens_classified() {
+        for (kind, old, successor) in [
+            (Variant, "Condition::AttachedMatches", None),
+            (Structure, "/Condition::AttachedMatches", None),
+            (Variant, "Condition::AttachedToYours", None),
+            (Structure, "/Condition::AttachedToYours", None),
+            (Variant, "Condition::DealtNoncombatDamage", None),
+            (Structure, "/Condition::DealtNoncombatDamage", None),
+            (Variant, "Condition::LandEnteredThisTurn", None),
+            (Variant, "Condition::AttackedWithThisTurn", None),
+            (
+                Structure,
+                "/Condition::AttackedWithThisTurn",
+                Some("/Condition::AttackedThisTurn"),
+            ),
+            (Variant, "Condition::TargetControlledByYou", None),
+            (Variant, "Condition::TargetIsSource", None),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
     }
 
     #[test]

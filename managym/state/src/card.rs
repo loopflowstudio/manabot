@@ -58,6 +58,19 @@ impl CardType {
         CardType::Land,
         CardType::Planeswalker,
     ];
+
+    /// The card types a player can choose when told to choose a card type
+    /// other than creature (CR 205.2a).
+    pub const NONCREATURE: [CardType; 8] = [
+        CardType::Artifact,
+        CardType::Battle,
+        CardType::Enchantment,
+        CardType::Instant,
+        CardType::Kindred,
+        CardType::Land,
+        CardType::Planeswalker,
+        CardType::Sorcery,
+    ];
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -684,6 +697,16 @@ pub enum DamageTransform {
     /// so it still applies when damage can't be prevented). Applies only to
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
+    /// "Prevent that damage and put that many `kind` counters on it"
+    /// (CR 615.1a): applicable to damage dealt to a permanent, and the
+    /// counters are put as the damage's simultaneous event commits.
+    PreventAndAddCounters {
+        kind: CounterKind,
+    },
+    /// "If damage would be dealt to you, it's dealt to the creature this
+    /// Aura enchants instead" (CR 614.9): a redirection that survives
+    /// "damage can't be prevented" and fails closed while unattached.
+    RedirectToAttached,
 }
 
 impl DamageTransform {
@@ -695,8 +718,15 @@ impl DamageTransform {
     /// while damage can't be prevented (CR 615.12).
     pub fn prevents(&self) -> bool {
         match self {
-            Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) | Self::RedirectToSource | Self::HealPriorDamage => false,
+            Self::Prevent(_)
+            | Self::PreventAll
+            | Self::PreventAndRemoveCounters { .. }
+            | Self::PreventAndAddCounters { .. } => true,
+            Self::Double
+            | Self::Add(_)
+            | Self::RedirectToSource
+            | Self::RedirectToAttached
+            | Self::HealPriorDamage => false,
         }
     }
 }
@@ -987,6 +1017,10 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    /// "Choose a card type other than creature" (CR 205.2a).
+    NoncreatureCardType,
+    /// "Choose a basic land type" (CR 305.6).
+    BasicLandType,
     Opponent,
     /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
     Number {
@@ -999,6 +1033,9 @@ pub enum EntryChoiceKind {
     LifeToPay,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
+    /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
+    /// answer applies to the entry at once and is never stored as a choice.
+    Riot,
 }
 
 /// What a permanent's controller does as it transforms.
@@ -1123,6 +1160,12 @@ pub enum ReplacementEffect {
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
+    /// Riot (CR 702.136a): as a matching permanent enters, its controller
+    /// chooses a +1/+1 counter or haste. Every instance asks separately
+    /// (CR 702.136b), and haste lasts indefinitely.
+    Riot {
+        on: EntryScope,
+    },
     EntersWithCounters {
         on: EntryScope,
         kind: CounterKind,
@@ -1190,6 +1233,10 @@ pub enum ReplacementEffect {
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
+        /// "When you do": a reflexive trigger of the entering permanent
+        /// (CR 603.12) whose context is the chosen graveyard card.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
 }
 
@@ -1276,7 +1323,11 @@ pub fn materialize_one_color_mana(
 /// Materialize `Effect::AddManaCombination` once X is known: one mode per
 /// multiset of `colors` of size X (CR 106.1), in non-decreasing color order
 /// so `{U}{R}` and `{R}{U}` are one choice. Negative X adds nothing.
-pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -> Effect {
+pub fn materialize_mana_combination(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Effect {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
@@ -1284,26 +1335,35 @@ pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -
     }
     let mut outputs = Vec::new();
     let mut amounts = [0u8; 6];
-    fn split(colors: &[Color], remaining: u8, amounts: &mut [u8; 6], outputs: &mut Vec<Mana>) {
+    fn split(
+        colors: &[Color],
+        remaining: u8,
+        amounts: &mut [u8; 6],
+        outputs: &mut Vec<Mana>,
+        restriction: Option<&crate::mana::ManaRestriction>,
+    ) {
         let [color, rest @ ..] = colors else {
             return;
         };
         if rest.is_empty() {
             amounts[*color as usize] = remaining;
-            outputs.push(Mana {
-                mana: *amounts,
-                ..Default::default()
+            outputs.push(match restriction {
+                Some(r) => Mana::restricted_to(r.clone(), *amounts),
+                None => Mana {
+                    mana: *amounts,
+                    ..Default::default()
+                },
             });
             amounts[*color as usize] = 0;
             return;
         }
         for count in (0..=remaining).rev() {
             amounts[*color as usize] = count;
-            split(rest, remaining - count, amounts, outputs);
+            split(rest, remaining - count, amounts, outputs, restriction);
         }
         amounts[*color as usize] = 0;
     }
-    split(&colors, amount, &mut amounts, &mut outputs);
+    split(&colors, amount, &mut amounts, &mut outputs, restriction);
     match <[Mana; 1]>::try_from(outputs) {
         Ok([only]) => Effect::add_mana(only),
         Err(outputs) => Effect::mana_choice(outputs),
@@ -1378,6 +1438,18 @@ impl ActivatedAbilityDefinition {
         match kind {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
+        }
+    }
+
+    /// Crew (CR 702.122a). Tap creatures to turn this Vehicle into a creature.
+    pub fn crew(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::crew(power)],
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
         }
     }
 
@@ -2210,6 +2282,8 @@ pub enum StaticAbility {
     /// no haste keyword.
     ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
+    /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
+    HasChosenBasicLandType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
     /// only during deck construction and does not affect format legality (CR 113.6n).
@@ -2247,22 +2321,10 @@ pub enum StaticAbility {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
     },
-    /// "This creature can't be blocked as long as [condition]."
-    CantBeBlockedIf(Condition),
-    /// "Players can't gain life."
-    PlayersCantGainLife,
-    /// "This creature can't attack or block unless you control another
-    /// [predicate]."
-    CantAttackOrBlockUnlessYouControlAnother(CardPredicate),
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
     /// An increase, reduction or alternative applied during announcement.
     CostModification(Arc<CostModification>),
-    Prohibit {
-        who: crate::ability::Actor,
-        what: ProhibitedAction,
-        condition: Condition,
-    },
     /// "This spell can't be countered" (CR 101.2): an effect that would
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
@@ -2270,13 +2332,8 @@ pub enum StaticAbility {
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
-    /// Printed flashback (CR 702.34): castable from its owner's graveyard for
-    /// this cost, then exiled instead of going anywhere else.
-    Flashback {
-        mana: ManaCost,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        extra: Vec<PaymentCost>,
-    },
+    /// "You can't cast this spell unless [condition]" (CR 601.3).
+    CastOnlyIf(Condition),
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
@@ -2284,10 +2341,6 @@ pub enum StaticAbility {
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
-    /// "Your opponents can't cast spells from anywhere other than their
-    /// hands" while this is on the battlefield (Drannith Magistrate).
-    OpponentsCastOnlyFromHand,
-    CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
@@ -2359,21 +2412,10 @@ pub enum StaticAbility {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
     },
-    /// Disturb (CR 702.146a): a transforming double-faced card may be cast
-    /// transformed from its owner's graveyard by paying this cost rather
-    /// than its mana cost. Printed on the front face.
-    Disturb(ManaCost),
     /// Each pip of this color in a cost its controller pays may cost two life.
     PayLifeForMana {
         color: crate::mana::Color,
     },
-}
-
-/// Casting and activation restrictions, distinct from timing permissions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum ProhibitedAction {
-    CastSource,
-    CastOrActivateNonmana,
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -2416,6 +2458,9 @@ impl StaticAbility {
         use crate::effect::Modification;
         match self {
             Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
+            Self::PlayerHas { modification, .. } if modification.is_player_protection() => {
+                AbilityRating::Application
+            }
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
@@ -2471,43 +2516,62 @@ impl StaticAbility {
         }
     }
 
-    pub fn play_scope(&self) -> Option<PlayScope> {
-        match self {
-            Self::PlayPermission(play) => Some(play.from),
-            Self::Flashback { .. } | Self::Disturb(_) => {
-                Some(PlayScope::ThisCard(ZoneType::Graveyard))
-            }
-            _ => None,
-        }
+    /// Flashback (CR 702.34): cast from its owner's graveyard for this cost,
+    /// then exile the card when it leaves the stack.
+    pub fn flashback(mana: ManaCost) -> Self {
+        Self::flashback_with_extra(mana, Vec::new())
     }
 
-    pub fn play_permission(
-        &self,
-    ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
-        use std::borrow::Cow;
-        let (terms, keyword) = match self {
-            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), None)),
-            Self::Flashback { mana, extra } => (
-                PlayTerms {
-                    additional_costs: extra.clone(),
-                    ..PlayTerms::flashback(PlayCost::Mana(mana.clone()))
-                },
-                PlayKeyword::Flashback,
-            ),
-            Self::Disturb(mana) => (
-                PlayTerms {
-                    cost: PlayCost::Mana(mana.clone()),
-                    face: PlayFace::TransformedBack,
-                    ..PlayTerms::default()
-                },
-                PlayKeyword::Disturb,
-            ),
-            _ => return None,
-        };
-        Some((
-            Cow::Owned(StaticPlay::new(self.play_scope()?, terms)),
-            Some(keyword),
-        ))
+    /// Flashback with a nonmana cost paid when casting via this permission.
+    pub fn flashback_with_extra(mana: ManaCost, extra: Vec<PaymentCost>) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Flashback,
+            PlayTerms {
+                additional_costs: extra,
+                ..PlayTerms::flashback(PlayCost::Mana(mana))
+            },
+        )
+    }
+
+    /// Disturb (CR 702.146a): cast the transformed back face from its
+    /// owner's graveyard for this cost. Printed on the front face.
+    pub fn disturb(mana: ManaCost) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Disturb,
+            PlayTerms {
+                cost: PlayCost::Mana(mana),
+                face: PlayFace::TransformedBack,
+                ..PlayTerms::default()
+            },
+        )
+    }
+
+    /// Mayhem (CR 702.187a): play a card its owner discarded this turn from
+    /// their graveyard, for this mana cost if it is a spell.
+    pub fn mayhem(mana: Option<ManaCost>) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Mayhem,
+            PlayTerms {
+                predicate: CardPredicate::default().discarded_this_turn(),
+                play_lands: mana.is_none(),
+                cost: mana.map_or(PlayCost::Normal, PlayCost::Mana),
+                ..PlayTerms::default()
+            },
+        )
+    }
+
+    fn graveyard_keyword(keyword: PlayKeyword, terms: PlayTerms) -> Self {
+        Self::PlayPermission(Arc::new(StaticPlay {
+            keyword: Some(keyword),
+            ..StaticPlay::new(PlayScope::ThisCard(ZoneType::Graveyard), terms)
+        }))
+    }
+
+    pub fn play_permission(&self) -> Option<&StaticPlay> {
+        match self {
+            Self::PlayPermission(play) => Some(play),
+            _ => None,
+        }
     }
 
     /// The triggered abilities a keyword static stands for: Ward's "becomes
@@ -2652,6 +2716,11 @@ pub enum AdditionalCost {
         cost: ManaCost,
         condition: Condition,
     },
+    /// Web-slinging (CR 702.188a): "You may cast this spell by paying
+    /// [cost] and returning a tapped creature you control to its owner's
+    /// hand rather than paying its mana cost." Chosen like kicker; the spell
+    /// is not marked kicked.
+    WebSlinging(ManaCost),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -3105,8 +3174,10 @@ impl GiftKind {
 }
 
 /// The cost a spell's caster may choose to pay as it is cast. One choice
-/// (`PendingChoice::KickerChoice`) and one flag (`kicked`) record the answer
-/// for every kind, so a reader names the taken cost from this, not the flag.
+/// (`PendingChoice::CastCostChoice`) records the answer for every kind: an
+/// optional additional cost sets `CastChoices.kicked`, an alternative cost sets
+/// `CastChoices.alternative`. A reader names the taken cost from those fields,
+/// not from the stack's `kicked` bit, which merges both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastOption<'a> {
     /// Kicker, an optional waterbend or "pay life or mana": more mana.
@@ -3118,6 +3189,9 @@ pub enum CastOption<'a> {
     AlternativeMana(&'a ManaCost),
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// This mana and a returned tapped creature rather than the mana cost
+    /// (CR 702.188a).
+    WebSlinging(&'a ManaCost),
     /// Promise an opponent a gift (CR 702.174a).
     Gift(GiftKind),
     /// Tap creatures with total power N or more (CR 702.194a).
@@ -3137,7 +3211,7 @@ impl CastOption<'_> {
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
             Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
-            Self::AlternativeMana(_) | Self::ExileFromHand => {
+            Self::AlternativeMana(_) | Self::ExileFromHand | Self::WebSlinging(_) => {
                 ("cast for its alternative cost", "alternative cost")
             }
         }
@@ -3220,6 +3294,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
             | AdditionalCost::AlternativeMana { .. }
+            | AdditionalCost::WebSlinging(_)
             | AdditionalCost::Cleave(_)
             | AdditionalCost::ExileFromHandAlternative { .. }
             | AdditionalCost::Pay(_) => None,
@@ -3246,6 +3321,8 @@ impl PrintedCharacteristics {
     pub fn cast_option(&self) -> Option<CastOption<'_>> {
         if self.exile_alternative().is_some() {
             Some(CastOption::ExileFromHand)
+        } else if let Some(cost) = self.web_slinging() {
+            Some(CastOption::WebSlinging(cost))
         } else if let Some((cost, _)) = self.alternative_mana() {
             Some(CastOption::AlternativeMana(cost))
         } else if let Some(cost) = self.flash_surcharge() {
@@ -3307,6 +3384,15 @@ impl PrintedCharacteristics {
         })
     }
 
+    /// The web-slinging cost (CR 702.188a), paid with a returned tapped
+    /// creature rather than the mana cost.
+    pub fn web_slinging(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::WebSlinging(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
     /// The cleave cost (CR 702.148a), paid rather than the mana cost when
     /// the cleaved text is cast.
     pub fn cleave_cost(&self) -> Option<&ManaCost> {
@@ -3351,17 +3437,19 @@ impl PrintedCharacteristics {
         })
     }
 
+    pub fn play_permissions(&self) -> impl Iterator<Item = &StaticPlay> {
+        self.statics
+            .iter()
+            .filter_map(StaticAbility::play_permission)
+    }
+
     /// The front-face permission to cast the back face (CR 712.11): a modal
     /// back face, or a transforming back face cast with disturb.
     pub fn casts_back_face(&self) -> bool {
         self.modal_back
-            || self.statics.iter().any(|ability| match ability {
-                StaticAbility::Disturb(_) => true,
-                StaticAbility::PlayPermission(play) => {
-                    matches!(play.from, PlayScope::ThisCard(_))
-                        && play.terms.face == PlayFace::TransformedBack
-                }
-                _ => false,
+            || self.play_permissions().any(|play| {
+                matches!(play.from, PlayScope::ThisCard(_))
+                    && play.terms.face == PlayFace::TransformedBack
             })
     }
 
@@ -3432,9 +3520,10 @@ impl PrintedCharacteristics {
     }
 
     pub fn has_flashback(&self) -> bool {
-        self.statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Flashback { .. }))
+        self.play_permissions().any(|play| {
+            play.from == PlayScope::ThisCard(ZoneType::Graveyard)
+                && play.keyword == Some(PlayKeyword::Flashback)
+        })
     }
 
     pub fn has_abilities(&self) -> bool {

@@ -55,6 +55,29 @@ const CEMETERIES: &[&str] = &[
     "Cemetery Illuminator",
 ];
 
+pub(super) fn is_state(name: &str) -> bool {
+    matches!(
+        name,
+        "exploit-watchers"
+            | "training-attack"
+            | "initiate-payment"
+            | "crawler-exile"
+            | "necroduality-copies"
+            | "pummeler-blockers"
+            | "window-attack"
+            | "syncopate-payment"
+            | "survey-selection"
+            | "swarm-attack"
+            | "cathars-targets"
+            | "cleave-hand"
+            | "prowler-exile"
+            | "toxrill-slime"
+            | "grolnok-croak"
+            | "kaya-tokens"
+            | "dollhouse-constructs"
+    )
+}
+
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
@@ -93,7 +116,7 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 "Sower of Chaos",
                 "Dawnwing Marshal",
                 "Treetop Snarespinner",
-                "Suspicious Shambler",
+                "Mild-Mannered Librarian",
                 "Squad Rallier",
                 "Dropkick Bomber",
                 "Rune-Sealed Wall",

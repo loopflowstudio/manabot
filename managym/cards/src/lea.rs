@@ -129,6 +129,7 @@ fn copy_artifact() -> CardDefinition {
                 on: managym_state::card::EntryCopyScope::This(ObjectClause::permanent(CardPredicate::card_type(CardType::Artifact))),
                 exceptions: vec![CopyException::AddTypes(vec![CardType::Enchantment])],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: "You may have this enchantment enter as a copy of any artifact on the battlefield, except it's an enchantment in addition to its other types.".into(),
             ..Default::default()
@@ -544,6 +545,7 @@ fn clone() -> CardDefinition {
                 on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -52,6 +52,7 @@ fn essence_of_the_wild() -> CardDefinition {
                 ),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: "Creatures you control enter as a copy of this creature.".into(),
             ..Default::default()

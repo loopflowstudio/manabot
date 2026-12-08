@@ -1,14 +1,17 @@
 //! Murders at Karlov Manor.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, PrintedCharacteristics, StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticScope,
     },
     effect::{MaxHandSize, Modification},
     mana::ManaCost,
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -16,6 +19,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         make_your_move(),
+        escape_tunnel(),
         proft_s_eidetic_memory(),
         warleaders_call(),
     ]
@@ -115,6 +119,54 @@ fn warleaders_call() -> CardDefinition {
                 }],
             )],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn escape_tunnel() -> CardDefinition {
+    let small = || {
+        TargetSpec::permanent(CardPredicate {
+            max_power: Some(2),
+            ..CardPredicate::creature()
+        })
+    };
+    let costs = || {
+        vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ]
+    };
+    CardDefinition {
+        key: "mkm.escape_tunnel",
+        scryfall_id: "93ddde4f-d35e-4128-8f43-d0eadbd715de",
+        printed: PrintedCharacteristics {
+            name: "Escape Tunnel".into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: costs(),
+                    effects: vec![Effect::search_library(
+                        CardPredicate::basic_land(),
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: costs(),
+                    effects: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(small()),
+                        effects: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(small()),
+                            Modification::Restriction(Restriction::CantBeBlocked),
+                        )],
+                    }],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn.".into(),
             ..Default::default()
         },
         ..Default::default()
