@@ -496,11 +496,12 @@ catalog and Oracle text checks.
 (`MATCH_STATE_HASH_VERSION = 53`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
-recordings, new Academy played games, Academy fixtures, conformance receipts,
-and tactics admissions (which bind referenced definitions through
-`managym.definitions_digest`) unchanged. Digest-less recordings, snapshot
-replays (`GameSnapshot.from_replay_json`), and checkpoints still check the
-whole-world identity in `world_identity()["card_digest"]`. When rules
+recordings, snapshot replays (`GameSnapshot.from_replay_json`, which retain
+`card_digest` as provenance), new Academy played games, Academy fixtures,
+conformance receipts, and tactics admissions (which bind referenced definitions
+through `managym.definitions_digest`) unchanged. Digest-less recordings and
+checkpoints still check the whole-world identity in
+`world_identity()["card_digest"]`. When rules
 behavior, the hash format, or a card referenced by a conformance matchup
 changes, inspect any drifted cases first, then re-record the canonical
 conformance receipts in place with `./scripts/record-conformance` (git history

@@ -445,7 +445,11 @@ memory capture, then optionally commit a first action. Restore checks that
 the action still identifies the same choice after sampling.
 
 The private snapshot replay reproduces the original setup, external actions and
-ordered interventions and verifies the resulting digest. Pending mana payments
+ordered interventions and verifies the resulting `state_digest`. Admission does
+not reject a different whole-world `card_digest` up front, so snapshots written
+with the stable-key match-state digest (v52+) stay restorable across unrelated
+card additions; `card_digest` remains bound by `replay_digest` as provenance
+and is reported if replay or `state_digest` fails. Pending mana payments
 store the announced mana activation (v35), and pending non-mana activations
 retain their finalized ability definition across X selection, targeting and
 payment (v36). The v37 match-state digest includes the entry turn in last

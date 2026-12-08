@@ -532,15 +532,33 @@ Use `snapshot.acting_player` to read the chooser alone. It returns `None`
 at a terminal and skips the board summary.
 
 `snapshot.to_replay_json()` exports the seed, both decks, chooser and memory
-settings, committed external actions, and ordered branch interventions. It
-retains fingerprints for issued semantic frames so Commands keep their object
-bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, whole-world
-catalog digest (`card_digest`), and replay checksum, replays the inputs, and
-verifies `snapshot.state_digest`.
+settings, committed external actions, and ordered branch interventions, along
+with the writer's `managym_version` and whole-world `card_digest` as provenance.
+It retains fingerprints for issued semantic frames so Commands keep their object
+bindings. `GameSnapshot.from_replay_json(raw)` validates the schema,
+`replay_digest` checksum (binding `card_digest` and every other replay field),
+and intervention offsets, then replays the inputs and verifies `terminal` and
+`snapshot.state_digest`.
 
-`read_record(path)` checks the snapshot replay and its intervention offsets before
-simulation. `walk(record)` then yields the verified decisions and reports
-the first detected divergence if the rules have changed.
+Because `state_digest` uses stable card keys and binds only the definitions
+referenced by the state (including sideboards and runtime tokens), a snapshot
+replay written under another catalog still opens across unrelated card additions
+whenever every referenced card and rule produces the same `state_digest`.
+Tampered fields fail `replay_digest`, removed deck or sideboard cards fail setup
+admission, and changed referenced definitions, rules, or pre-v52 numeric-key
+digests fail at `state_digest` (or an earlier divergent action). When a replay
+fails against a different catalog, `from_replay_json` appends the writer's
+version and catalog digest:
+
+```text
+snapshot state_digest mismatch; snapshot cards differ: written by managym 0.3.2 cards 5be01c9a2f31…
+```
+
+`read_record(path)` validates the snapshot replay and its intervention offsets
+before simulation. `walk(record)` (and Academy Watch) then plays the prefix
+with `build_differs = True` (and `cards_differ = True` when `card_digest`
+differs), verifies the final `state_digest`, and reports any divergence with
+both builds.
 
 Unrecorded operations such as `scenario_*`, hidden-world materialization,
 structured submissions, and external `random_action_index()` calls still
