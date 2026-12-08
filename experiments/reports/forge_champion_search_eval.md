@@ -11,6 +11,10 @@ also includes the controller fix used by the recovered search run.
 Keep end-of-turn search as the strength arm for Forge comparisons and
 raw open as its baseline. On Avatar the search gain was larger inside
 Managym, at 19 pp live and 18 pp rebuilt against native-v4.
+Across 30 random-pool deals, search scored 63.3% against Forge versus
+51.7% for raw open, a gain of 11.7 pp [1.7, 23.3]. The random-pool Forge
+search includes an observation fix. The 2,880 games in the clean trophy
+and random-pool matrices all finished within the clock.
 
 ## Trophy deck results
 
@@ -120,6 +124,65 @@ opaque stack items.
 On TLA, live search ran at 4,098 of 11,652 decisions and rebuilt search
 ran at 3,012 of 10,418 projected steps, with 297 opaque-stack skips.
 
+## Random-pool results
+
+This preliminary slice uses 15 FDN and 15 TLA deals, each played in both
+seats. All 480 games finished within the clock. Scores use Wilson 95%
+intervals. The native-v4 controls were run for raw open and search.
+
+| Set | Policy | Forge AI | Native-v4 live | Native-v4 rebuilt |
+| --- | --- | ---: | ---: | ---: |
+| FDN | Native-v4 | 43.3% [27.4, 60.8] | — | — |
+| FDN | u1868 raw, closed | 60.0% [42.3, 75.4] | — | — |
+| FDN | u1868 raw, open | 43.3% [27.4, 60.8] | 63.3% [45.5, 78.1] | 63.3% [45.5, 78.1] |
+| FDN | u1868 end-of-turn, open | 56.7% [39.2, 72.6] | 76.7% [59.1, 88.2] | 70.0% [52.1, 83.3] |
+| TLA | Native-v4 | 36.7% [21.9, 54.5] | — | — |
+| TLA | u1868 raw, closed | 56.7% [39.2, 72.6] | — | — |
+| TLA | u1868 raw, open | 60.0% [42.3, 75.4] | 60.0% [42.3, 75.4] | 56.7% [39.2, 72.6] |
+| TLA | u1868 end-of-turn, open | 70.0% [52.1, 83.3] | 63.3% [45.5, 78.1] | 53.3% [36.1, 69.8] |
+| Pooled | Native-v4 | 40.0% [28.6, 52.6] | — | — |
+| Pooled | u1868 raw, closed | 58.3% [45.7, 69.9] | — | — |
+| Pooled | u1868 raw, open | 51.7% [39.3, 63.8] | 61.7% [49.0, 72.9] | 60.0% [47.4, 71.4] |
+| Pooled | u1868 end-of-turn, open | 63.3% [50.7, 74.4] | 70.0% [57.5, 80.1] | 61.7% [49.0, 72.9] |
+
+The search lifts below use matching openings in both seats and paired
+95% intervals. The recovered Forge search run includes the anonymous-object
+observation fix, so its lift includes any effect of that change. Against
+Forge, search improved the point estimate in each set, with wider intervals
+on 15 pairs per set.
+
+| Set | Forge AI | Native-v4 live | Native-v4 rebuilt |
+| --- | ---: | ---: | ---: |
+| FDN | +13.3 pp [0.0, 30.0] | +13.3 pp [−3.3, +30.0] | +6.7 pp [−6.7, +20.0] |
+| TLA | +10.0 pp [−6.7, +26.7] | +3.3 pp [−10.0, +16.7] | −3.3 pp [−10.0, 0.0] |
+| Pooled | +11.7 pp [1.7, 23.3] | +8.3 pp [−3.3, +20.0] | +1.7 pp [−5.0, +8.3] |
+
+Against Forge, opening the decklists moved the raw score by −6.7 pp
+[−18.3, +5.0] across 30 pairs, with −16.7 pp [−33.3, 0.0] on FDN and
++3.3 pp [−10.0, +16.7] on TLA. Against native-v4, reconstruction moved the
+pooled score by −1.7 pp [−11.7, +6.7] for raw open and −8.3 pp
+[−15.0, −1.7] for search. The paired change in the rebuilt-minus-live gap
+was −6.7 pp [−16.7, +3.3].
+
+| Forge arm, pooled | Fallbacks | Delegated payments | Executable stack abilities | Opaque stack prompts | Terminal games/min |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native-v4 | 210/4,966 (4.23%) | 30 | 204/323 (63.16%) | 132/4,854 (2.72%) | 25.54 |
+| u1868 raw, closed | 317/4,336 (7.31%) | 543 | 211/325 (64.92%) | 133/4,167 (3.19%) | 12.79 |
+| u1868 raw, open | 336/4,367 (7.69%) | 514 | 179/284 (63.03%) | 122/4,195 (2.91%) | 12.00 |
+| u1868 end-of-turn, open | 356/4,773 (7.46%) | 560 | 221/366 (60.38%) | 172/4,557 (3.77%) | 1.61 |
+
+Against Forge, search ran on 1,824 of 5,588 decisions. Opaque stacks and
+truncated continuations accounted for 185 and 83 skips. TLA supplied 155
+of 172 search prompts with opaque stack items. The bridge executed 149 of
+277 TLA stack abilities and 72 of 89 FDN stack abilities. The largest
+sources of fallback in the pooled search arm were unsupported prompts
+(184) and unmatched priority offers (125).
+
+The native reconstruction agreed on 238/238 executable stack abilities
+for raw open and 242/243 (99.59%) for search. It left 71 and 49 abilities
+opaque, respectively. Throughput across the two native arms was 20.16
+games/min for raw open and 1.86 for search.
+
 ## Benchmark setup
 
 The December 7 rerun uses the [Forge bridge with executable stack abilities](https://github.com/loopflowstudio/manabot/pull/891)
@@ -141,9 +204,8 @@ establish prompt fidelity. We will use the actual fallback, legal-option and
 translation counts to assess that.
 
 The random-pool slice is a preliminary check on generalization beyond human
-trophy decks. It schedules both seats on 15 FDN and 15 TLA two-color decks,
-with 23 screened spells and 17 basics per deck. All four arms face Forge.
-The raw-open and search arms also play both native controls.
+trophy decks. Each two-color deck contains 23 screened spells and 17 basics.
+The pinned sampler alternates FDN and TLA starting at seed `60401`.
 
 ## Original Foundations pilot
 
@@ -239,3 +301,23 @@ for the random-pool jobs.
 Both random-pool jobs use the recovered scoring revision. RunPod had no L4
 capacity at admission, so Etude moved the queued runs to the shared L40S
 template before either attempted to score.
+
+On December 8 UTC, `random-clean-forge@60401` delivered all three Forge
+baselines before search failed in a native rollout. A token without a catalog
+definition entering the library during spell resolution reproduced the same
+error. Inspecting its temporary position or counting it in the unseen deck
+sent the anonymous definition sentinel to an integer column outside its
+range. The observation now keeps only catalog definitions in those counts.
+The focused engine test covers the hidden and revealed positions.
+`random-clean-search-forge-recovery@60401` replays only the missing arm on the
+same L40S. The recovery source `781d88b7db2b` preserves the dependency lock
+and adds the observation fix and the search-only job declaration.
+It delivered `random-search-forge.json` with SHA-256
+`cd47bf7916a3282ae1959f71d95e6340549baf5b982bff2de46cc6114b11df9a`.
+`random-clean-control@60401` delivered both native-control receipts from
+`03e4921b19f1`. Across the clean matrices, Etude verified 22 artifact digests.
+Etude confirmed deletion of `rp-l40s-s6-a0181da1341f` at 07:34:57 UTC
+on December 8. The four earlier rentals settled at $4.9070 in total. The
+L40S bill covers $0.1215 through 07:00 UTC, with another $0.6351 estimated
+through deletion. Etude reports approximately $5.64 committed against the
+$15 cap while the final hourly charge is pending.

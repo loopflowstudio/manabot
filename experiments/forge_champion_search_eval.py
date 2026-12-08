@@ -199,7 +199,9 @@ def report() -> Report:
         summary=(
             "End-of-turn search scored 65% on Foundations and 60% on Avatar "
             "trophy decks against Forge. The gains over raw-open u1868 were "
-            "12 and 7 percentage points, with a controller fix in Avatar search."
+            "12 and 7 percentage points. On 30 random-pool decks, search scored "
+            "63.3%, gaining 11.7 points over raw open. Avatar trophy search "
+            "and random-pool search each include a reconstruction fix."
         ),
         tier="experiment",
         verdict="kept",
