@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 import json
+from operator import itemgetter
 import os
 from pathlib import Path
 import re
@@ -69,22 +70,18 @@ def code_span(text: str) -> str:
 def failing_jobs(page: dict, run_url: str) -> str:
     jobs = page["jobs"]
     rows = []
-    for job in sorted(jobs, key=lambda job: (job["name"], job["id"])):
+    for job in sorted(jobs, key=itemgetter("name", "id")):
         conclusion = job["conclusion"]
         if conclusion is not None and conclusion not in FAILURE_CONCLUSIONS:
             continue
         failed_steps = [
-            step
-            for step in job.get("steps", [])
+            step["name"]
+            for step in sorted(job.get("steps", []), key=itemgetter("number"))
             if step["conclusion"] in FAILURE_CONCLUSIONS
         ]
         if conclusion is None and not failed_steps:
             continue
-        names = [
-            step["name"]
-            for step in sorted(failed_steps, key=lambda step: step["number"])
-        ]
-        details = ", ".join(map(code_span, names or [conclusion]))
+        details = ", ".join(map(code_span, failed_steps or [conclusion]))
         rows.append(
             f"- [{code_span(job['name'])}]({run_url}/job/{job['id']}): {details}"
         )
@@ -92,7 +89,7 @@ def failing_jobs(page: dict, run_url: str) -> str:
         return ""
     if page["total_count"] > len(jobs):
         rows += ["", f"Showing the first {len(jobs)} of {page['total_count']} jobs."]
-    return "\n".join(["## Failing jobs", "", *rows])
+    return "\n".join(rows)
 
 
 def scheduled_runs(repo: str, workflow: str, **filters: str | int) -> list[dict]:
@@ -368,9 +365,9 @@ def main(argv: list[str] | None = None) -> int:
             failures = failing_jobs(page, run_url)
         except GitHubError as exc:
             warnings.append(f"Could not read failing jobs. {exc}")
-            failures = "## Failing jobs\n\nFailing job details unavailable."
+            failures = "Failing job details unavailable."
         if failures:
-            section = f"{failures}\n\n{section}"
+            section = f"## Failing jobs\n\n{failures}\n\n{section}"
 
     owners = changes.owners() if status == "failure" else []
     try:

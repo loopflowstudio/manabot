@@ -195,14 +195,15 @@ def test_failing_jobs_orders_jobs_and_steps_and_reports_partial_page():
             step(3, "Skip", "skipped"),
             step(2, "Run tests", "timed_out"),
         ),
-        *(run_job(job_id, "Passed", "success") for job_id in range(4, 101)),
+        run_job(4, "Passed", "success", step(1, "Tolerated failure")),
+        run_job(5, "Cancelled", "cancelled", step(2, "Interrupted", "cancelled")),
+        run_job(6, "report", None, step(3, "Publish summary", None)),
     ]
-    assert nightly_report.failing_jobs({"jobs": jobs, "total_count": 102}, RUN) == (
-        "## Failing jobs\n\n"
+    assert nightly_report.failing_jobs({"jobs": jobs, "total_count": 8}, RUN) == (
         f"- [`` Cell `sim` extra ``]({RUN}/job/1): `Run tests`, `` Collect `logs` now ``\n"
         f"- [`` Cell `sim` extra ``]({RUN}/job/2): `Install`\n"
         f"- [`Timeout`]({RUN}/job/3): `timed_out`\n\n"
-        "Showing the first 100 of 102 jobs."
+        "Showing the first 6 of 8 jobs."
     )
 
 
@@ -560,8 +561,6 @@ def test_tail_job_publishes_upstream_results(
         job_lines = "- Train: failure\n- Evidence: success"
         failed_name = "train (419)"
         failed_step = "Ordinary baseline training and frozen evaluation"
-        passing_name = "train (197)"
-        cancelled_name = "train (281)"
     else:
         title = "macOS Integration"
         report_path = "target/macos-nightly/summary.md"
@@ -569,8 +568,6 @@ def test_tail_job_publishes_upstream_results(
         job_lines = "- Integration: failure\n- Academy Integration: success"
         failed_name = "Integration / Integration (macos-latest, sim)"
         failed_step = "Simulation, belief and semantic tests"
-        passing_name = "Integration / Integration (macos-latest, model)"
-        cancelled_name = "Integration / Integration (macos-latest, training)"
 
     workflow = load_workflow(workflow_file)
     assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
@@ -627,14 +624,7 @@ def test_tail_job_publishes_upstream_results(
     monkeypatch.delenv("NIGHTLY_JOB_STATUS")
     configure(
         workflow_file,
-        jobs=[
-            run_job(10, failed_name, "failure", step(5, failed_step)),
-            run_job(11, passing_name, "success", step(5, "Passed", "success")),
-            run_job(
-                12, cancelled_name, "cancelled", step(5, "Interrupted", "cancelled")
-            ),
-            run_job(13, "report", None, step(4, "Publish summary", None)),
-        ],
+        jobs=[run_job(10, failed_name, "failure", step(5, failed_step))],
     )
     subprocess.run(
         ["bash", "-e", "-c", publish_step["run"]],

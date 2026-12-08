@@ -720,16 +720,11 @@ commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure
 
 The Actions job summary lists up to 50 commits since the last successful
 scheduled run on `main`, with a link to the full comparison. On a failed run,
-both the summary and the `nightly-failure` issue include a `## Failing jobs`
-section above `## Commits since last green run` listing each failing job or
-matrix cell, its failing steps (or job conclusion when no step failed), and a
-direct link to the job:
-
-```markdown
-## Failing jobs
+the **Failing jobs** section in the summary and alert issue links each failing
+job or matrix cell and names its failed steps. If no step identifies the
+failure, the row shows the job conclusion. One macOS run reported this failure.
 
 - [`Integration / Integration (macos-latest, sim)`](https://github.com/manabot-community/manabot/actions/runs/47799086021/job/146560216562): `Simulation, belief and semantic tests`
-```
 
 Stress States and Ability Coverage also upload `summary.md`. macOS Integration
 and Baseline Learning list each upstream job result above the producer report,
@@ -750,13 +745,11 @@ and reruns of older scheduled runs only publish the summary.
 
 To preview an alert, run this from the checkout with an authenticated `gh`.
 It reads GitHub history, prints the proposed issue action, and writes the
-summary locally. Pass a real failing run ID in `GITHUB_RUN_ID` to populate
-`## Failing jobs` (`0` exercises the `Failing job details unavailable.`
-fallback with a warning).
+summary locally. Set `GITHUB_RUN_ID` to the failed run you want to inspect.
 
 ```bash
 GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
-GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=0 GITHUB_SERVER_URL=https://github.com \
+GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=47799086021 GITHUB_SERVER_URL=https://github.com \
 GITHUB_TRIGGERING_ACTOR=$(gh api user --jq .login) \
 uv run --no-project --python 3.13 python scripts/nightly_report.py \
   --workflow macos-nightly.yml --title "macOS Integration" \
