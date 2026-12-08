@@ -3660,3 +3660,41 @@ fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
     assert!(castable(&mut s, offered[0]), "chosen card is playable");
     assert!(!castable(&mut s, offered[1]), "other card stays exiled");
 }
+
+/// Spider-Ham pumps its other listed creature types but neither itself nor
+/// unlisted types.
+#[test]
+fn spider_ham_pumps_other_animals_only() {
+    let mut s = five_color_unfunded_setup(&[
+        "Spider-Ham, Peter Porker",
+        "Spider-Rex, Daring Dino",
+        "Gray Ogre",
+    ]);
+    let ham = s.force_permanent_on_battlefield(0, "Spider-Ham, Peter Porker");
+    let rex = s.force_permanent_on_battlefield(0, "Spider-Rex, Daring Dino");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let c = s.game().characteristics(ham);
+    assert_eq!((c.power, c.toughness), (2, 2));
+    let c = s.game().characteristics(rex);
+    assert_eq!((c.power, c.toughness), (7, 7));
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (2, 2));
+}
+
+/// Lizard, Connors's Curse strips another creature to a green 4/4 Lizard.
+#[test]
+fn lizard_connors_curse_turns_a_creature_into_a_vanilla_lizard() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Lizard, Connors's Curse", "Spider-Gwen, Free Spirit"]);
+    let rex = s.force_permanent_on_battlefield(1, "Spider-Gwen, Free Spirit");
+    s.set_player_mana_pool(0, "2GG");
+    cast(&mut s, "Lizard, Connors's Curse");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(rex)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(rex);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(!crate::support::inspect::keywords(&s, rex).has(managym::state::card::Keyword::Reach));
+}

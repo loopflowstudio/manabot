@@ -7,7 +7,7 @@ use managym_state::{
         Condition, CopyTargets, DamageKind, DamageRecipientFilter, Effect, EffectValue,
         EntryCounters, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
         PaymentCost, Per, PlayerSelector, StackAbilityKind, TargetRequirement, TargetSpec,
-        TargetsTogether, TriggerCondition, TriggerProgram, TriggerSubject, TurnStep,
+        TargetsTogether, TriggerCondition, TriggerProgram, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -18,7 +18,7 @@ use managym_state::{
     },
     cost_modification::{CastOrigin, CostModification, CostSubject},
     effect::{CopyException, Modification},
-    mana::{Color, Mana, ManaCost},
+    mana::{Color, Colors, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
     permission::{PlayCost, PlayDuration, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
@@ -28,6 +28,11 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        spider_gwen_free_spirit(),
+        stegron_the_dinosaur_man(),
+        spider_ham_peter_porker(),
+        spider_rex_daring_dino(),
+        lizard_connors_curse(),
         supportive_parents(),
         villainous_wrath(),
         venoms_hunger(),
@@ -3463,6 +3468,165 @@ fn shocker_unshakable() -> CardDefinition {
                 ],
             }]))],
             text_box: "During your turn, Shocker has first strike.\nVibro-Shock Gauntlets — When Shocker enters, he deals 2 damage to target creature and 2 damage to that creature's controller.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_gwen_free_spirit() -> CardDefinition {
+    named_creature(
+        "spm.spider_gwen_free_spirit",
+        "3bc04fa7-6265-4549-91f6-eebdcd67398a",
+        "Spider-Gwen, Free Spirit",
+        "{2}{R}",
+        true,
+        &["Spider", "Human", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BecomesTapped {
+                    subject: TriggerSubject::This,
+                    toward: None,
+                    per: Per::Object,
+                    first_this_turn: false,
+                },
+                intervening_if: None,
+                program: vec![Effect::may_discard(
+                    1,
+                    vec![Effect::draw_cards(1.into())],
+                )]
+                .into(),
+            }],
+            text_box: "Reach\nWhenever Spider-Gwen becomes tapped, you may discard a card. If you do, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn stegron_the_dinosaur_man() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    named_creature(
+        "spm.stegron_the_dinosaur_man",
+        "485ceacb-fa76-4517-8466-c3c6bf6bcd6e",
+        "Stegron the Dinosaur Man",
+        "{4}{R}",
+        true,
+        &["Dinosaur", "Villain"],
+        (5, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                costs: vec![PaymentCost::source(How::Discarded)],
+                mana_cost: ManaCost::parse("{1}{R}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(mine()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(mine()),
+                            Modification::pump(3, 1),
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(mine()),
+                            Modification::AddSubtypes(vec!["Dinosaur".into()]),
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nDinosaur Formula — {1}{R}, Discard this card: Until end of turn, target creature you control gets +3/+1 and becomes a Dinosaur in addition to its other types.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_ham_peter_porker() -> CardDefinition {
+    let animals = [
+        "Spider", "Boar", "Bat", "Bear", "Bird", "Cat", "Dog", "Frog", "Jackal", "Lizard", "Mouse",
+        "Otter", "Rabbit", "Raccoon", "Rat", "Squirrel", "Turtle", "Wolf",
+    ];
+    named_creature(
+        "spm.spider_ham_peter_porker",
+        "41f18f42-b86b-4a12-9f0d-76b761571195",
+        "Spider-Ham, Peter Porker",
+        "{1}{G}",
+        true,
+        &["Spider", "Boar", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.food", 1)])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::matching(
+                    Whose::controlled_by(Actor::You),
+                    CardPredicate {
+                        subtypes_any: animals.iter().map(|s| s.to_string()).collect(),
+                        ..CardPredicate::creature()
+                    },
+                    true,
+                ),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            text_box: "When Spider-Ham enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nAnimal May-Ham — Other Spiders, Boars, Bats, Bears, Birds, Cats, Dogs, Frogs, Jackals, Lizards, Mice, Otters, Rabbits, Raccoons, Rats, Squirrels, Turtles, and Wolves you control get +1/+1.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_rex_daring_dino() -> CardDefinition {
+    named_creature(
+        "spm.spider_rex_daring_dino",
+        "5b6e0bea-f126-4adb-8808-901950a77c7b",
+        "Spider-Rex, Daring Dino",
+        "{4}{G}{G}",
+        true,
+        &["Spider", "Dinosaur", "Hero"],
+        (6, 6),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}")))],
+            text_box: "Reach, trample\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lizard_connors_curse() -> CardDefinition {
+    let other = || TargetSpec::creature();
+    named_creature(
+        "spm.lizard_connors_curse",
+        "6add5d2a-950e-4bee-9850-e68f5f6d6142",
+        "Lizard, Connors's Curse",
+        "{2}{G}{G}",
+        true,
+        &["Lizard", "Villain"],
+        (5, 5),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, other())
+                },
+                effects: [
+                    Modification::LoseAllAbilities,
+                    Modification::SetCreatureTypes(vec!["Lizard".into()]),
+                    Modification::SetColors(Colors::from_iter([Color::Green])),
+                    Modification::SetBasePt {
+                        power: Some(EffectValue::Fixed(4)),
+                        toughness: Some(EffectValue::Fixed(4)),
+                    },
+                ]
+                .into_iter()
+                .map(|m| Effect::ApplyContinuous {
+                    affected: ObjectSelector::Target(other()),
+                    modification: m,
+                    duration: managym_state::effect::EffectDuration::Indefinite,
+                })
+                .collect(),
+            }]))],
+            text_box: "Trample\nLizard Formula — When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4.".into(),
             ..Default::default()
         },
     )
