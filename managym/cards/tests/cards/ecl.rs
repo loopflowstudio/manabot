@@ -553,7 +553,10 @@ fn spiral_into_solitude_sacrifices_to_exile_the_enchanted_creature() {
     }
     spend_colorless(&mut s);
     resolve_everything(&mut s);
-    assert!(s.game().state.permanents[ogre].is_none(), "enchanted creature exiled");
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "enchanted creature exiled"
+    );
     assert!(s.game().state.permanents[aura].is_none(), "Aura sacrificed");
     assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
@@ -617,8 +620,14 @@ fn burning_curiosity_exiles_one_more_card_when_blighted() {
         }
         spend_colorless(&mut s);
         resolve_everything(&mut s);
-        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 2 + usize::from(blight));
-        assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), i32::from(blight));
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            before + 2 + usize::from(blight)
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
     }
 }
 

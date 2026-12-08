@@ -10,11 +10,11 @@ use managym_state::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
         Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
-    permission::PlayDuration,
     effect::Modification,
     mana::ManaCost,
     payment::{How, Toward},
     permanent::CounterKind,
+    permission::PlayDuration,
     predicate::CardPredicate,
 };
 
@@ -117,7 +117,10 @@ fn blighted_blackthorn() -> CardDefinition {
                         subject: TriggerSubject::This,
                         per: managym_state::ability::Per::Object,
                     },
-                    TriggerCondition::attacks(TriggerSubject::This, managym_state::ability::Per::Object),
+                    TriggerCondition::attacks(
+                        TriggerSubject::This,
+                        managym_state::ability::Per::Object,
+                    ),
                 ]),
                 intervening_if: None,
                 program: vec![may_blight(
@@ -323,7 +326,9 @@ fn bogslithers_embrace() -> CardDefinition {
                 PaymentCost::Blight(1),
                 PaymentCost::Mana(ManaCost::parse("{3}")),
             ]))],
-            spell_effects: vec![Effect::exile(ObjectSelector::Target(TargetSpec::creature()))],
+            spell_effects: vec![Effect::exile(
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             text_box: text_box.into(),
             ..Default::default()
@@ -383,10 +388,12 @@ fn chaos_spewer() -> CardDefinition {
 
 fn requiting_hex() -> CardDefinition {
     let text_box = "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nDestroy target creature with mana value 2 or less. If this spell's additional cost was paid, you gain 2 life.";
-    let spec = || TargetSpec::permanent(CardPredicate {
-        max_mana_value: Some(2),
-        ..CardPredicate::creature()
-    });
+    let spec = || {
+        TargetSpec::permanent(CardPredicate {
+            max_mana_value: Some(2),
+            ..CardPredicate::creature()
+        })
+    };
     CardDefinition {
         key: "ecl.requiting_hex",
         scryfall_id: "f21b0fb7-91b6-403f-a81a-562665961276",
@@ -508,12 +515,10 @@ fn boggart_mischief() -> CardDefinition {
                     vec![],
                 )]),
                 Ability::Triggered {
-                    condition: TriggerCondition::dies(TriggerSubject::you_control(
-                        CardPredicate {
-                            subtype: Some("Goblin".into()),
-                            ..CardPredicate::creature()
-                        },
-                    )),
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
+                        subtype: Some("Goblin".into()),
+                        ..CardPredicate::creature()
+                    })),
                     intervening_if: None,
                     program: vec![
                         Effect::LoseLife {
@@ -654,7 +659,11 @@ fn evershrikes_gift() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![
-                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 0)]),
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![Modification::pump(1, 0)],
+                ),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::Attached,
                     condition: None,
