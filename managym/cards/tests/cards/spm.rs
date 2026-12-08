@@ -3346,3 +3346,19 @@ fn molten_man_fetches_a_mountain_and_counts_mountains() {
     let c = s.game().characteristics(man);
     assert_eq!((c.power, c.toughness), (2, 2));
 }
+
+/// Morlun's announced X sets both the counters and the ETB damage to the opponent.
+#[test]
+fn morlun_enters_with_x_counters_and_deals_x_damage() {
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Morlun, Devourer of Spiders"]);
+    s.set_player_mana_pool(0, "2BB");
+    cast(&mut s, "Morlun, Devourer of Spiders");
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let morlun = s.battlefield_permanents_named(0, "Morlun, Devourer of Spiders")[0];
+    let c = s.game().characteristics(morlun);
+    assert_eq!((c.power, c.toughness), (4, 3));
+    s.assert_life(1, 18);
+}
