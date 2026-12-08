@@ -2481,7 +2481,7 @@ pub enum LibraryEnd {
 /// Which objects a verb acts on, read as the instruction resolves
 /// (`Game::select`). A verb acts only on the objects it can: counters, taps
 /// and sacrifices need battlefield permanents, a move any card object, a
-/// continuous effect a permanent or the player `You` names.
+/// continuous effect a permanent or player.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ObjectSelector {
     /// The exact source while live and not phased out. A qualifying
@@ -2620,6 +2620,8 @@ pub enum ObjectSelector {
     },
     /// The object a continuous effect is modifying.
     Affected,
+    /// Players named by a continuous effect.
+    Players(PlayerSelector),
 }
 
 /// A player binding that further restricts the controller of an `Each` match.
@@ -2786,6 +2788,7 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
+            Self::Players(who) => who.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -3026,7 +3029,7 @@ pub enum CopyTargets {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Effect {
     /// A continuous effect from this resolution (CR 611): `modification`
-    /// for each permanent `affected` names, or for the player `You` names,
+    /// for each permanent or player `affected` names,
     /// the set fixed as it resolves (CR 611.2c); amounts are read then.
     ApplyContinuous {
         affected: ObjectSelector,
@@ -3447,9 +3450,6 @@ pub enum Effect {
     ExchangeControl {
         what: ObjectSelector,
     },
-    /// Until the controller's next turn, opponents cast spells only from
-    /// their hands.
-    OpponentsCastOnlyFromHand,
     /// Grant the resolving player permission to cast — or with `play_lands`,
     /// play — each card `what` names for `until`. `LeaveStack::Exile` exiles the
     /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
@@ -4723,6 +4723,7 @@ impl ObjectSelector {
             | Self::TargetPlayersZone { .. }
             | Self::ClausePlayersZone { .. }
             | Self::You
+            | Self::Players(_)
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
         }
@@ -4734,6 +4735,7 @@ impl ObjectSelector {
                 read == ContextRead::TriggeringObject
             }
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
+            Self::Players(who) => who.reads(read),
             Self::Attached => read == ContextRead::SourceAttachment,
             Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => {
@@ -5393,7 +5395,6 @@ impl Effect {
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary
             | Effect::ShuffleAndPlace { .. }
-            | Effect::OpponentsCastOnlyFromHand
             | Effect::GrantPlay { .. }
             | Effect::Remember { .. }
             | Effect::RecordSourceChoice { .. }

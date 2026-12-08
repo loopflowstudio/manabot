@@ -390,6 +390,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         ),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
+        (true, Modification::CantGainLife),
+        (true, Modification::CastOnlyFromHand),
+        (true, Modification::CantCastOrActivateNonmana),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
@@ -473,6 +476,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::You => "ObjectSelector::You",
+        ObjectSelector::Players(_) => "ObjectSelector::Players",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
@@ -954,7 +958,6 @@ effect_variants! {
     Simultaneously,
     Airbend,
     GrantPlay,
-    OpponentsCastOnlyFromHand,
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
@@ -1278,7 +1281,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RecordSourceChoice {
             what: ObjectSelector::Selected,
         },
-        Effect::OpponentsCastOnlyFromHand,
         Effect::ExileLinked {
             chooser: LinkedChooser::TargetPlayer,
             zone: ZoneType::Battlefield,
@@ -2055,27 +2057,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
-        StaticAbility::CantBeBlockedIf(_) => witnessed(
-            "StaticAbility::CantBeBlockedIf",
-            Seen::Actions("declare-blockers offers omit the attacker"),
-            "June, Bounty Hunter",
-            "tla",
-            "june_is_unblockable_after_two_draws",
-        ),
-        StaticAbility::PlayersCantGainLife => witnessed(
-            "StaticAbility::PlayersCantGainLife",
-            Seen::Via("life column: prevented gains leave it unchanged"),
-            "Giant Cindermaw",
-            "blb",
-            "savor_makes_food_with_a_real_tap_cost_and_cindermaw_prevents_its_life_gain",
-        ),
-        StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_) => witnessed(
-            "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
-            Seen::Actions("attack and block offers omit the creature"),
-            "Tiger-Dillo",
-            "tla",
-            "tiger_dillo_needs_another_four_power_creature_to_be_an_attacker",
-        ),
         StaticAbility::BlockRestriction(_) => witnessed(
             "StaticAbility::BlockRestriction",
             Seen::Actions("block offers omit forbidden pairs"),
@@ -2089,13 +2070,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Gran-Gran",
             "tla",
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
-        ),
-        StaticAbility::OpponentsCastOnlyFromHand => witnessed(
-            "StaticAbility::OpponentsCastOnlyFromHand",
-            Seen::Actions("opponents' casts from outside their hands are not offered"),
-            "Drannith Magistrate",
-            "iko",
-            "drannith_magistrate_stops_opponents_casting_from_the_graveyard",
         ),
         StaticAbility::CantLoseAndOpponentsCantWin => witnessed(
             "StaticAbility::CantLoseAndOpponentsCantWin",
@@ -2227,8 +2201,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "flopsie_counters_your_team_and_limits_big_attackers_to_one_blocker",
         ),
-        StaticAbility::Prohibit { .. } => witnessed(
-            "StaticAbility::Prohibit", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
+        StaticAbility::CastOnlyIf(_) => witnessed(
+            "StaticAbility::CastOnlyIf", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
         ),
         StaticAbility::SpellsHave { .. } => witnessed(
             "StaticAbility::SpellsHave",
@@ -2469,9 +2443,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             source: InheritedAbilitySource::Graveyard(Actor::You),
             predicate: CardPredicate::subtype("Elf"),
         },
-        StaticAbility::CantBeBlockedIf(Condition::YourTurn),
-        StaticAbility::PlayersCantGainLife,
-        StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
         CostModification::reduce(
@@ -2493,7 +2464,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::CantLoseAndOpponentsCantWin,
-        StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
@@ -2531,11 +2501,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: CardPredicate::default(),
             cost: AdditionalCost::Delve,
         },
-        StaticAbility::Prohibit {
-            who: Actor::You,
-            what: managym::state::card::ProhibitedAction::CastSource,
-            condition: Condition::DuringCombat,
-        },
+        StaticAbility::CastOnlyIf(Condition::YourTurn),
         StaticAbility::TypeGrant(StaticTypeGrant {
             scope: StaticScope::This,
             types: vec![CardType::Creature],
@@ -3113,6 +3079,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         BTreeSet::from(variants),
         "one witness per observed modification"
     );
+    let records = managym::agent::record_vocabulary::record_names();
     for (on_player, modification) in witnesses {
         let name = format!("Modification::{}", modification.record_name());
         if matches!(modification, Modification::Copy(_)) {
@@ -3136,7 +3103,14 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         let expected = match modification {
             Modification::Restriction(kind) => format!("Restriction::{}", kind.name()),
             Modification::Replacement(effect) => format!("ReplacementEffect::{}", effect.name()),
-            _ => name,
+            _ => {
+                let token = Some((TokenKind::Variant as u16, name_value(&name)));
+                assert!(
+                    records.iter().any(|r| r.name == name && r.token == token),
+                    "{name}"
+                );
+                name
+            }
         };
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(&expected))),
@@ -3232,6 +3206,14 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         TokenKind::Variant as u16,
         name_value(selector_token(&affected)),
     )));
+    let opponents = ObjectSelector::Players(PlayerSelector::EachOpponent);
+    let name = selector_token(&opponents);
+    let tokens = tokens_of(&spell(vec![Effect::ApplyContinuous {
+        affected: opponents,
+        modification: Modification::CastOnlyFromHand,
+        duration: EffectDuration::UntilYourNextTurn,
+    }]));
+    assert!(tokens.contains(&(TokenKind::Variant, name_value(name))));
 
     for player in player_selector_witnesses() {
         let name = player_selector_token(&player);

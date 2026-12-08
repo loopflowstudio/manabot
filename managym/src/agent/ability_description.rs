@@ -1927,6 +1927,7 @@ fn describe_selector(
             .collect::<Vec<_>>()
             .join(" or "),
         ObjectSelector::You => "you".into(),
+        ObjectSelector::Players(who) => player_description(triggering, who),
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {
             let choices = clause
@@ -3079,7 +3080,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what),
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
-        OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
         ExileLinked { chooser, zone, predicate, up_to, terms, target, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
@@ -3656,6 +3656,13 @@ fn continuous_description_in(
         }
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
+        }
+        Modification::CantGainLife => format!("{subject} can't gain life{until}"),
+        Modification::CastOnlyFromHand => {
+            format!("{subject} can cast spells only from their hand{until}")
+        }
+        Modification::CantCastOrActivateNonmana => {
+            format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",

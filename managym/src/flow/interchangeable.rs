@@ -594,7 +594,6 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_cast_permissions(&mut self, perms: &CastPermissions) {
         let CastPermissions {
             grants,
-            hand_only: _,
             spent_types,
             face_down,
         } = perms;

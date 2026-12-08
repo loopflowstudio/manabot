@@ -9,7 +9,8 @@ use managym::state::{
     },
     card::{
         ActivatedAbilityDefinition, CardType, DamageTransform, EntryCopyScope,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, StaticTypeGrant,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticRestriction,
+        StaticScope, StaticTypeGrant,
     },
     effect::{CopyException, Modification},
     permanent::CounterKind,
@@ -85,14 +86,8 @@ fn walk_values(
                     // that created it (`EffectFrame::for_delayed_check`).
                     ("CreateDelayedTrigger", "intervening_if") => Needs::RESOLUTION,
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
-                    ("Prohibit", "condition")
-                        if fields.get("what").is_some_and(|what| what == "CastSource") =>
-                    {
-                        Needs::SOURCE
-                    }
-                    (_, "FlashIf") | ("AlternativeMana" | "Prohibit", "condition") => {
-                        Needs::default()
-                    }
+                    (_, "CastOnlyIf") => Needs::SOURCE,
+                    (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
                     // "Choose up to X": a trigger placed with its X reads the frame.
                     ("Modes", "up_to") => Needs::RESOLUTION,
                     // An exact-object grant, or a static permission, keeps its
@@ -118,9 +113,7 @@ fn walk_values(
                         Needs::SOURCE.union(Needs::CAST_SPELL)
                     }
                     (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
-                    (_, "ModifyDamage" | "CantBeBlockedIf") | ("CombatRule", "condition") => {
-                        Needs::SOURCE
-                    }
+                    (_, "ModifyDamage") | ("CombatRule", "condition") => Needs::SOURCE,
                     (_, "Continuous" | "KeywordGrant") => {
                         if field
                             .get("scope")
@@ -153,7 +146,7 @@ fn walk_values(
                     | "unless"
                     | "Condition"
                     | "FlashIf"
-                    | "CantBeBlockedIf"
+                    | "CastOnlyIf"
                     | "AttacksDespiteDefender" => (
                         serde_json::from_value::<Condition>(field.clone())
                             .ok()
@@ -1293,10 +1286,21 @@ fn the_check_rejects_a_resolution_only_intervening_if_and_active_if() {
     // Combat supplies the attacking creature as the source.
     let source_unblockable = PrintedCharacteristics {
         name: "Witness".into(),
-        statics: vec![StaticAbility::CantBeBlockedIf(fire)],
+        statics: vec![StaticAbility::Restriction(StaticRestriction {
+            scope: StaticScope::This,
+            kind: Restriction::CantBeBlocked,
+            unless: Some(Condition::not(fire.clone())),
+        })],
         ..Default::default()
     };
     assert!(misplaced_value_reads(&source_unblockable).is_empty());
+
+    let source_cast = PrintedCharacteristics {
+        name: "Witness".into(),
+        statics: vec![StaticAbility::CastOnlyIf(fire)],
+        ..Default::default()
+    };
+    assert!(misplaced_value_reads(&source_cast).is_empty());
 }
 
 #[test]

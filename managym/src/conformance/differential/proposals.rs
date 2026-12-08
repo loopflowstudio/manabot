@@ -588,9 +588,11 @@ mod tests {
         let mut batch = unblocked.event_batch(EventBinding::None, [destroy.clone()]);
         assert_eq!(replacement_order(&mut unblocked, &mut batch).1.len(), 2);
 
-        game.state[object]
-            .statics
-            .push(StaticAbility::PlayersCantGainLife);
+        game.state[object].statics.push(StaticAbility::PlayerHas {
+            who: Actor::AnyPlayer,
+            modification: Box::new(Modification::CantGainLife),
+            condition: None,
+        });
         game.state[object].keywords.insert(Keyword::Indestructible);
         game.process_game_events();
         prohibited(&mut game, "prohibited life gain", life_change(player, 1)).unwrap();

@@ -1,7 +1,6 @@
 //! Historical learning names and their optional live successors. A successor
-//! inherits the old vector unless the checkpoint learned the successor itself.
-//! Each successor has at most one predecessor. Stored programs keep their
-//! original vectors, including those of retired names.
+//! without a learned row inherits the first learned predecessor in table
+//! order. Stored programs keep their original vectors.
 
 use std::collections::BTreeSet;
 
@@ -45,6 +44,45 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         Structure,
         "/StaticAbility::ControllerHas",
         Some("/StaticAbility::PlayerHas"),
+    ),
+    (Variant, "StaticAbility::CantBeBlockedIf", None),
+    (Structure, "/StaticAbility::CantBeBlockedIf", None),
+    (
+        Variant,
+        "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::PlayersCantGainLife",
+        Some("Modification::CantGainLife"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (
+        Variant,
+        "Effect::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (Variant, "StaticAbility::Prohibit", None),
+    (Structure, "/StaticAbility::Prohibit", None),
+    (
+        Variant,
+        "ProhibitedAction::CastSource",
+        Some("StaticAbility::CastOnlyIf"),
+    ),
+    (
+        Variant,
+        "ProhibitedAction::CastOrActivateNonmana",
+        Some("Modification::CantCastOrActivateNonmana"),
     ),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
@@ -1576,16 +1614,11 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
-        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
-                assert!(
-                    successors.insert(key),
-                    "duplicate successor: {old} -> {new}"
-                );
             }
         }
     }

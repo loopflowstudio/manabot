@@ -2247,22 +2247,10 @@ pub enum StaticAbility {
         source: InheritedAbilitySource,
         predicate: CardPredicate,
     },
-    /// "This creature can't be blocked as long as [condition]."
-    CantBeBlockedIf(Condition),
-    /// "Players can't gain life."
-    PlayersCantGainLife,
-    /// "This creature can't attack or block unless you control another
-    /// [predicate]."
-    CantAttackOrBlockUnlessYouControlAnother(CardPredicate),
     /// A blocking restriction on this creature (CR 509.1b).
     BlockRestriction(BlockRestriction),
     /// An increase, reduction or alternative applied during announcement.
     CostModification(Arc<CostModification>),
-    Prohibit {
-        who: crate::ability::Actor,
-        what: ProhibitedAction,
-        condition: Condition,
-    },
     /// "This spell can't be countered" (CR 101.2): an effect that would
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
@@ -2270,6 +2258,8 @@ pub enum StaticAbility {
     /// "If [condition], you may cast this spell as though it had flash";
     /// functions from hand (see `Game::has_instant_timing`).
     FlashIf(Condition),
+    /// "You can't cast this spell unless [condition]" (CR 601.3).
+    CastOnlyIf(Condition),
     /// Printed flashback (CR 702.34): castable from its owner's graveyard for
     /// this cost, then exiled instead of going anywhere else.
     Flashback {
@@ -2284,9 +2274,6 @@ pub enum StaticAbility {
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
-    /// "Your opponents can't cast spells from anywhere other than their
-    /// hands" while this is on the battlefield (Drannith Magistrate).
-    OpponentsCastOnlyFromHand,
     CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
@@ -2370,13 +2357,6 @@ pub enum StaticAbility {
     /// Mayhem (CR 702.187a): a card its owner discarded this turn may be cast
     /// from the graveyard for this cost, or (`None`, on a land) played from it.
     Mayhem(Option<ManaCost>),
-}
-
-/// Casting and activation restrictions, distinct from timing permissions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum ProhibitedAction {
-    CastSource,
-    CastOrActivateNonmana,
 }
 
 /// A state-based action a static ability can exempt permanents from.

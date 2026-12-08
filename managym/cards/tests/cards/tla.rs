@@ -1073,6 +1073,9 @@ fn avatars_wrath_spares_one_and_restricts_opponents_until_your_next_turn() {
     assert_eq!(zone_of(&s, own_card), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, wrath), Some(ZoneType::Exile));
+    let caster = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(caster.agent.hand_only_until, None);
+    assert_eq!(caster.opponent.hand_only_until, Some(caster.agent.id));
 
     s.set_player_mana_pool(0, "2");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1082,8 +1085,12 @@ fn avatars_wrath_spares_one_and_restricts_opponents_until_your_next_turn() {
     s.set_player_mana_pool(1, "20GGGG");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, wurm_card));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(opponent.agent.hand_only_until, Some(opponent.opponent.id));
 
     s.advance_to_active_step(0, StepKind::Main);
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(opponent.agent.hand_only_until, None);
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(1, "2");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -9724,6 +9731,15 @@ fn june_is_unblockable_after_two_draws() {
                 .any(|a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==june)),
             draws == 0
         );
+        let id = s.game().state.permanents[june].as_ref().unwrap().id.0 as i32;
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let june = observation
+            .agent_permanents
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert_eq!(june.cant_be_blocked_this_turn, draws == 2);
     }
 }
 
