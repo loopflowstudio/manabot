@@ -6625,6 +6625,40 @@ fn bagel_and_schmear_nosh_gains_life_and_draws() {
         .is_empty());
 }
 
+/// Share's target is optional: with none it still draws; with one that is
+/// gone as the ability resolves (CR 608.2b) it does nothing at all.
+#[test]
+fn bagel_and_schmear_share_draws_without_a_target_and_fizzles_on_an_illegal_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{hand, permanent_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Bagel and Schmear", "Gray Ogre"]);
+    let bagel = s.force_permanent_on_battlefield(0, "Bagel and Schmear");
+    s.set_player_mana_pool(0, "W");
+    let cards = hand(&s, 0).len();
+    activate(&mut s, bagel, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1, "no target still draws");
+
+    let mut s = five_color_setup(&["Bagel and Schmear", "Gray Ogre"]);
+    let bagel = s.force_permanent_on_battlefield(0, "Bagel and Schmear");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let cards = hand(&s, 0).len();
+    activate(&mut s, bagel, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    move_card(&mut s, ogre_object, ZoneType::Graveyard);
+    assert!(permanent_of(&s, ogre_object).is_none());
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards, "an illegal target removes the ability");
+}
+
 /// Wall Crawl gives Spiders +1/+1 (and not other creatures); Sun-Spider has
 /// flying only during its controller's turn.
 #[test]
