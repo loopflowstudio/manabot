@@ -1502,6 +1502,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "blocked": "blocked",
         "first_strike_participant": "participated in the first-strike damage step",
         "exhausted_abilities": "exhaust abilities used",
+        "power_up_activations": "power-up abilities activated",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "blocking": "blocking",
