@@ -1300,6 +1300,38 @@ fn gwenom_remorseless_plays_the_top_card_paying_life_until_end_of_turn() {
     assert!(!can_cast(&mut s, cards[0]), "permission ends at cleanup");
 }
 
+/// Gwenom's permission to play the top card obeys the land-play limit
+/// (ruling 4858d43151c8): with the turn's land play spent, a land on top
+/// cannot be played.
+#[test]
+fn gwenom_cannot_play_a_land_from_the_top_without_a_land_play() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
+        inspect::{has_action, now},
+        play::{attack_with_group, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    for (lands_played, playable) in [(1, false), (0, true)] {
+        let mut s = five_color_setup(&["Gwenom, Remorseless", "Forest"]);
+        let gwenom = s.force_permanent_on_battlefield(0, "Gwenom, Remorseless");
+        let top = pin_library_top(&mut s, 0, &["Forest"]);
+        clear_summoning_sickness(&mut s, gwenom);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.game_mut().state.turn.lands_played = lands_played;
+        attack_with_group(&mut s, &[gwenom]);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        let forest = now(&s, top[0]);
+        assert!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == forest)
+            ) == playable,
+            "land playable only with a land play left"
+        );
+    }
+}
+
 /// Oscorp Industries is playable from the graveyard only the turn it was
 /// discarded, uses the land play, enters tapped and costs 2 life from there.
 #[test]
