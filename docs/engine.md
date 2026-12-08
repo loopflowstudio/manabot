@@ -2086,8 +2086,11 @@ The `who` field selects the affected players. Yuriko uses `DuringCombat` with `A
 Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`.
 The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
 `UntilYourNextTurn`. The player observation's `hand_only_until` names the
-controller whose next turn ends that effect. Use `StaticAbility::Continuous`
-for modifications applied in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs)
+controller whose next turn ends that effect. Herald of Eternal Dawn grants
+`Modification::CantLoseAndOpponentsCantWin` with `StaticAbility::controller_has`.
+A temporary grant uses the same modification with `Effect::ApplyContinuous` on
+a player. Use `StaticAbility::Continuous` for modifications applied
+in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs) · [Herald of Eternal Dawn](../managym/cards/src/fdn.rs)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy

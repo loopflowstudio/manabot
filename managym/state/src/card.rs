@@ -684,6 +684,16 @@ pub enum DamageTransform {
     /// so it still applies when damage can't be prevented). Applies only to
     /// damage that is actually dealt (more than zero).
     HealPriorDamage,
+    /// "Prevent that damage and put that many `kind` counters on it"
+    /// (CR 615.1a): applicable to damage dealt to a permanent, and the
+    /// counters are put as the damage's simultaneous event commits.
+    PreventAndAddCounters {
+        kind: CounterKind,
+    },
+    /// "If damage would be dealt to you, it's dealt to the creature this
+    /// Aura enchants instead" (CR 614.9): a redirection that survives
+    /// "damage can't be prevented" and fails closed while unattached.
+    RedirectToAttached,
 }
 
 impl DamageTransform {
@@ -695,8 +705,15 @@ impl DamageTransform {
     /// while damage can't be prevented (CR 615.12).
     pub fn prevents(&self) -> bool {
         match self {
-            Self::Prevent(_) | Self::PreventAll | Self::PreventAndRemoveCounters { .. } => true,
-            Self::Double | Self::Add(_) | Self::RedirectToSource | Self::HealPriorDamage => false,
+            Self::Prevent(_)
+            | Self::PreventAll
+            | Self::PreventAndRemoveCounters { .. }
+            | Self::PreventAndAddCounters { .. } => true,
+            Self::Double
+            | Self::Add(_)
+            | Self::RedirectToSource
+            | Self::RedirectToAttached
+            | Self::HealPriorDamage => false,
         }
     }
 }
@@ -2274,7 +2291,6 @@ pub enum StaticAbility {
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
     SkipStep(crate::ability::TurnStep),
-    CantLoseAndOpponentsCantWin,
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),

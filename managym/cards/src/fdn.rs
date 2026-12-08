@@ -295,7 +295,7 @@ fn vanguard_seraph() -> CardDefinition {
                     nth: Some(1),
                 },
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1232,7 +1232,9 @@ fn herald_of_eternal_dawn() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CantLoseAndOpponentsCantWin],
+            statics: vec![StaticAbility::controller_has(
+                Modification::CantLoseAndOpponentsCantWin,
+            )],
             text_box: "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nYou can't lose the game and your opponents can't win the game.".into(),
             ..Default::default()
         },
@@ -2174,7 +2176,7 @@ fn lightshell_duo() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![
                 Ability::prowess(),
-                Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 2 }]),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::surveil(2)]),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -2781,7 +2783,7 @@ fn rune_sealed_wall() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::Surveil { count: 1 }],
+                effects: vec![Effect::surveil(1)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -2976,7 +2978,7 @@ fn uncharted_voyage() -> CardDefinition {
                     target: TargetSpec::creature(),
                     top: true,
                 },
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -4634,7 +4636,7 @@ fn cephalid_inkmage() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Surveil { count: 3 }],
+                vec![Effect::surveil(3)],
             )],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::This,

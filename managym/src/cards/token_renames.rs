@@ -64,6 +64,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "StaticAbility::CantLoseAndOpponentsCantWin",
+        Some("Modification::CantLoseAndOpponentsCantWin"),
+    ),
+    (
+        Variant,
         "StaticAbility::OpponentsCastOnlyFromHand",
         Some("Modification::CastOnlyFromHand"),
     ),

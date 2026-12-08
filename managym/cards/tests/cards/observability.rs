@@ -393,6 +393,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::CantGainLife),
         (true, Modification::CastOnlyFromHand),
         (true, Modification::CantCastOrActivateNonmana),
+        (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
@@ -1225,7 +1226,7 @@ fn effect_witnesses() -> Vec<Effect> {
             look: 5,
             public: false,
         },
-        Effect::Surveil { count: 1 },
+        Effect::surveil(1),
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
@@ -2069,13 +2070,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
-        StaticAbility::CantLoseAndOpponentsCantWin => witnessed(
-            "StaticAbility::CantLoseAndOpponentsCantWin",
-            Seen::Actions("its controller continues playing despite a loss condition"),
-            "Herald of Eternal Dawn",
-            "fdn",
-            "herald_protects_against_a_failed_draw_in_its_last_sba_batch",
-        ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
@@ -2461,7 +2455,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
-        StaticAbility::CantLoseAndOpponentsCantWin,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
@@ -3353,7 +3346,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()
@@ -3372,7 +3365,7 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             cant_be_copied: true,
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()

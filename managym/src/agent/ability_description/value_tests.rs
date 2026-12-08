@@ -141,6 +141,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Subtypes(..) => Subtypes(SubtypeCategory::Creature), "number of creature types";
         Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
+        TotalCounters => TotalCounters, "number of counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {

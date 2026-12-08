@@ -178,7 +178,7 @@ fn consider() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),

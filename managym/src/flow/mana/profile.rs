@@ -139,7 +139,6 @@ impl BoardArithmeticProfile {
             | Flashback { .. }
             | Foretell(_)
             | SkipStep(_)
-            | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -227,6 +226,7 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
+            | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof
             | ModeChosen { .. } => {}
