@@ -2085,13 +2085,17 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = self.cast_play_permission(object, cast);
-        if cast.web_slinging == Some(false)
-            || !permits_alternative_cost(cast, permission.as_ref(), cast.spell(&self.state[object]))
-        {
+        if cast.web_slinging == Some(false) {
             return None;
         }
         let count = self.web_slinging_costs(object, cast).len();
+        if count == 0 {
+            return None;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        if !permits_alternative_cost(cast, permission.as_ref(), cast.spell(&self.state[object])) {
+            return None;
+        }
         self.payable_web_slinging_branches(player, object, cast, count)
             .next()
             .map(|(_, cost)| cost)
