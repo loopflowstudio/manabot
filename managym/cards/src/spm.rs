@@ -121,6 +121,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lady_octopus_inspired_inventor(),
         hydro_man_fluid_felon(),
         the_death_of_gwen_stacy(),
+        eddie_brock_venom_lethal_protector(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -3097,6 +3098,84 @@ fn the_death_of_gwen_stacy() -> CardDefinition {
             text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Destroy target creature.\nII — Each player may discard a card. Each player who doesn't loses 3 life.\nIII — Exile any number of target players' graveyards.".into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn eddie_brock_venom_lethal_protector() -> CardDefinition {
+    let fallen = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(1),
+        ..CardPredicate::creature()
+    });
+    let sacrificed_value = || {
+        ObjectSelector::Remembered.property(ObjectProperty::ManaValue, Aggregate::Sum)
+    };
+    let mut drop_permanent = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::permanent(),
+        0,
+        1.into(),
+        vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield)],
+        Vec::new(),
+    );
+    if let Effect::SelectCards { max_mana_value, .. } = &mut drop_permanent {
+        *max_mana_value = Some(Box::new(sacrificed_value()));
+    }
+    CardDefinition {
+        key: "spm.eddie_brock_venom_lethal_protector",
+        scryfall_id: "f3455651-e643-445e-9489-51e4e24fca4c",
+        printed: PrintedCharacteristics {
+            name: "Eddie Brock".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Hero".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(fallen.clone()),
+                effects: vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Targets(fallen),
+                    false,
+                )],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{3}{B}{R}{G}"),
+                effects: vec![Effect::transform_this()],
+                ..Default::default()
+            }],
+            text_box: "When Eddie Brock enters, return target creature card with mana value 1 or less from your graveyard to the battlefield.\n{3}{B}{R}{G}: Transform Eddie Brock. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Venom, Lethal Protector".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Symbiote".into(), "Hero".into(), "Villain".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Menace, Keyword::Trample, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![
+                    Effect::may_sacrifice(CardPredicate::creature(), true),
+                    Effect::if_you_do(vec![
+                        Effect::Remember {
+                            what: ObjectSelector::Moved,
+                        },
+                        Effect::draw_cards(sacrificed_value()),
+                        drop_permanent,
+                    ]),
+                ]
+                .into(),
+            }],
+            text_box: "Menace, trample, haste\nWhenever Venom attacks, you may sacrifice another creature. If you do, draw X cards, then you may put a permanent card with mana value X or less from your hand onto the battlefield, where X is the sacrificed creature's mana value.".into(),
+            ..Default::default()
+        })),
         ..Default::default()
     }
 }

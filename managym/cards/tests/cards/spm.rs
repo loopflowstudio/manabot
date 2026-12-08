@@ -6729,7 +6729,10 @@ fn hydro_man_grows_from_blue_spells_then_becomes_an_untapped_land_at_end_step() 
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(pt_modifications(&s, hydro), (1, 1), "blue spell");
-    s.game_mut().state.permanents[hydro].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[hydro]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     let hydro = permanent_named(&s, "Hydro-Man, Fluid Felon");
@@ -6764,5 +6767,69 @@ fn the_death_of_gwen_stacy_chapter_two_punishes_only_the_player_who_declines() {
     settle(&mut s);
     assert_eq!(s.life(0), 20, "the discarding player keeps their life");
     assert_eq!(s.life(1), 17, "the declining player loses 3");
-    assert!(!hand(&s, 0).contains(&card), "the accepting player discarded");
+    assert!(
+        !hand(&s, 0).contains(&card),
+        "the accepting player discarded"
+    );
+}
+
+/// Eddie Brock returns a creature card with mana value 1 or less from the
+/// graveyard; a mana value 3 creature card is not a legal target.
+#[test]
+fn eddie_brock_returns_only_a_creature_with_mana_value_one_or_less() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Eddie Brock", "Llanowar Elves", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    cast(&mut s, "Eddie Brock");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, now(&s, elves)).is_some(),
+        "mana value 1 returns"
+    );
+    assert!(
+        permanent_of(&s, now(&s, ogre)).is_none(),
+        "mana value 3 stays"
+    );
+}
+
+/// Venom's attack trigger sacrifices another creature, draws cards equal to
+/// its mana value, then lets the hand put a permanent of at most that value
+/// onto the battlefield.
+#[test]
+fn venom_lethal_protector_sacrifices_draws_and_drops_a_permanent_of_that_value() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{hand, now, permanent_of},
+        play::{attack_with_group, resolve_top, select_card, settle},
+    };
+    use managym::flow::{turn::StepKind, zones::TransformCause};
+    let mut s = five_color_setup(&["Eddie Brock", "Gray Ogre", "Llanowar Elves", "Serra Angel"]);
+    let eddie = s.force_permanent_on_battlefield(0, "Eddie Brock");
+    s.game_mut()
+        .transform_permanent(eddie, TransformCause::Instruction);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    clear_summoning_sickness(&mut s, eddie);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand_before = hand(&s, 0).len();
+    attack_with_group(&mut s, &[eddie]);
+    resolve_top(&mut s);
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    select_card(&mut s, ogre_object);
+    assert_eq!(hand(&s, 0).len(), hand_before + 3, "drew 3 for the ogre");
+    select_card(&mut s, elves);
+    settle(&mut s);
+    assert!(permanent_of(&s, now(&s, elves)).is_some(), "elves dropped");
+    assert!(
+        permanent_of(&s, now(&s, angel)).is_none(),
+        "angel is too costly"
+    );
 }
