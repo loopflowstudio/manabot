@@ -2833,3 +2833,37 @@ fn school_daze_homework_draws_three() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
 }
+
+/// Hide on the Ceiling exiles exactly X chosen targets and returns them at the
+/// next end step.
+#[test]
+fn hide_on_the_ceiling_returns_exiled_cards_at_end_step() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Hide on the Ceiling", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Hide on the Ceiling");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    let ogres = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .filter(|p| p.as_ref().is_some_and(|p| s.game().state[p.object].name == "Gray Ogre"))
+            .count()
+    };
+    assert_eq!(ogres(&s), 0);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(ogres(&s), 1);
+}
