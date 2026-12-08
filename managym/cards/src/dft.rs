@@ -1,4 +1,6 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
+use managym_state::ability::{Except, ObjectClause};
+use managym_state::card::Keyword as Kw;
 use managym_state::{
     ability::{
         Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
@@ -50,6 +52,41 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         webstrike_elite(),
         magmakin_artillerist(),
         marauding_mako(),
+        aatchik_emerald_radian(),
+        bestow_greatness(),
+        bounce_off(),
+        caelorna_coral_tyrant(),
+        collision_course(),
+        crash_and_burn(),
+        daring_mechanic(),
+        engine_rat(),
+        fang_guardian(),
+        fuel_the_flames(),
+        haunt_the_network(),
+        jibbirik_omnivore(),
+        kalakscion_hunger_tyrant(),
+        lightshield_parry(),
+        locust_spray(),
+        lotusguard_disciple(),
+        maximum_overdrive(),
+        migrating_ketradon(),
+        nimble_thopterist(),
+        pactdoll_terror(),
+        pedal_to_the_metal(),
+        plow_through(),
+        risky_shortcut(),
+        road_rage(),
+        shefet_archfiend(),
+        skycrash(),
+        spectral_interference(),
+        spin_out(),
+        sundial_dawn_tyrant(),
+        syphon_fuel(),
+        terrian_world_tyrant(),
+        ticket_tortoise(),
+        tyrox_saurid_tyrant(),
+        unstoppable_plan(),
+        veteran_beastrider(),
     ]
 }
 
@@ -1030,4 +1067,863 @@ fn marauding_mako() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+// ---------------------------------------------------------------------------
+// Core composition: cards built entirely from shared mechanisms.
+// ---------------------------------------------------------------------------
+
+fn card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    types: &[CardType],
+    subtypes: &[&str],
+    stats: Option<(i32, i32)>,
+    text: &str,
+    edit: impl FnOnce(&mut PrintedCharacteristics),
+) -> CardDefinition {
+    let mut printed = PrintedCharacteristics {
+        name: name.into(),
+        mana_cost: Some(ManaCost::parse(cost)),
+        types: CardTypes::new(types.iter().copied()),
+        subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
+        power: stats.map(|s| s.0),
+        toughness: stats.map(|s| s.1),
+        text_box: text.into(),
+        ..Default::default()
+    };
+    edit(&mut printed);
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn legend(mut card: CardDefinition) -> CardDefinition {
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn creature_or_vehicle() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    }
+}
+
+fn artifact() -> CardPredicate {
+    CardPredicate::card_type(CardType::Artifact)
+}
+
+fn target_clause(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
+    Effect::TargetClause {
+        requirement: TargetRequirement::one(spec),
+        effects,
+    }
+}
+
+fn keywords_until_end_of_turn(what: ObjectSelector, keywords: &[Kw]) -> Effect {
+    Effect::until_end_of_turn(what, Modification::AddKeywords(Keywords::of(keywords)))
+}
+
+fn cycling(cost: &str) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition::cycling(ManaCost::parse(cost))
+}
+
+fn vanilla(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    cost: &str,
+    types: &[CardType],
+    subtypes: &[&str],
+    stats: (i32, i32),
+    legendary: bool,
+) -> CardDefinition {
+    let c = card(
+        key,
+        id,
+        name,
+        cost,
+        types,
+        subtypes,
+        Some(stats),
+        "",
+        |_| {},
+    );
+    if legendary {
+        legend(c)
+    } else {
+        c
+    }
+}
+
+fn aatchik_emerald_radian() -> CardDefinition {
+    let insect = || CardPredicate::subtype("Insect");
+    legend(card(
+        "dft.aatchik_emerald_radian",
+        "fbdaa29b-85ff-4a06-b27e-fcdbdfd4a3fe",
+        "Aatchik, Emerald Radian",
+        "{3}{B}{B}{G}",
+        &[CardType::Creature],
+        &["Insect", "Druid"],
+        Some((3, 3)),
+        "When Aatchik enters, create a 1/1 green Insect creature token for each artifact and/or creature card in your graveyard.\nWhenever another Insect you control dies, put a +1/+1 counter on Aatchik. Each opponent loses 1 life.",
+        |p| {
+            p.abilities = vec![
+                Ability::enters(vec![Effect::create_tokens(
+                    "token.insect_1_1_g",
+                    ObjectSelector::graveyard(
+                        Actor::You,
+                        CardPredicate {
+                            any_of: vec![artifact(), CardPredicate::creature()],
+                            ..Default::default()
+                        },
+                    )
+                    .count(),
+                )]),
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::dies(TriggerSubject::another_you_control(insect())),
+                    program: vec![
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                        Effect::LoseLife {
+                            player: PlayerSelector::EachOpponent,
+                            amount: 1.into(),
+                        },
+                    ]
+                    .into(),
+                },
+            ];
+        },
+    ))
+}
+
+fn bestow_greatness() -> CardDefinition {
+    card(
+        "dft.bestow_greatness",
+        "b6a5adee-3482-4c5b-9260-58efa8fec5ba",
+        "Bestow Greatness",
+        "{2}{G}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Target creature gets +4/+4 and gains trample until end of turn.",
+        |p| {
+            p.spell_effects = Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                4,
+                4,
+                Kw::Trample,
+            );
+        },
+    )
+}
+
+fn bounce_off() -> CardDefinition {
+    card(
+        "dft.bounce_off",
+        "7b3c8dda-2405-4879-8dd1-e790a833c42d",
+        "Bounce Off",
+        "{U}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Return target creature or Vehicle to its owner's hand.",
+        |p| {
+            p.spell_effects = vec![Effect::return_to_hand(ObjectSelector::Target(
+                TargetSpec::permanent(creature_or_vehicle()),
+            ))];
+        },
+    )
+}
+
+fn caelorna_coral_tyrant() -> CardDefinition {
+    vanilla(
+        "dft.caelorna_coral_tyrant",
+        "e8654e38-4230-4094-b815-778bfb5d06f2",
+        "Caelorna, Coral Tyrant",
+        "{1}{U}",
+        &[CardType::Creature],
+        &["Octopus"],
+        (0, 8),
+        true,
+    )
+}
+
+fn collision_course() -> CardDefinition {
+    card(
+        "dft.collision_course",
+        "6b60da34-b622-42de-a249-79545bcbf30d",
+        "Collision Course",
+        "{1}{W}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "Choose one —\n• Collision Course deals X damage to target creature, where X is the number of permanents you control that are creatures and/or Vehicles.\n• Destroy target artifact.",
+        |p| {
+            let creature = TargetSpec::creature();
+            let artifact_spec = TargetSpec::permanent(artifact());
+            p.spell_effects = vec![Effect::choose_one(vec![
+                vec![target_clause(
+                    creature.clone(),
+                    vec![Effect::deal_damage(
+                        ObjectSelector::each_you_control(creature_or_vehicle()).count(),
+                        ObjectSelector::Target(creature),
+                    )],
+                )],
+                vec![target_clause(
+                    artifact_spec.clone(),
+                    vec![Effect::destroy(ObjectSelector::Target(artifact_spec))],
+                )],
+            ])];
+        },
+    )
+}
+
+fn vehicle_spec() -> TargetSpec {
+    TargetSpec::permanent(CardPredicate::subtype("Vehicle"))
+}
+
+fn crash_and_burn() -> CardDefinition {
+    card(
+        "dft.crash_and_burn",
+        "339a41a1-b36f-4b81-b74c-220d279c0e26",
+        "Crash and Burn",
+        "{3}{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Choose one —\n• Destroy target Vehicle.\n• Crash and Burn deals 6 damage to target creature or planeswalker.",
+        |p| {
+            let victim = TargetSpec::permanent(CardPredicate::creature_or_planeswalker());
+            p.spell_effects = vec![Effect::choose_one(vec![
+                vec![target_clause(
+                    vehicle_spec(),
+                    vec![Effect::destroy(ObjectSelector::Target(vehicle_spec()))],
+                )],
+                vec![target_clause(
+                    victim.clone(),
+                    vec![Effect::deal_damage(6, ObjectSelector::Target(victim))],
+                )],
+            ])];
+        },
+    )
+}
+
+fn daring_mechanic() -> CardDefinition {
+    card(
+        "dft.daring_mechanic",
+        "3382552c-2740-409a-83a1-80b60627beb8",
+        "Daring Mechanic",
+        "{2}{W}",
+        &[CardType::Creature],
+        &["Human", "Artificer"],
+        Some((3, 3)),
+        "{3}{W}: Put a +1/+1 counter on target Mount or Vehicle.",
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{W}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::permanent(mount_or_vehicle())),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn engine_rat() -> CardDefinition {
+    card(
+        "dft.engine_rat",
+        "949d6137-98d3-4f46-ab1e-08d7492af307",
+        "Engine Rat",
+        "{B}",
+        &[CardType::Creature],
+        &["Zombie", "Rat"],
+        Some((1, 1)),
+        "Deathtouch\n{5}{B}: Each opponent loses 2 life.",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Deathtouch]);
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{B}"),
+                effects: vec![Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                }],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn fang_guardian() -> CardDefinition {
+    card(
+        "dft.fang_guardian",
+        "6db483a7-c9f0-449d-be97-77dbd6d3a27a",
+        "Fang Guardian",
+        "{3}{G}",
+        &[CardType::Creature],
+        &["Ape", "Druid"],
+        Some((4, 2)),
+        "Flash\nWhen this creature enters, another target creature or Vehicle you control gets +2/+2 until end of turn.",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Flash]);
+            p.abilities = vec![Ability::enters(vec![Effect::another_target(
+                TargetSpec::permanent_you_control(creature_or_vehicle()),
+                |spec| {
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(spec),
+                        Modification::pump(2, 2),
+                    )]
+                },
+            )])];
+        },
+    )
+}
+
+fn fuel_the_flames() -> CardDefinition {
+    card(
+        "dft.fuel_the_flames",
+        "624335fb-8a0b-4fa9-aefb-60ac641a7934",
+        "Fuel the Flames",
+        "{2}{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Fuel the Flames deals 2 damage to each creature.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.spell_effects = vec![Effect::deal_damage(
+                2,
+                ObjectSelector::each(ObjectClause::creature()),
+            )];
+            p.activated_abilities = vec![cycling("{2}")];
+        },
+    )
+}
+
+fn haunt_the_network() -> CardDefinition {
+    card(
+        "dft.haunt_the_network",
+        "478d236c-9778-435a-ac21-bd0017a17d5b",
+        "Haunt the Network",
+        "{3}{U}{B}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "Choose target opponent. Create two 1/1 colorless Thopter artifact creature tokens with flying. Then the chosen player loses X life and you gain X life, where X is the number of artifacts you control.",
+        |p| {
+            let artifacts = || ObjectSelector::each_you_control(artifact()).count();
+            let opponent = || PlayerSelector::Target(Box::new(TargetSpec::opponent()));
+            p.spell_effects = vec![
+                Effect::create_tokens("token.thopter_1_1_c_flying", 2),
+                Effect::LoseLife {
+                    player: opponent(),
+                    amount: artifacts(),
+                },
+                Effect::gain_life(artifacts()),
+            ];
+        },
+    )
+}
+
+fn jibbirik_omnivore() -> CardDefinition {
+    vanilla(
+        "dft.jibbirik_omnivore",
+        "68a0569b-65c8-49ce-91ac-e639b8faf939",
+        "Jibbirik Omnivore",
+        "{1}{G}",
+        &[CardType::Creature],
+        &["Beast"],
+        (3, 2),
+        false,
+    )
+}
+
+fn kalakscion_hunger_tyrant() -> CardDefinition {
+    vanilla(
+        "dft.kalakscion_hunger_tyrant",
+        "1214fc6d-ae47-418d-88cc-58633ec2ac7a",
+        "Kalakscion, Hunger Tyrant",
+        "{1}{B}{B}",
+        &[CardType::Creature],
+        &["Crocodile"],
+        (7, 2),
+        true,
+    )
+}
+
+fn lightshield_parry() -> CardDefinition {
+    card(
+        "dft.lightshield_parry",
+        "dcf6a0e7-1fd4-425f-b634-c93236daea35",
+        "Lightshield Parry",
+        "{W}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Target creature gets +2/+2 until end of turn.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.spell_effects = vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::pump(2, 2),
+            )];
+            p.activated_abilities = vec![cycling("{2}")];
+        },
+    )
+}
+
+fn locust_spray() -> CardDefinition {
+    card(
+        "dft.locust_spray",
+        "54b3a547-6f74-4cb4-ad98-7e1b75f1a120",
+        "Locust Spray",
+        "{B}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Target creature gets -1/-1 until end of turn.\nCycling {B} ({B}, Discard this card: Draw a card.)",
+        |p| {
+            p.spell_effects = vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                Modification::pump(-1, -1),
+            )];
+            p.activated_abilities = vec![cycling("{B}")];
+        },
+    )
+}
+
+fn lotusguard_disciple() -> CardDefinition {
+    card(
+        "dft.lotusguard_disciple",
+        "80645651-3804-481f-8f8f-ade762a011e1",
+        "Lotusguard Disciple",
+        "{2}{W}",
+        &[CardType::Creature],
+        &["Bird", "Cleric"],
+        Some((2, 2)),
+        "Flying\nWhen this creature enters, target creature or Vehicle gains lifelink and indestructible until end of turn.",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Flying]);
+            p.abilities = vec![Ability::enters(vec![keywords_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::permanent(creature_or_vehicle())),
+                &[Kw::Lifelink, Kw::Indestructible],
+            )])];
+        },
+    )
+}
+
+fn maximum_overdrive() -> CardDefinition {
+    card(
+        "dft.maximum_overdrive",
+        "5f6e5bb2-cfe9-48e5-86f9-e21f3d328327",
+        "Maximum Overdrive",
+        "{1}{B}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Put a +1/+1 counter on target creature. It gains deathtouch and indestructible until end of turn.",
+        |p| {
+            let creature = || ObjectSelector::Target(TargetSpec::creature());
+            p.spell_effects = vec![
+                Effect::put_counters(creature(), CounterKind::PlusOnePlusOne, 1),
+                keywords_until_end_of_turn(creature(), &[Kw::Deathtouch, Kw::Indestructible]),
+            ];
+        },
+    )
+}
+
+fn migrating_ketradon() -> CardDefinition {
+    card(
+        "dft.migrating_ketradon",
+        "a9ba2219-8184-4141-8708-845cb0957299",
+        "Migrating Ketradon",
+        "{4}{G}{G}",
+        &[CardType::Creature],
+        &["Dinosaur"],
+        Some((6, 6)),
+        "Reach\nWhen this creature enters, you gain 4 life.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Reach]);
+            p.abilities = vec![Ability::enters(vec![Effect::gain_life(4)])];
+            p.activated_abilities = vec![cycling("{2}")];
+        },
+    )
+}
+
+fn nimble_thopterist() -> CardDefinition {
+    card(
+        "dft.nimble_thopterist",
+        "47717312-f6c6-4e86-ba6a-a30698962430",
+        "Nimble Thopterist",
+        "{3}{U}",
+        &[CardType::Creature],
+        &["Vedalken", "Artificer"],
+        Some((3, 2)),
+        "When this creature enters, create a 1/1 colorless Thopter artifact creature token with flying.",
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::create_tokens(
+                "token.thopter_1_1_c_flying",
+                1,
+            )])];
+        },
+    )
+}
+
+fn pactdoll_terror() -> CardDefinition {
+    card(
+        "dft.pactdoll_terror",
+        "70226354-47b7-4f9d-a5a8-559d17f07720",
+        "Pactdoll Terror",
+        "{3}{B}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Toy"],
+        Some((3, 4)),
+        "Whenever this creature or another artifact you control enters, each opponent loses 1 life and you gain 1 life.",
+        |p| {
+            p.abilities = vec![Ability::when_enters(
+                TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(artifact()))),
+                vec![Effect::DrainLife { amount: 1.into() }],
+            )];
+        },
+    )
+}
+
+fn pedal_to_the_metal() -> CardDefinition {
+    card(
+        "dft.pedal_to_the_metal",
+        "75d07295-78b7-4f90-82c7-e7a639db9993",
+        "Pedal to the Metal",
+        "{X}{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Target creature gets +X/+0 and gains first strike until end of turn.",
+        |p| {
+            let creature = || ObjectSelector::Target(TargetSpec::creature());
+            p.spell_effects = vec![
+                Effect::until_end_of_turn(
+                    creature(),
+                    Modification::ModifyPt {
+                        power: EffectValue::X,
+                        toughness: 0.into(),
+                    },
+                ),
+                keywords_until_end_of_turn(creature(), &[Kw::FirstStrike]),
+            ];
+        },
+    )
+}
+
+fn plow_through() -> CardDefinition {
+    card(
+        "dft.plow_through",
+        "a311d4b3-ab2a-43c2-8480-6c5daac41178",
+        "Plow Through",
+        "{G}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "Choose one —\n• Target creature you control fights target creature an opponent controls. (Each deals damage equal to its power to the other.)\n• Destroy target Vehicle.",
+        |p| {
+            p.spell_effects = vec![Effect::choose_one(vec![
+                vec![
+                    target_clause(TargetSpec::creature_you_control(), vec![]),
+                    target_clause(
+                        TargetSpec::creature_opponent_controls(),
+                        vec![Effect::fight_last_target()],
+                    ),
+                ],
+                vec![target_clause(
+                    vehicle_spec(),
+                    vec![Effect::destroy(ObjectSelector::Target(vehicle_spec()))],
+                )],
+            ])];
+        },
+    )
+}
+
+fn risky_shortcut() -> CardDefinition {
+    card(
+        "dft.risky_shortcut",
+        "c80aa587-4445-43d7-abc0-654d94ff4cda",
+        "Risky Shortcut",
+        "{2}{B}",
+        &[CardType::Sorcery],
+        &[],
+        None,
+        "Draw two cards. Each player loses 2 life.",
+        |p| {
+            p.spell_effects = vec![
+                Effect::draw_cards(2.into()),
+                Effect::LoseLife {
+                    player: PlayerSelector::EachPlayer,
+                    amount: 2.into(),
+                },
+            ];
+        },
+    )
+}
+
+fn road_rage() -> CardDefinition {
+    card(
+        "dft.road_rage",
+        "fca022de-0c7b-48ea-b3b5-af28987a5070",
+        "Road Rage",
+        "{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Road Rage deals X damage to target creature or planeswalker, where X is 2 plus the number of Mounts and Vehicles you control.",
+        |p| {
+            let victim = TargetSpec::permanent(CardPredicate::creature_or_planeswalker());
+            p.spell_effects = vec![Effect::deal_damage(
+                EffectValue::Fixed(2)
+                    .plus(ObjectSelector::each_you_control(mount_or_vehicle()).count()),
+                ObjectSelector::Target(victim),
+            )];
+        },
+    )
+}
+
+fn shefet_archfiend() -> CardDefinition {
+    card(
+        "dft.shefet_archfiend",
+        "079dc8d2-0de3-415e-8af8-b8dec669368a",
+        "Shefet Archfiend",
+        "{5}{B}{B}",
+        &[CardType::Creature],
+        &["Demon"],
+        Some((5, 5)),
+        "Flying\nWhen this creature enters, all other creatures get -2/-2 until end of turn.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Flying]);
+            p.abilities = vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Each {
+                    clause: ObjectClause::creature(),
+                    controller: None,
+                    except: Some(Except::This),
+                    max_mana_value: None,
+                    exact_mana_value: None,
+                },
+                Modification::pump(-2, -2),
+            )])];
+            p.activated_abilities = vec![cycling("{2}")];
+        },
+    )
+}
+
+fn skycrash() -> CardDefinition {
+    card(
+        "dft.skycrash",
+        "87e82be6-d2b4-4c95-8466-477e8c6832e9",
+        "Skycrash",
+        "{1}{R}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Destroy target artifact.\nCycling {R} ({R}, Discard this card: Draw a card.)",
+        |p| {
+            p.spell_effects = vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::permanent(artifact()),
+            ))];
+            p.activated_abilities = vec![cycling("{R}")];
+        },
+    )
+}
+
+fn spectral_interference() -> CardDefinition {
+    card(
+        "dft.spectral_interference",
+        "860cb8af-a5f6-47e7-a34b-7b9f11ddc8c6",
+        "Spectral Interference",
+        "{1}{U}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Counter target artifact or creature spell unless its controller pays {4}.",
+        |p| {
+            p.targeting = vec![TargetRequirement::one(TargetSpec::spell_matching(
+                CardPredicate {
+                    any_of: vec![artifact(), CardPredicate::creature()],
+                    ..Default::default()
+                },
+            ))];
+            p.spell_effects = vec![Effect::CounterUnlessPays {
+                x: None,
+                cost: PaymentCost::Mana(ManaCost::parse("{4}")),
+                exile_if: None,
+            }];
+        },
+    )
+}
+
+fn spin_out() -> CardDefinition {
+    card(
+        "dft.spin_out",
+        "be722ac5-e8c4-4180-aed0-7c28895afc0d",
+        "Spin Out",
+        "{1}{B}{B}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Destroy target creature or Vehicle.",
+        |p| {
+            p.spell_effects = vec![Effect::destroy(ObjectSelector::Target(
+                TargetSpec::permanent(creature_or_vehicle()),
+            ))];
+        },
+    )
+}
+
+fn sundial_dawn_tyrant() -> CardDefinition {
+    vanilla(
+        "dft.sundial_dawn_tyrant",
+        "b2e5435c-52f3-42d7-bcee-5aa13afd6626",
+        "Sundial, Dawn Tyrant",
+        "{1}{W}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Construct"],
+        (3, 3),
+        true,
+    )
+}
+
+fn syphon_fuel() -> CardDefinition {
+    card(
+        "dft.syphon_fuel",
+        "4af17ae0-1035-4cb2-8974-98b377bfaa48",
+        "Syphon Fuel",
+        "{4}{B}",
+        &[CardType::Instant],
+        &[],
+        None,
+        "Target creature gets -6/-6 until end of turn. You gain 2 life.",
+        |p| {
+            p.spell_effects = vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    Modification::pump(-6, -6),
+                ),
+                Effect::gain_life(2),
+            ];
+        },
+    )
+}
+
+fn terrian_world_tyrant() -> CardDefinition {
+    vanilla(
+        "dft.terrian_world_tyrant",
+        "b44255cf-5264-4ead-9de0-20cc0f7cac6f",
+        "Terrian, World Tyrant",
+        "{2}{G}{G}{G}",
+        &[CardType::Creature],
+        &["Dinosaur", "Ooze"],
+        (9, 7),
+        true,
+    )
+}
+
+fn ticket_tortoise() -> CardDefinition {
+    card(
+        "dft.ticket_tortoise",
+        "fa178ed7-8f3a-45f0-817d-5fbc7993b04a",
+        "Ticket Tortoise",
+        "{2}",
+        &[CardType::Artifact, CardType::Creature],
+        &["Turtle"],
+        Some((3, 1)),
+        "Defender\nWhen this creature enters, if an opponent controls more lands than you, you create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+        |p| {
+            p.keywords = Keywords::of(&[Kw::Defender]);
+            p.abilities = vec![Ability::Triggered {
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                        CardPredicate::land(),
+                    ))
+                    .count(),
+                    CompareOp::Gt,
+                    ObjectSelector::each_you_control(CardPredicate::land()).count(),
+                )),
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+            }];
+        },
+    )
+}
+
+fn tyrox_saurid_tyrant() -> CardDefinition {
+    vanilla(
+        "dft.tyrox_saurid_tyrant",
+        "159dc5a8-5cba-4c20-8c07-28a3d86c8411",
+        "Tyrox, Saurid Tyrant",
+        "{1}{R}",
+        &[CardType::Creature],
+        &["Dinosaur", "Warrior"],
+        (4, 1),
+        true,
+    )
+}
+
+fn unstoppable_plan() -> CardDefinition {
+    card(
+        "dft.unstoppable_plan",
+        "aaeb5981-7e6a-4ffd-bb02-4757b2e92f08",
+        "Unstoppable Plan",
+        "{2}{U}",
+        &[CardType::Enchantment],
+        &[],
+        None,
+        "At the beginning of your end step, untap all nonland permanents you control.",
+        |p| {
+            p.abilities = vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                program: vec![Effect::untap(ObjectSelector::each_you_control(
+                    CardPredicate::nonland(),
+                ))]
+                .into(),
+            }];
+        },
+    )
+}
+
+fn veteran_beastrider() -> CardDefinition {
+    card(
+        "dft.veteran_beastrider",
+        "cab38f35-b60c-464c-a0b5-9d5f2dc6de7f",
+        "Veteran Beastrider",
+        "{1}{G}{W}",
+        &[CardType::Creature],
+        &["Human", "Knight"],
+        Some((3, 4)),
+        "At the beginning of your end step, untap each creature you control.\n{2}{G}{W}: Creatures you control get +1/+1 until end of turn.",
+        |p| {
+            p.abilities = vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                program: vec![Effect::untap(ObjectSelector::each_you_control(
+                    CardPredicate::creature(),
+                ))]
+                .into(),
+            }];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 1),
+                )],
+                ..Default::default()
+            }];
+        },
+    )
 }

@@ -976,3 +976,85 @@ mod cycling {
         assert_eq!(crate::support::inspect::counters(&s, mako), 1);
     }
 }
+
+mod core_composition {
+    //! Batch A cards built from shared mechanisms.
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{permanent, zone_of},
+        play::{cast, enter_and_settle, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Road Rage counts a Mount and a Vehicle once each: 2 + 2 damage.
+    #[test]
+    fn road_rage_adds_mounts_and_vehicles() {
+        let mut s = five_color_setup(&[
+            "Road Rage",
+            "Alacrian Jaguar",
+            "Phoenix Fleet Airship",
+            "Migrating Ketradon",
+        ]);
+        s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        let target = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        cast(&mut s, "Road Rage");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(permanent(&s, target).damage, 4);
+    }
+
+    /// Syphon Fuel kills a 6/6 and gains 2 life.
+    #[test]
+    fn syphon_fuel_shrinks_and_gains_life() {
+        let mut s = five_color_setup(&["Syphon Fuel", "Migrating Ketradon"]);
+        let target = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        let card = crate::support::inspect::card_of(&s, target);
+        cast(&mut s, "Syphon Fuel");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 22);
+    }
+
+    /// Haunt the Network makes the Thopters first, then drains for every artifact.
+    #[test]
+    fn haunt_the_network_counts_the_new_thopters() {
+        let mut s = five_color_setup(&["Haunt the Network"]);
+        cast(&mut s, "Haunt the Network");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+        assert_eq!((s.life(0), s.life(1)), (22, 18));
+    }
+
+    /// Ticket Tortoise pays out only when an opponent controls more lands.
+    #[test]
+    fn ticket_tortoise_needs_an_opponent_with_more_lands() {
+        for opponent_lands in [0, 1] {
+            let mut s = five_color_setup(&["Ticket Tortoise", "Forest"]);
+            for _ in 0..opponent_lands {
+                s.force_permanent_on_battlefield(1, "Forest");
+            }
+            enter_and_settle(&mut s, "Ticket Tortoise");
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Treasure Token").len(),
+                opponent_lands
+            );
+        }
+    }
+
+    /// Aatchik counts each artifact-and/or-creature card once.
+    #[test]
+    fn aatchik_makes_insects_per_graveyard_card() {
+        let mut s =
+            five_color_setup(&["Aatchik, Emerald Radian", "Sundial, Dawn Tyrant", "Forest"]);
+        plant_in_graveyard(&mut s, 0, "Sundial, Dawn Tyrant");
+        plant_in_graveyard(&mut s, 0, "Forest");
+        enter_and_settle(&mut s, "Aatchik, Emerald Radian");
+        assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
+    }
+}

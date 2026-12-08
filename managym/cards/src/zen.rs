@@ -28,6 +28,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         beastmaster_ascension(),
         bloodchief_ascension(),
         burst_lightning(),
+        spell_pierce(),
         expedition_map(),
         into_the_roil(),
         lotus_cobra(),
@@ -496,6 +497,29 @@ fn felidar_sovereign() -> CardDefinition {
                 program: vec![Effect::WinGame].into(),
             }],
             text_box: "Vigilance (Attacking doesn't cause this creature to tap.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nAt the beginning of your upkeep, if you have 40 or more life, you win the game.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spell_pierce() -> CardDefinition {
+    CardDefinition {
+        key: "zen.spell_pierce",
+        scryfall_id: "cb3d3901-e4a6-45ab-a7b5-c65d91e1875e",
+        printed: PrintedCharacteristics {
+            name: "Spell Pierce".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(TargetSpec::spell_matching(
+                CardPredicate::noncreature(),
+            ))],
+            spell_effects: vec![Effect::CounterUnlessPays {
+                x: None,
+                cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                exile_if: None,
+            }],
+            text_box: "Counter target noncreature spell unless its controller pays {2}.".into(),
             ..Default::default()
         },
         ..Default::default()
