@@ -3081,7 +3081,7 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "e5eae230cc07680fff9707f8d03a9a4ed10bd134d50ee3bdbe86cceae41080a5",
+      "digest": "604f6d590b5e0b23b350272790ae8549cf53919cb74e23bd32e47c55131c41e2",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.declare_blocker",

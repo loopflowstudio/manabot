@@ -1890,11 +1890,10 @@ fn firespitter_whelp() -> CardDefinition {
                     },
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                }]
+                program: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),
@@ -2848,11 +2847,10 @@ fn boltwave() -> CardDefinition {
             name: "Boltwave".into(),
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            spell_effects: vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: 3.into(),
-            }],
+            spell_effects: vec![Effect::deal_damage(
+                3,
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

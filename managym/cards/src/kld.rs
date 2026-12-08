@@ -1,7 +1,7 @@
 //! Kaladesh.
 use managym_state::ability::{
     Ability, Actor, Aggregate, Condition, Effect, ObjectClause, ObjectProperty, ObjectSelector,
-    PaymentCost, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
@@ -223,11 +223,10 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     vec![
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
                         Effect::MayCast(CastWindow {
-                            if_none_cast: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: managym_state::ability::PlayerSelector::EachOpponent,
-                                amount: 2.into(),
-                            }],
+                            if_none_cast: vec![Effect::deal_damage(
+                                2,
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            )],
                             ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved))
                         }),
                     ],

@@ -2797,25 +2797,6 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
-            Effect::DealDamageToPlayer { player, amount, by } => {
-                // Players are no objects "damaged this way" and have no
-                // excess; the binding clears both.
-                let amount = self.effect_value(amount, frame);
-                let source = self.damage_source(by.as_ref(), frame);
-                frame.batch = Some(
-                    self.event_batch(
-                        EventBinding::Damage { result: None },
-                        self.selected_players(player, frame)
-                            .map(|player| ProposedEvent::Damage {
-                                source,
-                                target: ProposedDamageTarget::Player(player),
-                                amount,
-                                combat: false,
-                            }),
-                    ),
-                );
-                None
-            }
             Effect::ExchangeLifeTotals { with } => {
                 frame.life_lost = 0;
                 let other = self.selected_player(with, frame)?;
@@ -5341,30 +5322,18 @@ impl Game {
     // -----------------------------------------------------------------------
     // Object selection.
 
-    /// The damage's source defaults to the resolving frame's source. An
-    /// explicit source can use last known information for a departed
-    /// triggering permanent (CR 608.2h).
-    fn damage_source(&self, by: Option<&ObjectSelector>, frame: &EffectFrame) -> Option<ObjectId> {
-        match by {
-            Some(by) => self.select_one_or_lki(by, frame),
-            None => frame.source_ref(),
-        }
-    }
-
     fn select_damage_sources(
         &self,
         selector: &ObjectSelector,
         frame: &EffectFrame,
     ) -> Vec<ObjectId> {
-        if matches!(
-            selector,
-            ObjectSelector::Triggering | ObjectSelector::Remembered
-        ) {
-            self.select_one_or_lki(selector, frame)
+        match selector {
+            ObjectSelector::This => frame.source_ref().into_iter().collect(),
+            ObjectSelector::Triggering | ObjectSelector::Remembered => self
+                .select_one_or_lki(selector, frame)
                 .into_iter()
-                .collect()
-        } else {
-            self.select(selector, frame)
+                .collect(),
+            _ => self.select(selector, frame),
         }
     }
 

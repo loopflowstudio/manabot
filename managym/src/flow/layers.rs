@@ -1259,8 +1259,9 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             | Effect::PutCounters { amount, .. } => {
                 reads.value(amount);
             }
-            Effect::DealDamageToPlayer { amount, by, .. } => {
+            Effect::DealDamage { amount, what, by } => {
                 reads.value(amount);
+                reads.selector(what);
                 if let Some(source) = by {
                     reads.selector(source);
                 }

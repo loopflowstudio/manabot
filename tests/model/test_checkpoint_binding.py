@@ -485,6 +485,8 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
             ("ObjectSelector::TriggeringPlayer",),
             "ObjectSelector::Players",
         ),
+        ("variant", ("Effect::DealDamageToPlayer",), "Effect::DealDamage"),
+        ("structure", ("/Effect::DealDamageToPlayer",), "/Effect::DealDamage"),
         ("variant", ("PlayWindow::ThisTurn",), "PlayDuration::ThisTurn"),
         ("text", ("cascade mana value limit",), "spell mana value limit"),
         ("variant", ("EffectValue::CardsInHand",), "PlayerQuantity::CardsInHand"),

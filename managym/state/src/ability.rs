@@ -3814,13 +3814,6 @@ pub enum Effect {
         kind: CounterKind,
         count: i32,
     },
-    /// The source (or the object specified by `by`) deals damage to the selected players.
-    DealDamageToPlayer {
-        player: PlayerSelector,
-        amount: EffectValue,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        by: Option<ObjectSelector>,
-    },
     /// Create the emblem with these catalog abilities in your command zone.
     CreateEmblem {
         #[serde(rename = "emblem_key")]
@@ -5189,16 +5182,11 @@ impl Effect {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
             Self::ForPlayer { player, effects } => player.reads(read) || read.in_effects(effects),
-            Self::DealDamage { by: None, .. } | Self::DealDamageToPlayer { by: None, .. }
-                if read == ContextRead::SourceObject =>
-            {
-                true
-            }
+            Self::DealDamage { by: None, .. } if read == ContextRead::SourceObject => true,
             Self::DrawCards { who, .. }
             | Self::DiscardHand { who }
             | Self::LoseLife { player: who, .. }
-            | Self::GivePlayerCounters { player: who, .. }
-            | Self::DealDamageToPlayer { player: who, .. } => who.reads(read),
+            | Self::GivePlayerCounters { player: who, .. } => who.reads(read),
             Self::MillCards { player, .. } => player.as_ref().is_some_and(|who| who.reads(read)),
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
@@ -5209,7 +5197,6 @@ impl Effect {
     fn amount(&self) -> Option<&EffectValue> {
         match self {
             Self::DealDamage { amount, .. }
-            | Self::DealDamageToPlayer { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
@@ -5332,7 +5319,6 @@ impl Effect {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
                 CopyTargets::MayChooseNew => None,
             }),
-            Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
@@ -5513,7 +5499,6 @@ impl Effect {
             | Effect::DrawCards { who: player, .. }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
-            | Effect::DealDamageToPlayer { player, .. }
             | Effect::SearchAndExileNamed { player, .. } => player.target_spec(),
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
             Effect::MillCards {

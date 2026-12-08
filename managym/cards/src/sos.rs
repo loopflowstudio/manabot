@@ -2601,16 +2601,14 @@ fn thunderdrum_soloist() -> CardDefinition {
             text_box: text.into(),
             abilities: vec![opus(vec![Effect::If {
                 condition: opus_five_or_more(),
-                then: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 3.into(),
-                }],
-                otherwise: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                }],
+                then: vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
+                otherwise: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             }])],
             ..Default::default()
         },
