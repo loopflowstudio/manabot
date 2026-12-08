@@ -1772,17 +1772,29 @@ impl Game {
                 // One trigger per qualifying creature, ties included
                 // (CR 603.10a): each is judged against the board as it was
                 // immediately before the whole batch left.
+                let mut greatest_power = [None; 2];
                 for death in deaths {
-                    if self.greatest_power_before_deaths(death, deaths)
-                        && self.subject_matches_moved(
-                            subject,
-                            source_object,
-                            source_controller,
-                            source_was_on_battlefield,
-                            (death.arrival, death.controller),
-                            Some(death.departed),
-                        )
-                    {
+                    if !self.subject_matches_moved(
+                        subject,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        (death.arrival, death.controller),
+                        Some(death.departed),
+                    ) {
+                        continue;
+                    }
+                    let Some(creature) = self
+                        .object_lki(death.departed)
+                        .filter(|lki| lki.was_creature())
+                    else {
+                        continue;
+                    };
+                    let greatest = &mut greatest_power[death.controller.0];
+                    if greatest.is_none() {
+                        *greatest = self.greatest_power_before_deaths(death.controller, deaths);
+                    }
+                    if *greatest == Some(creature.power) {
                         emit(condition, TriggerMember::Cards(vec![death.arrival]));
                     }
                 }
@@ -4143,32 +4155,24 @@ impl Game {
         }
     }
 
-    /// Whether the dying creature's power was at least that of every other
-    /// creature its controller controlled just before `deaths` left: the
-    /// survivors on the battlefield and the creatures dying with it.
+    /// The comparison includes creatures that did not match the trigger subject.
     fn greatest_power_before_deaths(
         &self,
-        death: &crate::flow::event::Death,
+        controller: PlayerId,
         deaths: &[crate::flow::event::Death],
-    ) -> bool {
-        let Some(lki) = self.object_lki(death.departed) else {
-            return false;
-        };
-        if !lki.was_creature() {
-            return false;
-        }
-        let survivors_below = self
-            .iter_battlefield_permanents(death.controller)
+    ) -> Option<i32> {
+        let survivors = self
+            .iter_battlefield_permanents(controller)
             .map(|id| self.layer_view(id))
             .filter(|view| view.types.is_creature())
-            .all(|view| view.power <= lki.power);
-        survivors_below
-            && deaths
-                .iter()
-                .filter(|other| other.controller == death.controller)
-                .filter_map(|other| self.object_lki(other.departed))
-                .filter(|other| other.was_creature())
-                .all(|other| other.power <= lki.power)
+            .map(|view| view.power);
+        let departed = deaths
+            .iter()
+            .filter(|death| death.controller == controller)
+            .filter_map(|death| self.object_lki(death.departed))
+            .filter(|lki| lki.was_creature())
+            .map(|lki| lki.power);
+        survivors.chain(departed).max()
     }
 
     /// Whether the object that dealt damage matches the triggering subject.

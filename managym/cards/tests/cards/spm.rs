@@ -6178,6 +6178,8 @@ fn kraven_the_hunter_judges_simultaneous_deaths_before_departure() {
     };
     use managym::flow::turn::StepKind;
     for (opponent, draws) in [
+        (&[][..], 0),
+        (&["Loot, the Anomaly"][..], 1), // Greatest even with power -2.
         (&["Gray Ogre", "Hill Giant"][..], 1),
         (&["Gray Ogre", "Gray Ogre"][..], 2),
     ] {
@@ -6185,6 +6187,7 @@ fn kraven_the_hunter_judges_simultaneous_deaths_before_departure() {
             "Kraven the Hunter",
             "Gray Ogre",
             "Hill Giant",
+            "Loot, the Anomaly",
             "Day of Judgment",
         ]);
         s.force_permanent_on_battlefield(0, "Kraven the Hunter");
