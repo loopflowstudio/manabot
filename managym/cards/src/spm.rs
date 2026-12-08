@@ -139,6 +139,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         eerie_gravestone(),
         mechanical_mobster(),
         pumpkin_bombardment(),
+        impostor_syndrome(),
+        web_of_life_and_destiny(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5766,6 +5768,73 @@ fn pumpkin_bombardment() -> CardDefinition {
                 ObjectSelector::Target(TargetSpec::creature()),
             )],
             text_box: "As an additional cost to cast this spell, discard a card or pay {2}.\nPumpkin Bombardment deals 3 damage to target creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn impostor_syndrome() -> CardDefinition {
+    CardDefinition {
+        key: "spm.impostor_syndrome",
+        scryfall_id: "08da9f92-0e25-4f39-aaa4-d8974af81a41",
+        printed: PrintedCharacteristics {
+            name: "Impostor Syndrome".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::you_control(CardPredicate {
+                        none_of: vec![CardPredicate::token()],
+                        ..CardPredicate::creature()
+                    }),
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::CreateTokenCopy {
+                    count: 1.into(),
+                    of: ObjectSelector::Triggering,
+                    exceptions: vec![CopyException::Nonlegendary],
+                    tapped: false,
+                    tapped_and_attacking: false,
+                }]
+                .into(),
+            }],
+            text_box: "Whenever a nontoken creature you control deals combat damage to a player, create a token that's a copy of it, except it isn't legendary.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn web_of_life_and_destiny() -> CardDefinition {
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    CardDefinition {
+        key: "spm.web_of_life_and_destiny",
+        scryfall_id: "3b3c609e-f7c9-4fe5-84d9-4f4c76020a4b",
+        printed: PrintedCharacteristics {
+            name: "Web of Life and Destiny".into(),
+            mana_cost: Some(ManaCost::parse("{6}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            additional_costs: vec![AdditionalCost::Convoke],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(5.into())),
+                    CardPredicate::creature(),
+                    0,
+                    1.into(),
+                    vec![
+                        Effect::put_onto_battlefield(ObjectSelector::Selected, false),
+                        rest.clone(),
+                    ],
+                    vec![rest.clone()],
+                )]
+                .into(),
+            }],
+            text_box: "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAt the beginning of combat on your turn, look at the top five cards of your library. You may put a creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.".into(),
             ..Default::default()
         },
         ..Default::default()

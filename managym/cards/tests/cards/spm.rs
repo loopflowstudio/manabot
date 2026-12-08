@@ -6507,3 +6507,23 @@ fn spider_girl_flies_on_its_controllers_turn_and_vulture_always_flies() {
     assert!(s.game().characteristics(girl).keywords.has(Keyword::Flying));
     assert!(s.game().characteristics(vulture).keywords.has(Keyword::Flying));
 }
+
+/// Impostor Syndrome copies a nontoken creature when it connects; the token
+/// copy never triggers it again.
+#[test]
+fn impostor_syndrome_copies_a_connecting_nontoken_creature_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Impostor Syndrome", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Impostor Syndrome");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+}
