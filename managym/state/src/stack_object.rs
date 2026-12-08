@@ -430,7 +430,7 @@ impl ActivatedAbilityOnStack {
     /// ability has resolved this turn"); lent and granted programs have none.
     pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
         (self.inherited_from.is_none() && !self.program && self.acquired.is_none()).then(|| {
-            crate::ability::AbilityKey::printed(
+            crate::ability::AbilityKey::activated(
                 self.source_object,
                 self.source_definition_id,
                 self.ability_index,

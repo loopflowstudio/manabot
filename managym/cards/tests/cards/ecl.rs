@@ -1253,6 +1253,37 @@ fn soulbright_seeker_adds_nothing_on_the_fourth_resolution_and_uses_the_stack() 
     }
 }
 
+/// A counted activated ability projects its resolution count on its own
+/// channel, apart from the triggered-ability counts that share its index.
+#[test]
+fn soulbright_seeker_resolution_count_is_observed_on_permanent_and_stack() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRRR");
+    let observe = |s: &Scenario| Observation::for_player(s.game(), PlayerId(0));
+    for round in 1..=2 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let view = observe(&s);
+        let data = view
+            .agent_permanents
+            .iter()
+            .find(|permanent| !permanent.activation_resolutions.is_empty())
+            .expect("the seeker is on the battlefield");
+        assert_eq!(
+            data.activation_resolutions,
+            vec![(0, round)],
+            "round {round}"
+        );
+        assert!(data.ability_resolutions.is_empty());
+    }
+}
+
 /// Firdoch Core's base-P/T effect overwrites earlier setters, and pumps apply
 /// whatever order they started in.
 #[test]

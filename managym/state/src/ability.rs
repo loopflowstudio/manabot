@@ -6630,9 +6630,12 @@ pub enum AbilitySet {
     Printed(crate::card::CardDefId),
     /// CR 607.5: abilities acquired together through one Layer-6 effect.
     Acquired(GrantKey),
+    /// Printed activated abilities, indexed into `activated_abilities`
+    /// rather than the triggered `abilities` list the other sets index.
+    Activated(crate::card::CardDefId),
 }
 
-/// Per-turn identity of a triggered ability: source incarnation, set and slot.
+/// Per-turn identity of a triggered or activated ability: source incarnation, set and slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct AbilityKey {
     pub source: ObjectId,
@@ -6648,6 +6651,14 @@ impl AbilityKey {
             index,
         }
     }
+
+    pub fn activated(source: ObjectId, face: crate::card::CardDefId, index: usize) -> Self {
+        Self {
+            source,
+            set: AbilitySet::Activated(face),
+            index,
+        }
+    }
 }
 
 impl serde::Serialize for AbilityKey {
@@ -6657,6 +6668,9 @@ impl serde::Serialize for AbilityKey {
             // Preserve the printed tuple recorded on suspended once-per-turn offers.
             AbilitySet::Printed(face) => (source, face, self.index).serialize(serializer),
             AbilitySet::Acquired(grant) => (source, grant, self.index).serialize(serializer),
+            AbilitySet::Activated(face) => {
+                (source, face, self.index, "activated").serialize(serializer)
+            }
         }
     }
 }

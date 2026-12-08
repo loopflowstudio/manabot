@@ -228,7 +228,7 @@ impl<'a> ReferenceCensus<'a> {
     #[inline]
     fn mark_ability_set(&mut self, set: AbilitySet) {
         match set {
-            AbilitySet::Printed(_) => {}
+            AbilitySet::Printed(_) | AbilitySet::Activated(_) => {}
             AbilitySet::Acquired(key) => self.mark_opt_grant_key(Some(key)),
         }
     }

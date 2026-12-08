@@ -127,6 +127,7 @@ coverage!(PERMANENT, PermanentData {
     crewed_vehicles => Edge(EdgeKind::Answers),
     chosen_permanents => Edge(EdgeKind::Answers),
     ability_resolutions => Term(TextTerm::AbilityResolved),
+    activation_resolutions => Term(TextTerm::AbilityResolved),
     dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
     entered_this_turn => Term(TextTerm::EnteredThisTurn),
     attacked_this_turn => Term(TextTerm::AttackedThisTurn),

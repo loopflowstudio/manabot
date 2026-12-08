@@ -101,6 +101,8 @@ pub enum FactKind {
     /// A counter kind (id) its controller put on this permanent's current
     /// appearance this turn (CR 122.6); value: 1.
     CounterPutThisTurn = 24,
+    /// A counted activated ability (id: its index) and its resolutions this turn (value).
+    ActivationResolution = 25,
 }
 
 impl FactKind {
@@ -112,7 +114,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 23] = [
+    pub const ALL: [FactKind; 24] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -136,6 +138,7 @@ impl FactKind {
         FactKind::ChosenParity,
         FactKind::CombatDamageSource,
         FactKind::CounterPutThisTurn,
+        FactKind::ActivationResolution,
     ];
 }
 
@@ -1401,6 +1404,14 @@ fn facts<'a>(
             push(
                 object,
                 FactKind::AbilityResolution,
+                index as i32,
+                i64::from(count),
+            );
+        }
+        for &(index, count) in &permanent.activation_resolutions {
+            push(
+                object,
+                FactKind::ActivationResolution,
                 index as i32,
                 i64::from(count),
             );
