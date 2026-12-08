@@ -260,7 +260,11 @@ fn plague_of_vermin_bids_until_a_full_round_passes() {
         resolve_top(&mut s);
         for (turn, amount) in payments.iter().enumerate() {
             let bidder = s.action_space().player.unwrap().0;
-            assert_eq!(bidder, [0, 1][turn % 2], "bidding alternates from the caster");
+            assert_eq!(
+                bidder,
+                [0, 1][turn % 2],
+                "bidding alternates from the caster"
+            );
             assert_eq!(
                 s.battlefield_permanents_named(0, "Rat Token").len()
                     + s.battlefield_permanents_named(1, "Rat Token").len(),
@@ -301,7 +305,9 @@ fn plague_of_vermin_locked_bidder_pays_zero_and_forks_mid_bid() {
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     let offers = s.game().semantic_decision_frame().unwrap().offers;
     assert!(
-        offers.iter().all(|o| !o.label.starts_with("Pay") || o.label == "Pay 0 life"),
+        offers
+            .iter()
+            .all(|o| !o.label.starts_with("Pay") || o.label == "Pay 0 life"),
         "a locked life total offers no payment"
     );
     pay_life(&mut s, 0);
@@ -316,4 +322,37 @@ fn plague_of_vermin_locked_bidder_pays_zero_and_forks_mid_bid() {
         assert_eq!(branch.battlefield_permanents_named(1, "Rat Token").len(), 3);
         assert_eq!((branch.life(0), branch.life(1)), (20, 17));
     }
+}
+
+/// A bid may not exceed the bidder's life total (CR 119.4): at 3 life the
+/// largest offer is 3, and a bidder who already holds 1 less is offered less.
+#[test]
+fn plague_of_vermin_bid_is_capped_at_the_bidders_life_total() {
+    use crate::support::play::{cast, pay_life, resolve_top};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Plague of Vermin"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_set_life(PlayerId(0), 3);
+    cast(&mut s, "Plague of Vermin");
+    resolve_top(&mut s);
+    let largest = |s: &crate::support::game::Scenario| {
+        s.game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .filter_map(|o| {
+                o.label
+                    .strip_prefix("Pay ")?
+                    .strip_suffix(" life")?
+                    .parse::<u32>()
+                    .ok()
+            })
+            .max()
+    };
+    assert_eq!(largest(&s), Some(3), "capped at the caster's 3 life");
+    pay_life(&mut s, 2);
+    pay_life(&mut s, 0);
+    assert_eq!(largest(&s), Some(1), "only 1 life left to bid");
 }

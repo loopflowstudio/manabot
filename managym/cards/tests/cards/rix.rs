@@ -734,3 +734,96 @@ fn silverclad_ferocidons_makes_the_opponent_choose_a_sacrifice_when_dealt_damage
     assert_eq!(zone_of(&s, keep_c), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, mine_c), Some(ZoneType::Battlefield));
 }
+
+/// Drive combat until the opponent is asked to pick a sacrifice.
+fn silverclad_double_block(
+    blockers: [&str; 2],
+) -> (
+    crate::support::game::Scenario,
+    [managym::state::game_object::ObjectId; 3],
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&[
+        "Silverclad Ferocidons",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Sol Ring",
+    ]);
+    let dino = s.force_permanent_on_battlefield(0, "Silverclad Ferocidons");
+    clear_summoning_sickness(&mut s, dino);
+    let a = s.force_permanent_on_battlefield(1, blockers[0]);
+    let b = s.force_permanent_on_battlefield(1, blockers[1]);
+    let bystander = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let cards = [card_of(&s, a), card_of(&s, b), card_of(&s, bystander)];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, dino);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.declare_block();
+    for _ in 0..30 {
+        if !crate::support::inspect::offered_cards(&s).is_empty() {
+            break;
+        }
+        match s.action_space().kind {
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => s.step_action(0),
+        }
+    }
+    assert!(!crate::support::inspect::offered_cards(&s).is_empty());
+    (s, cards, dino)
+}
+
+/// Two blockers deal damage in one event: enrage triggers once, so the
+/// opponent sacrifices exactly one permanent.
+#[test]
+fn silverclad_ferocidons_double_block_damage_triggers_enrage_once() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{select_card, settle},
+    };
+    let (mut s, [_, _, bystander], dino) = silverclad_double_block(["Gray Ogre", "Gray Ogre"]);
+    assert!(
+        s.game().state.permanents[dino].is_some(),
+        "8/5 survives 4 damage"
+    );
+    assert!(!offered_cards(&s).is_empty());
+    select_card(&mut s, bystander);
+    settle(&mut s);
+    assert!(
+        crate::support::inspect::offered_cards(&s).is_empty(),
+        "one sacrifice only"
+    );
+}
+
+/// Lethal damage still triggers enrage; the dead dinosaur and the blockers it
+/// killed simultaneously are gone before the opponent picks a sacrifice.
+#[test]
+fn silverclad_ferocidons_killed_with_its_blockers_still_makes_the_opponent_sacrifice() {
+    use crate::support::{
+        inspect::{offered_cards, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, [wurm, ogre, bystander], dino) =
+        silverclad_double_block(["Craw Wurm", "Gray Ogre"]);
+    assert!(
+        s.game().state.permanents[dino].is_none(),
+        "9 damage kills the dinosaur"
+    );
+    let offered = offered_cards(&s);
+    for blocker in [wurm, ogre] {
+        if zone_of(&s, blocker) == Some(ZoneType::Graveyard) {
+            assert!(!offered.contains(&blocker), "a dead blocker is not offered");
+        }
+    }
+    assert!(offered.contains(&bystander));
+    select_card(&mut s, bystander);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bystander), Some(ZoneType::Graveyard));
+}

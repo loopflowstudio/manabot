@@ -179,7 +179,10 @@ fn waves_of_aggression_adds_a_combat_and_main_phase_after_the_main_phase() {
     let combats = seen.iter().filter(|k| **k == BeginningOfCombat).count();
     assert_eq!(combats, 2, "{seen:?}");
     let first_main_after_combat = seen.iter().position(|k| *k == PostcombatMain).unwrap();
-    assert!(seen[..first_main_after_combat].contains(&BeginningOfCombat), "{seen:?}");
+    assert!(
+        seen[..first_main_after_combat].contains(&BeginningOfCombat),
+        "{seen:?}"
+    );
     assert_eq!(
         seen.iter().filter(|k| **k == PostcombatMain).count(),
         2,
@@ -235,7 +238,10 @@ fn waves_of_aggression_retrace_card_returns_to_graveyard_and_can_be_cast_again()
     let second = move_to_hand(&mut s, "Forest");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert_ne!(second, forest);
-    assert!(can_cast(&s, waves), "the active player may retrace again at once");
+    assert!(
+        can_cast(&s, waves),
+        "the active player may retrace again at once"
+    );
 }
 
 #[test]
@@ -258,7 +264,10 @@ fn waves_of_aggression_retrace_follows_sorcery_timing() {
         s.pass_priority();
     }
     if s.current_step() == StepKind::BeginningOfCombat {
-        assert!(!can_cast(&s, waves), "a sorcery cannot be retraced in combat");
+        assert!(
+            !can_cast(&s, waves),
+            "a sorcery cannot be retraced in combat"
+        );
     }
 }
 
@@ -306,4 +315,41 @@ fn waves_of_aggression_untaps_creatures_that_attacked_in_any_combat_this_turn() 
     settle(&mut s);
     assert!(!tapped(&s, early), "any combat this turn counts");
     assert!(!tapped(&s, late));
+}
+
+#[test]
+fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pay_rest, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "High Fae Trickster"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+
+    let waves = move_to_hand(&mut s, "Waves of Aggression");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !matches!(
+            s.current_step(),
+            StepKind::Main | StepKind::PostcombatMain
+        ),
+        "cast outside a main phase"
+    );
+    cast_card(&mut s, waves);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre), "the attacker untaps");
+    let turn = &s.game().state.turn;
+    assert!(
+        turn.additional_combats.is_empty(),
+        "no phases are added outside a main phase"
+    );
 }

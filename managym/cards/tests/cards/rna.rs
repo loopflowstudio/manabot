@@ -473,3 +473,56 @@ fn rhythm_of_the_wild_riot_results_persist_after_riot_is_lost() {
         assert_eq!(keywords(&s, ogre).has(Keyword::Haste), !expect_counter);
     }
 }
+
+/// Riot reads the permanent as it enters (CR 702.136a): a Vehicle that is
+/// crewed into a creature afterward entered as a noncreature and missed it.
+#[test]
+fn rhythm_of_the_wild_riot_misses_a_vehicle_crewed_after_it_entered() {
+    use crate::support::{
+        inspect::{card_of, counters, keywords, permanent_named},
+        play::{activate, cast, select_card, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Rhythm of the Wild", "Cultivator's Caravan", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Cultivator's Caravan");
+    settle(&mut s);
+    let caravan = permanent_named(&s, "Cultivator's Caravan");
+    activate(&mut s, caravan, 1);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert!(crate::support::inspect::tapped(&s, giant), "crewed");
+    assert_eq!(counters(&s, caravan), 0);
+    assert!(!keywords(&s, caravan).has(Keyword::Haste));
+}
+
+/// A counterspell may target a creature spell that can't be countered; its
+/// other instructions still happen (CR 701.6b).
+#[test]
+fn rhythm_of_the_wild_protected_creature_spell_can_still_be_targeted_by_a_counterspell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, permanent_named, top_spell},
+        play::{cast, cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre", "School Daze"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+    cast(&mut s, "Gray Ogre");
+    let ogre_spell = top_spell(&s).object;
+    let daze = force_new_card_in_hand(&mut s, 0, "School Daze");
+    s.set_player_mana_pool(0, "3UU");
+    cast_card(&mut s, daze);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(ogre_spell)));
+    let cards = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1, "Fight Crime still draws");
+    permanent_named(&s, "Gray Ogre");
+}

@@ -488,3 +488,47 @@ fn sword_of_sinew_and_steel_destroys_a_planeswalker_and_an_artifact_on_connect()
     assert!(permanent_of(&s, ring_c).is_none(), "artifact destroyed");
     assert!(permanent_of(&s, sword_c).is_some());
 }
+
+/// Protection from black and red stops damage, enchanting/equipping, blocking
+/// and targeting only (CR 702.16b): a nontargeting black spell still shrinks
+/// the equipped creature, while a targeted red spell cannot choose it.
+#[test]
+fn sword_of_sinew_and_steel_protection_only_stops_targeting_by_its_colors() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_to_hand},
+        inspect::counters_of,
+        play::{activate, cast, cast_card, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Sword of Sinew and Steel",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Black Sun's Zenith",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Sinew and Steel");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+
+    s.set_player_mana_pool(0, "R");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(
+        !s.choose_target(Target::Permanent(ogre)),
+        "a red spell cannot target the equipped creature"
+    );
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "BB2");
+    cast(&mut s, "Black Sun's Zenith");
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}
