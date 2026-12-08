@@ -283,14 +283,14 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             game::{CastChoices, HybridAnnouncement},
             payment::{CostComponent, Help},
             proposed_event::{CounterProvenance, EventBinding, EventCause},
-            turn::Bending,
+            turn::{AdditionalCombat, Bending, PlayerTurnHistory},
         },
         state::{
             ability::{
                 Ability, AbilityOrigin, AbilityTarget, Actor, BoundController, Condition,
                 DamageKind, DamageRecipientFilter, DayNight, Effect, EffectValue, EffectiveTrigger,
-                KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
-                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, Whose,
+                HistoryTurn, KeywordAction, LibraryEnd, ObjectClause, ObjectSelector, PaymentCost,
+                StackAbilityKind, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, Whose,
             },
             binding::ZoneSelection,
             card::{
@@ -386,6 +386,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
         Battle,
     );
+    witnesses!(out, SourceQuality;
+        Everything,
+        Color(Color::Blue),
+        CardType(CardType::Creature),
+        ChosenColor,
+        Subtype("Wizard"),
+    );
+    for &quality in SourceQuality::ALL {
+        register_rules(out, &quality);
+    }
+    register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
+    register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
@@ -395,6 +407,54 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging,
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
+    witnesses!(out, TurnCount;
+        LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
+        CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
+        SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
+        NoncombatDamageTaken,
+    );
+    witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
+    register_rules(
+        out,
+        &AdditionalCombat {
+            attackers: Some(CardPredicate::creature()),
+        },
+    );
+    register_rules(
+        out,
+        &PlayerTurnHistory {
+            attacked: true,
+            permanents_sacrificed: 1,
+            land_entered: true,
+            cards_drawn: 1,
+            bent: 1,
+            life_lost: 1,
+            life_gains: 1,
+            mana_spent_casting: 1,
+            life_gained: 1,
+            creatures_died: 1,
+            permanents_left: 1,
+            nonland_permanents_left: 1,
+            warped_this_turn: true,
+            loyalty_abilities_activated: 1,
+            exhaust_abilities_activated: 1,
+            cards_discarded: 1,
+            cards_from_library_to_graveyard: 1,
+            scried: true,
+            surveilled: true,
+            searched_library: true,
+            noncombat_damage_taken: 1,
+            proliferated: true,
+            plus_one_counters_put_on_creatures: 1,
+            combat_damage_taken: 1,
+            equip_abilities_activated: 1,
+            max_attack_batch_power: 1,
+            combat_phases: 1,
+            end_steps: 1,
+            flipped_coin: true,
+        },
+    );
+
     witnesses!(out, EventCause; Effect, Cost, TurnAction);
     witnesses!(out, ManaExpiry; Step, EndOfCombat, EndOfTurn);
     witnesses!(out, DayNight; Day, Night);
