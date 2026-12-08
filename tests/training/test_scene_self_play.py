@@ -16,7 +16,6 @@ from unittest.mock import Mock, patch
 from etude.experiment import observe
 from etude.train.state import read_state
 import numpy as np
-from pydantic import ValidationError
 import pytest
 import torch
 from torch.nn.attention import SDPBackend, sdpa_kernel
@@ -36,6 +35,7 @@ from manabot.env.match import Match, Reward
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
+from manabot.policy.checkpoint import LEARNER_KIND, read_safetensors
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
@@ -68,6 +68,7 @@ import managym
 from managym._managym import _PackedScenes, _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
+from tests.fixtures.self_play import same_arrays
 from tests.fixtures.training_records import recording
 from tests.model.scene_reference import ProgramRanges
 from tests.training.test_tla_trophy_recipe import fixture_pools
@@ -81,22 +82,20 @@ BF16_KERNEL_VALUE_ATOL = 1e-2
 
 @pytest.mark.parametrize("card_frames", [False, True])
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
-def test_scene_publishes_and_resumes_without_learner_milestones(
+def test_scene_publishes_and_forks_from_learner_milestones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner", "model"}) | {
         "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
-        "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
+        "learning": DampedPolicyLearning(gradient="damped_policy", min_advantage=0),
         "transitions": 4,
         "checkpoint_every": 1,
     }
-    with pytest.raises(ValidationError, match="Scene has no fork reader"):
-        SelfPlay.model_validate(values | {"checkpoint_learner": True})
     settings = SelfPlay.model_validate(values)
     dumped = settings.model_dump()
-    assert dumped["checkpoint_learner"] is False
+    assert dumped["checkpoint_learner"] is True
     assert dumped["model"] is None
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
@@ -119,10 +118,32 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         assert isinstance(restored, ScenePolicy)
         assert restored.config.encoder == encoder
         assert isinstance(space, SceneSpace) and space.card_frames is card_frames
-        assert not list(policy.parent.glob("*-learner.safetensors"))
+        milestone = policy.with_name(f"{update:08d}-learner.safetensors")
+        arrays, header = read_safetensors(milestone)
+        policy_record = json.loads(header["policy"])
+        assert header["kind"] == LEARNER_KIND
+        assert {"model", "scene"}.isdisjoint(header)
+        assert json.loads(policy_record["policy_input"]) == "scene"
+        assert arrays["adam/step"].item() > 0
+        assert (
+            arrays["adam/step"].item()
+            == json.loads(policy_record["bc"])["counts"]["optimizer_updates"]
+        )
         saved = read_state(out / "state")
         assert saved is not None and saved.record.at["updates"] == update
         assert (saved.path / "learner.safetensors").is_file()
+
+    first = out / "policies/00000001-learner.safetensors"
+    fork_out = tmp_path / "fork"
+    monkeypatch.setenv("ETUDE_OUT", str(fork_out))
+    with record(run="scene-fork") as run:
+        self_play(settings.model_copy(update={"pretrained": first}), run, updates=1)
+    expected, parent_header = read_safetensors(first)
+    initial, fork_header = read_safetensors(
+        fork_out / "policies/00000000-learner.safetensors"
+    )
+    same_arrays(expected, initial)
+    assert fork_header["param_steps"] == parent_header["param_steps"]
 
 
 def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
