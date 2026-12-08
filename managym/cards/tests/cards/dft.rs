@@ -1920,3 +1920,235 @@ fn plow_through_lifelink_fights_gain_whole_power() {
         );
     }
 }
+
+mod mobility_witnesses {
+    //! Saddle and crew participation triggers, Pilot tokens, and the foundation cards' edge cases.
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, set_speed, until_end_of_turn,
+        },
+        inspect::{counters_of, permanent, tapped},
+        play::{
+            activate, choose, choose_mode, enter_and_settle, offers_ability, select_card, settle,
+        },
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            effect::Modification,
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    const CREW: usize = 1;
+
+    fn flies(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> bool {
+        s.game().characteristics(id).keywords.has(Keyword::Flying)
+    }
+
+    /// Saddling counts as the Pilot's participation (CR 702.171), but only in
+    /// its controller's main phase: crewing in combat grants nothing.
+    #[test]
+    fn canyon_vaulter_triggers_on_saddling_in_main_but_not_on_crewing_in_combat() {
+        let mut s = five_color_unfunded_setup(&["Alacrian Jaguar", "Canyon Vaulter"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let vaulter = s.force_permanent_on_battlefield(0, "Canyon Vaulter");
+        clear_summoning_sickness(&mut s, vaulter);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, jaguar, 0);
+        settle(&mut s);
+        assert!(tapped(&s, vaulter));
+        assert!(flies(&s, jaguar), "the saddled Mount gains flying");
+
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Canyon Vaulter"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let vaulter = s.force_permanent_on_battlefield(0, "Canyon Vaulter");
+        clear_summoning_sickness(&mut s, vaulter);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        activate(&mut s, blades, CREW);
+        settle(&mut s);
+        assert!(s.game().characteristics(blades).is_creature());
+        assert!(!flies(&s, blades), "crewing in combat is not a main phase");
+    }
+
+    /// Reckless Velocitaur likewise pumps a Mount it saddles in main phase.
+    #[test]
+    fn reckless_velocitaur_pumps_a_mount_it_saddles() {
+        let mut s = five_color_unfunded_setup(&["Alacrian Jaguar", "Reckless Velocitaur"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let velocitaur = s.force_permanent_on_battlefield(0, "Reckless Velocitaur");
+        clear_summoning_sickness(&mut s, velocitaur);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let before = s.game().characteristics(jaguar).power;
+        activate(&mut s, jaguar, 0);
+        settle(&mut s);
+        let view = s.game().characteristics(jaguar);
+        assert_eq!(view.power, before + 2);
+        assert!(view.keywords.has(Keyword::Trample));
+    }
+
+    /// The Pilot token is a 1/1 that crews as though its power were 2 greater:
+    /// it crews Crew 2 alone while its own power stays 1.
+    #[test]
+    fn pilot_token_crews_alone_without_gaining_power() {
+        let mut s = five_color_unfunded_setup(&["Valor's Flagship", "Rover Blades", "Forest"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let flagship = force_new_card_in_hand(&mut s, 0, "Valor's Flagship");
+        s.set_player_mana_pool(0, "5W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == flagship),
+        );
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        let pilot = s.battlefield_permanents_named(0, "Pilot Token")[0];
+        assert_eq!(s.game().characteristics(pilot).power, 1);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        assert!(offers_ability(&mut s, blades, CREW), "1 + 2 meets Crew 2");
+        activate(&mut s, blades, CREW);
+        settle(&mut s);
+        assert!(s.game().characteristics(blades).is_creature());
+        assert!(tapped(&s, pilot));
+    }
+
+    /// CR 704.5aa — losing every ability (Layer 6) removes "Start your engines!".
+    #[test]
+    fn losing_all_abilities_removes_start_your_engines() {
+        let mut s = five_color_setup(&["Gastal Thrillseeker"]);
+        let engine = s.force_permanent_on_battlefield(0, "Gastal Thrillseeker");
+        until_end_of_turn(&mut s, engine, Modification::LoseAllAbilities);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].speed, 0);
+        set_speed(&mut s, 0, 0);
+    }
+
+    /// Interface Ace only substitutes toughness while it has its ability.
+    #[test]
+    fn interface_ace_without_abilities_crews_with_power_only() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Interface Ace"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let ace = s.force_permanent_on_battlefield(0, "Interface Ace");
+        clear_summoning_sickness(&mut s, ace);
+        assert!(offers_ability(&mut s, blades, CREW));
+        until_end_of_turn(&mut s, ace, Modification::LoseAllAbilities);
+        assert!(
+            !offers_ability(&mut s, blades, CREW),
+            "0 power crews nothing"
+        );
+    }
+
+    /// Crewing Rover Blades while it is attached makes it a creature, so it
+    /// falls off the equipped creature (CR 704.5n) and stays a double-strike 2/2.
+    #[test]
+    fn rover_blades_crewed_while_equipped_detaches() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Llanowar Elves", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, blades, 0);
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, blades).attached_object(),
+            Some(s.game().state.permanents[elves].as_ref().unwrap().object)
+        );
+        activate(&mut s, blades, CREW);
+        let rider = crate::support::inspect::card_of(&s, ogre);
+        select_card(&mut s, rider);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert!(permanent(&s, blades).attached_object().is_none());
+        let view = s.game().characteristics(blades);
+        assert!(view.is_creature() && view.keywords.has(Keyword::DoubleStrike));
+        assert!(!s
+            .game()
+            .characteristics(elves)
+            .keywords
+            .has(Keyword::DoubleStrike));
+    }
+
+    /// Guidelight Matrix draws on entering and saddles at sorcery speed only,
+    /// without a crew or saddle participation trigger of its own.
+    #[test]
+    fn guidelight_matrix_draws_and_saddles_only_at_sorcery_speed() {
+        let mut s =
+            five_color_unfunded_setup(&["Guidelight Matrix", "Alacrian Jaguar", "Canyon Vaulter"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        let matrix = enter_and_settle(&mut s, "Guidelight Matrix");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        let matrix = crate::support::inspect::permanent_of(&s, matrix).unwrap();
+        clear_summoning_sickness(&mut s, matrix);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let vaulter = s.force_permanent_on_battlefield(0, "Canyon Vaulter");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2");
+        let mut combat = s.clone();
+        activate(&mut s, matrix, 0);
+        settle(&mut s);
+        assert!(
+            !flies(&s, jaguar),
+            "Matrix pays no saddle cost: no Vaulter trigger"
+        );
+        assert!(!tapped(&s, vaulter));
+        combat.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        combat.set_player_mana_pool(0, "2");
+        assert!(!offers_ability(&mut combat, matrix, 0));
+    }
+
+    /// Rangers' Refueler stays a creature past the turn it was animated.
+    #[test]
+    fn rangers_refueler_animation_persists_across_turns() {
+        let mut s = five_color_unfunded_setup(&["Rangers' Refueler"]);
+        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, refueler, 0);
+        settle(&mut s);
+        assert!(s.game().characteristics(refueler).is_creature());
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(s.game().characteristics(refueler).is_creature());
+        assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Discarding two cards at once is one batch: Magmakin Artillerist deals 2
+    /// and Marauding Mako gets two counters from a single trigger each.
+    #[test]
+    fn a_two_card_discard_is_one_batch_for_magmakin_and_mako() {
+        let mut s = five_color_unfunded_setup(&[
+            "Mind Twist",
+            "Magmakin Artillerist",
+            "Marauding Mako",
+            "Gray Ogre",
+        ]);
+        let artillerist = s.force_permanent_on_battlefield(0, "Magmakin Artillerist");
+        let mako = s.force_permanent_on_battlefield(0, "Marauding Mako");
+        crate::support::game::clear_hand(&mut s, 0);
+        let twist = force_new_card_in_hand(&mut s, 0, "Mind Twist");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let _ = (artillerist, twist);
+        s.set_player_mana_pool(0, "2B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::cast_card(&mut s, twist);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(counters_of(&s, mako, CounterKind::PlusOnePlusOne), 2);
+    }
+}
