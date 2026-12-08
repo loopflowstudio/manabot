@@ -213,6 +213,10 @@ class Learner[M: nn.Module]:
         # v11 policies opt into Inductor for CUDA training.
         if hasattr(self.agent, "_compile_forward"):
             self.agent._compile_forward = compile_forward and self.device.type == "cuda"
+        if hasattr(self.agent, "_compile_programs"):
+            self.agent._compile_programs = (
+                compile_forward and self.device.type == "cuda" and precision == "bf16"
+            )
         self.minibatch_rows = minibatch_rows
         self.precision: Precision = precision
         # The learning rule sets the rate before stepping; retain the initial
