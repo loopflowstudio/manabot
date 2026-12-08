@@ -368,3 +368,42 @@ def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> N
         with patch.dict("os.environ", {"MANABOT_TORCH_COMPILE": "0"}):
             off = load_with_precision(ref, "float32", device="cuda")
         assert off.execution.compiled is False
+
+
+def test_flush_persists_board_and_program_scene_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Scene keys carry no `mode`, so one exit flush refreshes board and program caches."""
+    from manabot.backends.torch.compile_cache import scene_cache_key
+    from manabot.backends.torch.scene_policy import ScenePolicy
+
+    compile_cache.reset_cache_state()
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE_REMOTE", "0")
+    policy = ScenePolicy(16, 2, depth=1)
+    device = torch.device("cpu")
+    keys = [
+        scene_cache_key(policy, device, body=body, grad_enabled=grad)
+        for body, grad in (
+            ("scene._score_board", False),
+            ("scene._encode_jagged_program_tokens", False),
+            ("scene._encode_jagged_program_tokens", True),
+        )
+    ]
+    assert len({key.digest for key in keys}) == 3
+    persisted: list[str] = []
+    with (
+        patch.object(compile_cache, "_remote_storage", return_value=None),
+        patch.object(compile_cache, "load_cache", return_value=0),
+        patch.object(
+            compile_cache,
+            "persist_cache",
+            side_effect=lambda key: persisted.append(key.digest) or True,
+        ),
+    ):
+        for key in keys:
+            compile_cache._ACTIVE_KEYS[key.digest] = (key, 0)
+        compile_cache.flush_compile_caches()
+    assert sorted(persisted) == sorted(key.digest for key in keys)
+    compile_cache.reset_cache_state()
