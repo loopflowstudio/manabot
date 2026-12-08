@@ -67,6 +67,13 @@ before scoring the held-out sets.
 | `open_mana` | 50.96% (50.11%–51.75%) | 49.79% (49.04%–50.58%) |
 | `doomed_sacrifice` | 50.00% (50.00%–50.00%) | 50.00% (50.00%–50.00%) |
 
+`doomed_sacrifice` changed no observed action across 3,768 training games.
+The candidate went 942–942 in both formats and matched the control's
+behavior probes. `own_end_step` and `sweeper_patience` each left the win–loss
+margin within two games per format (deal-level score standard deviation at
+most 0.012). These results bound the rules' value per game on these pools.
+Their effect in positions where they apply remains unmeasured.
+
 On TLA, delaying removal increased the share of spells cast on the
 opponent's turn from 3.2% to 6.6%, while scoring 48.62%. Wider attack
 search declared fewer offered attackers in both formats, down from
