@@ -317,7 +317,7 @@ It delivered `random-search-forge.json` with SHA-256
 `random-clean-control@60401` delivered both native-control receipts from
 `03e4921b19f1`. Across the clean matrices, Etude verified 22 artifact digests.
 Etude confirmed deletion of `rp-l40s-s6-a0181da1341f` at 07:34:57 UTC
-on December 8. The four earlier rentals settled at $4.9070 in total. The
-L40S bill covers $0.1215 through 07:00 UTC, with another $0.6351 estimated
-through deletion. Etude reports approximately $5.64 committed against the
-$15 cap while the final hourly charge is pending.
+on December 8 and recorded a settled L40S charge of $0.8416. The five
+rentals billed $5.7486 in total, including the original pilot and the TLA
+trophy and random-pool recoveries. Etude attributed $5.73 to the experiment's
+$15 cap.
