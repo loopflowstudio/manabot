@@ -3030,3 +3030,35 @@ fn flash_thompson_both_modes_tap_and_untap() {
     assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
     assert!(!s.game().state.permanents[wurm].as_ref().unwrap().tapped);
 }
+
+/// Amazing Acrobatics' "choose one or both" counters a spell and taps a creature in one cast.
+#[test]
+fn amazing_acrobatics_both_modes_counter_and_tap() {
+    use crate::support::{
+        game::{force_lands, force_new_card_in_hand},
+        play::{cast_card, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_unfunded_setup(&["Amazing Acrobatics", "Gray Ogre", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let acro = force_new_card_in_hand(&mut s, 1, "Amazing Acrobatics");
+    force_lands(&mut s, 0, "Mountain", 3);
+    force_lands(&mut s, 1, "Island", 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    spend_colorless(&mut s);
+    let spell = crate::support::inspect::stack_spell_card(&s, "Gray Ogre");
+    s.pass_priority();
+    cast_card(&mut s, acro);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[wurm].as_ref().unwrap().tapped);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
