@@ -1075,7 +1075,7 @@ mod spell_pierce {
     use crate::support::{
         game::five_color_unfunded_setup,
         inspect::{stack_spell_card, zone_of},
-        play::{cast, cast_card, settle, spend_colorless, target_opponent},
+        play::{cast, settle, spend_colorless, target_opponent},
     };
     use managym::{
         agent::action::{ActionSpaceKind, ActionType},
