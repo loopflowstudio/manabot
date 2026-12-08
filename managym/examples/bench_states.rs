@@ -3563,6 +3563,18 @@ mod tests {
     use managym::state::card::Keyword;
 
     #[test]
+    fn bargain_delve_playouts_fund_mana_before_exiling_the_sacrifice() {
+        let recipe = recipe("bargain-delve-crowded", 10);
+        let (_, mut target) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "target")
+            .unwrap();
+        let choices = actions(&mut target).len();
+        let scores = target.flat_mc_scores(4, 1, 23, 4).unwrap();
+        assert_eq!(scores.simulations, (4 * choices) as u64);
+    }
+
+    #[test]
     fn benchmark_state_names_are_unique() {
         let mut names = std::collections::BTreeSet::new();
         for (name, _, _) in states() {
