@@ -312,6 +312,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
             depth=scene.depth,
             encoder=scene.encoder,
             card_frames=scene.card_frames,
+            program_depth=scene.program_depth,
         )
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
