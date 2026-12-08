@@ -6912,3 +6912,166 @@ fn morbius_graveyard_ability_takes_one_of_the_top_three() {
     let lib = library(&s, 0);
     assert!(lib[..2].contains(&now(&s, top[0])) && lib[..2].contains(&now(&s, top[2])));
 }
+
+/// Shriek's first-main-phase trigger lets its controller discard a card to
+/// stop a creature from blocking.
+#[test]
+fn shriek_treblemaker_discards_to_stop_a_blocker() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{choose, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{card::Restriction, effect::Modification, game_object::Target};
+    for discard in [true, false] {
+        let mut s = five_color_setup(&["Shriek, Treblemaker", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Shriek, Treblemaker");
+        let blocker = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        crate::support::play::resolve_top(&mut s);
+        if discard {
+            select_card(&mut s, fodder);
+            assert!(s.choose_target(Target::Permanent(blocker)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        let restricted = s
+            .game()
+            .effects_on(blocker)
+            .any(|e| matches!(e.modification, Modification::Restriction(Restriction::CantBlock)));
+        assert_eq!(restricted, discard);
+        assert_eq!(
+            zone_of(&s, fodder),
+            Some(if discard { ZoneType::Graveyard } else { ZoneType::Hand })
+        );
+    }
+}
+
+/// Sonic Blast pings the dying creature's controller for 1; a creature of
+/// its own controller dying does not trigger it.
+#[test]
+fn shriek_treblemaker_pings_the_controller_of_a_dying_opposing_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&["Shriek, Treblemaker", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Shriek, Treblemaker");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, mine);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 19);
+}
+
+/// Living Brain animates a non-Equipment artifact as a 3/3 and untaps it.
+#[test]
+fn living_brain_animates_and_untaps_an_artifact() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Living Brain, Mechanical Marvel", "Ravenous Amulet", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Living Brain, Mechanical Marvel");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rock = s.force_permanent_on_battlefield(0, "Ravenous Amulet");
+    s.game_mut().state.permanents[rock].as_mut().unwrap().tapped = true;
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    let targets = crate::support::inspect::offered_targets(&s);
+    assert!(
+        !targets.contains(&Target::Permanent(ogre)),
+        "a creature that is not an artifact is not a target"
+    );
+    assert!(s.choose_target(Target::Permanent(rock)));
+    settle(&mut s);
+    let c = s.game().characteristics(rock);
+    assert!(c.types.is_creature() && c.types.is_artifact());
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert!(!crate::support::inspect::tapped(&s, rock));
+}
+
+/// Iron Spider adds a counter to each artifact creature and Vehicle, then
+/// spends two counters from among artifacts to draw.
+#[test]
+fn iron_spider_spreads_counters_and_cashes_them_in() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    use crate::support::inspect::counters_of;
+    let mut s = five_color_setup(&["Iron Spider, Stark Upgrade", "Gray Ogre", "Ravenous Amulet"]);
+    let spider = s.force_permanent_on_battlefield(0, "Iron Spider, Stark Upgrade");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, spider);
+    activate(&mut s, spider, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0, "not an artifact");
+    crate::support::game::set_counters(&mut s, spider, CounterKind::PlusOnePlusOne, 2);
+    let before = hand(&s, 0).len();
+    activate(&mut s, spider, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Sandman is as big as your land count, and from the graveyard brings itself
+/// and a land back tapped.
+#[test]
+fn sandman_scales_with_lands_and_returns_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_lands, plant_in_graveyard},
+        inspect::{permanent_of, tapped},
+        play::{activate_card, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sandman, Shifting Scoundrel", "Forest"]);
+    force_lands(&mut s, 0, "Forest", 3);
+    let sandman = s.force_permanent_on_battlefield(0, "Sandman, Shifting Scoundrel");
+    let c = s.game().characteristics(sandman);
+    assert_eq!((c.power, c.toughness), (3, 3));
+
+    let mut s = five_color_setup(&["Sandman, Shifting Scoundrel", "Forest"]);
+    let card = plant_in_graveyard(&mut s, 0, "Sandman, Shifting Scoundrel");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.set_player_mana_pool(0, "3GG");
+    activate_card(&mut s, card, 0);
+    assert!(s.choose_target(Target::GraveyardCard(land)));
+    settle(&mut s);
+    for object in [card, land] {
+        let id = permanent_of(&s, object).expect("returned");
+        assert!(tapped(&s, id), "enters tapped");
+    }
+}
+
+/// Kraven's Last Hunt mills five, then hits a creature for the greatest power
+/// among creature cards in the graveyard.
+#[test]
+fn kravens_last_hunt_chapter_one_damages_by_greatest_graveyard_power() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::permanent,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre", "Llanowar Elves", "Craw Wurm"]);
+    let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    pin_top(&mut s, &["Gray Ogre", "Llanowar Elves", "Llanowar Elves", "Llanowar Elves", "Llanowar Elves"]);
+    cast(&mut s, "Kraven's Last Hunt");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, victim).damage, 2, "Gray Ogre is the biggest milled creature");
+}

@@ -152,6 +152,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rhino_barreling_brute(),
         green_goblin_revenant(),
         morbius_the_living_vampire(),
+        shriek_treblemaker(),
+        living_brain_mechanical_marvel(),
+        iron_spider_stark_upgrade(),
+        sandman_shifting_scoundrel(),
+        kravens_last_hunt(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4002,6 +4007,237 @@ fn morbius_the_living_vampire() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn shriek_treblemaker() -> CardDefinition {
+    named_creature(
+        "spm.shriek_treblemaker",
+        "01f1900e-b10f-47dd-8b3d-6913fa661186",
+        "Shriek, Treblemaker",
+        "{2}{B/R}",
+        true,
+        &["Mutant", "Villain"],
+        (2, 3),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::may_discard(
+                        1,
+                        vec![Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::until_end_of_turn(
+                                ObjectSelector::Target(TargetSpec::creature()),
+                                Modification::Restriction(Restriction::CantBlock),
+                            )]
+                            .into(),
+                        }],
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        Actor::Opponent,
+                        CardPredicate::creature(),
+                        false,
+                    )),
+                    intervening_if: None,
+                    program: vec![Effect::DealDamageToPlayer {
+                        by: None,
+                        player: PlayerSelector::TriggeringController,
+                        amount: 1.into(),
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: "At the beginning of your first main phase, you may discard a card. When you do, target creature can't block this turn.\nSonic Blast — Whenever a creature an opponent controls dies, Shriek deals 1 damage to that player.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn living_brain_mechanical_marvel() -> CardDefinition {
+    let target = TargetSpec::permanent_you_control(CardPredicate {
+        card_type: Some(CardType::Artifact),
+        none_of: vec![CardPredicate::subtype("Equipment")],
+        ..CardPredicate::default()
+    });
+    let mut card = named_creature(
+        "spm.living_brain_mechanical_marvel",
+        "26833b64-2e6d-4977-9a6e-6fe73c54d671",
+        "Living Brain, Mechanical Marvel",
+        "{4}",
+        true,
+        &["Robot", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![one_target(target, |target| {
+                    vec![
+                        Effect::until_end_of_turn(target.clone(), Modification::BecomeCreature),
+                        Effect::until_end_of_turn(
+                            target.clone(),
+                            Modification::base_pt(Some(3), Some(3)),
+                        ),
+                        Effect::untap(target),
+                    ]
+                })]
+                .into(),
+            }],
+            text_box: "At the beginning of combat on your turn, target non-Equipment artifact you control becomes an artifact creature with base power and toughness 3/3 until end of turn. Untap it.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn iron_spider_stark_upgrade() -> CardDefinition {
+    let artifact_creature = CardPredicate {
+        card_type: Some(CardType::Creature),
+        card_types_any: vec![CardType::Artifact],
+        ..CardPredicate::default()
+    };
+    let mut card = named_creature(
+        "spm.iron_spider_stark_upgrade",
+        "8da5f34e-7f40-406a-88d2-bb1e3ed25200",
+        "Iron Spider, Stark Upgrade",
+        "{3}",
+        true,
+        &["Spider", "Hero"],
+        (2, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::each_you_control(CardPredicate {
+                            any_of: vec![artifact_creature, CardPredicate::subtype("Vehicle")],
+                            ..CardPredicate::default()
+                        }),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::RemoveCounters {
+                        from: ObjectSelector::each_you_control(CardPredicate::card_type(
+                            CardType::Artifact,
+                        )),
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        count: 2,
+                    }],
+                    effects: vec![Effect::draw_cards(1.into())],
+                    ..Default::default()
+                },
+            ],
+            text_box: "Vigilance\n{T}: Put a +1/+1 counter on each artifact creature and/or Vehicle you control.\n{2}, Remove two +1/+1 counters from among artifacts you control: Draw a card.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn sandman_shifting_scoundrel() -> CardDefinition {
+    let lands = || ObjectSelector::each_you_control(CardPredicate::land()).count();
+    CardDefinition {
+        key: "spm.sandman_shifting_scoundrel",
+        scryfall_id: "609ac18c-ec58-4fa7-bbee-3912a69d0ec6",
+        printed: PrintedCharacteristics {
+            name: "Sandman, Shifting Scoundrel".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Sand".into(), "Elemental".into(), "Villain".into()],
+            statics: vec![
+                StaticAbility::cda(vec![Modification::SetBasePt {
+                    power: Some(lands()),
+                    toughness: Some(lands()),
+                }]),
+                StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(
+                    CardPredicate {
+                        max_power: Some(2),
+                        ..CardPredicate::default()
+                    },
+                )),
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{G}{G}"),
+                effects: vec![one_target(
+                    TargetSpec::graveyard_card_you_own(CardPredicate::land()),
+                    |land| {
+                        vec![
+                            Effect::put_onto_battlefield(ObjectSelector::This, true),
+                            Effect::put_onto_battlefield(land, true),
+                        ]
+                    },
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sandman's power and toughness are each equal to the number of lands you control.\nSandman can't be blocked by creatures with power 2 or less.\n{3}{G}{G}: Return this card and target land card from your graveyard to the battlefield tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kravens_last_hunt() -> CardDefinition {
+    CardDefinition {
+        key: "spm.kravens_last_hunt",
+        scryfall_id: "d0c18ffe-a2b9-40df-a6b4-a9381e6dc467",
+        printed: PrintedCharacteristics {
+            name: "Kraven's Last Hunt".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![
+                        Effect::MillCards {
+                            count: 5.into(),
+                            target: None,
+                            player: None,
+                        },
+                        Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::deal_damage(
+                                ObjectSelector::graveyard(Actor::You, CardPredicate::creature())
+                                    .property(ObjectProperty::Power, Aggregate::Max)
+                                    .non_negative(),
+                                ObjectSelector::Target(TargetSpec::creature()),
+                            )]
+                            .into(),
+                        },
+                    ],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![one_target(TargetSpec::creature_you_control(), |target| {
+                        vec![Effect::until_end_of_turn(target, Modification::pump(2, 2))]
+                    })],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![one_target(
+                        TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+                        |card| vec![Effect::return_to_hand(card)],
+                    )],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Mill five cards. When you do, this Saga deals damage equal to the greatest power among creature cards in your graveyard to target creature.\nII — Target creature you control gets +2/+2 until end of turn.\nIII — Return target creature card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn spell(
