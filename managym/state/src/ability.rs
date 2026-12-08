@@ -3097,6 +3097,12 @@ pub enum Effect {
         /// otherwise it simply enters. Independent of `tapped`.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         attacking: bool,
+        /// With `attacking`, the entrant attacks this player in particular
+        /// ("tapped and attacking that player", CR 508.4): it never chooses
+        /// a planeswalker or battle, and enters not attacking when that
+        /// player is not a defending player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        attacking_player: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -5881,6 +5887,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -5931,6 +5938,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -5970,6 +5978,7 @@ impl Effect {
                 with_counter: with_counter.map(Into::into),
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
             },
         ]
@@ -5993,6 +6002,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             linked: None,
+            attacking_player: None,
             attach_to: None,
             library_end: None,
         }
@@ -6047,6 +6057,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -6080,6 +6091,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: Some(linked),
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -6100,6 +6112,7 @@ impl Effect {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: Some(LinkedExile::WithSource),
+                attacking_player: None,
                 attach_to: None,
             },
             Effect::MayLookAtWhileExiled {

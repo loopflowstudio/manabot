@@ -1076,6 +1076,10 @@ pub(crate) enum EventBinding {
         /// Battlefield arrivals enter attacking (CR 508.4).
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         attacking: bool,
+        /// The one player the arrivals attack (CR 508.4): no planeswalker
+        /// or battle of theirs is offered.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attacking_player: Option<PlayerId>,
     },
     ThisWay,
     Surveil,
@@ -2368,6 +2372,12 @@ impl Game {
         binding: &EventBinding,
         entering: &ProspectiveEntry<'_>,
     ) -> Option<(PlayerId, Vec<super::combat::AttackTarget>)> {
+        let only = match binding {
+            EventBinding::Moved {
+                attacking_player, ..
+            } => *attacking_player,
+            _ => None,
+        };
         if !matches!(
             binding,
             EventBinding::Created { attacking: true }
@@ -2389,7 +2399,13 @@ impl Game {
         if player != self.active_player() {
             return None;
         }
-        Some((player, self.attack_targets(player).collect()))
+        // CR 508.4: an effect naming the player attacks that player and
+        // never a planeswalker or battle; if they are not defending, the
+        // entrant is simply not attacking.
+        let defenders = self.attack_targets(player).filter(|target| {
+            only.is_none_or(|only| *target == super::combat::AttackTarget::Player(only))
+        });
+        Some((player, defenders.collect()))
     }
 
     /// CR 303.4f–g: an Aura put onto the battlefield without a specified

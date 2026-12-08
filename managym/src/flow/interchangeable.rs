@@ -1610,6 +1610,7 @@ impl<'a> ReferenceCensus<'a> {
                 library_end: _,
                 reveal: _,
                 attacking: _,
+                attacking_player: _,
             } => {
                 if let Some((linked_source, _)) = linked {
                     self.mark_linked_ability_source(*linked_source);

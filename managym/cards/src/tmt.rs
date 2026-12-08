@@ -2,10 +2,10 @@
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd, LinkedExile, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
-        Whose,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd,
+        LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -47,6 +47,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         karai_future_of_the_foot(),
         donatello_gadget_master(),
         michelangelo_improviser(),
+        shark_shredder_killer_clone(),
         dark_leo_and_shredder(),
         foot_mystic(),
         insectoid_exterminator(),
@@ -781,6 +782,44 @@ fn michelangelo_improviser() -> CardDefinition {
                 random: false,
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
                 if_declined: Vec::new(),
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn shark_shredder_killer_clone() -> CardDefinition {
+    sneak_creature(
+        "tmt.shark_shredder_killer_clone",
+        "8f946b3d-7d2a-4210-a909-d16078757e3b",
+        "Shark Shredder, Killer Clone",
+        "{2}{B}{B}",
+        "{3}{B}{B}",
+        "It",
+        &["Shark", "Octopus", "Ninja"],
+        (4, 4),
+        "First strike\nWhenever Shark Shredder deals combat damage to a player, put up to one target creature card from that player's graveyard onto the battlefield under your control. It enters tapped and attacking that player.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            abilities: vec![combat_damage_to_player(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(
+                    1,
+                    TargetSpec::graveyard_card_opponent_owns(CardPredicate::creature()),
+                ),
+                effects: vec![{
+                    let mut enter =
+                        Effect::put_onto_battlefield(ObjectSelector::ClauseTarget(0), true);
+                    if let Effect::Move {
+                        attacking,
+                        attacking_player,
+                        ..
+                    } = &mut enter
+                    {
+                        *attacking = true;
+                        *attacking_player = Some(PlayerSelector::TriggeringPlayer);
+                    }
+                    enter
+                }],
             }])],
             ..Default::default()
         },

@@ -2755,6 +2755,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         },
                         // A state trigger (CR 603.8) the returned creature
@@ -3153,6 +3154,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }]
                 .into(),
@@ -5886,6 +5888,7 @@ fn radiant_grace() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: Some(AttachHost::Player(PlayerSelector::Target(Box::new(
                         TargetSpec::opponent(),
                     )))),
@@ -7803,6 +7806,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                         library_end: None,
                         unrevealed: false,
                         face_down: false,
+                        attacking_player: None,
                         attach_to: None,
                     }]
                     .into(),
@@ -8292,6 +8296,7 @@ fn biolume_egg() -> CardDefinition {
         with_counter: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     };
     CardDefinition {

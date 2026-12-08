@@ -699,6 +699,7 @@ fn eagles_rescue() -> CardDefinition {
                     under: None,
                     with_counter: None,
                     linked: None,
+                    attacking_player: None,
                     attach_to: Some(AttachHost::Permanent(Box::new(ObjectSelector::Target(
                         small,
                     )))),
@@ -870,6 +871,7 @@ fn laketown_mariners() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 },
             ],
@@ -1354,6 +1356,7 @@ fn supper_for_spiders() -> CardDefinition {
                 Modification::GrantActivated(Box::new(food)),
             ],
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }],
     )
@@ -1405,6 +1408,7 @@ fn tom_bert_and_william() -> CardDefinition {
                         subtypes: vec![],
                     }],
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }]
                 .into(),
@@ -1549,6 +1553,7 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
             },
             Effect::GrantPlay {

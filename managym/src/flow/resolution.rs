@@ -2377,6 +2377,7 @@ impl Game {
                         library_end: None,
                         reveal: false,
                         attacking: false,
+                        attacking_player: None,
                     }
                 } else {
                     EventBinding::OwnSacrifices
@@ -2393,6 +2394,7 @@ impl Game {
                 tapped,
                 transformed,
                 attacking,
+                attacking_player,
                 under,
                 with_counter,
                 entry_modifications,
@@ -2517,19 +2519,26 @@ impl Game {
                 }
                 let order =
                     library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Moved {
-                        linked: linked.and_then(|linked| {
-                            self.linked_ability_source(frame)
-                                .map(|source| (source, linked == LinkedExile::UntilSourceLeaves))
-                        }),
-                        shuffle: *to == ZoneType::Library && library_end.is_none(),
-                        library_end: *library_end,
-                        reveal: *to == ZoneType::Hand && !unrevealed,
-                        attacking: *attacking && *to == ZoneType::Battlefield,
-                    },
-                    events,
-                ));
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Moved {
+                            linked: linked.and_then(|linked| {
+                                self.linked_ability_source(frame).map(|source| {
+                                    (source, linked == LinkedExile::UntilSourceLeaves)
+                                })
+                            }),
+                            shuffle: *to == ZoneType::Library && library_end.is_none(),
+                            library_end: *library_end,
+                            reveal: *to == ZoneType::Hand && !unrevealed,
+                            attacking: *attacking && *to == ZoneType::Battlefield,
+                            attacking_player: attacking_player
+                                .as_ref()
+                                .filter(|_| *attacking && *to == ZoneType::Battlefield)
+                                .and_then(|selector| self.selected_player(selector, frame)),
+                        },
+                        events,
+                    ),
+                );
                 order
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
@@ -3202,6 +3211,7 @@ impl Game {
                         library_end: None,
                         reveal: false,
                         attacking: false,
+                        attacking_player: None,
                     },
                     events,
                 ));
@@ -4778,6 +4788,7 @@ impl Game {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         }]),
                         frequency: DelayedFrequency::Once,

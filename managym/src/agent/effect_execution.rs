@@ -155,6 +155,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "batch",
     "bind moved",
     "bind moved attacking",
+    "bind moved attacking player",
     "bind result",
     "caller frame",
     "captured activation",
@@ -1526,10 +1527,14 @@ impl<'a> Projection<'a> {
                 library_end,
                 reveal,
                 attacking,
+                attacking_player,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
                 if *attacking {
                     self.field("bind moved attacking", attacking);
+                }
+                if let Some(player) = attacking_player {
+                    self.field("bind moved attacking player", player);
                 }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);

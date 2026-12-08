@@ -3248,6 +3248,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         };
         assert!(

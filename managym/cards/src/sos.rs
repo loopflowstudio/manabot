@@ -570,6 +570,7 @@ fn all_aboard() -> PrintedCharacteristics {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
                 library_end: None,
             },

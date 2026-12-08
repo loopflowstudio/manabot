@@ -3611,6 +3611,7 @@ fn gallia_tragic_host() -> CardDefinition {
                     under: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -6125,6 +6126,7 @@ fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDef
             under: None,
             with_counter: Some(CounterKind::Finality.into()),
             linked: None,
+            attacking_player: None,
             attach_to: None,
             library_end: None,
             face_down: false,

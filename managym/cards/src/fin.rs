@@ -6172,6 +6172,7 @@ fn garland_knight_of_cornelia() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -9216,6 +9217,7 @@ fn evil_reawakened() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }],
@@ -9940,6 +9942,7 @@ fn the_darkness_crystal() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -10866,6 +10869,7 @@ fn return_with_finality(what: ObjectSelector, tapped: bool) -> Effect {
         under: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     }
 }

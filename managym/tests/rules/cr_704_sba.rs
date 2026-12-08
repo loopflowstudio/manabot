@@ -514,6 +514,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,

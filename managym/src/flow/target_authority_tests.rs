@@ -1713,6 +1713,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }],
         2,

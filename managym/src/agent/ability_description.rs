@@ -1682,6 +1682,7 @@ fn bounded_return_description(
         library_end: None,
         unrevealed: false,
         face_down: false,
+        attacking_player: None,
         attach_to: None,
     }] = effects
     else {
@@ -2041,7 +2042,7 @@ fn move_description(
     to: ZoneType,
     tapped: bool,
     transformed: bool,
-    attacking: bool,
+    attacking: Option<Option<&PlayerSelector>>,
     under: Option<&PlayerSelector>,
     with_counter: Option<&EntryCounters>,
     linked: Option<LinkedExile>,
@@ -2064,12 +2065,15 @@ fn move_description(
             if transformed {
                 text.push_str(" transformed");
             }
-            if attacking {
+            if let Some(attacked) = attacking {
                 text.push_str(if tapped {
                     " and attacking"
                 } else {
                     " attacking"
                 });
+                if let Some(player) = attacked {
+                    text.push_str(&format!(" {}", player_description(triggering, player)));
+                }
             }
             if let Some(entry) = with_counter {
                 let kind = counter_description(entry.kind);
@@ -2906,11 +2910,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, under, with_counter, entry_modifications, linked, library_end, unrevealed, face_down: _, attach_to } => {
+        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counter, entry_modifications, linked, library_end, unrevealed, face_down: _, attach_to } => {
             if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
-                let mut text = move_description(triggering, what, *to, *tapped, *transformed, *attacking, under.as_ref(), with_counter.as_ref(), *linked);
+                let mut text = move_description(triggering, what, *to, *tapped, *transformed, attacking.then_some(attacking_player.as_ref()), under.as_ref(), with_counter.as_ref(), *linked);
                 match attach_to {
                     Some(AttachHost::Player(player)) => text.push_str(&format!(" attached to {}", player_description(triggering, player))),
                     Some(AttachHost::Permanent(host)) => text.push_str(&format!(" attached to {}", selector_description(triggering, host))),
@@ -4362,6 +4366,7 @@ mod tests {
                     entry_modifications: Vec::new(),
                     linked: None,
                     library_end: None,
+                    attacking_player: None,
                     attach_to: None,
                 },
             ]),

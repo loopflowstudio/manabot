@@ -1379,8 +1379,6 @@ fn squirrelanoids_utrom_scientists_splinters_technique_and_west_wind_avatar() {
     let spell = force_new_card_in_hand(&mut s, 0, "Splinter's Technique");
     s.set_player_mana_pool(0, "3B");
     s.game_mut().scenario_refresh_priority().unwrap();
-    s.set_player_mana_pool(0, "4G");
-    s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spell);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -1792,9 +1790,17 @@ fn leonardo_cutting_edge_counts_one_event_for_an_equal_to_life_gain() {
 /// the other 3 stays; the unchosen cards go to the bottom.
 #[test]
 fn michelangelos_technique_budgets_total_mana_value() {
-    let mut s = five_color_setup(&["Michelangelo's Technique", "Gray Ogre", "Hill Giant", "Serra Angel"]);
+    let mut s = five_color_setup(&[
+        "Michelangelo's Technique",
+        "Gray Ogre",
+        "Hill Giant",
+        "Serra Angel",
+    ]);
     let spell = force_new_card_in_hand(&mut s, 0, "Michelangelo's Technique");
-    let top = pin_top(&mut s, &["Serra Angel", "Gray Ogre", "Hill Giant", "Gray Ogre"]);
+    let top = pin_top(
+        &mut s,
+        &["Serra Angel", "Gray Ogre", "Hill Giant", "Gray Ogre"],
+    );
     let (angel, ogre, giant, ogre2) = (top[0], top[1], top[2], top[3]);
     s.set_player_mana_pool(0, "4G");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -1802,12 +1808,18 @@ fn michelangelos_technique_budgets_total_mana_value() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = |s: &crate::support::game::Scenario| crate::support::inspect::offered_cards(s);
     assert!(offered(&s).contains(&angel), "a 5-drop fits in 6 alone");
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
     let after = offered(&s);
     assert!(!after.contains(&angel), "the 5-drop no longer fits");
     assert!(!after.contains(&giant), "3 + 4 is over the total");
     assert!(after.contains(&ogre2), "a second 3-drop still fits");
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre2));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre2),
+    );
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Battlefield));
@@ -1819,7 +1831,12 @@ fn michelangelos_technique_budgets_total_mana_value() {
 /// land is still offered, and a land put this way is not a land play.
 #[test]
 fn michelangelo_improviser_puts_one_creature_and_one_land_from_hand() {
-    let mut s = five_color_setup(&["Michelangelo, Improviser", "Gray Ogre", "Hill Giant", "Mountain"]);
+    let mut s = five_color_setup(&[
+        "Michelangelo, Improviser",
+        "Gray Ogre",
+        "Hill Giant",
+        "Mountain",
+    ]);
     let mike = s.force_permanent_on_battlefield(0, "Michelangelo, Improviser");
     clear_summoning_sickness(&mut s, mike);
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -1831,13 +1848,77 @@ fn michelangelo_improviser_puts_one_creature_and_one_land_from_hand() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = crate::support::inspect::offered_cards(&s);
     assert!(offered.contains(&ogre) && offered.contains(&ogre2) && offered.contains(&land));
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+    );
     let after = crate::support::inspect::offered_cards(&s);
     assert!(!after.contains(&ogre2), "a second creature has no slot");
     assert!(after.contains(&land), "the land slot is still open");
-    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == land));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Hand));
+}
+
+/// Shark Shredder's reanimated creature enters tapped and attacking the player
+/// it damaged; an opposing planeswalker is never offered as its defender
+/// (CR 508.4, XMage `EnterAttackingThatPlayerTest`).
+#[test]
+fn shark_shredder_reanimates_attacking_that_player_not_their_planeswalker() {
+    let mut s = five_color_setup(&[
+        "Shark Shredder, Killer Clone",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+    ]);
+    let shark = s.force_permanent_on_battlefield(0, "Shark Shredder, Killer Clone");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let ogre = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, shark);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(managym::flow::combat::AttackTarget::Player(_)), .. } if *permanent == shark),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    for _ in 0..20 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let offers: Vec<_> = offered_targets(&s);
+            assert!(
+                !offers.contains(&Target::Permanent(walker)),
+                "no planeswalker defender is offered"
+            );
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        }
+        if crate::support::inspect::permanent_of(&s, ogre).is_some() {
+            break;
+        }
+        s.step_action(0);
+    }
+    let returned = crate::support::inspect::permanent_of(&s, ogre).expect("Ogre returned");
+    let entered = s.game().state.permanents[returned].as_ref().unwrap();
+    assert!(entered.tapped && entered.attacking);
+    assert_eq!(entered.controller, PlayerId(0));
+    let target = s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .attack_targets
+        .iter()
+        .find(|(a, _)| *a == returned)
+        .and_then(|(_, t)| *t);
+    assert_eq!(
+        target,
+        Some(managym::flow::combat::AttackTarget::Player(PlayerId(1)))
+    );
 }
