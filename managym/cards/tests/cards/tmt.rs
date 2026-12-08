@@ -4499,7 +4499,8 @@ fn class_levels_use_the_stack_and_track_each_permanent() {
     let mut s = five_color_setup(&["Cool but Rude"]);
     let first = s.force_permanent_on_battlefield(0, "Cool but Rude");
     let second = s.force_permanent_on_battlefield(0, "Cool but Rude");
-    let level = |s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId| {
+    let level = |s: &crate::support::game::Scenario,
+                 id: managym::state::game_object::PermanentId| {
         let object = s.game().state.permanents[id].as_ref().unwrap().object;
         s.game()
             .state
@@ -5458,7 +5459,11 @@ fn donatello_animation_sets_base_zero_zero_unattaches_equipment_and_keeps_abilit
         (3, 3),
         "base 0/0 plus three counters, not the printed 4/4"
     );
-    assert_eq!(robot.activated_abilities.len(), abilities_before, "keeps crew");
+    assert_eq!(
+        robot.activated_abilities.len(),
+        abilities_before,
+        "keeps crew"
+    );
 
     crew_and_attack_with_van(&mut s, van, ogre);
     let crewed = s.game().characteristics(van);
@@ -5650,7 +5655,10 @@ fn shredders_revenge_discards_or_draws_for_the_target_player() {
         s.set_player_mana_pool(0, "2B");
         let spell = force_new_card_in_hand(&mut s, 0, "Shredder's Revenge");
         cast_card(&mut s, spell);
-        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
         target_opponent(&mut s);
         settle(&mut s);
         assert_eq!(s.zone_size(1, ZoneType::Hand) as i32, hand + hand_change);
@@ -5693,7 +5701,11 @@ fn mouser_attack_makes_a_robot_or_pumps_a_creature() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).power, 5);
-    assert!(s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::FirstStrike));
 }
 
 /// Mouser Foundry makes a Robot as it enters and another as it leaves.
@@ -5716,8 +5728,15 @@ fn renet_returns_other_nonland_permanents_that_entered_this_turn() {
     enter_and_settle(&mut s, "Mountain");
     enter_and_settle(&mut s, "Renet, Temporal Apprentice");
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
-    assert!(s.game().state.permanents[old].is_some(), "older permanents stay");
-    assert_eq!(s.battlefield_permanents_named(0, "Renet, Temporal Apprentice").len(), 1);
+    assert!(
+        s.game().state.permanents[old].is_some(),
+        "older permanents stay"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Renet, Temporal Apprentice")
+            .len(),
+        1
+    );
     assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
 }
 
@@ -5776,8 +5795,15 @@ fn mikey_and_leo_draws_when_a_counter_lands_on_your_creature() {
 /// rest go to the bottom.
 #[test]
 fn casey_jones_takes_an_artifact_from_the_top_four() {
-    let mut s = five_color_setup(&["Casey Jones, Jury-Rig Justiciar", "Chrome Dome", "Gray Ogre"]);
-    pin_top(&mut s, &["Gray Ogre", "Chrome Dome", "Gray Ogre", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Casey Jones, Jury-Rig Justiciar",
+        "Chrome Dome",
+        "Gray Ogre",
+    ]);
+    pin_top(
+        &mut s,
+        &["Gray Ogre", "Chrome Dome", "Gray Ogre", "Gray Ogre"],
+    );
     let hand = s.zone_size(0, ZoneType::Hand);
     let casey = library_card(&s, 0, "Casey Jones, Jury-Rig Justiciar");
     crate::support::game::move_card(&mut s, casey, ZoneType::Battlefield);
@@ -5944,7 +5970,11 @@ fn raph_and_leo_adds_one_extra_combat() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.pass_priority();
     s.pass_priority();
-    assert_eq!(s.current_step(), StepKind::BeginningOfCombat, "extra combat");
+    assert_eq!(
+        s.current_step(),
+        StepKind::BeginningOfCombat,
+        "extra combat"
+    );
 }
 
 /// Raph & Mikey reveals to the first creature and puts it onto the battlefield
@@ -5995,7 +6025,11 @@ fn april_reporter_of_the_weird_draws_then_discards_on_damage() {
     pass_until(&mut s, ActionSpaceKind::Discard);
     s.step_action(0);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "draw two, discard one");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "draw two, discard one"
+    );
 }
 
 /// Kitsune exchanges control of two other creatures controlled by different
@@ -6106,4 +6140,33 @@ fn old_hob_delayed_destroy_does_not_retrigger() {
     s.advance_to_active_step(1, StepKind::Cleanup);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+}
+
+/// An animated Spacecraft keeps its base power and toughness at 0/0: adding
+/// charge counters to it, even past the station threshold, does not restore
+/// the printed 3/5 (Donatello, Does-Machines and Pizza Face rulings).
+#[test]
+fn donatello_animating_a_spacecraft_sets_base_zero_zero_past_the_station_threshold() {
+    let mut s = five_color_setup(&["Donatello, Mutant Mechanic", "Lumen-Class Frigate"]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Mutant Mechanic");
+    let frigate = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+    clear_summoning_sickness(&mut s, donatello);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, donatello, 0);
+    assert!(s.choose_target(Target::Permanent(frigate)));
+    settle(&mut s);
+    let animated = s.game().characteristics(frigate);
+    assert!(animated.is_creature());
+    assert_eq!(
+        (animated.power, animated.toughness),
+        (3, 3),
+        "0/0 plus three counters"
+    );
+    set_counters(&mut s, frigate, CounterKind::Charge, 12);
+    let charged = s.game().characteristics(frigate);
+    assert_eq!(
+        (charged.power, charged.toughness),
+        (3, 3),
+        "twelve charge counters do not restore the printed 3/5"
+    );
 }
