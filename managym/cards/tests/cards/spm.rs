@@ -2597,6 +2597,42 @@ fn electro_keeps_only_red_mana_and_loses_it_when_it_leaves() {
     assert_eq!(pool.total(), 1);
 }
 
+/// Electro's leave trigger: pay {X} as it resolves, then X damage to a target
+/// player; declining deals nothing.
+#[test]
+fn electro_leaving_pays_x_for_x_damage_to_a_player() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        play::{choose, choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for pay in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Electro, Assaulting Battery"]);
+        let electro = s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(0, "Mountain");
+        }
+        let object = crate::support::inspect::card_of(&s, electro);
+        let before = s.life(1);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 2);
+        if pay {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), before - if pay { 2 } else { 0 }, "pay={pay}");
+    }
+}
+
 /// Spider-Man Noir's alone-attack trigger surveils for every counter kind on
 /// the attacker, not only +1/+1 counters.
 #[test]
