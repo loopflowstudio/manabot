@@ -17,7 +17,7 @@ fn trouble_in_pairs() -> CardDefinition {
     let draw = || vec![Effect::draw_cards(1.into())].into();
     CardDefinition {
         key: "mkc.trouble_in_pairs",
-        scryfall_id: "f349f58b-8cc8-45e4-9565-2b46fdf976c9",
+        scryfall_id: "0dd4d070-38cf-4517-8152-84c9fcf2c984",
         printed: PrintedCharacteristics {
             name: "Trouble in Pairs".into(),
             mana_cost: Some(ManaCost::parse("{2}{W}")),

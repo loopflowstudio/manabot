@@ -191,7 +191,7 @@ fn biogenic_upgrade() -> CardDefinition {
 fn rhythm_of_the_wild() -> CardDefinition {
     CardDefinition {
         key: "rna.rhythm_of_the_wild",
-        scryfall_id: "acfa77fd-3610-4f12-9c3c-bd860ce91700",
+        scryfall_id: "84062ce2-fea2-4e06-b83b-7cc597fb2a1b",
         printed: PrintedCharacteristics {
             name: "Rhythm of the Wild".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
