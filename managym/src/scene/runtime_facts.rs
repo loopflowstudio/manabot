@@ -123,6 +123,11 @@ pub(super) fn player_programs(
     }
     flag(
         programs,
+        turn.history[seat.0].speed_trigger_fired,
+        TextTerm::SpeedTriggerFired,
+    );
+    flag(
+        programs,
         turn.last_turn_player() == Some(seat),
         TextTerm::WasActiveLastTurn,
     );

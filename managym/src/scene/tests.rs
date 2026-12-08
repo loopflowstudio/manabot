@@ -3270,6 +3270,8 @@ fn every_player_history_bit_emits_a_distinct_scene_fact() {
         for &fact in PlayerHistoryFact::ALL {
             let mut programs = Vec::new();
             runtime_facts::player_programs(&game, seat, fact.reader(when), &mut programs).unwrap();
+            // The speed trigger's once-per-turn mark is a standing player fact, not a history read.
+            programs.retain(|text| text != &vec![TextTerm::SpeedTriggerFired.word()]);
             let expected = match fact {
                 PlayerHistoryFact::Bent => Bending::ALL.len(),
                 _ => 1,
@@ -3374,6 +3376,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .change(CounterKind::Poison, 2);
     game.state.players[player.0].enduring_story = true;
     game.state.players[player.0].speed = 3;
+    game.state.turn_history_mut(player).speed_trigger_fired = true;
     game.state
         .turn
         .extra_turns
@@ -3535,6 +3538,9 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
                 .programs
                 .contains(&vec![TextTerm::EnduringStory.word()]));
             assert!(player.programs.contains(&fact(TextTerm::Speed, number(3))));
+            assert!(player
+                .programs
+                .contains(&vec![TextTerm::SpeedTriggerFired.word()]));
             assert!(player
                 .programs
                 .contains(&program(&(CounterKind::Poison, 2)).unwrap()));
