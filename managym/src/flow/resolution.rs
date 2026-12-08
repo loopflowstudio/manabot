@@ -2820,22 +2820,6 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
-                // Each pooled card with the slots it fits; a card fitting none
-                // is no candidate.
-                let slot_masks: Vec<(ObjectId, u8)> = pool
-                    .iter()
-                    .filter(|&&object| self.state.card_of(object).is_some())
-                    .filter_map(|&object| {
-                        let mask = slots.iter().enumerate().fold(0u8, |mask, (j, slot)| {
-                            if self.object_matches_predicate(object, slot, Asker::Frame(frame)) {
-                                mask | 1 << j
-                            } else {
-                                mask
-                            }
-                        });
-                        (mask != 0).then_some((object, mask))
-                    })
-                    .collect();
                 let library_top = matches!(from, ObjectSelector::LibraryTop(_));
                 if library_top {
                     self.remember_library_objects(frame.controller, &pool);
@@ -2855,7 +2839,7 @@ impl Game {
                             if cards_only && self.state.card_of(object).is_none() {
                                 return false;
                             }
-                            if graveyard_types {
+                            let matches = if graveyard_types {
                                 let types = &self.state[object].types.types;
                                 predicate.matches_card_types(|ty| types.contains(&ty))
                             } else if slots.is_empty() {
@@ -2865,8 +2849,14 @@ impl Game {
                                     Asker::Frame(frame),
                                 )
                             } else {
-                                slot_masks.iter().any(|(id, _)| *id == object)
-                            }
+                                slots.iter().any(|slot| {
+                                    self.object_matches_predicate(object, slot, Asker::Frame(frame))
+                                })
+                            };
+                            matches
+                                && total_mv.is_none_or(|limit| {
+                                    i32::from(self.object_mana_value(object)) <= limit
+                                })
                         })
                         .collect()
                 };
@@ -2883,6 +2873,24 @@ impl Game {
                 } else {
                     candidates.len()
                 };
+                // A total budget caps how many cards can be chosen at all:
+                // count the cheapest candidates that fit under it.
+                if let Some(limit) = total_mv {
+                    let mut values: Vec<i32> = candidates
+                        .iter()
+                        .map(|&object| i32::from(self.object_mana_value(object)))
+                        .collect();
+                    values.sort_unstable();
+                    let mut spent = 0;
+                    let affordable = values
+                        .into_iter()
+                        .take_while(|value| {
+                            spent += value;
+                            spent <= limit
+                        })
+                        .count();
+                    max = max.min(affordable);
+                }
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
@@ -2958,12 +2966,7 @@ impl Game {
                         selected: Vec::new(),
                         max_total_mana_value: total_mv
                             .map(|limit| u8::try_from(limit).unwrap_or(u8::MAX)),
-                        slots: (!slots.is_empty()).then(|| {
-                            Box::new(super::decision::SelectionSlots {
-                                count: slots.len() as u8,
-                                masks: slot_masks,
-                            })
-                        }),
+                        slots: (!slots.is_empty()).then(|| slots.as_slice().into()),
                         min,
                         max,
                         may: *may,

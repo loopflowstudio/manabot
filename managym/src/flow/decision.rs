@@ -1004,41 +1004,6 @@ pub enum AfterNaming {
     },
 }
 
-/// Which slots of a "creature card and/or a land card" selection each
-/// candidate matches: bit `j` of a mask is set when it fits slot `j`.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct SelectionSlots {
-    pub count: u8,
-    pub masks: Vec<(ObjectId, u8)>,
-}
-
-impl SelectionSlots {
-    fn mask(&self, object: ObjectId) -> u8 {
-        self.masks
-            .iter()
-            .find(|(id, _)| *id == object)
-            .map_or(0, |(_, mask)| *mask)
-    }
-
-    /// Whether `chosen` plus `extra` can each fill a distinct slot, so a
-    /// dual-type card fills either slot but never both.
-    pub fn admits(&self, chosen: &[ObjectId], extra: ObjectId) -> bool {
-        fn assign(masks: &[u8], taken: u8) -> bool {
-            let Some((&first, rest)) = masks.split_first() else {
-                return true;
-            };
-            (0..8).any(|slot| first & !taken & (1 << slot) != 0 && assign(rest, taken | 1 << slot))
-        }
-        let masks: Vec<u8> = chosen
-            .iter()
-            .copied()
-            .chain([extra])
-            .map(|object| self.mask(object))
-            .collect();
-        masks.len() <= usize::from(self.count) && assign(&masks, 0)
-    }
-}
-
 /// The rest of an "each player chooses" walk (CR 101.4) around the current
 /// chooser's `Decision::SelectCards`: who chooses next and what earlier
 /// players chose, so every choice is acted on together.
@@ -1257,9 +1222,10 @@ pub enum Decision {
         /// The chosen cards' mana values may sum to at most this.
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_mana_value: Option<u8>,
-        /// Slot matches for a "creature and/or land" selection.
+        /// One predicate per slot of a "creature card and/or a land card"
+        /// selection (at most 8); each pick fills a distinct slot it matches.
         #[serde(skip_serializing_if = "Option::is_none")]
-        slots: Option<Box<SelectionSlots>>,
+        slots: Option<std::sync::Arc<[CardPredicate]>>,
         min: usize,
         max: usize,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -4955,6 +4921,38 @@ impl Game {
             || (origin == SelectionOrigin::OutsideGame && self.state.zones.is_latest(object))
     }
 
+    /// Whether `selected` plus `extra` can each fill a distinct slot, so a
+    /// dual-type card fills either slot but never both. Predicates are read
+    /// against the current objects, so a resampled hidden zone needs no
+    /// cached matches.
+    fn slots_admit(&self, slots: &[CardPredicate], selected: &[ObjectId], extra: ObjectId) -> bool {
+        const MAX_SLOTS: usize = 8;
+        assert!(slots.len() <= MAX_SLOTS, "selection slots fit one byte");
+        if selected.len() >= slots.len() {
+            return false;
+        }
+        let mut masks = [0u8; MAX_SLOTS];
+        let picks = selected.iter().copied().chain([extra]);
+        let mut count = 0;
+        for (mask, object) in masks.iter_mut().zip(picks) {
+            *mask = slots.iter().enumerate().fold(0u8, |mask, (j, slot)| {
+                if self.object_matches_predicate(object, slot, Asker::SourceNotKept) {
+                    mask | 1 << j
+                } else {
+                    mask
+                }
+            });
+            count += 1;
+        }
+        fn assign(masks: &[u8], taken: u8) -> bool {
+            let Some((&first, rest)) = masks.split_first() else {
+                return true;
+            };
+            (0..8).any(|slot| first & !taken & (1 << slot) != 0 && assign(rest, taken | 1 << slot))
+        }
+        assign(&masks[..count], 0)
+    }
+
     fn available_selections<'a>(
         &'a self,
         decision: &'a Decision,
@@ -5004,7 +5002,7 @@ impl Game {
                 && mv_left.is_none_or(|left| self.selection_mana_value(object) <= left)
                 && slots
                     .as_ref()
-                    .is_none_or(|slots| slots.admits(selected, object))
+                    .is_none_or(|slots| self.slots_admit(slots, selected, object))
         })
     }
 

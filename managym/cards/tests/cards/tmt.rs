@@ -1867,6 +1867,70 @@ fn michelangelo_improviser_puts_one_creature_and_one_land_from_hand() {
     assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Hand));
 }
 
+/// Dryad Arbor is a Land Creature: it fills the creature slot or the land
+/// slot of Michelangelo, Improviser but never both, so after it fills one the
+/// other slot still takes a plain card of that type, and a second plain card
+/// of the filled type has no slot.
+#[test]
+fn michelangelo_improviser_dual_type_card_fills_exactly_one_slot() {
+    let mut s = five_color_setup(&[
+        "Michelangelo, Improviser",
+        "Dryad Arbor",
+        "Gray Ogre",
+        "Mountain",
+    ]);
+    let mike = s.force_permanent_on_battlefield(0, "Michelangelo, Improviser");
+    clear_summoning_sickness(&mut s, mike);
+    let arbor = force_new_card_in_hand(&mut s, 0, "Dryad Arbor");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mike);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == arbor),
+    );
+    let after = crate::support::inspect::offered_cards(&s);
+    assert!(
+        after.contains(&ogre) && after.contains(&land),
+        "either slot can still be filled by a plain card: {after:?}"
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == land),
+    );
+    assert!(
+        !crate::support::inspect::offered_cards(&s).contains(&ogre),
+        "Arbor took the creature slot and Mountain the land slot"
+    );
+}
+
+/// With no creature card of mana value 6 or less in the top eight, Michelangelo's
+/// Technique offers nothing and puts every looked-at card on the bottom.
+#[test]
+fn michelangelos_technique_declines_when_no_creature_fits_the_total() {
+    let mut s = five_color_setup(&[
+        "Michelangelo's Technique",
+        "Cityscape Leveler",
+        "Ghalta the Immovable",
+    ]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Michelangelo's Technique");
+    let top = pin_top(&mut s, &["Cityscape Leveler", "Ghalta the Immovable"]);
+    s.set_player_mana_pool(0, "4G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    for object in top {
+        assert_eq!(
+            zone_of(&s, now(&s, object)),
+            Some(ZoneType::Library),
+            "nothing fits, so nothing enters"
+        );
+    }
+}
+
 /// Shark Shredder's reanimated creature enters tapped and attacking the player
 /// it damaged; an opposing planeswalker is never offered as its defender
 /// (CR 508.4, XMage `EnterAttackingThatPlayerTest`).

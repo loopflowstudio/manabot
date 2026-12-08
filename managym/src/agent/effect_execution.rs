@@ -2124,10 +2124,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             max,
             walk,
             max_total_mana_value,
+            slots,
             ..
         } => {
             if let Some(limit) = max_total_mana_value {
                 out.field("maximum total mana value", limit);
+            }
+            if let Some(slots) = slots {
+                out.field("one card per slot, slots", &slots.len());
             }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
