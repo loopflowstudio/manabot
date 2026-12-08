@@ -358,8 +358,13 @@ impl Game {
                 Some(PendingChoice::FreeCastChoice { .. }) => {
                     Some("Cast without paying its mana cost".into())
                 }
-                Some(PendingChoice::KickerChoice { object, cast, .. }) => self
-                    .describe_cast_option(*object, *cast, |option| match option? {
+                Some(PendingChoice::CastCostChoice {
+                    object,
+                    cast,
+                    web_slinging_index,
+                    ..
+                }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
+                    match option? {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
@@ -389,7 +394,8 @@ impl Game {
                             cost_description(cost)
                         )),
                         CastOption::Kicker => None,
-                    }),
+                    }
+                }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
                         match toward {
@@ -572,8 +578,8 @@ impl Game {
             Action::Decline { .. }
                 if matches!(
                     &self.pending_choice,
-                    Some(PendingChoice::KickerChoice { object, cast, .. })
-                        if self.describe_cast_option(*object, *cast, |option| {
+                    Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. })
+                        if self.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
                             option == Some(CastOption::ExileFromHand)
                         })
                 ) =>
@@ -1436,7 +1442,7 @@ impl Game {
                 focus: vec![self.state[object].id],
             }),
             PendingChoice::FreeCastChoice { player, object, .. }
-            | PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
+            | PendingChoice::CastCostChoice { player, object, .. } => Some(ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::PayOrNot,
                 actions: vec![
@@ -1900,8 +1906,8 @@ impl Game {
                     Some(PendingChoice::FreeCastChoice { .. }) => {
                         self.free_cast_choice_action(*player, false)
                     }
-                    Some(PendingChoice::KickerChoice { .. }) => {
-                        self.kicker_choice_action(*player, false)
+                    Some(PendingChoice::CastCostChoice { .. }) => {
+                        self.cast_cost_choice_action(*player, false)
                     }
                     None if self.placing_trigger().is_some() => {
                         self.decline_trigger_target(*player)
@@ -1917,8 +1923,8 @@ impl Game {
                     Some(PendingChoice::FreeCastChoice { .. }) => {
                         self.free_cast_choice_action(*player, true)
                     }
-                    Some(PendingChoice::KickerChoice { .. }) => {
-                        self.kicker_choice_action(*player, true)
+                    Some(PendingChoice::CastCostChoice { .. }) => {
+                        self.cast_cost_choice_action(*player, true)
                     }
                     Some(PendingChoice::Pay { .. }) => self.pay_cost_action(*player),
                     _ => Err(AgentError("no cost payment is pending".to_string())),

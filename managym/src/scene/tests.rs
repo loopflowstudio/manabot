@@ -2632,7 +2632,7 @@ fn scene_reads_free_cast_then_kicker_prices() {
     step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
     assert!(matches!(
         game.pending_choice,
-        Some(PendingChoice::KickerChoice { .. })
+        Some(PendingChoice::CastCostChoice { .. })
     ));
     assert_eq!(mana_values(&game), [Some(1), Some(0)]);
 }
@@ -2724,7 +2724,7 @@ fn scene_prices_each_web_slinging_answer() {
             }
             assert!(!matches!(
                 game.pending_choice,
-                Some(PendingChoice::KickerChoice { .. })
+                Some(PendingChoice::CastCostChoice { .. })
             ));
         }
     }

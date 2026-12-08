@@ -358,13 +358,14 @@ impl<'game> Projection<'game> {
                 let cast = offer
                     .cast_choices(&game.state[*object], profile)
                     .ok_or_else(|| unsupported(action))?;
-                let role = if cast.free {
+                let free = cast.alternative == Some(crate::flow::game::AlternativeCost::Free);
+                let role = if free {
                     Some(TextTerm::Free.word())
                 } else {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                if !cast.free {
+                if !free {
                     if let Some(cost) = game.fixed_cast_price(player, *object, cast) {
                         append_term(
                             &mut operands,
@@ -1819,7 +1820,7 @@ impl<'game> Projection<'game> {
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 let price = |choice| {
-                    game.cast_price_after_choices(*player, *object, choice)
+                    game.cast_price_after_choices(*player, *object, choice, Some(0))
                         .as_ref()
                         .map(pips)
                         .transpose()
@@ -1839,17 +1840,18 @@ impl<'game> Projection<'game> {
                 })
             }
             (
-                Some(PendingChoice::KickerChoice {
+                Some(PendingChoice::CastCostChoice {
                     player,
                     object,
                     cast,
+                    web_slinging_index,
                 }),
                 _,
             ) => {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                game.describe_cast_option(*object, *cast, |option| {
+                game.describe_cast_option(*object, *cast, *web_slinging_index, |option| {
                     let option = option
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_text = match option {
@@ -1873,9 +1875,10 @@ impl<'game> Projection<'game> {
                             Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                             _ => return Err(unsupported(action)),
                         };
-                        let choice = cast.answer_cast_option(option, pay);
+                        let (choice, next) =
+                            cast.answer_cast_option(option, pay, *web_slinging_index);
                         let cost = if matches!(option, CastOption::WebSlinging(_)) {
-                            game.cast_price_after_choices(*player, *object, choice)
+                            game.cast_price_after_choices(*player, *object, choice, next)
                         } else {
                             game.effective_spell_cost(*player, *object, choice, None)
                         };

@@ -3117,7 +3117,7 @@ impl GiftKind {
 }
 
 /// The cost a spell's caster may choose to pay as it is cast. One choice
-/// (`PendingChoice::KickerChoice`) and one flag (`kicked`) record the answer
+/// (`PendingChoice::CastCostChoice`) and one flag (`kicked`) record the answer
 /// for every kind, so a reader names the taken cost from this, not the flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastOption<'a> {
