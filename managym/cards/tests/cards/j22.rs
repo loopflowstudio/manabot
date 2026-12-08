@@ -82,7 +82,6 @@ fn lita_creates_a_zeppelin_that_crews_until_end_of_turn() {
     assert!(tapped(&s, ogre) && tapped(&s, elf));
     assert!(s.game().characteristics(zeppelin).is_creature());
     s.advance_to_active_step(0, StepKind::End);
-    pass_until(&mut s, ActionSpaceKind::Modal);
     settle(&mut s);
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!s.game().characteristics(zeppelin).is_creature());
