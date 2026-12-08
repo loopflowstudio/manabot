@@ -1,10 +1,14 @@
 //! Tests for cards filed in `src/tmt.rs`, in card order.
 
 use crate::support::{
-    game::{five_color_setup, move_card},
-    inspect::counters,
+    game::{
+        clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
+        move_card,
+    },
+    inspect::{counters, tapped},
+    play::{attack_with, cast_card, castable, choose, settle},
 };
-use managym::{flow::turn::StepKind, state::zone::ZoneType};
+use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
 
 /// Michelangelo's disappear trigger counts any permanent, a land included,
 /// that left the battlefield under its controller's control this turn; an
@@ -32,4 +36,75 @@ fn michelangelo_grows_after_your_permanent_left_this_turn() {
             "{leaver:?}, mine {mine}"
         );
     }
+}
+
+/// CR 702.190a, 509.1h: an instant with Sneak is offered for its Sneak cost
+/// alone only in the caster's declare blockers step, with an unblocked
+/// attacker to return. Jennika's Technique then deals 2 to each creature.
+#[test]
+fn jennikas_technique_is_castable_for_its_sneak_cost_only_with_an_unblocked_attacker() {
+    // Blocked: nothing to return, so {R} is not enough.
+    let mut s = combat_priority_setup(&["Jennika's Technique", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let spell = force_new_card_in_hand(&mut s, 0, "Jennika's Technique");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, spell), "its attacker is blocked");
+
+    let mut s = combat_priority_setup(&["Jennika's Technique", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, ogre);
+    let spell = force_new_card_in_hand(&mut s, 0, "Jennika's Technique");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        castable(&mut s, spell),
+        "Sneak {{R}} with an unblocked attacker"
+    );
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "returned to hand"
+    );
+    assert_eq!(
+        s.game().state.permanents[giant].as_ref().unwrap().damage,
+        2,
+        "2 damage to each creature"
+    );
+}
+
+/// CR 702.190b: a sneaked Foot Ninjas enters tapped and attacking the returned
+/// creature's defender, and its enter trigger gains 3 life.
+#[test]
+fn foot_ninjas_sneaks_in_tapped_and_attacking_and_gains_three() {
+    let mut s = combat_priority_setup(&["Foot Ninjas", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let defender = s.game().state.combat.as_ref().unwrap().defender(ogre);
+    let life = s.life(0);
+    let spell = force_new_card_in_hand(&mut s, 0, "Foot Ninjas");
+    s.set_player_mana_pool(0, "3W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let ninjas = s.battlefield_permanents_named(0, "Foot Ninjas");
+    assert_eq!(ninjas.len(), 1);
+    assert!(tapped(&s, ninjas[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(ninjas[0]), defender);
+    assert_eq!(s.life(0), life + 3);
 }

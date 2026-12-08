@@ -1505,6 +1505,11 @@ impl Game {
                 attacker,
                 ..ability.pending(self.next_trigger_id(), source)
             };
+            // CR 400.7d, 702.190: a permanent's other triggers also remember
+            // whether its spell was cast with an alternative or additional cost.
+            if let Some(spell) = self.state.spell_entry(source_object) {
+                trigger.kicked = spell.kicked;
+            }
             match event {
                 // A life-gain trigger's "that much" is the life just gained.
                 GameEvent::LifeChanged { old, new, .. } if new > old => {
