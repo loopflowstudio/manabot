@@ -8228,6 +8228,36 @@ fn doc_ocks_tentacles_equips_plus_four() {
     assert_eq!((c.power, c.toughness), (6, 6));
 }
 
+/// CR 202.3e: Wan Shi Tong cast with X = 3 is mana value 5 on the stack but 2
+/// on the battlefield, so Doc Ock's Tentacles (mana value 5 or greater) does
+/// not attach to it.
+#[test]
+fn doc_ocks_tentacles_reads_x_as_zero_for_an_entering_creature() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Doc Ock's Tentacles", "Wan Shi Tong, Librarian"]);
+    let tentacles = s.force_permanent_on_battlefield(0, "Doc Ock's Tentacles");
+    s.set_player_mana_pool(0, "UU3");
+    cast(&mut s, "Wan Shi Tong, Librarian");
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Wan Shi Tong, Librarian")
+            .len(),
+        1
+    );
+    assert!(
+        s.game().state.permanents[tentacles]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none(),
+        "X is 0 on the battlefield"
+    );
+}
+
 /// Eerie Gravestone draws on entry, then sacrifices to mill four and take a
 /// creature from among them.
 #[test]
