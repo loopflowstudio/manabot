@@ -267,6 +267,7 @@ impl CounterKind {
 pub struct Counters(SmallVec<[(CounterKind, i32); 2]>);
 
 impl Counters {
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
@@ -276,6 +277,7 @@ impl Counters {
         self.0.iter().map(|(_, count)| *count).sum()
     }
 
+    #[inline]
     pub fn get(&self, kind: CounterKind) -> i32 {
         self.0
             .iter()
@@ -706,6 +708,7 @@ impl Permanent {
         }
     }
 
+    #[inline]
     pub fn counter_count(&self, kind: CounterKind) -> i32 {
         self.counters.get(kind)
     }
