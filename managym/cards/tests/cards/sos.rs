@@ -7580,3 +7580,114 @@ fn homesickness_draws_and_stuns_only_remaining_distinct_creatures() {
         }
     }
 }
+
+#[test]
+fn render_speechless_discards_nonland_and_independently_places_counters() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, offered_targets},
+        play::{choose, resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Render Speechless",
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Render Speechless");
+    let land = move_from_library(&mut s, 1, "Island", ZoneType::Hand);
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let discard = move_from_library(&mut s, 1, "Runeclaw Bear", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    only_pool(&mut s, "CCWB");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert_eq!(offered_targets(&s), [Target::Player(PlayerId(1))]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+
+    for (target, respond) in [(false, false), (true, false), (true, true)] {
+        let mut branch = s.clone();
+        if target {
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        if respond {
+            branch.pass_priority();
+            cast_card(&mut branch, bounce);
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut branch);
+        }
+        resolve_top(&mut branch);
+        assert_eq!(branch.action_space().player, Some(PlayerId(0)));
+        assert!(!branch.action_space().actions.iter().any(|action| matches!(
+            action,
+            Action::SelectCard { object, .. } if *object == land
+        )));
+        if !respond {
+            assert_eq!(counters(&branch, ogre), 0);
+        }
+        select_card(&mut branch, discard);
+        assert_eq!(zone_of(&branch, discard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&branch, land), Some(ZoneType::Hand));
+        if !respond {
+            assert_eq!(counters(&branch, ogre), if target { 2 } else { 0 });
+        }
+    }
+}
+
+#[test]
+fn vibrant_outburst_resolves_each_legal_target_independently() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::tapped,
+        play::{choose, resolve_top},
+    };
+
+    let mut s =
+        response_priority_setup(&["Vibrant Outburst", "Gray Ogre", "Craw Wurm", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Vibrant Outburst");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let life = s.life(1);
+    s.set_player_mana_pool(0, "UR");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+
+    let player = Target::Player(PlayerId(1));
+    for (damage, tap, bounce_target) in [
+        (player, None, None),
+        (player, Some(ogre), None),
+        (player, Some(ogre), Some(ogre)),
+        (Target::Permanent(ogre), Some(wurm), Some(ogre)),
+        (Target::Permanent(wurm), Some(wurm), None),
+    ] {
+        let mut branch = s.clone();
+        assert!(branch.choose_target(damage));
+        if let Some(tap) = tap {
+            assert!(branch.choose_target(Target::Permanent(tap)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        if let Some(bounce_target) = bounce_target {
+            branch.pass_priority();
+            cast_card(&mut branch, bounce);
+            assert!(branch.choose_target(Target::Permanent(bounce_target)));
+            resolve_top(&mut branch);
+        }
+        resolve_top(&mut branch);
+        assert_eq!(branch.life(1), life - if damage == player { 3 } else { 0 });
+        if bounce_target != Some(ogre) {
+            assert_eq!(tapped(&branch, ogre), tap == Some(ogre));
+        }
+        assert_eq!(tapped(&branch, wurm), tap == Some(wurm));
+        assert_eq!(
+            permanent(&branch, wurm).damage,
+            if damage == Target::Permanent(wurm) { 3 } else { 0 }
+        );
+    }
+}

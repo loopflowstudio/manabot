@@ -19,3 +19,5 @@ sos.zimones_experiment
 sos.cost_of_brilliance
 sos.dissection_practice
 sos.homesickness
+sos.render_speechless
+sos.vibrant_outburst

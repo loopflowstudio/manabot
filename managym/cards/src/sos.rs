@@ -54,6 +54,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         cost_of_brilliance(),
         dissection_practice(),
         homesickness(),
+        render_speechless(),
+        vibrant_outburst(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4759,6 +4761,68 @@ fn homesickness() -> CardDefinition {
                 },
                 Effect::tap(creatures.clone()),
                 Effect::put_counters(creatures, CounterKind::Stun, 1),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn render_speechless() -> CardDefinition {
+    CardDefinition {
+        key: "sos.render_speechless",
+        scryfall_id: "25bbb1c7-14e8-444f-ab98-e95f50927460",
+        printed: PrintedCharacteristics {
+            name: "Render Speechless".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nPut two +1/+1 counters on up to one target creature.".into(),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::opponent()),
+                    effects: vec![Effect::RevealHandDiscardChosen {
+                        target: TargetSpec::opponent(),
+                        predicate: CardPredicate::nonland(),
+                        optional: false,
+                    }],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        2,
+                    )],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vibrant_outburst() -> CardDefinition {
+    CardDefinition {
+        key: "sos.vibrant_outburst",
+        scryfall_id: "f9ba68ef-6efc-4249-8b74-e33f47173902",
+        printed: PrintedCharacteristics {
+            name: "Vibrant Outburst".into(),
+            mana_cost: Some(ManaCost::parse("{U}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box:
+                "Vibrant Outburst deals 3 damage to any target. Tap up to one target creature."
+                    .into(),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::any_target()),
+                TargetRequirement::up_to(1, TargetSpec::creature()),
+            ],
+            spell_effects: vec![
+                Effect::DealDamage {
+                    amount: 3.into(),
+                    what: ObjectSelector::ClauseTarget(0),
+                    by: None,
+                },
+                Effect::tap(ObjectSelector::ClauseTarget(1)),
             ],
             ..Default::default()
         },
