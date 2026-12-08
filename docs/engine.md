@@ -2101,6 +2101,13 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
+When several `Double` or equal `Prevent(n)` effects apply, the first copy
+represents the group. The other copies apply in later rounds while damage
+remains. Two Twinflame Tyrants turn 2 damage into 8 without a prompt, and two
+Daunting Defenders reduce 3 damage to a Cleric you control to 1. An available
+redirect keeps these copies separate because changing the recipient can change
+which effects still apply. Conformance inspects every candidate before folding. [Daunting Defender](../managym/cards/src/ons.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
