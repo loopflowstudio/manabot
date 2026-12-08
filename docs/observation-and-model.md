@@ -553,13 +553,11 @@ token or record name, add its old spelling and optional live successor to
 (Structure, "ManaUse", None),
 ```
 
-With `Some(new)`, the successor inherits the old vector unless the checkpoint
-learned both names. In that case the live successor keeps its own vector.
-Stored card programs always read their original vectors.
-
-Use `None` for a name that was removed or split. When several names fold into
-one, choose one predecessor to supply the successor's vector and mark the
-others `None`.
+With `Some(new)`, the live successor uses its own learned vector when present
+and inherits a predecessor's vector otherwise. When several old tokens share a
+successor, the first learned predecessor in table order supplies the vector.
+Stored card programs always read their original vectors. Use `None` for a name
+that was removed or split.
 
 A learned key that is neither in the running vocabulary nor in this table
 refuses the load:

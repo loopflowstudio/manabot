@@ -340,7 +340,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));
-    let static_ability = || Box::new(StaticAbility::PlayersCantGainLife);
+    let static_ability = || Box::new(StaticAbility::CantLoseAndOpponentsCantWin);
     let help = Help {
         waterbend: 1,
         convoke: true,
@@ -671,7 +671,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
             NextCreatureCastFlash, SpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
-            CantActivatePowerUp,
+            CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
@@ -812,6 +812,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
+    register_rules(out, &Condition::Always);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(out, &TriggerCondition::YouCycleThis);

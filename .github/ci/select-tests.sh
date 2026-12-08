@@ -25,12 +25,14 @@ select_path() {
       scripts/engine_budget.py) select_jobs python_unit engine_budget ;;
       scripts/build_managym_extension.py|scripts/card_tests.py|scripts/verify_plan.py) select_jobs rust python_unit ;;
       .github/workflows/*) ;; # Separate workflows own their own triggers.
-      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/external_census.py|scripts/rulings_census.py|scripts/cards/*) select_jobs python_unit ;;
+      scripts/audit_rules.py|scripts/bench_card_rebuild.py|scripts/external_census.py|scripts/judge_qa_census.py|scripts/rulings_census.py|scripts/cards/*)
+        select_jobs python_unit ;;
       .lf/wave/coverage/targets.tsv|.lf/wave/coverage/targets/*.tsv|.lf/wave/coverage/review.jsonl)
         select_jobs python_unit ;;
       managym/cards/tests/cards/check_scryfall.py|managym/tests/fixtures/scryfall_exceptions.json|scripts/refresh_card_fixture.py)
         select_jobs python_unit ;;
       managym/tests/fixtures/scryfall_cards/*.jsonl) select_jobs rust python_unit semantic_conformance ;;
+      managym/tests/fixtures/judge_qa_index.json) select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;
       managym/academy/packs/*) select_jobs rust integration academy_integration protocol_v1 frontend semantic_conformance clean_machine_play ;;

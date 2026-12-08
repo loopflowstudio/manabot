@@ -854,6 +854,7 @@ The ledger covers English Cranial Insertion columns from January 2021 through
 the July 2025 hiatus. Verify each interaction against current Oracle text and
 the Comprehensive Rules effective November 6, 2026.
 [Judge Q&A ledger](tests/fixtures/judge_qa.jsonl) ·
+[Archive index](tests/fixtures/judge_qa_index.json) ·
 [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt) ·
 [Cranial Insertion](https://www.cranial-insertion.com/)
 
@@ -884,24 +885,47 @@ the Bear Cub witness tests damage assignment under CR 510.1c, and its
 `superseded` note records when Foundations removed blocker ordering.
 [Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
 
-From the repository root, run the offline guard to check the ledger and its
-test references. To audit archive completeness, fetch once into
-`.cache/judge_qa/`. The fetcher reuses cached files and spaces requests by
-1.5 seconds by default. After changing scope, use `mine` to list candidates
-and `check` to identify missing rows, stale rows, and newly catalogued cards.
+From the repository root, run the offline Rust guard on `judge_qa.jsonl` and
+the census check on the committed `judge_qa_index.json`; neither needs network
+access or a local cache. Use `mine` to print qualifying candidates as JSON
+lines, and `check` to report missing rows, stale rows, and newly catalogued
+`needs` slugs.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests -E 'test(judge_qa_ledger)' --test-threads 2
-uv run --no-project python scripts/judge_qa_census.py fetch
-uv run --no-project python scripts/judge_qa_census.py mine
 uv run --no-project python scripts/judge_qa_census.py check
+uv run --no-project python scripts/judge_qa_census.py mine | head -3
 ```
 
-The census found 50 qualifying questions across 236 columns (4,307 questions).
-45 are tested, 3 are blocked, and 2 are out of scope. One tested answer is
-superseded. There are no disagreements, ignored divergences, or missing or
-stale rows.
+A clean census prints:
+
+```text
+index: 236 columns (4307 questions) since 2021-01-01
+in-scope mined: 51 (tested 45, blocked 3, out-of-scope 3)
+overlays: superseded 1, disagreement 0, ignored divergences 0
+superseded: tested 1, blocked 0, out-of-scope 0
+missing ledger rows: 0
+stale ledger rows: 0
+```
+
+If `judge_qa_index.json` is missing or disagrees with the pinned archive counts
+or Comprehensive Rules effective date, `mine` and `check` exit 1 and prompt you
+to run `fetch`. `fetch` is the only networked command (`--delay 1.5`,
+`--cache-dir`, `--timeout 60`, `--retries 3`): it downloads the pinned archive
+and Comprehensive Rules into `${XDG_CACHE_HOME:-~/.cache}/managym/judge_qa`,
+validates each source by parsing before writing it to the cache, retries
+transient HTTP, timeout, and truncated-body errors with backoff, and rewrites
+`judge_qa_index.json` once every pinned source parses. Rerunning `fetch` after
+a failure resumes from valid cached files. Run it after changing `ISSUES` or
+the CR pin. `mine` and `check` apply `SINCE` when reading the index.
+
+```bash
+uv run --no-project python scripts/judge_qa_census.py fetch
+```
+
+To audit the index against upstream, pass a fresh directory to `--cache-dir`
+and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 
 ### Ability coverage fuzzing
 

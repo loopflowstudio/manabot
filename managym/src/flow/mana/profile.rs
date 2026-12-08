@@ -114,7 +114,6 @@ impl BoardArithmeticProfile {
                 reads.state = mana_ability_reads(ability).unwrap_or_default();
                 profile.writes_non_pt = true;
             }
-            PlayersCantGainLife => profile.life_replacements = true,
             ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
             | ActivateAbilitiesAsThoughHaste(_)
@@ -133,16 +132,13 @@ impl BoardArithmeticProfile {
             | SpellsCantBeCountered(_)
             | PlayPermission(_)
             | CastSpellsAsThoughFlash { .. }
-            | CantBeBlockedIf(_)
-            | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
-            | Prohibit { .. }
             | CantBeCountered
             | FlashIf(_)
+            | CastOnlyIf(_)
             | Flashback { .. }
             | Foretell(_)
             | SkipStep(_)
-            | OpponentsCastOnlyFromHand
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
@@ -177,7 +173,7 @@ impl BoardArithmeticProfile {
             AddKeywords(keywords) | LoseKeywords(keywords) => {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
-            LifeTotalCantChange => self.life_replacements = true,
+            LifeTotalCantChange | CantGainLife => self.life_replacements = true,
             CantActivatePowerUp => {}
             DamageCantBePrevented | ProtectionFromEverything | ProtectionFromOpponents => {
                 self.damage_replacements = true;
@@ -229,6 +225,8 @@ impl BoardArithmeticProfile {
             | CombatRule(_)
             | CantBeBlockedBy(_)
             | CantCast(_)
+            | CastOnlyFromHand
+            | CantCastOrActivateNonmana
             | SkipsCombatPhasesNextTurn
             | Hexproof
             | ModeChosen { .. } => {}

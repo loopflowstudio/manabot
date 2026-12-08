@@ -34,7 +34,7 @@
     },
     "alpha_strike/leave_no_creatures_to_crack_back": {
       "band": "beyond_heuristic",
-      "digest": "d6100bd9353744614d9fbb6d0d62433f6c727b9f7787e2036da5ced850554033",
+      "digest": "0c8c5c55f225fd31f83bc2e1dac97edc0815b5d13ab0cb1d387b2c09b789fef6",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -770,7 +770,7 @@
     },
     "lethal/menace_and_the_cap": {
       "band": "beyond_heuristic",
-      "digest": "cbdc9658801f7ed3892735d2f77634a1a44aeed9ab812e73e0c71948bb7ab2a8",
+      "digest": "1e79550b9388c27f177fcf5cde3e4819ffd9792045b659bd31a2ef72c5461364",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1362,7 +1362,7 @@
     },
     "sequencing/earthbend_the_unblockable_land": {
       "band": "heuristic_solvable",
-      "digest": "65cd6c5feb2dc3aa60608fd662204f841558511d0d411b430db0ce14bc456c4f",
+      "digest": "ea36d500ed1465b8ba7e176a4df529aa544507fc54b80abe38a1034d15e5280b",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1714,7 +1714,7 @@
     },
     "threat_assessment/kill_the_supporting_four_power": {
       "band": "beyond_heuristic",
-      "digest": "a382fa7b756e955ba3096b7000db696f68f93d23e9b7435520236d35414dfca7",
+      "digest": "b8d651ac062a82ad5b389ba85926064163151984cb8435d882ea258c811f942e",
       "ladder": {
         "heuristic": {
           "solved": 0,

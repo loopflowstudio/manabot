@@ -6034,7 +6034,11 @@ fn soulcipher_board() -> CardDefinition {
 /// "This creature can't be blocked as long as it's attacking alone"
 /// (CR 506.5): asked of the creature that has the ability.
 fn unblockable_attacking_alone() -> StaticAbility {
-    StaticAbility::CantBeBlockedIf(Condition::SourceAttackingAlone)
+    StaticAbility::Restriction(StaticRestriction {
+        scope: StaticScope::This,
+        kind: Restriction::CantBeBlocked,
+        unless: Some(Condition::not(Condition::SourceAttackingAlone)),
+    })
 }
 
 fn gutter_skulker() -> CardDefinition {

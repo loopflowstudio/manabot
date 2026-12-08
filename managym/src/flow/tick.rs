@@ -449,7 +449,6 @@ impl Game {
                 self.sync_day_night();
                 self.process_game_events();
                 self.check_day_night_at_untap();
-                self.expire_cast_restrictions(active);
                 self.mark_permanents_not_summoning_sick(active);
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
