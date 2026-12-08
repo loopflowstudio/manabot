@@ -1103,3 +1103,176 @@ fn persist_returns_a_creature_whose_minus_counters_were_cancelled() {
     assert_eq!(again.len(), 1, "persist returns it");
     assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
 }
+
+/// A creature that dies holding both kinds of counters is remembered with all
+/// of them: Shadow Urchin exiles one card per counter, +1/+1 and -1/-1 alike.
+#[test]
+fn last_known_information_keeps_plus_and_minus_counters_together() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shadow Urchin", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Shadow Urchin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.zone_size(0, ZoneType::Exile);
+    // Toughness 3 + 1 - 5 is negative, and the pair cancel only as it dies.
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 5);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 6);
+}
+
+/// Kindred is a card type, not a supertype; Morcant's Eyes is an Elf without
+/// being a creature, on the battlefield and in the graveyard.
+#[test]
+fn kindred_is_a_card_type_that_carries_creature_types_in_every_zone() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&["Morcant's Eyes"]);
+    let eyes = s.force_permanent_on_battlefield(0, "Morcant's Eyes");
+    let c = s.game().characteristics(eyes);
+    assert!(c.has_subtype("Elf"));
+    let printed = &s.game().state[card_of(&s, eyes)];
+    assert!(printed.types.is_kindred());
+    assert!(!printed.types.is_creature());
+    assert!(printed.supertypes.is_empty(), "Kindred is not a supertype");
+    let grave = plant_in_graveyard(&mut s, 0, "Morcant's Eyes");
+    let card = &s.game().state[grave];
+    assert!(card.types.is_kindred());
+    assert!(card.subtypes.iter().any(|t| t == "Elf"));
+    assert!(card.supertypes.is_empty());
+}
+
+/// A Changeling is every creature type, Shapeshifter included, and not only
+/// the Shapeshifter its type line prints.
+#[test]
+fn changeling_is_every_creature_type_including_shapeshifter() {
+    let mut s = five_color_setup(&["Changeling Wayfinder"]);
+    let wayfinder = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
+    let c = s.game().characteristics(wayfinder);
+    for ty in ["Shapeshifter", "Kithkin", "Goblin", "Merfolk", "Brushwagg"] {
+        assert!(c.has_subtype(ty), "{ty}");
+    }
+}
+
+/// Requiting Hex does nothing, and gains no life, when its target is gone.
+#[test]
+fn requiting_hex_does_nothing_against_an_illegal_target() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Requiting Hex", "Savannah Lions", "Gray Ogre"]);
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lions_card = card_of(&s, lions);
+    let hex = force_new_card_in_hand(&mut s, 0, "Requiting Hex");
+    cast_card(&mut s, hex);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(lions)));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    move_card(&mut s, lions_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    s.assert_life(0, 20);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1, "the cost stays paid");
+}
+
+/// Rooftop Percher's trigger does nothing, and gains no life, when every
+/// chosen target is gone by resolution.
+#[test]
+fn rooftop_percher_does_nothing_when_all_its_targets_become_illegal() {
+    use crate::support::game::{move_card, plant_in_graveyard};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Rooftop Percher", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Rooftop Percher");
+    s.step_action(0);
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let before = s.game().state.players[0].life;
+    move_card(&mut s, ogre, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().state.players[0].life, before);
+}
+
+/// Soulbright Seeker's bonus mana comes only on the third resolution in a
+/// turn, and its targeted ability uses the stack, so it is no mana ability.
+#[test]
+fn soulbright_seeker_adds_nothing_on_the_fourth_resolution_and_uses_the_stack() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRRR");
+    for round in 1..=4 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        if round == 1 {
+            assert_eq!(s.game().state.stack_objects.len(), 1, "it can be responded to");
+        }
+        resolve_everything(&mut s);
+        let pool = s.game().state.players[0].mana_pool.total();
+        assert_eq!(pool, [3, 2, 5, 4][round - 1], "round {round}");
+    }
+}
+
+/// Firdoch Core's base-P/T effect overwrites earlier setters, and pumps apply
+/// whatever order they started in.
+#[test]
+fn firdoch_core_sets_base_stats_beneath_every_pump_and_counter() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_unfunded_setup(&["Firdoch Core", "Giant Growth"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(core)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    set_counters(&mut s, core, CounterKind::PlusOnePlusOne, 1);
+    // Animate again after the pump: the base stays 4/4 and the pump persists.
+    s.set_player_mana_pool(0, "4");
+    activate(&mut s, core, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let c = s.game().characteristics(core);
+    assert_eq!((c.power, c.toughness), (8, 8));
+}
+
+/// Persist's return trigger does nothing if the card left the graveyard first.
+#[test]
+fn persist_does_not_return_a_card_that_left_the_graveyard() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the persist trigger waits");
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+}

@@ -317,3 +317,28 @@ fn nameless_inversion_does_not_strip_a_type_granted_later_this_turn() {
     resolve_everything(&mut s);
     assert!(!s.game().characteristics(giant).has_subtype("Giant"));
 }
+
+/// Crib Swap does nothing when its target is gone: no Shapeshifter is created.
+#[test]
+fn crib_swap_does_nothing_against_an_illegal_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Crib Swap", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let spell = force_new_card_in_hand(&mut s, 0, "Crib Swap");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Shapeshifter Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Shapeshifter Token").is_empty());
+}
