@@ -1722,6 +1722,7 @@ fn bounded_return_description(
         exact_mana_value: None,
         together: None,
         max_x: false,
+        max_value: None,
         up_to_if_kicked: None,
         total_mana_value_at_most: None,
         opponent_chooses: false,

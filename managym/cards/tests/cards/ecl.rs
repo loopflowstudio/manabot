@@ -1629,3 +1629,60 @@ fn doubling_season_does_not_double_a_blight_cost() {
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
 }
+
+/// Vivid counts distinct colors among your permanents; colorless lands add none.
+#[test]
+fn luminollusk_and_shimmercreep_read_colors_among_permanents() {
+    let mut s = five_color_unfunded_setup(&["Luminollusk", "Shimmercreep", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let life = |s: &Scenario, p: usize| s.game().state.players[p].life;
+    let (mine, theirs) = (life(&s, 0), life(&s, 1));
+    // Green Luminollusk + red Hill Giant: two colors.
+    crate::support::play::enter_and_settle(&mut s, "Luminollusk");
+    assert_eq!(life(&s, 0), mine + 2);
+    // Black Shimmercreep makes three.
+    crate::support::play::enter_and_settle(&mut s, "Shimmercreep");
+    assert_eq!(life(&s, 0), mine + 5);
+    assert_eq!(life(&s, 1), theirs - 3);
+}
+
+/// Squawkroaster's power tracks the color count continuously.
+#[test]
+fn squawkroaster_power_is_the_color_count() {
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Llanowar Elves"]);
+    let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
+    assert_eq!(s.game().characteristics(roaster).power, 1);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(roaster).power, 2);
+}
+
+/// Prismabasher's target cap is read on entry: two colors, two targets.
+#[test]
+fn prismabasher_targets_at_most_the_color_count() {
+    let mut s = five_color_unfunded_setup(&["Prismabasher", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Prismabasher");
+    let mut picked = 0;
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        s.step_action(0);
+        picked += 1;
+        assert!(picked <= 3, "cap exceeded");
+    }
+    assert_eq!(picked, 2);
+}
+
+/// Wildvine Pummeler costs {1} less per color; with one color it is still {5}{G}.
+#[test]
+fn wildvine_pummeler_cost_drops_with_colors() {
+    let mut s = five_color_unfunded_setup(&["Wildvine Pummeler", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let pummeler = force_new_card_in_hand(&mut s, 0, "Wildvine Pummeler");
+    s.set_player_mana_pool(0, "GGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, pummeler));
+    s.set_player_mana_pool(0, "GGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, pummeler));
+}

@@ -520,7 +520,18 @@ impl Game {
         context: TargetContext,
         clause: &TargetRequirement,
     ) -> (usize, Option<i32>) {
-        let max = clause.max_for(context.x, context.kicked);
+        let mut max = clause.max_for(context.x, context.kicked);
+        if let Some(value) = &clause.max_value {
+            let frame = EffectFrame::at_announcement(
+                context.controller,
+                context
+                    .identity
+                    .map(|source| AbilitySource::exact(source.object())),
+                context.x,
+                context.follows_departure,
+            );
+            max = max.min(self.effect_value(value, &frame).max(0) as usize);
+        }
         let division = clause.division.as_ref().map(|amount| {
             let frame = EffectFrame::at_announcement(
                 context.controller,

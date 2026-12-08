@@ -4775,6 +4775,10 @@ pub struct TargetRequirement {
     /// `min` 0, or "X targets", exactly X, with any other `min`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub max_x: bool,
+    /// "Up to X targets" where X is read as the clause is announced
+    /// (CR 601.2c, 603.3d): caps `max` and is not re-read at resolution.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_value: Option<Box<EffectValue>>,
     /// Kicker replaces the ordinary bound with “up to N”, including zero.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub up_to_if_kicked: Option<usize>,
@@ -4993,6 +4997,7 @@ impl TargetRequirement {
             max: 1,
             another: false,
             max_x: false,
+            max_value: None,
             up_to_if_kicked: None,
             total_mana_value_at_most: None,
             opponent_chooses: false,

@@ -103,16 +103,18 @@ impl CostModification {
 fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
     match value {
         EffectValue::Fixed(_) => false,
-        EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
-            ObjectSelector::Each {
-                clause,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                ..
-            } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
-            _ => true,
-        },
+        EffectValue::Objects { of, in_zone: None } | EffectValue::Property { of, .. } => {
+            match of.as_ref() {
+                ObjectSelector::Each {
+                    clause,
+                    except: None,
+                    max_mana_value: None,
+                    exact_mana_value: None,
+                    ..
+                } => zones.into_iter().any(|zone| clause.accepts_zone(zone)),
+                _ => true,
+            }
+        }
         EffectValue::Arithmetic { left, right, .. } => {
             value_reads_zones(left, zones) || value_reads_zones(right, zones)
         }

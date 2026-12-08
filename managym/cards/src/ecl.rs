@@ -21,6 +21,17 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         appeal_to_eirdu(),
+        explosive_prodigy(),
+        glister_bairn(),
+        kithkeeper(),
+        luminollusk(),
+        prismabasher(),
+        prismatic_undercurrents(),
+        rime_chill(),
+        shimmercreep(),
+        shinestriker(),
+        squawkroaster(),
+        wildvine_pummeler(),
         blighted_blackthorn(),
         gutsplitter_gang(),
         dream_seizer(),
@@ -1350,4 +1361,287 @@ fn morcants_eyes() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// Vivid: the number of colors among permanents you control.
+fn vivid() -> EffectValue {
+    ObjectSelector::each_you_control(CardPredicate::default())
+        .property(ObjectProperty::Colors, Aggregate::Distinct)
+}
+
+fn vivid_creature(
+    (key, id, name): (&'static str, &'static str, &str),
+    cost: &str,
+    subtypes: &[&str],
+    (power, toughness): (Option<i32>, i32),
+    keywords: &[Keyword],
+    body: PrintedCharacteristics,
+    text_box: &str,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id: id.into(),
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: subtypes.iter().map(|s| (*s).into()).collect(),
+            power,
+            toughness: Some(toughness),
+            keywords: Keywords::of(keywords),
+            text_box: text_box.into(),
+            ..body
+        },
+        ..Default::default()
+    }
+}
+
+fn vivid_enters(effects: Vec<Effect>) -> PrintedCharacteristics {
+    PrintedCharacteristics {
+        abilities: vec![Ability::enters(effects)],
+        ..Default::default()
+    }
+}
+
+fn explosive_prodigy() -> CardDefinition {
+    let spec = TargetSpec::creature_opponent_controls();
+    vivid_creature(
+        ("ecl.explosive_prodigy", "5515ea5e-ce28-4938-a31e-5e48522a5f93", "Explosive Prodigy"),
+        "{1}{R}",
+        &["Elemental", "Sorcerer"],
+        (Some(1), 1),
+        &[],
+        vivid_enters(vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::deal_damage(vivid(), ObjectSelector::Target(spec))],
+        }]),
+        "Vivid — When this creature enters, it deals X damage to target creature an opponent controls, where X is the number of colors among permanents you control.",
+    )
+}
+
+fn glister_bairn() -> CardDefinition {
+    vivid_creature(
+        ("ecl.glister_bairn", "dcccdd98-a1ba-41f4-a9ae-84d263da0af9", "Glister Bairn"),
+        "{2}{G/U}{G/U}{G/U}",
+        &["Ouphe"],
+        (Some(1), 4),
+        &[],
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::another_target(
+                    TargetSpec::creature_you_control(),
+                    |spec| {
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(spec),
+                            Modification::ModifyPt {
+                                power: vivid(),
+                                toughness: vivid(),
+                            },
+                        )]
+                    },
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        },
+        "Vivid — At the beginning of combat on your turn, another target creature you control gets +X/+X until end of turn, where X is the number of colors among permanents you control.",
+    )
+}
+
+fn kithkeeper() -> CardDefinition {
+    vivid_creature(
+        ("ecl.kithkeeper", "ef29eff7-72be-46e6-9275-0f0a44d29233", "Kithkeeper"),
+        "{6}{W}",
+        &["Elemental"],
+        (Some(3), 3),
+        &[],
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.kithkin_1_1_gw",
+                vivid(),
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::tap(CardPredicate::creature(), 3)],
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(3, 0),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        "Vivid — When this creature enters, create X 1/1 green and white Kithkin creature tokens, where X is the number of colors among permanents you control.\nTap three untapped creatures you control: This creature gets +3/+0 and gains flying until end of turn.",
+    )
+}
+
+fn luminollusk() -> CardDefinition {
+    vivid_creature(
+        ("ecl.luminollusk", "3d591e66-4bf9-47e7-bcef-57769ec3edc6", "Luminollusk"),
+        "{3}{G}",
+        &["Elemental"],
+        (Some(2), 4),
+        &[Keyword::Deathtouch],
+        vivid_enters(vec![Effect::gain_life(vivid())]),
+        "Deathtouch\nVivid — When this creature enters, you gain life equal to the number of colors among permanents you control.",
+    )
+}
+
+fn prismabasher() -> CardDefinition {
+    let spec = TargetSpec::creature_you_control();
+    vivid_creature(
+        ("ecl.prismabasher", "65c057a7-70af-4464-bd8d-1e7e158d1ae7", "Prismabasher"),
+        "{4}{G}{G}",
+        &["Elemental"],
+        (Some(6), 6),
+        &[Keyword::Trample],
+        vivid_enters(vec![Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                max: 5,
+                max_value: Some(Box::new(vivid())),
+                ..TargetRequirement::one(spec.clone())
+            },
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Targets(spec),
+                Modification::ModifyPt {
+                    power: vivid(),
+                    toughness: vivid(),
+                },
+            )],
+        }]),
+        "Trample\nVivid — When this creature enters, up to X target creatures you control get +X/+X until end of turn, where X is the number of colors among permanents you control.",
+    )
+}
+
+fn prismatic_undercurrents() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.prismatic_undercurrents",
+        scryfall_id: "bb7490f2-1425-495f-b7d4-2f1e0df7490e".into(),
+        printed: PrintedCharacteristics {
+            name: "Prismatic Undercurrents".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::enters(vec![Effect::search_library(
+                CardPredicate::basic_land(),
+                vivid(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )])],
+            statics: vec![StaticAbility::controller_has(
+                Modification::AdditionalLandPlay,
+            )],
+            text_box: "Vivid — When this enchantment enters, search your library for up to X basic land cards, where X is the number of colors among permanents you control. Reveal those cards, put them into your hand, then shuffle.\nYou may play an additional land on each of your turns.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rime_chill() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    CardDefinition {
+        key: "ecl.rime_chill",
+        scryfall_id: "a9a425f4-2103-4f96-88a0-91fe554037d7".into(),
+        printed: PrintedCharacteristics {
+            name: "Rime Chill".into(),
+            mana_cost: Some(ManaCost::parse("{6}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![managym_state::cost_modification::CostModification::reduce(
+                managym_state::cost_modification::CostSubject::This,
+                vivid(),
+            )
+            .into()],
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects: vec![
+                        Effect::tap(ObjectSelector::Targets(spec.clone())),
+                        Effect::put_counters(
+                            ObjectSelector::Targets(spec),
+                            CounterKind::Stun,
+                            1,
+                        ),
+                    ],
+                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
+            ],
+            text_box: "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nTap up to two target creatures. Put a stun counter on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nDraw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shimmercreep() -> CardDefinition {
+    vivid_creature(
+        ("ecl.shimmercreep", "f7c02899-5f0f-4b38-bbbc-fbc8c46419a6", "Shimmercreep"),
+        "{4}{B}",
+        &["Elemental"],
+        (Some(3), 5),
+        &[Keyword::Menace],
+        vivid_enters(vec![
+            Effect::LoseLife {
+                player: PlayerSelector::EachOpponent,
+                amount: vivid(),
+            },
+            Effect::gain_life(vivid()),
+        ]),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nVivid — When this creature enters, each opponent loses X life and you gain X life, where X is the number of colors among permanents you control.",
+    )
+}
+
+fn shinestriker() -> CardDefinition {
+    vivid_creature(
+        ("ecl.shinestriker", "214e78f9-5364-49ab-b17e-0c76549c583e", "Shinestriker"),
+        "{4}{U}{U}",
+        &["Elemental"],
+        (Some(3), 3),
+        &[Keyword::Flying],
+        vivid_enters(vec![Effect::draw_cards(vivid())]),
+        "Flying\nVivid — When this creature enters, draw cards equal to the number of colors among permanents you control.",
+    )
+}
+
+fn squawkroaster() -> CardDefinition {
+    vivid_creature(
+        ("ecl.squawkroaster", "4112f960-70af-4e2d-bcd4-9e9cf7aac4fb", "Squawkroaster"),
+        "{3}{R}",
+        &["Elemental"],
+        (None, 4),
+        &[Keyword::DoubleStrike],
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(vivid()),
+                toughness: None,
+            }])],
+            ..Default::default()
+        },
+        "Double strike\nVivid — Squawkroaster's power is equal to the number of colors among permanents you control.",
+    )
+}
+
+fn wildvine_pummeler() -> CardDefinition {
+    vivid_creature(
+        ("ecl.wildvine_pummeler", "11bad5c7-fe9a-4d89-a531-8d4f03d5a0e4", "Wildvine Pummeler"),
+        "{6}{G}",
+        &["Giant", "Berserker"],
+        (Some(6), 5),
+        &[Keyword::Reach, Keyword::Trample],
+        PrintedCharacteristics {
+            statics: vec![managym_state::cost_modification::CostModification::reduce(
+                managym_state::cost_modification::CostSubject::This,
+                vivid(),
+            )
+            .into()],
+            ..Default::default()
+        },
+        "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nReach, trample",
+    )
 }
