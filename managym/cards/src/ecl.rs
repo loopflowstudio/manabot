@@ -1,8 +1,8 @@
 //! Lorwyn Eclipsed.
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Condition, Effect, EffectValue, Modes, ObjectProperty,
-        ObjectClause, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep, WhenKicked,
     },
     card::{
@@ -457,7 +457,13 @@ fn gristle_glutton() -> CardDefinition {
                         what: ObjectSelector::You,
                         count: 1.into(),
                     },
-                    Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+                    Effect::If {
+                        condition: managym_state::ability::Condition::CardsThisWayMatch(
+                            CardPredicate::default(),
+                        ),
+                        then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+                        otherwise: vec![],
+                    },
                 ],
                 ..Default::default()
             }],
@@ -481,7 +487,10 @@ fn dose_of_dawnglow() -> CardDefinition {
             spell_effects: vec![
                 Effect::put_onto_battlefield(ObjectSelector::Target(spec.clone()), false),
                 Effect::If {
-                    condition: Condition::not(Condition::DuringMainPhase),
+                    condition: Condition::not(Condition::AllOf(vec![
+                        Condition::YourTurn,
+                        Condition::DuringMainPhase,
+                    ])),
                     then: vec![blight(2)],
                     otherwise: vec![],
                 },
@@ -582,10 +591,7 @@ fn burning_curiosity() -> CardDefinition {
 
 fn high_perfect_morcant() -> CardDefinition {
     let text_box = "Whenever High Perfect Morcant or another Elf you control enters, each opponent blights 1. (They each put a -1/-1 counter on a creature they control.)\nTap three untapped Elves you control: Proliferate. Activate only as a sorcery. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
-    let elf = || CardPredicate {
-        subtype: Some("Elf".into()),
-        ..CardPredicate::creature()
-    };
+    let elf = || CardPredicate::subtype("Elf");
     CardDefinition {
         key: "ecl.high_perfect_morcant",
         scryfall_id: "dfe7b8bf-c150-4be0-aef4-e8bb6f09787a",
@@ -785,12 +791,15 @@ fn rhys_the_evermore() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flash]),
-            abilities: vec![Ability::enters(vec![Effect::another_target(spec(), |spec| {
-                vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(spec),
-                    Modification::GrantTriggered(Box::new(Ability::persist())),
-                )]
-            })])],
+            abilities: vec![Ability::enters(vec![Effect::another_target(
+                spec(),
+                |spec| {
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(spec),
+                        Modification::GrantTriggered(Box::new(Ability::persist())),
+                    )]
+                },
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{W}"),
@@ -1130,18 +1139,26 @@ fn changeling_wayfinder() -> CardDefinition {
         "{3}",
         (1, 2),
         &[],
-        vec![Ability::enters(vec![Effect::search_library(
-            CardPredicate::basic_land(),
-            1.into(),
-            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-        )])],
+        vec![Ability::enters(vec![Effect::OptionalPayment {
+            cost: PaymentCost::Mana(ManaCost::default()),
+            if_paid: vec![Effect::search_library(
+                CardPredicate::basic_land(),
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )],
+            if_declined: vec![],
+        }])],
         "\nWhen this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
     )
 }
 
 fn chitinous_graspling() -> CardDefinition {
     changeling_creature(
-        ("ecl.chitinous_graspling", "a9767360-d536-4902-9d2d-1f3474ce89d6", "Chitinous Graspling"),
+        (
+            "ecl.chitinous_graspling",
+            "a9767360-d536-4902-9d2d-1f3474ce89d6",
+            "Chitinous Graspling",
+        ),
         "{3}{G/U}",
         (3, 4),
         &[Keyword::Reach],
@@ -1156,7 +1173,11 @@ fn chomping_changeling() -> CardDefinition {
         ..Default::default()
     });
     changeling_creature(
-        ("ecl.chomping_changeling", "e187dcc6-19ad-4cf6-94b4-daf07f5144e5", "Chomping Changeling"),
+        (
+            "ecl.chomping_changeling",
+            "e187dcc6-19ad-4cf6-94b4-daf07f5144e5",
+            "Chomping Changeling",
+        ),
         "{2}{G}",
         (1, 2),
         &[],
@@ -1170,7 +1191,11 @@ fn chomping_changeling() -> CardDefinition {
 
 fn feisty_spikeling() -> CardDefinition {
     let mut card = changeling_creature(
-        ("ecl.feisty_spikeling", "f69f3a27-ecda-4d27-82fe-612ed57dbb28", "Feisty Spikeling"),
+        (
+            "ecl.feisty_spikeling",
+            "f69f3a27-ecda-4d27-82fe-612ed57dbb28",
+            "Feisty Spikeling",
+        ),
         "{1}{R/W}",
         (2, 1),
         &[],
@@ -1180,7 +1205,9 @@ fn feisty_spikeling() -> CardDefinition {
     card.printed.statics.push(StaticAbility::continuous(
         StaticScope::This,
         Some(Condition::YourTurn),
-        vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+        vec![Modification::AddKeywords(Keywords::of(&[
+            Keyword::FirstStrike,
+        ]))],
     ));
     card
 }
@@ -1205,7 +1232,11 @@ fn flock_impostor() -> CardDefinition {
 
 fn mischievous_sneakling() -> CardDefinition {
     changeling_creature(
-        ("ecl.mischievous_sneakling", "3b66fa00-2fa6-4060-9e7f-8e3fde6deb73", "Mischievous Sneakling"),
+        (
+            "ecl.mischievous_sneakling",
+            "3b66fa00-2fa6-4060-9e7f-8e3fde6deb73",
+            "Mischievous Sneakling",
+        ),
         "{1}{U/B}",
         (2, 2),
         &[Keyword::Flash],

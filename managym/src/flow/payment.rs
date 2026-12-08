@@ -1584,7 +1584,7 @@ impl Game {
             .paid_as(How::Sacrificed)
             .map(|target| ProposedEvent::Sacrifice { target })
             .chain(self.returned_permanent_moves(&payment.receipt))
-            .chain(self.blight_counter_events(&payment.receipt))
+            .chain(self.blight_counter_events(payment.player, &payment.receipt))
             .collect();
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
@@ -2839,6 +2839,7 @@ impl Game {
     /// receipt entry per counter): a cost, not an effect (CR 614.16).
     fn blight_counter_events<'a>(
         &'a self,
+        player: PlayerId,
         receipt: &'a PaymentReceipt,
     ) -> impl Iterator<Item = ProposedEvent> + 'a {
         let mut chosen: Vec<(ObjectId, i32)> = Vec::new();
@@ -2848,13 +2849,15 @@ impl Game {
                 None => chosen.push((object, 1)),
             }
         }
-        chosen.into_iter().map(|(target, delta)| ProposedEvent::CounterChange {
-            provenance: CounterProvenance::new(EventCause::Cost),
-            target,
-            kind: CounterKind::MinusOneMinusOne,
-            delta,
-            by: None,
-        })
+        chosen
+            .into_iter()
+            .map(move |(target, delta)| ProposedEvent::CounterChange {
+                provenance: CounterProvenance::new(EventCause::Cost),
+                target,
+                kind: CounterKind::MinusOneMinusOne,
+                delta,
+                by: Some(player),
+            })
     }
 
     fn returned_permanent_moves<'a>(
@@ -2880,7 +2883,7 @@ impl Game {
             return Ok(Vec::new());
         }
         let mut events: Vec<_> = self.returned_permanent_moves(&payment.receipt).collect();
-        events.extend(self.blight_counter_events(&payment.receipt));
+        events.extend(self.blight_counter_events(player, &payment.receipt));
         for object in payment.receipt.paid_as(How::Discarded) {
             if !self.state.zones.is_latest(object)
                 || self.state.zones.zone_of(object) != Some(ZoneType::Hand)

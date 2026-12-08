@@ -3322,10 +3322,9 @@ impl PrintedCharacteristics {
     /// Whether the optional non-mana cost is kicker rather than a plain
     /// optional additional cost.
     pub fn optional_payment_is_kicker(&self) -> bool {
-        self.additional_costs
-            .iter()
-            .any(|cost| matches!(cost, AdditionalCost::Kicker(c) if !matches!(c, PaymentCost::Mana(_))))
-            || self.optional_cost().is_some()
+        self.additional_costs.iter().any(
+            |cost| matches!(cost, AdditionalCost::Kicker(c) if !matches!(c, PaymentCost::Mana(_))),
+        ) || self.optional_cost().is_some()
     }
 
     /// Whether a cast may choose to pay kicker or waterbend.

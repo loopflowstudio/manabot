@@ -341,8 +341,15 @@ fn graveshifter() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Changeling]),
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, card.clone()),
-                effects: vec![Effect::return_to_hand(ObjectSelector::Target(card))],
+                requirement: TargetRequirement::one(card.clone()),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Target(card),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )],
             }])],
             text_box: text_box.into(),
             ..Default::default()

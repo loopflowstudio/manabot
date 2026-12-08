@@ -1446,3 +1446,117 @@ fn high_perfect_morcant_proliferates_only_the_chosen_permanents() {
         "unchosen stays"
     );
 }
+
+/// Gristle Glutton draws only if a card was discarded (CR 608.2c): with an empty hand
+/// "if you do" is false and nothing is drawn.
+#[test]
+fn gristle_glutton_draws_only_when_it_discarded_a_card() {
+    use crate::support::game::clear_hand;
+    use managym::state::zone::ZoneType;
+
+    for hand in [1usize, 0] {
+        let mut s = five_color_setup(&["Gristle Glutton", "Hill Giant", "Gray Ogre"]);
+        let glutton = s.force_permanent_on_battlefield(0, "Gristle Glutton");
+        clear_summoning_sickness(&mut s, glutton);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_hand(&mut s, 0);
+        if hand == 1 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, glutton, 0);
+        let giant_card = card_of(&s, giant);
+        select_card(&mut s, giant_card);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+        // One discard then one draw leaves the hand size; none discarded draws nothing.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), hand);
+    }
+}
+
+/// Dose of Dawnglow blights only when it isn't *your* main phase: in combat it does.
+#[test]
+fn dose_of_dawnglow_blights_outside_your_own_main_phase() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    // Your main phase (no blight), your combat (blight 2), the opponent's main (blight 2).
+    for (phase, expected) in [("main", 0), ("combat", 2), ("opponent", 2)] {
+        let mut s = five_color_setup(&["Dose of Dawnglow", "Hill Giant", "Serra Angel"]);
+        let giant = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let ogre = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let dose = force_new_card_in_hand(&mut s, 0, "Dose of Dawnglow");
+        match phase {
+            "combat" => s.advance_to_step(StepKind::BeginningOfCombat),
+            "opponent" => {
+                s.advance_to_active_step(1, StepKind::Main);
+                // Their priority first; we respond to nothing and hold ours after their pass.
+                s.game_mut().scenario_refresh_priority().unwrap();
+                s.pass_priority();
+            }
+            _ => {}
+        }
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, dose);
+        s.step_action(0); // the graveyard's only creature card
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let blighted = counters_of(&s, giant, CounterKind::MinusOneMinusOne)
+            + crate::support::inspect::permanent_of(&s, ogre)
+                .map_or(0, |id| counters_of(&s, id, CounterKind::MinusOneMinusOne));
+        assert_eq!(blighted, expected, "{phase}");
+    }
+}
+
+/// Changeling Wayfinder's search is a "may": declining neither searches nor shuffles.
+#[test]
+fn changeling_wayfinder_may_decline_its_search() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Changeling Wayfinder", "Forest"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Changeling Wayfinder");
+    // `settle` takes the decline on the optional search.
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// A Kindred Elf that isn't a creature is still an Elf you control: Morcant's Eyes
+/// entering makes each opponent blight 1.
+#[test]
+fn high_perfect_morcant_triggers_for_a_noncreature_elf() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_setup(&["High Perfect Morcant", "Morcant's Eyes", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enter_and_settle(&mut s, "Morcant's Eyes");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Blight as a cost is not an effect (CR 614.16): Doubling Season doesn't double it.
+#[test]
+fn doubling_season_does_not_double_a_blight_cost() {
+    let mut s = five_color_setup(&[
+        "Doubling Season",
+        "Cinder Strike",
+        "Hill Giant",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+    cast_card(&mut s, strike);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(victim)));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}

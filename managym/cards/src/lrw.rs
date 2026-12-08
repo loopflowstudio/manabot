@@ -134,12 +134,17 @@ fn crib_swap() -> CardDefinition {
             spell_effects: vec![
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::creature()),
-                    effects: vec![Effect::exile(ObjectSelector::Target(TargetSpec::creature()))],
+                    effects: vec![Effect::exile(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                    )],
                 },
                 // The controller as the creature last existed on the battlefield.
                 Effect::ForPlayer {
                     player: PlayerSelector::TargetController,
-                    effects: vec![Effect::create_tokens("token.shapeshifter_1_1_changeling", 1)],
+                    effects: vec![Effect::create_tokens(
+                        "token.shapeshifter_1_1_changeling",
+                        1,
+                    )],
                 },
             ],
             text_box: text_box.into(),
