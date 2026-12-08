@@ -217,9 +217,15 @@ pub struct ExileLink {
     /// V16 recorded a row here, so its bytes keep the slot alone.
     #[serde(rename = "exiled_card")]
     pub exiled_object: ObjectId,
-    /// The card returns as the source leaves the battlefield.
-    #[serde(skip_serializing_if = "is_true")]
-    pub returns: bool,
+    /// "Until [source] leaves the battlefield": the card returns to the zone
+    /// it was exiled from (CR 610.3) as the source leaves. `None` stays
+    /// exiled, linked for the departed source's abilities.
+    #[serde(
+        rename = "returns",
+        skip_serializing_if = "returns_to_battlefield",
+        serialize_with = "serialize_return_to"
+    )]
+    pub return_to: Option<crate::state::zone::ZoneType>,
 }
 
 impl ExileLink {
@@ -231,8 +237,19 @@ impl ExileLink {
     }
 }
 
-fn is_true(value: &bool) -> bool {
-    *value
+fn returns_to_battlefield(zone: &Option<crate::state::zone::ZoneType>) -> bool {
+    *zone == Some(crate::state::zone::ZoneType::Battlefield)
+}
+
+/// A card that stays exiled keeps the bare `false` bytes of earlier states.
+fn serialize_return_to<S: serde::Serializer>(
+    zone: &Option<crate::state::zone::ZoneType>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match zone {
+        None => serializer.serialize_bool(false),
+        Some(zone) => serde::Serialize::serialize(zone, serializer),
+    }
 }
 
 impl PendingTrigger {

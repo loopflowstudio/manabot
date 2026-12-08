@@ -713,7 +713,9 @@ impl Game {
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastOption::Gift(gift)) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
-                Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
+                Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
+                Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
+                None => "Choose whether to cast this spell without paying its mana cost; declining pays its mana cost.".into(),
             },
             _ => String::new(),
         };
@@ -768,6 +770,8 @@ impl Game {
                     ("additional_cost", "To forage, sacrifice a Food, which is reserved until the announced payment completes, or exile three cards from your graveyard one at a time; the first card chosen commits to exiling three. Chosen cards are reserved and exiled together as the payment completes."),
                 CostComponent::ExileFromGraveyard { .. } =>
                     ("additional_cost", "Choose a card in your graveyard to exile as an activation cost. Chosen cards are reserved and exiled together, in one event, as the payment completes."),
+                CostComponent::ExileFromGraveyardSymbols { .. } =>
+                    ("additional_cost", "Choose cards in your graveyard to exile as an activation cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes."),
                 CostComponent::RemoveCounters { choosing_from: None, .. } =>
                     ("additional_cost", "Choose a permanent to remove one of the stated counters from. Each removal commits immediately; the cost completes once the stated number of counters are removed from among the eligible permanents."),
                 CostComponent::RemoveCounters { .. } =>

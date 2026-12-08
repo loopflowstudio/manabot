@@ -277,6 +277,20 @@ impl Game {
         self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
+    /// Whether a resolved effect keeps `blocker_id` from blocking `attacker_id`
+    /// ("can't be blocked this turn except by creatures with haste").
+    pub(super) fn effect_forbids_block(
+        &self,
+        attacker_id: PermanentId,
+        blocker_id: PermanentId,
+    ) -> bool {
+        let attacker = self.live_permanent(attacker_id).object;
+        self.effects_on(attacker_id).any(|effect| {
+            matches!(&effect.modification, Modification::CantBeBlockedBy(predicate)
+                if self.permanent_matches_predicate(blocker_id, predicate, super::statics::Asker::Source(attacker)))
+        })
+    }
+
     /// "It doesn't untap during its controller's untap step."
     pub fn doesnt_untap(&self, permanent_id: PermanentId) -> bool {
         self.has_restriction(permanent_id, Restriction::DoesntUntap)

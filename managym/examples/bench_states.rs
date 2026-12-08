@@ -3709,6 +3709,13 @@ mod tests {
     }
 
     #[test]
+    fn msh_final_stress_shapes_reach_their_mechanics() {
+        for state in msh_final::STATES {
+            assert_choices_at_every_size(state.name);
+        }
+    }
+
+    #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for state in spg::STATES {
             let name = state.name;

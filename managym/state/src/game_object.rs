@@ -1273,3 +1273,10 @@ impl std::fmt::Display for Object {
         write!(f, "{{name: {}}}", self.name)
     }
 }
+
+/// CR 508.1b. A permanent defender is bound to its battlefield appearance.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, serde::Serialize)]
+pub enum AttackTarget {
+    Player(PlayerId),
+    Permanent(#[serde(serialize_with = "exact")] ObjectId),
+}

@@ -12,4 +12,5 @@ cohorts! {
     fin_history => "fin_history.rs",
     hob_history => "hob_history.rs",
     sos => "sos.rs",
+    msh_final => "msh_final.rs",
 }

@@ -87,6 +87,9 @@ pub enum Modification<N = i32> {
     /// Layer 4: loses the legendary supertype ("except it isn't
     /// legendary", CR 707.9b).
     Nonlegendary,
+    /// Layer 4: gains the legendary supertype (CR 205.4); timestamp-ordered
+    /// against `Nonlegendary`.
+    Legendary,
     /// Layer 6: gains keywords.
     AddKeywords(Keywords),
     /// Layer 6: loses all abilities (CR 613.1f).
@@ -136,6 +139,21 @@ pub enum Modification<N = i32> {
     /// flash (Scout's Warning). Playing a creature card ends every such record,
     /// even at ordinary timing.
     NextCreatureCastFlash,
+    /// The next spell the player casts that matches the predicate may be cast
+    /// without paying its mana cost (World War Hulk). Casting any matching
+    /// spell ends every such record, whether or not the cost was waived.
+    NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// Rules effect on a player: an exception to attack declaration or combat
+    /// damage assignment for the creatures they control (CR 611.2c), read as
+    /// a record so it survives ability loss and covers creatures entering
+    /// later ("assign combat damage equal to toughness").
+    CombatRule(super::card::CombatRule),
+    /// Rules effect: creatures matching the predicate can't block it
+    /// (CR 509.1b). A record, not an ability, so losing all abilities leaves it.
+    CantBeBlockedBy(Box<super::predicate::CardPredicate>),
+    /// Rules effect on a player: spells they cast are priced by this
+    /// modification while the record lasts (CR 601.2f).
+    SpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// Rules effect on a player: they skip every combat phase of their next
     /// turn, additional ones included (CR 500.11). It ends in the cleanup step
     /// of a turn that player takes.
@@ -255,6 +273,7 @@ impl<N> Modification<N> {
             Self::LoseLandTypes => Modification::LoseLandTypes,
             Self::BecomeCreature => Modification::BecomeCreature,
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
             Self::LoseAllAbilities => Modification::LoseAllAbilities,
             Self::LoseNonManaAbilities => Modification::LoseNonManaAbilities,
@@ -280,6 +299,10 @@ impl<N> Modification<N> {
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
+            Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::CombatRule(rule) => Modification::CombatRule(*rule),
+            Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
+            Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
             Self::SkipsCombatPhasesNextTurn => Modification::SkipsCombatPhasesNextTurn,
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
@@ -318,6 +341,11 @@ pub enum CopyException<N = i32> {
     /// static of the same kind, whatever its amount.
     GrantStaticIfAbsent(Box<StaticAbility>),
     Nonlegendary,
+    /// "Except its name is X" (CR 707.9b): part of the copiable values, so a
+    /// copy of the copy keeps it.
+    SetName(String),
+    /// "Except it's legendary" (CR 707.9b).
+    Legendary,
     AddKeywords(Keywords),
     SetBasePt {
         power: Option<N>,
@@ -351,6 +379,8 @@ impl<N> CopyException<N> {
                 CopyException::GrantStaticIfAbsent(ability.clone())
             }
             Self::Nonlegendary => CopyException::Nonlegendary,
+            Self::SetName(name) => CopyException::SetName(name.clone()),
+            Self::Legendary => CopyException::Legendary,
             Self::AddKeywords(keywords) => CopyException::AddKeywords(*keywords),
         }
     }
@@ -379,6 +409,8 @@ impl<N: Clone> CopyException<N> {
                 Modification::GrantStatic(ability.clone())
             }
             Self::Nonlegendary => Modification::Nonlegendary,
+            Self::SetName(name) => Modification::SetName(name.clone()),
+            Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
         }
     }
@@ -495,6 +527,16 @@ impl CopyException {
             Self::Nonlegendary => definition
                 .supertypes
                 .retain(|supertype| !supertype.eq_ignore_ascii_case("legendary")),
+            Self::SetName(name) => definition.name = name.clone(),
+            Self::Legendary => {
+                if !definition
+                    .supertypes
+                    .iter()
+                    .any(|supertype| supertype.eq_ignore_ascii_case("legendary"))
+                {
+                    definition.supertypes.push("Legendary".into());
+                }
+            }
             Self::AddKeywords(keywords) => {
                 definition.keywords = definition.keywords.union(*keywords);
             }
@@ -530,6 +572,21 @@ mod tests {
     use super::*;
     use crate::card::Keyword;
 
+    /// CR 707.9b: a name and supertype exception edits the copiable values,
+    /// which a later copy of the copy reads.
+    #[test]
+    fn name_and_legendary_exceptions_rewrite_the_copiable_values() {
+        let mut values = PrintedCharacteristics {
+            name: "Glider Staff".into(),
+            ..Default::default()
+        };
+        CopyException::SetName("Absorbing Man".into()).apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        CopyException::Legendary.apply(&mut values);
+        assert_eq!(values.name, "Absorbing Man");
+        assert_eq!(values.supertypes, ["Legendary"]);
+    }
+
     #[test]
     fn modification_restriction_replacement_and_static_variants_are_disjoint() {
         use strum::VariantNames;
@@ -552,7 +609,11 @@ mod tests {
         for (i, &(left, names)) in enums.iter().enumerate() {
             for &(right, other_names) in &enums[i + 1..] {
                 for name in names {
-                    if (left, right, *name) == ("Modification", "StaticAbility", "Restriction") {
+                    // These containers share the same rule payloads.
+                    if left == "Modification"
+                        && right == "StaticAbility"
+                        && matches!(*name, "Restriction" | "CombatRule")
+                    {
                         continue;
                     }
                     assert!(
