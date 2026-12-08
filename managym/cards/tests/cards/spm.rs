@@ -2867,3 +2867,35 @@ fn hide_on_the_ceiling_returns_exiled_cards_at_end_step() {
     settle(&mut s);
     assert_eq!(ogres(&s), 1);
 }
+
+/// Secret Identity's Conceal and Reveal modes each reset the chosen creature's
+/// types and base power/toughness and grant their own keywords until end of turn.
+#[test]
+fn secret_identity_conceal_and_reveal_rewrite_the_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::Target},
+    };
+    let mut s = five_color_setup(&["Secret Identity", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    for (mode, pt, keyword, subtype) in [
+        (0, (1, 1), Keyword::Hexproof, "Citizen"),
+        (1, (3, 4), Keyword::Flying, "Hero"),
+    ] {
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Secret Identity");
+        choose_mode(&mut s, mode);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        let c = s.game().characteristics(wurm);
+        assert_eq!(c.pt(), pt);
+        assert_eq!(c.subtypes, vec![subtype.to_string()]);
+        assert!(c.keywords.has(keyword));
+    }
+}
