@@ -1344,7 +1344,8 @@ impl Game {
                 .any(|source| reads(&source.modifier))
         }) || self.functioning_object_statics(object).any(|ability| {
             matches!(ability, StaticAbility::CostModification(modifier) if reads(modifier))
-        });
+        }) || self.state.effects.has_spell_costs(player)
+            && self.player_spell_modifiers(player).any(|(_, modifier)| reads(modifier));
         modified.then_some(reads)
     }
 
@@ -2532,7 +2533,15 @@ impl Game {
             ..
         } = targeting;
         targeting.write_choices_to(self.announced_spell_mut(object)?);
-        self.begin_payment(player, Operation::Spell { object, cast })
+        let next_spell_costs = self.next_spell_costs(player, object, cast);
+        self.begin_payment(
+            player,
+            Operation::Spell {
+                object,
+                cast,
+                next_spell_costs,
+            },
+        )
     }
 
     /// Whether `cast` takes `card`'s exile-from-hand alternative cost: such a
@@ -2591,7 +2600,7 @@ impl Game {
                 DivisionParent::Activation(_) | DivisionParent::Trigger { .. } => None,
             },
             PendingChoice::Pay { payment, .. } => match &payment.operation {
-                Operation::Spell { object, cast } => Some((*object, *cast)),
+                Operation::Spell { object, cast, .. } => Some((*object, *cast)),
                 Operation::Activation { .. } => None,
             },
             PendingChoice::ActivatedTarget(_) | PendingChoice::ActivationX { .. } => None,
@@ -2657,7 +2666,12 @@ impl Game {
         player: PlayerId,
         payment: Payment,
     ) -> Result<(), AgentError> {
-        let Operation::Spell { object, cast } = payment.operation else {
+        let Operation::Spell {
+            object,
+            cast,
+            next_spell_costs,
+        } = payment.operation
+        else {
             unreachable!("activation prepared before costs")
         };
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
@@ -2678,7 +2692,13 @@ impl Game {
                     && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
             });
         }
-        self.spend_next_spell_costs(player, object, cast);
+        if let Some(spent) = next_spell_costs {
+            self.end_effects(|effect| {
+                effect.affects_player(player)
+                    && matches!(effect.modification, Modification::NextSpellCost(_))
+                    && spent.contains(&effect.timestamp)
+            });
+        }
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {
             if let Some(source) = origin.prepared_source {

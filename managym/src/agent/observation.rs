@@ -866,7 +866,7 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::NextSpellCost(_) => {
+            Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::You);
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
@@ -941,7 +941,6 @@ impl ContinuousEffectData {
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
-            | Modification::SpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)

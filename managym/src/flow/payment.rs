@@ -25,7 +25,7 @@ use crate::{
     state::{
         ability::{Effect, ObjectProperty, ObjectSelector, PaymentCost, PropertyValue},
         card::{ActivatedAbilityDefinition, CardType, SacrificeCost, TapCost},
-        game_object::{ObjectId, PermanentId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, ManaCost, SpendingContext},
         payment::{How, PaymentReceipt, Toward},
         permanent::CounterKind,
@@ -43,6 +43,9 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
+        /// One-shot cost records that matched when this spell's cost was fixed.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        next_spell_costs: Option<Box<[PublicId]>>,
     },
     Activation {
         source: ActivationSource,
@@ -1965,7 +1968,7 @@ impl Game {
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
     ) -> Result<Vec<CostComponent>, AgentError> {
         match operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = self.announced_spell(*object)?;
                 Ok(self.spell_cost_components(player, *object, *cast, &spell.targets))
             }

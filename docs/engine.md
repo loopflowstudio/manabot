@@ -2311,7 +2311,9 @@ ActivatedAbilityDefinition {
   Battlefield statics and recorded player modifiers evaluate the same rule for
   `CastOrigin`, spell predicate, and `.when(condition)`. On a recorded effect,
   `.when(condition)` and dynamic `EffectValue` amounts bind to the effect's
-  controller, and `NextSpellCost` is not spent while its condition is false.
+  controller. Check which `NextSpellCost` records match when the total cost is
+  fixed (CR 601.2f) and spend those records when the cast completes, even if
+  paying the cost changes the condition.
   Live `SpellCost` and `NextSpellCost` records populate
   `ContinuousEffectData.description` and `.program` with the exact spell
   filter, origin, cost change/floor, and condition, which semantic text

@@ -3577,7 +3577,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             .unwrap();
         Payment {
             stage: Default::default(),
-            operation: Operation::Spell { object, cast },
+            operation: Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: None,
+            },
             owed: Vec::new(),
             receipt: Default::default(),
         }
@@ -9256,7 +9260,11 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         .unwrap();
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
-                        operation: crate::flow::payment::Operation::Spell { object, cast },
+                        operation: crate::flow::payment::Operation::Spell {
+                            object,
+                            cast,
+                            next_spell_costs: None,
+                        },
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };

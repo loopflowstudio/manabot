@@ -2218,6 +2218,43 @@ def test_permanent_control_and_blocked_status_are_visible() -> None:
     assert any("entered under your control" in line for line in lines)
 
 
+def test_armor_wars_spell_cost_reaches_text_observation() -> None:
+    env = priority_root(("Armor Wars",), ("Island", "Mountain", "Island", "Mountain"))
+    caster = env.current_agent_index()
+    _choose(env, "Cast Armor Wars")
+    for _ in range(72):
+        obs = env.decision_observation()
+        player = obs.agent if obs.agent.player_index == caster else obs.opponent
+        grants = [
+            effect for effect in player.effects if effect.modification == "SpellCost"
+        ]
+        if grants:
+            break
+        index = next(
+            i
+            for i, action in enumerate(obs.action_space.actions)
+            if action.action_type
+            in (
+                managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+                managym.ActionEnum.PAY_COST,
+                managym.ActionEnum.TAP_FOR_COST,
+            )
+            or (
+                action.action_type == managym.ActionEnum.CHOOSE_MODE
+                and action.mode_index == 1
+            )
+        )
+        env.step(index)
+    else:
+        pytest.fail("Armor Wars chapter II did not resolve")
+
+    [grant] = grants
+    assert grant.source_name == "Armor Wars"
+    phrase = "artifact spells you cast cost {1} less"
+    assert effect_phrase(grant) == phrase
+    assert f"until end of turn: {phrase} (from D" in capture_text_decision(env).text
+
+
 @pytest.mark.parametrize("historical", (False, True))
 def test_continuous_effect_records_are_stated_in_order_with_duration(
     historical: bool,

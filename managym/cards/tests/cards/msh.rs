@@ -10091,6 +10091,18 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let grant = observation
+        .agent
+        .effects
+        .iter()
+        .find(|effect| effect.modification == "SpellCost")
+        .expect("Armor Wars II projects its active spell discount");
+    assert_eq!(
+        grant.description.as_deref(),
+        Some("artifact spells you cast cost {1} less")
+    );
+    assert!(!grant.program.is_empty());
     s.set_player_mana_pool(0, "");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
