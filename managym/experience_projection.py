@@ -634,7 +634,17 @@ def stack_entries(
     env: managym.Env, observation: managym.Observation, names: dict[int, str]
 ) -> list[dict[str, Any]]:
     """Public stack rows with the native IDs used in decision references."""
+    entries = observation.stack_objects
+    if not entries:
+        return []
     subjects = json.loads(env.presentation_subjects_json())
+    # Players and visible objects share the observation's public ID space.
+    by_id: dict[int, dict[str, Any]] = {}
+    for subject in subjects.values():
+        if subject["kind"] == "object":
+            by_id[subject["id"]["entity"]] = subject
+        elif subject["kind"] == "player":
+            by_id[subject["id"]] = subject
     return [
         {
             "combat_damage_to_players": list(entry.combat_damage_to_players),
@@ -658,13 +668,15 @@ def stack_entries(
             "source_object": stack_source(entry, subjects),
             "ability_index": entry.ability_index,
             "chosen_mode": entry.chosen_mode,
-            "targets": stack_target_subjects(entry, subjects),
+            "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
-            "sneak_defender": stack_sneak_defender(entry, subjects),
+            "sneak_defender": by_id.get(entry.sneak_defender)
+            if entry.sneak_defender is not None
+            else None,
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
         }
-        for entry in observation.stack_objects
+        for entry in entries
     ]
 
 
@@ -716,53 +728,24 @@ def stack_source(
 
 
 def stack_target_subjects(
-    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
+    entry: managym.StackObject, by_id: dict[int, dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The targets of one stack entry as the subjects the board draws.
-
-    ``subjects`` is the native ``presentation_subjects_json`` of the same
-    position. The observation names a targeted permanent or card by the id
-    the viewer sees, which is the ``entity`` of its public subject. A target
-    with no public subject (a card in a zone the board does not draw) is left
-    out rather than guessed.
-    """
-    objects = {
-        int(subject["id"]["entity"]): subject
-        for subject in subjects.values()
-        if subject["kind"] == "object"
-    }
+    """The entry's targets that have a subject on the viewer's board."""
     found: list[dict[str, Any]] = []
     for target in entry.targets:
         if target.stack_object_id is not None:
             found.append({"kind": "stack", "id": int(target.stack_object_id)})
-        elif target.player_id is not None:
-            subject = subjects.get(f"player:{int(target.player_id)}")
-            if subject is not None:
-                found.append(subject)
         else:
-            seen = (
-                target.permanent_id
-                if target.permanent_id is not None
-                else target.card_id
-            )
-            if seen is not None and int(seen) in objects:
-                found.append(objects[int(seen)])
+            seen = target.player_id
+            if seen is None:
+                seen = (
+                    target.permanent_id
+                    if target.permanent_id is not None
+                    else target.card_id
+                )
+            if seen is not None and seen in by_id:
+                found.append(by_id[seen])
     return found
-
-
-def stack_sneak_defender(
-    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
-) -> dict[str, Any] | None:
-    """The public subject a Sneak spell enters attacking, a player or permanent."""
-    defender = entry.sneak_defender
-    if defender is None:
-        return None
-    if (player := subjects.get(f"player:{int(defender)}")) is not None:
-        return player
-    for subject in subjects.values():
-        if subject["kind"] == "object" and int(subject["id"]["entity"]) == int(defender):
-            return subject
-    return None
 
 
 def definition_names(env: managym.Env) -> dict[int, str]:

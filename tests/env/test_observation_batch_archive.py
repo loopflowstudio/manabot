@@ -20,11 +20,15 @@ def batch() -> managym.ObservationBatch:
     for _ in range(33):
         obs = env.step(0)[0]
         memory = env.decision_memory_counts()[env.current_agent_index()]
-        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
+        if (
+            obs.turn.turn_number > opening.turn.turn_number
+            and all(memory)
+            and obs.stack_objects
+        ):
             break
     else:
         pytest.fail(
-            "Expected a later turn with live rows in every decision memory table"
+            "Expected a later turn with a stack entry and live decision memory rows"
         )
     layout = managym.ObservationLayout(
         policy_history=True,
@@ -128,26 +132,25 @@ DAY_NIGHT = {
     "agent_player": ("is_day", "is_night", "enduring_story"),
     "opponent_player": ("is_day", "is_night", "enduring_story"),
 }
-PERMANENT_KICKED = ("kicked",)
-SNEAK_DEFENDER = {"stack": ("sneak_defender",)}
-KICKED = {
-    **SNEAK_DEFENDER,
-    "agent_permanents": PERMANENT_KICKED,
-    "opponent_permanents": PERMANENT_KICKED,
-}
-ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent", *PERMANENT_KICKED)
+ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent")
 PERMANENT_SUFFIXES = {
-    **SNEAK_DEFENDER,
     "agent_permanents": ATTACHED_PLAYER,
     "opponent_permanents": ATTACHED_PLAYER,
 }
 FRA_TABLE_SUFFIXES = {
-    **SNEAK_DEFENDER,
     **DAY_NIGHT,
     "name_candidates": ("artifact_only",),
     "agent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
     "opponent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
 }
+
+
+def pre_tmt(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
+    suffixes = dict(older)
+    suffixes["stack"] = (*older.get("stack", ()), "sneak_defender")
+    for key in ("agent_permanents", "opponent_permanents"):
+        suffixes[key] = (*older.get(key, ()), "kicked")
+    return pytest.param(schema, suffixes, id=id)
 
 
 def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
@@ -156,39 +159,40 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
         (key, (*older.get(key, ()), *OCCURRENCES.get(key, ())))
         for key in older.keys() | OCCURRENCES.keys()
     )
-    return pytest.param(schema, suffixes, id=id)
+    return pre_tmt(schema, suffixes, id=id)
 
 
 @pytest.mark.parametrize(
     ("schema", "suffixes"),
     [
-        pytest.param(
+        pre_tmt(
+            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
+            {},
+            id="pre-tmt-1",
+        ),
+        pre_tmt(
             "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
-            KICKED,
+            {},
             id="pre-counter-put-facts",
         ),
-        pytest.param(
+        pre_tmt(
             "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
-            {**KICKED, "player_turn_state": ("flipped_coin",)},
+            {"player_turn_state": ("flipped_coin",)},
             id="pre-flipped-coin",
         ),
-        pytest.param(
+        pre_tmt(
             "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
-            {**KICKED, "relations": ("mana_remaining",)},
+            {"relations": ("mana_remaining",)},
             id="pre-mana-remaining",
         ),
-        pytest.param(
+        pre_tmt(
             "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
-            {
-                **KICKED,
-                "relations": ("mana_remaining",),
-                "player_turn_state": ("flipped_coin",),
-            },
+            {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
             id="pre-coin-and-mana-remaining",
         ),
         before_occurrences(
             "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
-            KICKED,
+            {},
             id="pre-turn-occurrences",
         ),
         before_occurrences(
@@ -217,11 +221,6 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
                 ),
             },
             id="pre-fra",
-        ),
-        pytest.param(
-            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
-            KICKED,
-            id="pre-tmt-1",
         ),
         before_occurrences(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
@@ -271,7 +270,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
         ),
         before_occurrences(
             "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
-            {**STORY, **KICKED, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            {**STORY, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
             id="pre-combat-damage",
         ),
         before_occurrences(
@@ -301,8 +300,7 @@ def test_archive_reads_historical_v11_rows(
             stride = dtype.itemsize
             old_stride = dtype.fields[suffix[0]][1]
             rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
-            # No fixture position has a spell on the stack; the suffix names still pin it.
-            assert len(rows) > 0 or key == "stack"
+            assert len(rows) > 0
             prefix = rows[:, :old_stride]
             values = prefix.tobytes()
             expected[key] = (

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { CardState, ExperienceFrame, PermanentState, PresentationEvent, PresentationLabels } from '$lib/types';
-import { recentMarks, boardLines, targetNamer, turnOwners } from './recent';
+import { recentMarks, boardLines, subjectNamer, turnOwners } from './recent';
 
 const names = { you: 'You', opponent: 'Heuristic' };
 
@@ -150,7 +150,7 @@ describe('boardLines', () => {
       { from: { kind: 'entry', id: 7 }, to: { kind: 'object', id: 60 }, kind: 'target' },
       { from: { kind: 'entry', id: 7 }, to: { kind: 'player', index: frame.projection.agent.player_index }, kind: 'target' },
     ]);
-    expect(targetNamer(frame, names)(trigger)).toEqual(['Hermitic Herbalist', 'you']);
+    expect(trigger.targets.map(subjectNamer(frame, names))).toEqual(['Hermitic Herbalist', 'you']);
   });
 
   it('names a graveyard target by the card the board draws there', () => {
@@ -161,10 +161,10 @@ describe('boardLines', () => {
       projection.agent.graveyard = [{ ...card(9, 'Gray Ogre'), zone: 'GRAVEYARD' }];
       projection.stack_objects = [zombify];
     });
-    expect(targetNamer(frame, names)(zombify)).toEqual(['Gray Ogre']);
+    expect(zombify.targets.map(subjectNamer(frame, names))).toEqual(['Gray Ogre']);
     // Once it has left the graveyard, native drops the target; a recorded one the board no longer draws reads as gone.
     const left = withBoard(frame, projection => { projection.agent.graveyard = []; });
-    expect(targetNamer(left, names)(zombify)).toEqual(['a card no longer there']);
+    expect(zombify.targets.map(subjectNamer(left, names))).toEqual(['a card no longer there']);
   });
 
   it('joins each blocker to the attacker it blocks', () => {

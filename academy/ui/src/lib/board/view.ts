@@ -24,7 +24,7 @@ import type {
   StackEntryView,
 } from '$lib/types';
 import { badgesOf } from './badges';
-import { targetNamer } from './recent';
+import { subjectNamer } from './recent';
 
 // ———————————————————————————————————————— Types
 
@@ -420,7 +420,7 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
   const { agent, opponent } = frame.projection;
   const players = [agent, opponent];
   // Rows speak to the viewing seat: its own targets read "you".
-  const targets = targetNamer(frame, { you: 'You', opponent: names.opponent });
+  const subjectName = subjectNamer(frame, { you: 'You', opponent: names.opponent });
   const cards = [...agent.stack, ...opponent.stack];
   // `projection.stack_objects` is already top-first (managym observation.rs iterates stack_objects.rev()).
   const entries = frame.projection.stack_objects ?? [];
@@ -431,8 +431,8 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      const sneakDefender = entry.sneak_defender ? targets({ ...entry, targets: [entry.sneak_defender] })[0] : undefined;
-      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), sneakDefender, offers };
+      const sneakDefender = entry.sneak_defender ? subjectName(entry.sneak_defender) : undefined;
+      return { entry, card, source: abilitySource(entry, sources), targets: (entry.targets ?? []).map(subjectName), sneakDefender, offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();

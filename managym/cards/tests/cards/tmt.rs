@@ -439,17 +439,20 @@ fn the_ooze_ignores_creatures_without_counters() {
         .is_empty());
 }
 
-/// The gain-lands enter tapped and gain 1 life.
 #[test]
-fn gain_lands_enter_tapped_and_gain_one_life() {
-    let mut s = five_color_setup(&["Dimension X"]);
-    let before = s.life(0);
-    enter_and_settle(&mut s, "Dimension X");
-    assert_eq!(s.life(0), before + 1);
-    assert!(tapped(
-        &s,
-        s.battlefield_permanents_named(0, "Dimension X")[0]
-    ));
+fn gain_lands_enter_tapped_gain_one_life_and_supply_either_color() {
+    for (name, colors) in [
+        ("Dimension X", "RW"),
+        ("Foot Headquarters", "WB"),
+        ("Illegitimate Business", "BG"),
+        ("Mutant Town", "GU"),
+        ("TCRI Building", "UR"),
+    ] {
+        crate::support::play::tapped_dual_land_pays_either_color(name, colors, |s, _| {
+            settle(s);
+            s.assert_life(0, 21);
+        });
+    }
 }
 
 /// Spicy Oatmeal Pizza deals 4 to the chosen target and 3 to its controller.
@@ -1102,21 +1105,6 @@ fn return_to_the_sewers_removes_the_creature_and_creates_a_mutagen() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
-}
-
-/// The gain-lands enter tapped and gain 1 life.
-#[test]
-fn illegitimate_business_and_mutant_town_gain_a_life_and_enter_tapped() {
-    for name in ["Illegitimate Business", "Mutant Town", "TCRI Building"] {
-        let mut s = five_color_setup(&[name]);
-        let before = s.life(0);
-        enter_and_settle(&mut s, name);
-        assert_eq!(s.life(0), before + 1, "{name}");
-        assert!(
-            tapped(&s, s.battlefield_permanents_named(0, name)[0]),
-            "{name}"
-        );
-    }
 }
 
 /// Lord Dregg makes a flying Insect Warrior at your end step after a

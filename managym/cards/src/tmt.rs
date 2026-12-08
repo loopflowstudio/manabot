@@ -1,4 +1,5 @@
 //! Teenage Mutant Ninja Turtles.
+use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
@@ -12,7 +13,7 @@ use managym_state::{
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
-    mana::{Mana, ManaCost},
+    mana::ManaCost,
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -87,35 +88,23 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 
 fn michelangelo_game_master() -> CardDefinition {
     let text_box = "Disappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, put a +1/+1 counter on Michelangelo.";
-    CardDefinition {
-        key: "tmt.michelangelo_game_master",
-        scryfall_id: "2e914c3d-2eed-48bf-af9a-a8998fd5111d",
-        printed: PrintedCharacteristics {
-            name: "Michelangelo, Game Master".into(),
-            mana_cost: Some(ManaCost::parse("{2}{G}")),
-            types: CardTypes::new([CardType::Creature]),
-            supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
-            power: Some(3),
-            toughness: Some(3),
-            abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::PermanentLeftThisTurn {
-                    who: Actor::You,
-                    nonland: false,
-                }),
-                program: vec![Effect::put_counters(
-                    ObjectSelector::This,
-                    CounterKind::PlusOnePlusOne,
-                    1,
-                )]
-                .into(),
-            }],
-            text_box: text_box.into(),
+    legendary(creature_card(
+        "tmt.michelangelo_game_master",
+        "2e914c3d-2eed-48bf-af9a-a8998fd5111d",
+        "Michelangelo, Game Master",
+        "{2}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 3),
+        text_box,
+        PrintedCharacteristics {
+            abilities: vec![disappear_end_step(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )])],
             ..Default::default()
         },
-        ..Default::default()
-    }
+    ))
 }
 
 /// A spell with Sneak: `sneak` is its alternative cost (CR 702.190a).
@@ -129,23 +118,23 @@ fn technique(
     rules: &str,
     spell_effects: Vec<Effect>,
 ) -> CardDefinition {
-    CardDefinition {
+    let rules = format!(
+        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step.)\n{rules}"
+    );
+    let mut spell = spell_card(
         key,
         scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
-            types: CardTypes::new([card_type]),
-            additional_costs: vec![AdditionalCost::Sneak(ManaCost::parse(sneak))],
-            spell_effects,
-            text_box: format!(
-                "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step.)\n{rules}"
-            )
-            .into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+        name,
+        cost,
+        card_type,
+        &rules,
+        spell_effects,
+    );
+    spell
+        .printed
+        .additional_costs
+        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+    spell
 }
 
 fn foot_ninjas() -> CardDefinition {
@@ -257,36 +246,28 @@ fn sneak_creature(
     name: &str,
     cost: &str,
     sneak: &str,
+    pronoun: &str,
     subtypes: &[&str],
     pt: (i32, i32),
     rules: &str,
     mut printed: PrintedCharacteristics,
 ) -> CardDefinition {
-    printed.name = name.into();
-    printed.mana_cost = Some(ManaCost::parse(cost));
-    printed.types = CardTypes::new([CardType::Creature]);
-    printed.supertypes = vec!["Legendary".into()];
-    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
-    printed.power = Some(pt.0);
-    printed.toughness = Some(pt.1);
     printed
         .additional_costs
         .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
-    let pronoun = if name.starts_with("Karai") {
-        "She"
-    } else {
-        "He"
-    };
-    printed.text_box = format!(
+    let rules = format!(
         "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. {pronoun} enters tapped and attacking.)\n{rules}"
-    )
-    .into();
-    CardDefinition {
+    );
+    legendary(creature_card(
         key,
         scryfall_id,
+        name,
+        cost,
+        subtypes,
+        pt,
+        &rules,
         printed,
-        ..Default::default()
-    }
+    ))
 }
 
 fn leonardo_big_brother() -> CardDefinition {
@@ -297,6 +278,7 @@ fn leonardo_big_brother() -> CardDefinition {
         "Leonardo, Big Brother",
         "{2}{W}",
         "{W}",
+        "He",
         &["Mutant", "Ninja", "Turtle"],
         (1, 3),
         "Leonardo gets +1/+0 for each other creature you control.",
@@ -321,6 +303,7 @@ fn leonardo_cutting_edge() -> CardDefinition {
         "Leonardo, Cutting Edge",
         "{1}{W}",
         "{W}",
+        "He",
         &["Mutant", "Ninja", "Turtle"],
         (1, 1),
         "Lifelink\nWhenever you gain life, put a +1/+1 counter on Leonardo.",
@@ -343,6 +326,7 @@ fn splinter_hamato_yoshi() -> CardDefinition {
         "Splinter, Hamato Yoshi",
         "{1}{B}",
         "{B}",
+        "He",
         &["Mutant", "Ninja", "Rat"],
         (1, 3),
         "Menace (This creature can't be blocked except by two or more creatures.)\nOther Ninjas you control get +1/+1.",
@@ -365,6 +349,7 @@ fn oroku_saki_shredder_rising() -> CardDefinition {
         "Oroku Saki, Shredder Rising",
         "{2}{B}",
         "{1}{B}",
+        "He",
         &["Human", "Ninja"],
         (3, 1),
         "Whenever Oroku Saki deals combat damage to a player, you draw a card and lose 1 life.",
@@ -408,6 +393,7 @@ fn shredder_unrelenting() -> CardDefinition {
         "Shredder, Unrelenting",
         "{4}{B}",
         "{3}{B}",
+        "He",
         &["Human", "Ninja"],
         (6, 4),
         "Deathtouch\nWhenever Shredder enters or attacks, another target creature you control gains deathtouch until end of turn.",
@@ -433,6 +419,7 @@ fn raphael_the_nightwatcher() -> CardDefinition {
         "Raphael, the Nightwatcher",
         "{2}{R}{R}",
         "{1}{R}{R}",
+        "He",
         &["Mutant", "Ninja", "Turtle"],
         (2, 3),
         "Attacking creatures you control have double strike.",
@@ -678,6 +665,7 @@ fn karai_future_of_the_foot() -> CardDefinition {
         "Karai, Future of the Foot",
         "{1}{W}{B}",
         "{2}{W}{B}",
+        "She",
         &["Human", "Ninja"],
         (3, 3),
         "Whenever Karai deals combat damage to a player, return target creature card from your graveyard to your hand. If her sneak cost was paid this turn, instead return that card to the battlefield.",
@@ -712,6 +700,7 @@ fn donatello_gadget_master() -> CardDefinition {
         "Donatello, Gadget Master",
         "{2}{U}",
         "{1}{U}",
+        "He",
         &["Mutant", "Ninja", "Turtle"],
         (3, 2),
         "Whenever Donatello deals combat damage to a player, create a token that's a copy of target artifact you control.",
@@ -1286,38 +1275,6 @@ fn the_ooze() -> CardDefinition {
     legendary(card)
 }
 
-/// A land of the cycle: enters tapped, gains 1 life on entering and taps for
-/// either of two colors.
-fn gain_land(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    colors: [&str; 2],
-) -> CardDefinition {
-    let text_box = format!(
-        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
-        colors[0], colors[1]
-    );
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            types: CardTypes::new([CardType::Land]),
-            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
-                ..Default::default()
-            }],
-            replacement_effects: vec![ReplacementEffect::enters_tapped()],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
-}
-
 fn dimension_x() -> CardDefinition {
     gain_land(
         "tmt.dimension_x",
@@ -1388,15 +1345,7 @@ fn pizza(
         card.printed.keywords = Keywords::of(&[Keyword::Flash]);
     }
     card.printed.abilities = vec![Ability::enters(enters)];
-    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
-        mana_cost: ManaCost::parse("{2}"),
-        costs: vec![
-            PaymentCost::source(How::Tapped),
-            PaymentCost::source(How::Sacrificed),
-        ],
-        effects: vec![Effect::gain_life(3)],
-        ..Default::default()
-    }];
+    card.printed.activated_abilities = vec![food_ability()];
     card
 }
 

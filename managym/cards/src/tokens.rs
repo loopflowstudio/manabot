@@ -3,7 +3,7 @@
 //! the same type a card prints, so copy effects treat tokens and cards alike. Effects
 //! create a token by its key, and each carries the Scryfall id of its first
 //! token printing, or `None` when it has none.
-use managym_cards_shared::tarmogoyf_printed;
+use managym_cards_shared::{food_ability, tarmogoyf_printed};
 use managym_state::{
     ability::{
         Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, PlayerSelector,
@@ -618,15 +618,7 @@ fn food() -> TokenDefinition {
         "token.food",
         "bf36408d-ed85-497f-8e68-d3a922c388a0",
         PrintedCharacteristics {
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                mana_cost: ManaCost::parse("{2}"),
-                costs: vec![
-                    PaymentCost::source(How::Tapped),
-                    PaymentCost::source(How::Sacrificed),
-                ],
-                effects: vec![Effect::gain_life(3)],
-                ..Default::default()
-            }],
+            activated_abilities: vec![food_ability()],
             ..face(
                 [CardType::Artifact],
                 &["Food"],
