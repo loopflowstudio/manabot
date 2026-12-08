@@ -540,7 +540,7 @@ fn unravel_draws_when_the_countered_spell_cost_less_than_its_mana_value() {
 /// battlefield this turn, whoever controlled it, or once any player warped
 /// a spell; a departing land is not enough.
 #[test]
-fn warp_counts_for_plasma_bolt_alongside_nonland_departure() {
+fn void_plasma_bolt_reads_any_players_nonland_departure_or_committed_warp() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card},
         play::{cast_card, settle},
@@ -1883,4 +1883,148 @@ fn station_other_effects_can_cross_threshold() {
     assert!(s.game().characteristics(ship).is_creature());
     set_counters(&mut s, ship, CounterKind::Charge, 7);
     assert!(!s.game().characteristics(ship).is_creature());
+}
+
+#[test]
+fn void_decode_transmissions_counts_an_opponents_countered_warp() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{hand, top_spell, zone_of},
+        play::cast_card,
+    };
+    use managym::state::game_object::Target;
+
+    for warp in [false, true] {
+        let mut s = five_color_setup(&[
+            "Bygone Colossus",
+            "High Fae Trickster",
+            "Unravel",
+            "Decode Transmissions",
+        ]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(1, "High Fae Trickster");
+        let colossus = force_new_card_in_hand(&mut s, 1, "Bygone Colossus");
+        s.pass_priority();
+        s.set_player_mana_pool(1, "9");
+        if warp {
+            cast_printed_warp(&mut s, colossus);
+        } else {
+            cast_card(&mut s, colossus);
+        }
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        let unravel = force_new_card_in_hand(&mut s, 0, "Unravel");
+        cast_card(&mut s, unravel);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        assert!(s.game().state.delayed_triggers.is_empty());
+
+        let decode = force_new_card_in_hand(&mut s, 0, "Decode Transmissions");
+        let before = hand(&s, 0).len();
+        cast_card(&mut s, decode);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "cast one and draw two");
+        assert_eq!(
+            [s.life(0), s.life(1)],
+            if warp { [20, 18] } else { [18, 20] }
+        );
+    }
+}
+
+#[test]
+fn void_end_step_requires_event_before_trigger() {
+    use crate::support::{game::five_color_setup, inspect::hand};
+
+    for departure in ["land", "token", "late"] {
+        let mut s = five_color_setup(&["Insatiable Skittermaw", "Voidforged Titan"]);
+        let skittermaw = s.force_permanent_on_battlefield(0, "Insatiable Skittermaw");
+        s.force_permanent_on_battlefield(0, "Voidforged Titan");
+        let land = s.force_permanent_on_battlefield(1, "Mountain");
+        let land = s.game().state.permanents[land].as_ref().unwrap().object;
+        let token = s
+            .game_mut()
+            .create_token("token.robot_2_2", PlayerId(1))
+            .unwrap();
+        let token = s.game().state.permanents[token].as_ref().unwrap().object;
+        move_card(&mut s, land, ZoneType::Hand);
+        if departure == "token" {
+            move_card(&mut s, token, ZoneType::Hand);
+        }
+        let before = hand(&s, 0).len();
+        s.advance_to_step(StepKind::End);
+        if departure == "late" {
+            assert!(s.game().state.stack_objects.is_empty());
+            move_card(&mut s, token, ZoneType::Hand);
+        }
+        settle(&mut s);
+
+        let expected = usize::from(departure == "token");
+        assert_eq!(hand(&s, 0).len(), before + expected);
+        assert_eq!(s.life(0), 20 - expected as i32);
+        assert_eq!(
+            counters_of(&s, skittermaw, CounterKind::PlusOnePlusOne),
+            expected as i32
+        );
+    }
+}
+
+#[test]
+fn void_trajectory_checks_history_on_resolution() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::cast_card,
+    };
+    use managym::state::{effect::Affected, game_object::Target};
+
+    for response in ["none", "phase out", "bounce another", "bounce target"] {
+        let mut s = five_color_setup(&["Hill Giant", "Gray Ogre", "Tragic Trajectory", "Unsummon"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        // Keep the target alive so both exact modifiers can be inspected.
+        until_end_of_turn(&mut s, giant, Modification::pump(8, 8));
+        let target = s.game().state.permanents[giant].as_ref().unwrap().object;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let trajectory = force_new_card_in_hand(&mut s, 0, "Tragic Trajectory");
+        cast_card(&mut s, trajectory);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        match response {
+            "phase out" => {
+                let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+                s.game_mut()
+                    .phase_out(None, PlayerId(1), [Affected::Object(object)]);
+            }
+            "bounce another" | "bounce target" => {
+                s.pass_priority();
+                let unsummon = force_new_card_in_hand(&mut s, 1, "Unsummon");
+                cast_card(&mut s, unsummon);
+                assert!(
+                    s.choose_target(Target::Permanent(if response == "bounce target" {
+                        giant
+                    } else {
+                        ogre
+                    }))
+                );
+            }
+            _ => {}
+        }
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, target),
+            Some(match response {
+                "bounce target" => ZoneType::Hand,
+                _ => ZoneType::Battlefield,
+            })
+        );
+        if response != "bounce target" {
+            let view = s.game().characteristics(giant);
+            let expected = if response == "bounce another" { 1 } else { 9 };
+            assert_eq!(
+                (view.power, view.toughness),
+                (expected, expected),
+                "{response}"
+            );
+        }
+    }
 }

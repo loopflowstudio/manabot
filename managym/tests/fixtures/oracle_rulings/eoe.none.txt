@@ -1,8 +1,10 @@
 eoe.bygone_colossus
 eoe.debris_field_crusher
+eoe.decode_transmissions
 eoe.eusocial_engineering
 eoe.galvanizing_sawship
 eoe.germinating_wurm
+eoe.insatiable_skittermaw
 eoe.knight_luminary
 eoe.lumen_class_frigate
 eoe.nova_hellkite
@@ -13,8 +15,10 @@ eoe.sinister_cryologist
 eoe.tannuk_steadfast_second
 eoe.the_eternity_elevator
 eoe.timeline_culler
+eoe.tragic_trajectory
 eoe.uthros_scanship
 eoe.uthros_titanic_godcore
+eoe.voidforged_titan
 eoe.warmaker_gunship
 eoe.wedgelight_rammer
 eoe.weftblade_enhancer

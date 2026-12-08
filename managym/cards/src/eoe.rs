@@ -9,7 +9,7 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -28,6 +28,10 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         plasma_bolt(),
+        decode_transmissions(),
+        insatiable_skittermaw(),
+        tragic_trajectory(),
+        voidforged_titan(),
         bygone_colossus(),
         timeline_culler(),
         tannuk_steadfast_second(),
@@ -269,6 +273,26 @@ fn bygone_colossus() -> CardDefinition {
     }
 }
 
+fn void_condition() -> Condition {
+    Condition::AnyOf(vec![
+        Condition::PermanentLeftThisTurn {
+            who: Actor::AnyPlayer,
+            nonland: true,
+        },
+        Condition::WarpedThisTurn {
+            who: Actor::AnyPlayer,
+        },
+    ])
+}
+
+fn void_end_step(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: Some(void_condition()),
+        program: effects.into(),
+    }
+}
+
 fn plasma_bolt() -> CardDefinition {
     let text_box = "Plasma Bolt deals 2 damage to any target.\nVoid — Plasma Bolt deals 3 damage instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.";
     let target = || ObjectSelector::Target(TargetSpec::any_target());
@@ -280,15 +304,7 @@ fn plasma_bolt() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::If {
-                condition: Condition::AnyOf(vec![
-                    Condition::PermanentLeftThisTurn {
-                        who: Actor::AnyPlayer,
-                        nonland: true,
-                    },
-                    Condition::WarpedThisTurn {
-                        who: Actor::AnyPlayer,
-                    },
-                ]),
+                condition: void_condition(),
                 then: vec![Effect::deal_damage(3, target())],
                 otherwise: vec![Effect::deal_damage(2, target())],
             }],
@@ -817,6 +833,108 @@ fn debris_field_crusher() -> CardDefinition {
             statics: vec![stationed_creature(8, 1, 5, &[Keyword::Flying])],
             abilities: vec![Ability::enters(vec![Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::any_target()))])],
             text_box: "When this Spacecraft enters, it deals 3 damage to any target.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 8+.)\n8+ | Flying\n{1}{R}: This Spacecraft gets +2/+0 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn decode_transmissions() -> CardDefinition {
+    let draw_and_lose_life = |player| {
+        vec![
+            Effect::draw_cards(EffectValue::Fixed(2)),
+            Effect::LoseLife {
+                player,
+                amount: EffectValue::Fixed(2),
+            },
+        ]
+    };
+    CardDefinition {
+        key: "eoe.decode_transmissions",
+        scryfall_id: "cecb4936-14ca-49f9-b209-6519cab54b30",
+        printed: PrintedCharacteristics {
+            name: "Decode Transmissions".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::If {
+                condition: void_condition(),
+                then: draw_and_lose_life(PlayerSelector::EachOpponent),
+                otherwise: draw_and_lose_life(PlayerSelector::You),
+            }],
+            text_box: "You draw two cards and lose 2 life.\nVoid — If a nonland permanent left the battlefield this turn or a spell was warped this turn, instead you draw two cards and each opponent loses 2 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn insatiable_skittermaw() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.insatiable_skittermaw",
+        scryfall_id: "e9d30cca-ea33-418f-bba3-5103f1dbd751",
+        printed: PrintedCharacteristics {
+            name: "Insatiable Skittermaw".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Insect".into(), "Horror".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![void_end_step(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                EffectValue::Fixed(1),
+            )])],
+            text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nVoid — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, put a +1/+1 counter on this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tragic_trajectory() -> CardDefinition {
+    let pump = |amount| {
+        Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::creature()),
+            Modification::pump(amount, amount),
+        )
+    };
+
+    CardDefinition {
+        key: "eoe.tragic_trajectory",
+        scryfall_id: "78c8bc60-1378-4028-8ab1-3286e459bffb",
+        printed: PrintedCharacteristics {
+            name: "Tragic Trajectory".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::If {
+                condition: void_condition(),
+                then: vec![pump(-10)],
+                otherwise: vec![pump(-2)],
+            }],
+            text_box: "Target creature gets -2/-2 until end of turn.\nVoid — That creature gets -10/-10 until end of turn instead if a nonland permanent left the battlefield this turn or a spell was warped this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn voidforged_titan() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.voidforged_titan",
+        scryfall_id: "6119c016-01b2-44f3-9550-6988324c1d1f",
+        printed: PrintedCharacteristics {
+            name: "Voidforged Titan".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Warrior".into()],
+            power: Some(5),
+            toughness: Some(4),
+            abilities: vec![void_end_step(vec![
+                Effect::draw_cards(EffectValue::Fixed(1)),
+                Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) },
+            ])],
+            text_box: "Void — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, you draw a card and lose 1 life.".into(),
             ..Default::default()
         },
         ..Default::default()
