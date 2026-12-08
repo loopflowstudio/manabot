@@ -1,10 +1,10 @@
 """Run Etude CLI commands against mini-heart with RunPod and R2 credentials.
 
-``RUNPOD_API_KEY`` lives in Doppler ``etude/prd`` while ``R2_*`` live in
-``manabot/prd``, and Etude's SSH transport to ``mini-heart.local`` strips local
-environment variables. This wrapper injects both Doppler configs if needed,
-unsets ``ETUDE_SERVER_URL``/``ETUDE_SERVER_KEY`` so ``mini-heart.local`` stays
-the controller, and forwards only the allowlisted credentials over stdin to
+``RUNPOD_API_KEY`` and ``R2_*`` live in Doppler ``manabot/prd``, and Etude's
+SSH transport to ``mini-heart.local`` strips local environment variables. This
+wrapper injects ``manabot/prd`` if needed, unsets
+``ETUDE_SERVER_URL``/``ETUDE_SERVER_KEY`` so ``mini-heart.local`` stays the
+controller, and forwards only the allowlisted credentials over stdin to
 ``mini-heart`` ``--server-request`` SSH calls.
 
 Usage:
@@ -54,14 +54,6 @@ def doppler_argv(executable: str, script_path: str, argv: Sequence[str]) -> list
         "manabot",
         "-c",
         "prd",
-        "--",
-        "doppler",
-        "run",
-        "-p",
-        "etude",
-        "-c",
-        "prd",
-        "--preserve-env=R2_ACCOUNT_ID,R2_ACCESS_KEY_ID,R2_SECRET_ACCESS_KEY",
         "--",
         executable,
         script_path,
@@ -128,7 +120,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         raise SystemExit(
             "Missing RunPod/R2 credentials: "
             + ", ".join(missing)
-            + ". Run under nested Doppler (manabot/prd + etude/prd)."
+            + ". Run under Doppler (manabot/prd)."
         )
 
     for key in UNSET_SERVER_KEYS:
