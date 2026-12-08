@@ -323,6 +323,16 @@ MECHANIC_INPUTS = {
     "managym/tests/fixtures/mechanic_rulings",
     "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
+JUDGE_QA_LEDGER = RustCheck(
+    "managym",
+    ("--test", "rules_tests"),
+    "test(=rules::judge_qa_ledger::judge_qa_ledger_is_valid)",
+    {"managym::rules_tests": ("rules::judge_qa_ledger::judge_qa_ledger_is_valid",)},
+)
+JUDGE_QA_INPUTS = {
+    "managym/tests/fixtures/judge_qa.jsonl",
+    "managym/tests/rules/judge_qa_ledger.rs",
+}
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
     EXTERNAL_CENSUS,
@@ -499,6 +509,7 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
             for path in changed_inputs
             if path not in ALLOCATION_TARGET.inputs
+            and path not in JUDGE_QA_INPUTS
             and ORACLE_INPUTS.isdisjoint(changed_inputs[path])
             and MECHANIC_INPUTS.isdisjoint(changed_inputs[path])
         )
@@ -532,6 +543,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             rust.add(ORACLE_LEDGER)
         elif not MECHANIC_INPUTS.isdisjoint(changed_inputs[path]):
             rust.add(MECHANIC_LEDGER)
+        elif path in JUDGE_QA_INPUTS:
+            rust.add(JUDGE_QA_LEDGER)
+            if path == "managym/tests/fixtures/judge_qa.jsonl":
+                python.add(JUDGE_QA_CENSUS)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

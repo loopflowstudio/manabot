@@ -32,6 +32,7 @@ select_path() {
       managym/cards/tests/cards/check_scryfall.py|managym/tests/fixtures/scryfall_exceptions.json|scripts/refresh_card_fixture.py)
         select_jobs python_unit ;;
       managym/tests/fixtures/scryfall_cards/*.jsonl) select_jobs rust python_unit semantic_conformance ;;
+      managym/tests/fixtures/judge_qa.jsonl) select_jobs rust python_unit ;;
       managym/tests/fixtures/judge_qa_index.json) select_jobs python_unit ;;
       manabot/README.md) select_jobs integration ;;
       content/DECKS.md|README.md|WORLDS.md|*/README.md|academy/ui/DESIGN.md) ;;

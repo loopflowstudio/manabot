@@ -1763,6 +1763,30 @@ def test_mechanic_rulings_shard_selects_its_offline_guard() -> None:
 
 
 @pytest.mark.parametrize(
+    ("path", "jobs", "python"),
+    [
+        (
+            "managym/tests/fixtures/judge_qa.jsonl",
+            ("rust", "python_unit"),
+            ("tests/infra/test_judge_qa_census.py",),
+        ),
+        (
+            "managym/tests/rules/judge_qa_ledger.rs",
+            ("rust", "semantic_conformance"),
+            (),
+        ),
+    ],
+)
+def test_judge_qa_ledger_selects_focused_offline_checks(path, jobs, python):
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.rust == (verify_plan.JUDGE_QA_LEDGER,)
+    assert plan.python == python
+    assert plan.gate_jobs == {path: jobs}
+    assert plan.cargo_metadata is None
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
     ("path", "other_tests"),
     [
         ("managym/tests/fixtures/judge_qa_index.json", ()),

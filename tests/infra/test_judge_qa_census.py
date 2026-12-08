@@ -93,6 +93,20 @@ def test_committed_index_contains_every_pinned_column_and_question():
     assert len(scanned) == 4307
 
 
+def test_real_catalog_judge_qa_ledger_is_closed(monkeypatch, capsys):
+    def offline(*args, **kwargs):
+        pytest.fail("offline census check attempted to use the network or cache")
+
+    monkeypatch.setattr(census, "urlopen", offline)
+    monkeypatch.setattr(census, "default_cache_dir", offline)
+    monkeypatch.setattr(sys, "argv", ["judge_qa_census.py", "check"])
+
+    result = census.main()
+    report = capsys.readouterr()
+
+    assert result == 0, report.out + report.err
+
+
 def test_narrowing_census_window_uses_the_committed_index(monkeypatch):
     monkeypatch.setattr(census, "SINCE", "2022-01-01")
 
