@@ -4756,6 +4756,23 @@ impl Game {
                 }
                 None
             }
+            Effect::ChangeSpeed {
+                player,
+                delta,
+                floor,
+            } => {
+                let who = self.selected_player(player, frame)?;
+                let speed = self.state.players[who.0].speed;
+                let next = if *delta >= 0 {
+                    speed.saturating_add(*delta as u8)
+                } else if speed > *floor {
+                    speed.saturating_sub(delta.unsigned_abs()).max(*floor)
+                } else {
+                    speed
+                };
+                self.set_player_speed(who, next);
+                None
+            }
             Effect::GainLife { amount } => {
                 let amount = self.effect_value(amount, frame);
                 frame.batch = Some(self.event_batch(

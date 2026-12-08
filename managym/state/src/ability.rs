@@ -878,6 +878,9 @@ pub enum Condition {
     /// "As long as you have an enduring story" (CR 702.195a): the
     /// controller has the designation, which lasts for the rest of the game.
     HasEnduringStory,
+    /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
+    /// has maximum speed. Graveyard abilities read the card owner's speed.
+    HasMaxSpeed,
     /// "if a [quality] entered the battlefield under your control this
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
@@ -1422,6 +1425,7 @@ impl Condition {
             } => Needs::predicate(predicate),
             Self::YourTurn
             | Self::HasEnduringStory
+            | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
@@ -2096,6 +2100,8 @@ pub enum PlayerQuantity {
     TurnsTaken,
     /// Distinct creatures this player declared as attackers this turn (CR 508.1, 508.4).
     CreaturesAttackedThisTurn,
+    /// The player's speed (CR 702.179f): `0` when they have none.
+    Speed,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -3865,6 +3871,14 @@ pub enum Effect {
     GainLife {
         amount: EffectValue,
     },
+    /// Change a player's speed (CR 702.179b-c): an increase gives a player
+    /// with no speed `delta`, capped at 4; a decrease stops at `floor` and
+    /// does nothing to a player already at or below it.
+    ChangeSpeed {
+        player: PlayerSelector,
+        delta: i8,
+        floor: u8,
+    },
     /// Evaluate the count once, then perform the instruction that many times.
     Repeat {
         count: EffectValue,
@@ -5460,6 +5474,7 @@ impl Effect {
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
             | Effect::DealDamageToPlayer { player, .. }
+            | Effect::ChangeSpeed { player, .. }
             | Effect::SearchAndExileNamed { player, .. } => player.target_spec(),
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
             Effect::MillCards {

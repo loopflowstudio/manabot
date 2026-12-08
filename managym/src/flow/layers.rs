@@ -1104,7 +1104,7 @@ impl ReadSet {
                 ..
             } => self.state.hand = true,
             EffectValue::Player {
-                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife,
+                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife | PlayerQuantity::Speed,
                 ..
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }
@@ -1188,6 +1188,7 @@ impl ReadSet {
                 self.state.history = true;
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
+            Condition::HasMaxSpeed => self.state.life = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
             Condition::ObjectsShareColor { of } => {
                 if self.selector(of) {
