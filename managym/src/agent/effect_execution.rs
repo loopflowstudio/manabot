@@ -142,6 +142,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counters removed this way",
     "entering Aura",
     "legal attachment",
+    "life bid passes",
+    "life bid totals",
     "player counter placement",
     "players accepting",
     "revealed cards",
