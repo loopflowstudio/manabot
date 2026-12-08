@@ -102,6 +102,33 @@ pub fn default_content_pack() -> &'static ContentPack {
     DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
 }
 
+#[cfg(test)]
+#[test]
+fn state_digest_binds_a_token_when_it_enters_the_game() {
+    use crate::PlayerConfig;
+
+    let players = ["hero", "villain"]
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 60)])))
+        .to_vec();
+    let mut game = crate::Game::new(players, 3, true);
+    let mut revised = default_content_pack().clone();
+    let token = revised.token_id("token.treasure").unwrap().0 as usize;
+    Arc::make_mut(&mut revised.rows[token].definition.printed)
+        .activated_abilities
+        .clear();
+    revised.definition_digests[token].take();
+    let original = default_content_pack();
+    assert_eq!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
+    game.create_token("token.treasure", PlayerId(0)).unwrap();
+    assert_ne!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
+}
+
 /// A catalog program that can request cards from outside the game.
 #[cfg(any(feature = "python", test))]
 pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
@@ -268,6 +295,40 @@ impl ContentPack {
                 definition.key
             }
         })
+    }
+
+    /// Fingerprint named or keyed definitions, including both faces of a card.
+    /// Shared token display names include every matching definition.
+    pub fn definitions_digest_for<'a>(
+        &self,
+        references: impl IntoIterator<Item = &'a str>,
+    ) -> Result<String, &'a str> {
+        let mut ids = BTreeSet::new();
+        let mut include = |id| {
+            let front = self.card_of_face(id);
+            ids.insert(front);
+            if let Some((back, _)) = self.back_face_row(front) {
+                ids.insert(back);
+            }
+        };
+        for reference in references {
+            if let Some(id) = self
+                .definition_id(reference)
+                .or_else(|| self.token_id(reference))
+                .or_else(|| self.emblem_id(reference))
+            {
+                include(id);
+                continue;
+            }
+            let mut matches = self.definition_entries().filter_map(|(id, definition)| {
+                ((!definition.key.is_empty() && definition.key == reference)
+                    || definition.registry_name() == reference)
+                    .then_some(id)
+            });
+            include(matches.next().ok_or(reference)?);
+            matches.for_each(&mut include);
+        }
+        Ok(self.definitions_digest(&ids))
     }
 
     /// Fingerprint just these definitions, in key order across catalog builds.

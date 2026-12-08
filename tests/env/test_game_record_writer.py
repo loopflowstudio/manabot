@@ -36,9 +36,11 @@ def test_complete_and_interrupted_records(tmp_path: Path) -> None:
     capture.close()
     records = list(read_records(path))
     assert len(records) == 2
+    records[0].identities["card_digest"] = "other-cards"
     complete = walk(records[0])
     decisions = list(complete)
     assert complete.stop is not None and complete.stop.status == "complete"
+    assert complete.build_differs
     assert decisions[0].annotation is not None
     assert decisions[0].annotation.value == 0.31
     interrupted = walk(records[1])
@@ -87,12 +89,53 @@ def test_divergence_and_world_admission(tmp_path: Path) -> None:
     capture.step(env, 0)
     capture.close()
     record = read_record(path)
-    record.games[0].digests[0] = "wrong"
+    game = record.games[0]
+    game.digests[0] = "wrong"
     replay = walk(record)
     assert list(replay) == []
     assert replay.stop is not None and replay.stop.status == "diverged"
     record.identities["card_digest"] = "other-cards"
-    with pytest.raises(ValueError, match="recorded managym.*running managym"):
+    replay = walk(record)
+    assert list(replay) == []
+    assert replay.stop is not None and replay.stop.status == "diverged"
+    assert replay.stop.index == 0 and replay.stop.reason is not None
+    assert replay.stop.reason.startswith(
+        "record cards differ: pre-decision digest differs"
+    )
+    assert (
+        "recorded managym" in replay.stop.reason
+        and "running managym" in replay.stop.reason
+    )
+
+    # A terminal digest also witnesses the game when the step digests are absent.
+    game.digests.clear()
+    assert game.end is not None and game.end.digest
+    replay = walk(record)
+    assert len(list(replay)) == 1
+    assert replay.stop is not None and replay.stop.status == "interrupted"
+
+    game.end.digest = "wrong"
+    replay = walk(record)
+    assert list(replay) == []
+    assert replay.stop is not None and replay.stop.status == "diverged"
+    assert replay.stop.reason is not None
+    assert replay.stop.reason.startswith(
+        "record cards differ: transition digest differs"
+    )
+
+    for player in game.players:
+        for section in (player.decklist, player.sideboard):
+            section["Removed card"] = 1
+            with pytest.raises(
+                ValueError, match="record cards differ:.*Open it with managym"
+            ):
+                walk(record)
+            del section["Removed card"]
+
+    game.end.digest = None
+    with pytest.raises(
+        ValueError, match="record cards differ:.*recorded managym.*running managym"
+    ):
         walk(record)
 
 

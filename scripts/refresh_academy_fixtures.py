@@ -23,7 +23,6 @@ from pathlib import Path
 import tempfile
 from typing import Any
 
-from managym._managym import _decision_digest
 from managym.academy.play_demo import DEMO_FILES, load_play_demo
 from managym.academy.server import GameSession
 
@@ -101,7 +100,7 @@ def _replay(
     digests: list[str] = []
     for ordinal, step in enumerate(prefix):
         assert session.env is not None
-        digests.append(_decision_digest(session.env))
+        digests.append(session.env.state_digest())
         result = session.hero_command(
             _command(frame, step["offer_id"], step["label"], ordinal)
         )
@@ -121,7 +120,7 @@ def refresh_demo(name: str, trace_dir: Path) -> None:
     assert session.env is not None
     for step, digest in zip(fixture["prefix"], digests, strict=True):
         step["before_digest"] = digest
-    fixture["decision_digest"] = _decision_digest(session.env)
+    fixture["decision_digest"] = session.env.state_digest()
     fixture["decision_revision"] = frame["revision"]
     if frame["action_space"] != fixture["decision_kind"]:
         raise ValueError(
@@ -140,7 +139,7 @@ def refresh_navigation(trace_dir: Path) -> None:
         assert session.env is not None
         if frame["action_space"] != family:
             raise ValueError(f"{family}: reached {frame['action_space']}")
-        position["digest"] = _decision_digest(session.env)
+        position["digest"] = session.env.state_digest()
         frame = frame_local_ids(frame)
         frame["match_id"] = f"navigation.{family.lower()}"
         del frame["frame_hash"]
