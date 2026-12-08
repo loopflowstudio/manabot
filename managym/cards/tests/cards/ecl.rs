@@ -6,12 +6,12 @@ use crate::support::{
         force_new_card_in_hand, Scenario,
     },
     inspect::{
-        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id, offer_labels,
-        tap_pays_choice, tapped, top_spell,
+        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id,
+        offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
-        activate, cast_card, choose, fork_choosing, pass_until, pay_rest, resolve_everything, select_card,
-        settle, spend_colorless, tap_for_mana,
+        activate, cast_card, choose, fork_choosing, pass_until, pay_rest, resolve_everything,
+        select_card, settle, spend_colorless, tap_for_mana,
     },
 };
 use managym::{
@@ -21,9 +21,9 @@ use managym::{
     },
     state::{
         game_object::{PermanentId, PlayerId, Target},
-        permanent::CounterKind,
         mana::Color,
         payment::{How, Toward},
+        permanent::CounterKind,
         player::ManaPayment,
     },
 };
@@ -327,7 +327,8 @@ fn appeal_to_eirdu_convokes_with_a_land_that_became_a_creature() {
 #[test]
 fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
     for blight in [false, true] {
-        let mut s = five_color_setup(&["Cinder Strike", "Hill Giant", "Gray Ogre", "Savannah Lions"]);
+        let mut s =
+            five_color_setup(&["Cinder Strike", "Hill Giant", "Gray Ogre", "Savannah Lions"]);
         let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
@@ -348,9 +349,16 @@ fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
         }
         spend_colorless(&mut s);
         resolve_everything(&mut s);
-        assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), i32::from(blight));
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
         assert_eq!(counters_of(&s, lions, CounterKind::MinusOneMinusOne), 0);
-        assert_eq!(s.game().state.permanents[victim].is_none(), blight, "4 kills a 3/3, 2 does not");
+        assert_eq!(
+            s.game().state.permanents[victim].is_none(),
+            blight,
+            "4 kills a 3/3, 2 does not"
+        );
     }
 }
 
@@ -408,4 +416,77 @@ fn sting_slinger_blights_to_activate_and_hits_each_opponent() {
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
     s.assert_life(1, 18);
+}
+
+/// Requiting Hex destroys a creature with mana value 2 or less; the optional
+/// blight adds two life, and a bigger creature is not a legal target.
+#[test]
+fn requiting_hex_kills_small_creatures_and_blights_for_life() {
+    for blight in [false, true] {
+        let mut s =
+            five_color_setup(&["Requiting Hex", "Savannah Lions", "Hill Giant", "Gray Ogre"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hex = force_new_card_in_hand(&mut s, 0, "Requiting Hex");
+        cast_card(&mut s, hex);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(
+            !s.choose_target(Target::Permanent(giant)),
+            "mana value 3 is illegal"
+        );
+        assert!(s.choose_target(Target::Permanent(lions)));
+        if blight {
+            let ogre_card = card_of(&s, ogre);
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[lions].is_none());
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+        s.assert_life(0, if blight { 22 } else { 20 });
+    }
+}
+
+/// Sourbread Auntie's entry trigger creates two Goblins only if the blight is
+/// paid.
+#[test]
+fn sourbread_auntie_blights_for_two_goblins() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Sourbread Auntie", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let auntie = force_new_card_in_hand(&mut s, 0, "Sourbread Auntie");
+        cast_card(&mut s, auntie);
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        s.pass_priority();
+        // Blight is chosen straight from the creatures, or declined.
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Goblin Token").len(),
+            if blight { 2 } else { 0 }
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+    }
 }

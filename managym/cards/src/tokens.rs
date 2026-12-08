@@ -44,6 +44,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         elf(),
         food(),
         goblin(),
+        goblin_1_1_br(),
         human(),
         human_soldier(),
         human_soldier_training(),
@@ -422,6 +423,19 @@ fn goblin() -> TokenDefinition {
             1,
             1,
             [Color::Red],
+        ),
+    )
+}
+
+fn goblin_1_1_br() -> TokenDefinition {
+    token(
+        "token.goblin_1_1_br",
+        "6139a45d-ebc7-4bca-8c13-73c85ea5fe0d",
+        creature(
+            face([CardType::Creature], &["Goblin"], ""),
+            1,
+            1,
+            [Color::Black, Color::Red],
         ),
     )
 }

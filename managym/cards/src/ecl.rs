@@ -28,6 +28,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bogslithers_embrace(),
         wild_unraveling(),
         chaos_spewer(),
+        requiting_hex(),
+        gristle_glutton(),
+        dose_of_dawnglow(),
+        sourbread_auntie(),
+        boggart_mischief(),
     ]
 }
 
@@ -322,6 +327,157 @@ fn chaos_spewer() -> CardDefinition {
                 if_paid: vec![],
                 if_declined: vec![blight(2)],
             }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn requiting_hex() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nDestroy target creature with mana value 2 or less. If this spell's additional cost was paid, you gain 2 life.";
+    let spec = || TargetSpec::permanent(CardPredicate {
+        max_mana_value: Some(2),
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "ecl.requiting_hex",
+        scryfall_id: "f21b0fb7-91b6-403f-a81a-562665961276",
+        printed: PrintedCharacteristics {
+            name: "Requiting Hex".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(1))],
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(spec())),
+                Effect::If {
+                    condition: Condition::Kicked,
+                    then: vec![Effect::gain_life(2)],
+                    otherwise: vec![],
+                },
+            ],
+            targeting: vec![TargetRequirement::one(spec())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gristle_glutton() -> CardDefinition {
+    let text_box = "{T}, Blight 1: Discard a card. If you do, draw a card. (To blight 1, put a -1/-1 counter on a creature you control.)";
+    CardDefinition {
+        key: "ecl.gristle_glutton",
+        scryfall_id: "a4164af6-356e-4de2-8377-dbe70434a996",
+        printed: PrintedCharacteristics {
+            name: "Gristle Glutton".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Scout".into()],
+            power: Some(1),
+            toughness: Some(3),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Blight(1)],
+                effects: vec![
+                    Effect::Discard {
+                        what: ObjectSelector::You,
+                        count: 1.into(),
+                    },
+                    Effect::if_you_do(vec![Effect::draw_cards(EffectValue::Fixed(1))]),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dose_of_dawnglow() -> CardDefinition {
+    let text_box = "Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, blight 2. (Put two -1/-1 counters on a creature you control.)";
+    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "ecl.dose_of_dawnglow",
+        scryfall_id: "47414323-ca30-45b7-a0b2-6668312bee04",
+        printed: PrintedCharacteristics {
+            name: "Dose of Dawnglow".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::put_onto_battlefield(ObjectSelector::Target(spec.clone()), false),
+                Effect::If {
+                    condition: Condition::not(Condition::DuringMainPhase),
+                    then: vec![blight(2)],
+                    otherwise: vec![],
+                },
+            ],
+            targeting: vec![TargetRequirement::one(spec)],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sourbread_auntie() -> CardDefinition {
+    let text_box = "When this creature enters, you may blight 2. If you do, create two 1/1 black and red Goblin creature tokens. (To blight 2, put two -1/-1 counters on a creature you control.)";
+    CardDefinition {
+        key: "ecl.sourbread_auntie",
+        scryfall_id: "32fd226f-d1c6-432c-b846-9482f1944363",
+        printed: PrintedCharacteristics {
+            name: "Sourbread Auntie".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warrior".into()],
+            power: Some(4),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![may_blight(
+                2,
+                vec![Effect::create_tokens("token.goblin_1_1_br", 2)],
+                vec![],
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn boggart_mischief() -> CardDefinition {
+    let text_box = "When this enchantment enters, you may blight 1. If you do, create two 1/1 black and red Goblin creature tokens. (To blight 1, put a -1/-1 counter on a creature you control.)\nWhenever a Goblin creature you control dies, each opponent loses 1 life and you gain 1 life.";
+    CardDefinition {
+        key: "ecl.boggart_mischief",
+        scryfall_id: "aaeb9c9c-0f15-49dc-ae6d-2a958680f327",
+        printed: PrintedCharacteristics {
+            name: "Boggart Mischief".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Kindred, CardType::Enchantment]),
+            subtypes: vec!["Goblin".into()],
+            abilities: vec![
+                Ability::enters(vec![may_blight(
+                    1,
+                    vec![Effect::create_tokens("token.goblin_1_1_br", 2)],
+                    vec![],
+                )]),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate {
+                            subtype: Some("Goblin".into()),
+                            ..CardPredicate::creature()
+                        },
+                    )),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::LoseLife {
+                            player: PlayerSelector::EachOpponent,
+                            amount: EffectValue::Fixed(1),
+                        },
+                        Effect::gain_life(1),
+                    ]
+                    .into(),
+                },
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },
