@@ -2436,6 +2436,39 @@ fn dimensional_exile_leaving_before_its_trigger_resolves_exiles_nothing() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
 
+/// Exiling the enchanted creature (ruling 511a228fddd6): other Auras go to the
+/// graveyard, Equipment stays unattached, counters vanish, and the card comes
+/// back as a new object.
+#[test]
+fn dimensional_exile_sheds_auras_equipment_and_counters_from_the_creature() {
+    use crate::support::inspect::card_of;
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&[
+        "Dimensional Exile",
+        "Pacifism",
+        "Hard-Won Jitte",
+        "Hill Giant",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = card_of(&s, giant);
+    let pacifism = s.force_permanent_on_battlefield(1, "Pacifism");
+    let jitte = s.force_permanent_on_battlefield(1, "Hard-Won Jitte");
+    for attached in [pacifism, jitte] {
+        s.game_mut().state.permanents[attached]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(card));
+    }
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    enchant_with(&mut s, "Dimensional Exile", "1W", land);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s.game().state.permanents[pacifism].is_none(), "Aura to graveyard");
+    let jitte_permanent = s.game().state.permanents[jitte].as_ref().expect("Equipment stays");
+    assert!(jitte_permanent.attached_to.is_none(), "unattached");
+}
+
 /// Retro-Mutation: base 0/1 Turtle with no abilities; counters still apply
 /// (CR 613.4c) and it cannot attack.
 #[test]
@@ -2494,6 +2527,59 @@ fn improvised_arsenal_scales_with_artifacts_and_copies_itself() {
         (5, 2),
         "three artifacts"
     );
+}
+
+/// The token copy has Improvised Arsenal's abilities, so it can copy itself
+/// (ruling 1e4e31d5bc16).
+#[test]
+fn improvised_arsenal_token_can_make_further_copies() {
+    let mut s = five_color_setup(&["Improvised Arsenal"]);
+    let arsenal = s.force_permanent_on_battlefield(0, "Improvised Arsenal");
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, arsenal, 0);
+    settle(&mut s);
+    let all = s.battlefield_permanents_named(0, "Improvised Arsenal");
+    assert_eq!(all.len(), 2);
+    let token = *all.iter().find(|p| **p != arsenal).unwrap();
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, token, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Improvised Arsenal").len(), 3);
+}
+
+/// The token omits tapped status and counters (ruling 9e3d3d719d4a).
+#[test]
+fn improvised_arsenal_token_is_untapped_and_has_no_counters() {
+    let mut s = five_color_setup(&["Improvised Arsenal"]);
+    let arsenal = s.force_permanent_on_battlefield(0, "Improvised Arsenal");
+    s.game_mut().state.permanents[arsenal].as_mut().unwrap().tapped = true;
+    set_counters(&mut s, arsenal, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, arsenal, 0);
+    settle(&mut s);
+    let token = *s
+        .battlefield_permanents_named(0, "Improvised Arsenal")
+        .iter()
+        .find(|p| **p != arsenal)
+        .expect("token");
+    let token = s.game().state.permanents[token].as_ref().unwrap();
+    assert!(!token.tapped);
+    assert_eq!(token.counter_count(CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Arsenal leaving before the copy ability resolves still yields a token copy
+/// (ruling c265b4915d9c).
+#[test]
+fn improvised_arsenal_leaving_before_resolution_still_copies() {
+    let mut s = five_color_setup(&["Improvised Arsenal"]);
+    let arsenal = s.force_permanent_on_battlefield(0, "Improvised Arsenal");
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, arsenal, 0);
+    let object = s.game().permanent_object(arsenal).expect("object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.permanents[arsenal].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Improvised Arsenal").len(), 1);
 }
 
 /// Quintessential Katana: +1/+1, and an entering Ninja may take it.
