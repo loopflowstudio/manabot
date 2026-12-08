@@ -24,7 +24,7 @@ type DecisionKind = Literal[
 
 # Viewer continuation codes from managym/src/agent/continuation.rs.
 ANNOUNCEMENT, OBLIGATION, PLACING_TRIGGER, TRIGGER_PLACEMENT, OPENING = 4, 6, 8, 9, 15
-MANA_UPFRONT, ASSIGN_COMBAT_DAMAGE = 2, 32
+MANA_UPFRONT, MANA_CHOICE, MANA_SPEND, ASSIGN_COMBAT_DAMAGE = 2, 3, 31, 32
 OPENING_DECISIONS = (1, 4, 5)  # Keep or mulligan, bottom, entry.
 
 
@@ -115,6 +115,19 @@ def decision_kind(
         )
         or (actions and all(a.is_mana_ability for a in actions))
         or (space == Space.LOOK_AND_SELECT and obligation == MANA_UPFRONT)
+        or obligation == MANA_SPEND
+        or (
+            obligation == MANA_CHOICE
+            and (
+                # An output selected during a payment has an announcement or
+                # resumes an obligation. A deliberate priority float has neither.
+                any(f.kind == ANNOUNCEMENT for f in frames)
+                or (
+                    current.parent is not None
+                    and frames[current.parent].kind == OBLIGATION
+                )
+            )
+        )
     ):
         return "mana_payment"
     if (

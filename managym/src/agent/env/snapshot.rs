@@ -66,6 +66,7 @@ pub struct RestoreOptions {
     pub forced_first_action: Option<usize>,
     pub game_state_edits: Option<Arc<[GameStateEdit]>>,
     pub external_choosers: bool,
+    pub mana_payment: Option<[ManaPayment; 2]>,
 }
 
 impl RestoreOptions {
@@ -76,6 +77,7 @@ impl RestoreOptions {
             forced_first_action: None,
             game_state_edits: None,
             external_choosers: false,
+            mana_payment: None,
         }
     }
 }
@@ -186,6 +188,13 @@ impl GameSnapshot {
         let mut env = self.live_env();
         if options.external_choosers {
             env = env.with_player_policies([PlayerPolicy::Agent; 2]);
+        }
+        if let (Some(mana_payment), Some(game)) = (options.mana_payment, env.game.as_mut()) {
+            // Keep the published root offers. Only subsequent ticks use the new payment mode.
+            game.mana_payment = mana_payment;
+            game.clear_staged_announced_actions();
+            // Scalar provenance replays the live setup's payment mode.
+            env.forget_provenance();
         }
         if let Some(edits) = edits {
             env.apply_intervention(Intervention::GameStateEdits { edits })?;
@@ -386,6 +395,8 @@ impl SnapshotMetadata {
 
 #[cfg(test)]
 mod resolving_ability_tests;
+#[cfg(test)]
+mod rollout_mana_tests;
 
 #[cfg(test)]
 mod tests {
