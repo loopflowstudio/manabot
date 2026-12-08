@@ -503,7 +503,7 @@ impl Projection<'_> {
                 Some(
                     PendingChoice::Pay { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
-                    | PendingChoice::KickerChoice { player, .. },
+                    | PendingChoice::CastCostChoice { player, .. },
                 ) => Some(*player),
                 _ => None,
             },

@@ -1253,15 +1253,29 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
-A temporary `NextSpellFree` grant opens `FreeCastChoice` before X and kicker.
-The kicker choice handles printed and granted web-slinging costs (asked
-sequentially when a spell has more than one), bargain
-(`AdditionalCost::Bargain`), and conditional alternative mana
-(`AdditionalCost::AlternativeMana`) too. The current cast choice supplies its
-instructions and offer labels. `PrintedCharacteristics::cast_option` names the
-printing's cost choice in catalog metadata.
-Bargaining adds a `Sacrifice` component toward `Bargain` and marks the spell
-kicked. [Casting rules](../docs/engine.md#zone-changes)
+Casting Goblin Bushwhacker under World War Hulk's `NextSpellFree` opens
+`PendingChoice::FreeCastChoice` before X and optional cast costs: choosing the
+waiver records `AlternativeCost::Free`, still asks kicker (`kicked = true`,
+total `{R}`), and rejects any second alternative such as cleave, web-slinging,
+or sneak on spells that offer one (CR 118.9a). `CastChoices` enforces that
+exclusivity with one `alternative: Option<AlternativeCost>` field (`Free`,
+`Permission`, `Cleave`, `WebSlinging(usize)`, `Sneak`, `AlternativeMana`,
+`ExileFromHand`), written only through `CastChoices::choose_alternative`.
+`PendingChoice::CastCostChoice` asks every other optional additional cost and
+alternative cost—printed and granted web-slinging costs first in announcement
+order (keeping its offer cursor on `CastCostChoice.web_slinging_index` rather
+than `CastChoices`), then the spell's remaining option (kicker, optional
+waterbend, bargain via `AdditionalCost::Bargain`, gift, teamwork, sneak,
+conditional alternative mana via `AdditionalCost::AlternativeMana`, or
+exile-from-hand). `CastChoices.kicked` records only optional additional costs;
+`CastChoices::marks_kicked()` combines `kicked` with `Sneak`, `AlternativeMana`,
+and `ExileFromHand` when writing `SpellOnStack.kicked` or checking
+kicked-dependent target and mode rules. The current cast choice supplies its
+instructions and offer labels, and `PrintedCharacteristics::cast_option` names
+the printing's cost choice in catalog metadata. Bargaining adds a `Sacrifice`
+component toward `Bargain` and marks the spell kicked.
+[Casting rules](../docs/engine.md#zone-changes)
+
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
 an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
 is `Discard` (every card in hand but the spell being cast), "waterbend {X}"

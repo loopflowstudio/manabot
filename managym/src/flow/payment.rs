@@ -1950,14 +1950,14 @@ impl Game {
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
-        if self.uses_exile_alternative(object, cast) {
+        if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
             owed.push(CostComponent::ExileFromHand);
         }
         let card = cast.spell(&self.state[object]);
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
-        if cast.kicked && card.sneak_cost().is_some() {
+        if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
                     count: 1,

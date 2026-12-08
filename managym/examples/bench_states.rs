@@ -2240,7 +2240,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             let mut pay = follow(root, &[("cast", 0)]);
             if matches!(
                 pay.fixture_game_mut().pending_choice,
-                Some(managym::flow::game::PendingChoice::KickerChoice { .. })
+                Some(managym::flow::game::PendingChoice::CastCostChoice { .. })
             ) {
                 msh::choose(&mut pay, |action| matches!(action, Action::PayCost { .. }));
             }
