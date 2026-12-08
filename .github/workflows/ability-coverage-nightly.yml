@@ -51,6 +51,7 @@ jobs:
           cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
             coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
             --report target/semantic-conformance/ability-coverage-nightly.json \
+            --summary-md target/semantic-conformance/summary.md \
             --failure-dir target/semantic-conformance/coverage-failures
 
       - name: Publish the ability coverage summary
@@ -63,7 +64,6 @@ jobs:
         run: |
           uv run --no-project --python 3.13 python scripts/nightly_report.py \
             --workflow ability-coverage-nightly.yml --title "Ability Coverage" \
-            --ability-coverage-json target/semantic-conformance/ability-coverage-nightly.json \
             --summary-md target/semantic-conformance/summary.md
 
       - name: Preserve ability coverage report and replay seeds
