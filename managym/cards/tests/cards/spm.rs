@@ -5252,3 +5252,116 @@ fn heroes_hangout_patrol_night_is_not_offered_without_creatures() {
             .any(|a| matches!(a, Action::ChooseMode { mode: 1, .. })));
     }
 }
+
+/// Cast `name` and pass until its riot question (CR 702.136a) is asked.
+fn cast_to_riot(s: &mut crate::support::game::Scenario, name: &str) -> managym::state::game_object::ObjectId {
+    use crate::support::play::{cast, pass_until, pay_rest};
+    let spell = cast(s, name);
+    pay_rest(s);
+    pass_until(s, managym::agent::action::ActionSpaceKind::Modal);
+    spell
+}
+
+fn riot_pick(s: &mut crate::support::game::Scenario, counter: bool) {
+    crate::support::play::choose_mode(s, if counter { 0 } else { 1 });
+}
+
+fn settled_permanent(s: &mut crate::support::game::Scenario, name: &str) -> PermanentId {
+    crate::support::play::settle(s);
+    crate::support::inspect::permanent_named(s, name)
+}
+
+/// CR 702.136a: riot is the entering permanent's own choice, made as it
+/// enters. A counter makes it 3/2 with no haste; haste leaves it 2/1.
+#[test]
+fn spider_punk_enters_with_a_counter_or_haste() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    for counter in [true, false] {
+        let mut s = five_color_setup(&["Spider-Punk"]);
+        cast_to_riot(&mut s, "Spider-Punk");
+        riot_pick(&mut s, counter);
+        let punk = settled_permanent(&mut s, "Spider-Punk");
+        assert_eq!(
+            counters_of(&s, punk, CounterKind::PlusOnePlusOne),
+            i32::from(counter)
+        );
+        assert_eq!(keywords(&s, punk).has(Keyword::Haste), !counter);
+    }
+}
+
+/// Spider-Punk gives riot to other Spiders as they enter; a non-Spider is
+/// never asked.
+#[test]
+fn spider_punk_grants_riot_to_other_spiders() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords},
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_setup(&["Spider-Punk", "Spider-Man Noir", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spider-Punk");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    cast_to_riot(&mut s, "Spider-Man Noir");
+    riot_pick(&mut s, false);
+    let noir = settled_permanent(&mut s, "Spider-Man Noir");
+    assert!(keywords(&s, noir).has(Keyword::Haste));
+    assert_eq!(counters_of(&s, noir, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 702.136b: each riot instance is its own choice. A second Spider-Punk
+/// entering beside the first has its own riot and the granted one.
+#[test]
+fn stacked_riot_asks_once_per_instance() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_setup(&["Spider-Punk", "Spider-Punk"]);
+    let first = s.force_permanent_on_battlefield(0, "Spider-Punk");
+    cast_to_riot(&mut s, "Spider-Punk");
+    riot_pick(&mut s, true);
+    riot_pick(&mut s, false);
+    // Both Spider-Punks stay until the legend rule's choice (CR 704.5j).
+    let second = s
+        .battlefield_permanents_named(0, "Spider-Punk")
+        .into_iter()
+        .find(|&p| p != first)
+        .unwrap();
+    assert_eq!(counters_of(&s, second, CounterKind::PlusOnePlusOne), 1);
+    assert!(keywords(&s, second).has(Keyword::Haste));
+}
+
+/// J. Jonah Jameson suspects up to one target creature: it gains menace
+/// (CR 701.60a) and then rewards its controller's attack with a Treasure.
+#[test]
+fn j_jonah_jameson_suspects_and_rewards_menace_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{attack_with, cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::Target},
+    };
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    cast(&mut s, "J. Jonah Jameson");
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Menace));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}

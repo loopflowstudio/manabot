@@ -354,6 +354,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
+        permanent(Modification::Suspected),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
@@ -934,6 +935,7 @@ effect_variants! {
     Prepare,
     Unprepare,
     Harness,
+    Suspect,
     Tap,
     Untap,
     Unattach,
@@ -1063,6 +1065,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Attached,
         },
         Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Suspect {
             what: ObjectSelector::This,
         },
         Effect::Connive {

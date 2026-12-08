@@ -90,6 +90,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         robotics_mastery(),
         spider_slayer_hatred_honed(),
         web_up(),
+        spider_punk(),
+        j_jonah_jameson(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -3980,4 +3982,92 @@ fn terrific_team_up() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn spider_punk() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_punk",
+        scryfall_id: "0bd41879-fcd4-4211-9b98-47e7cdba5399",
+        printed: PrintedCharacteristics {
+            name: "Spider-Punk".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(1),
+            replacement_effects: vec![
+                ReplacementEffect::Riot {
+                    on: EntryScope::This,
+                },
+                ReplacementEffect::Riot {
+                    on: EntryScope::matching(
+                        Whose::controlled_by(Actor::You),
+                        CardPredicate::subtype("Spider"),
+                    ),
+                },
+            ],
+            statics: vec![
+                StaticAbility::PlayerHas {
+                    who: Actor::You,
+                    modification: Box::new(Modification::NothingCanBeCountered),
+                    condition: None,
+                },
+                StaticAbility::PlayerHas {
+                    who: Actor::You,
+                    modification: Box::new(Modification::DamageCantBePrevented),
+                    condition: None,
+                },
+            ],
+            text_box: "Riot (This creature enters with your choice of a +1/+1 counter or haste.)\nOther Spiders you control have riot.\nSpells and abilities can't be countered.\nDamage can't be prevented.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn j_jonah_jameson() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "spm.j_jonah_jameson",
+        scryfall_id: "9ee905d6-b647-4eb1-a8d9-89add9bafc31",
+        printed: PrintedCharacteristics {
+            name: "J. Jonah Jameson".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Citizen".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::This,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, creature.clone()),
+                        effects: vec![Effect::Suspect {
+                            what: ObjectSelector::Target(creature),
+                        }],
+                    }],
+                ),
+                Ability::Triggered {
+                    condition: TriggerCondition::Attacks {
+                        subject: TriggerSubject::you_control(CardPredicate {
+                            keyword: Some(Keyword::Menace),
+                            ..CardPredicate::creature()
+                        }),
+                        per: Per::Object,
+                        attackers: AttackSize::Any,
+                        attacked: Actor::AnyPlayer,
+                        attacked_kind: Default::default(),
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.treasure", 1)].into(),
+                },
+            ],
+            text_box: "When J. Jonah Jameson enters, suspect up to one target creature. (A suspected creature has menace and can't block.)\nWhenever a creature you control with menace attacks, create a Treasure token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

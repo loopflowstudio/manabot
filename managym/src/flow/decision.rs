@@ -3704,6 +3704,16 @@ impl Game {
                         *self.state.suspended_decision_mut() = Some(suspended);
                     }
                     Some(NameOption::Name(row)) => {
+                        if question.kind == EntryChoiceKind::Riot {
+                            suspended
+                                .frame
+                                .batch
+                                .as_mut()
+                                .expect("entry batch")
+                                .answer_riot(row == 0, *player);
+                            self.run_frame(suspended.frame);
+                            return Ok(());
+                        }
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
                             EntryChoiceKind::Opponent => {
@@ -3729,6 +3739,7 @@ impl Game {
                             EntryChoiceKind::Parity => {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
+                            EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }

@@ -289,6 +289,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
+            | ReplacementEffect::Riot { .. }
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)

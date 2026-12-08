@@ -1016,6 +1016,9 @@ pub enum EntryChoiceKind {
     LifeToPay,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
+    /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
+    /// answer applies to the entry at once and is never stored as a choice.
+    Riot,
 }
 
 /// What a permanent's controller does as it transforms.
@@ -1140,6 +1143,12 @@ pub enum ReplacementEffect {
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
+    /// Riot (CR 702.136a): as a matching permanent enters, its controller
+    /// chooses a +1/+1 counter or haste. Every instance asks separately
+    /// (CR 702.136b), and haste lasts indefinitely.
+    Riot {
+        on: EntryScope,
+    },
     EntersWithCounters {
         on: EntryScope,
         kind: CounterKind,

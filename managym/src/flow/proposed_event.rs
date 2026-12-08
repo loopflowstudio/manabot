@@ -808,6 +808,7 @@ impl ReplacementCandidate {
                 "Enter tapped".into()
             }
             ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
+            ReplacementEffect::Riot { .. } => "Riot: a +1/+1 counter or haste".into(),
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
                 let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
@@ -863,6 +864,10 @@ pub(crate) struct PendingEvent {
     /// Merge them into the entry once all copy replacements are settled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) copy_counters: Option<(CounterKind, i32)>,
+    /// Riot instances applied to this entry whose controller has yet to
+    /// choose a counter or haste (CR 702.136a-b).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub(crate) riot_owed: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) second_card_first: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -982,6 +987,7 @@ impl EntryQuestion {
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
+            EntryChoiceKind::Riot => 2,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1018,6 +1024,30 @@ impl MemberQuestion {
 }
 
 impl EventBatch {
+    /// One riot instance answered (CR 702.136a): a +1/+1 counter, which the
+    /// counter-placement replacements then see (CR 122.6), or indefinite haste.
+    pub(crate) fn answer_riot(&mut self, counter: bool, controller: PlayerId) {
+        self.events[self.cursor].riot_owed -= 1;
+        let entry = self.cursor_entry_mut();
+        if counter {
+            entry.counters.change(CounterKind::PlusOnePlusOne, 1);
+            return;
+        }
+        let mut modifications = entry
+            .entry_modifications
+            .as_deref()
+            .cloned()
+            .unwrap_or(EntryModifications {
+                modifications: Vec::new(),
+                source: None,
+                controller,
+            });
+        modifications
+            .modifications
+            .push(Modification::AddKeywords(crate::state::card::Keywords::of(&[Keyword::Haste])));
+        entry.entry_modifications = Some(Arc::new(modifications));
+    }
+
     /// The entry of the zone move at the cursor, which an entry payment,
     /// attachment or entry choice answers.
     pub(crate) fn cursor_entry_mut(&mut self) -> &mut ZoneEntry {
@@ -1464,6 +1494,7 @@ impl Game {
             applied: Vec::new(),
             selected_copy: None,
             copy_counters: None,
+            riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
             prevented: shield_removal.is_some(),
@@ -1543,6 +1574,15 @@ impl Game {
                 return None;
             }
             candidates.retain(|c| !pending.applied.contains(&c.identity));
+            // CR 702.136b: riot instances only add a choice owed on entry, so
+            // their order never matters and is not asked.
+            if let Some(riot) = candidates
+                .iter()
+                .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
+            {
+                self.apply_replacement(pending, riot);
+                continue;
+            }
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
@@ -2317,6 +2357,18 @@ impl Game {
                 member,
                 object: Some(object),
                 decision: progress.decision(),
+                look_at_opponent_hand: false,
+            });
+        }
+        if pending.riot_owed > 0 {
+            return Some(MemberQuestion {
+                member,
+                object: Some(object),
+                decision: EntryQuestion {
+                    object: Some(object),
+                    kind: crate::state::card::EntryChoiceKind::Riot,
+                }
+                .decision(self, player),
                 look_at_opponent_hand: false,
             });
         }
@@ -3550,7 +3602,8 @@ impl Game {
                             && self.entry_condition(None, object, entry, controller, source);
                     }
                     ReplacementEffect::EntersTapped { on }
-                    | ReplacementEffect::EntersUntapped { on } => {
+                    | ReplacementEffect::EntersUntapped { on }
+                    | ReplacementEffect::Riot { on } => {
                         return self.entry_scope_matches(
                             on,
                             source,
@@ -3596,6 +3649,9 @@ impl Game {
                 on: EntryScope::This,
             }
             | ReplacementEffect::EntersUntapped {
+                on: EntryScope::This,
+            } => true,
+            ReplacementEffect::Riot {
                 on: EntryScope::This,
             } => true,
             ReplacementEffect::EntersWithCounters {
@@ -3985,6 +4041,9 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
+            }
+            (ProposedEvent::ZoneMove { .. }, ReplacementEffect::Riot { .. }) => {
+                pending.riot_owed += 1;
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped { .. }) => {
                 entry.tapped = false;

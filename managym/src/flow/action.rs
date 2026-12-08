@@ -786,6 +786,9 @@ impl Game {
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
                     }
+                    (EntryChoiceKind::Riot, NameOption::Name(row)) => {
+                        if row == 0 { "Riot: +1/+1 counter" } else { "Riot: haste" }.into()
+                    }
                     (EntryChoiceKind::Parity, NameOption::Name(row)) => {
                         match crate::state::permanent::Parity::ALL[row] {
                             crate::state::permanent::Parity::Odd => "Choose odd".into(),

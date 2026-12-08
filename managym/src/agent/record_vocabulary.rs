@@ -381,6 +381,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Number { min: 0, max: 13 },
         LifeToPay,
         Parity,
+        Riot,
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
@@ -765,6 +766,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         EntersTapped { on: EntryScope::This },
         EntersUntapped { on: EntryScope::This },
+        Riot { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
         EntersWithCounters {
             on: EntryScope::This, kind: counter, count: EffectValue::Fixed(1), condition: Some(Condition::YourTurn),
