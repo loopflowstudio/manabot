@@ -37,6 +37,13 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
     &scene.nodes[ask.holder].programs[ask.span.text][ask.span.start..ask.span.end]
 }
 
+fn admitted_scene(game: &Game, card_frames: bool) -> Scene {
+    project_with_offer_limit(game, usize::MAX, card_frames)
+        .unwrap()
+        .admit()
+        .unwrap()
+}
+
 fn priority_fixture(names: &[&str]) -> Game {
     priority_fixture_with_decklists(names, DecklistMode::Closed)
 }
@@ -696,10 +703,7 @@ fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
         for viewer in [owner, opponent] {
             game.refresh_priority_actions(viewer);
             for card_frames in [false, true] {
-                let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
-                    .unwrap()
-                    .admit()
-                    .unwrap();
+                let scene = admitted_scene(&game, card_frames);
                 assert_eq!(scene.viewer, viewer);
                 let edges: Vec<_> = answers(&scene, "target")
                     .filter(|edge| matches!(&scene.nodes[edge.source].data, NodeData::Effect(data) if data.stack_depth == 1))
@@ -901,10 +905,7 @@ fn scene_prices_iroh_flashback_offers_in_native_order() {
     let observation = Observation::for_player(&game, caster);
     let exile = program(&LeaveStack::Exile).unwrap();
     for card_frames in [false, true] {
-        let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
-            .unwrap()
-            .admit()
-            .unwrap();
+        let scene = admitted_scene(&game, card_frames);
         assert!(offers(&scene)
             .map(|edge| edge.offered.unwrap())
             .eq(0..actions.len()));
@@ -941,10 +942,7 @@ fn scene_prices_iroh_flashback_offers_in_native_order() {
                     })
                     .unwrap();
                 assert!(witness(&native) == witness(&command), "cast offer {slot}");
-                let next = project_with_offer_limit(&command, usize::MAX, card_frames)
-                    .unwrap()
-                    .admit()
-                    .unwrap();
+                let next = admitted_scene(&command, card_frames);
                 assert!(next.nodes.iter().any(|node| node.programs.contains(&exile)));
             }
             if casts.len() == 2 {
@@ -1052,7 +1050,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         ("Scavenger Regent".into(), 20),
     ]);
     let mut setup = GameSetup::from(vec![
-        PlayerConfig::new("owner", deck.clone()),
+        PlayerConfig::new("owner", deck),
         PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)]))
             .with_sideboard(BTreeMap::from([("Combustion Technique".into(), 1)])),
     ]);
@@ -1081,7 +1079,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         };
         game.state.record_combat_hit_source(hit);
         game.publish_action_space(game.priority_action_space(viewer));
-        let scene = project(&game).unwrap().admit().unwrap();
+        let scene = admitted_scene(&game, true);
         let [face] = scene
             .nodes
             .iter()
@@ -1109,10 +1107,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         assert!(characteristics.contains(&variant("CardType::Creature")));
         assert!(!characteristics.contains(&variant("CardType::Land")));
         assert!(!characteristics.contains(&variant("CardType::Instant")));
-        let compact = project_with_offer_limit(&game, usize::MAX, false)
-            .unwrap()
-            .admit()
-            .unwrap();
+        let compact = admitted_scene(&game, false);
         (scene, compact)
     });
     assert_eq!(views[0], views[1]);
@@ -1195,10 +1190,7 @@ fn scene_effective_facts_follow_layers_and_copy_exceptions() {
     game.refresh_priority_actions(player);
 
     let check = |game: &Game, after_loss: bool, card_frames| {
-        let scene = project_with_offer_limit(game, usize::MAX, card_frames)
-            .unwrap()
-            .admit()
-            .unwrap();
+        let scene = admitted_scene(game, card_frames);
         let mut copies = scene.nodes.iter().filter(|node| {
             node.definition == Some(definition)
                 && matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Battlefield as i32 + 1)
@@ -2727,10 +2719,7 @@ fn scene_folds_permanent_history_when_the_roster_cannot_read_it() {
             record(&mut game, ogre);
             game.scenario_refresh_priority().unwrap();
             for card_frames in [false, true] {
-                let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
-                    .unwrap()
-                    .admit()
-                    .unwrap();
+                let scene = admitted_scene(&game, card_frames);
                 let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
                     node.definition == Some(definition.0)
                         && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Battlefield as i32 + 1)
@@ -2922,10 +2911,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
             .record_activation(index, active);
         activated.scenario_refresh_priority().unwrap();
         for card_frames in [false, true] {
-            let scene = project_with_offer_limit(&activated, usize::MAX, card_frames)
-                .unwrap()
-                .admit()
-                .unwrap();
+            let scene = admitted_scene(&activated, card_frames);
             let entry = answers(&scene, "entry_controller").next().unwrap();
             let source = entry.source;
             assert!(

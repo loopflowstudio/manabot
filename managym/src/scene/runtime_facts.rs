@@ -1,15 +1,15 @@
 //! Sparse player and permanent facts read from the live game.
 use super::{
-    answer, fact, number, program, variant, AnswerLabel, Program, Projection, SceneReadError,
-    TextTerm,
+    answer, fact, field, number, program, variant, AnswerLabel, Program, Projection,
+    SceneReadError, TextTerm,
 };
 use crate::{
-    cards::tokens::{name_value, public_activation, TokenKind},
+    cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
         history_reads::{HistoryReads, PlayerHistoryFact},
         statics::Characteristics,
-        turn::{Bending, PlayerTurnHistory},
+        turn::{Bending, TurnState},
     },
     state::{
         ability::{AbilitySet, HistoryTurn, TurnCount},
@@ -51,19 +51,7 @@ pub(super) fn player_programs(
         if !reads.reads_player_history(which_turn) {
             continue;
         }
-        if let Some(histories) = turn.histories(which_turn) {
-            player_history(
-                programs,
-                reads,
-                which_turn,
-                histories[seat.0],
-                if reads.reads_player(PlayerHistoryFact::SpellsCast, which_turn) {
-                    turn.count(seat, which_turn, TurnCount::SpellsCast)
-                } else {
-                    0
-                },
-            );
-        }
+        player_history(programs, reads, turn, which_turn, seat)?;
     }
     if reads.reads(HistoryReads::COMBAT_HITS) {
         let mut hits = BTreeSet::new();
@@ -142,45 +130,17 @@ fn scheduled_programs<T: serde::Serialize>(
 fn player_history(
     programs: &mut Vec<Program>,
     reads: HistoryReads,
-    turn: HistoryTurn,
-    history: PlayerTurnHistory,
-    spells_cast: u32,
-) {
+    turn: &TurnState,
+    when: HistoryTurn,
+    seat: PlayerId,
+) -> Result<(), SceneReadError> {
     use PlayerHistoryFact::*;
-    let PlayerTurnHistory {
-        attacked,
-        permanents_sacrificed,
-        land_entered,
-        cards_drawn,
-        bent,
-        life_lost,
-        life_gains,
-        mana_spent_casting,
-        life_gained,
-        creatures_died,
-        permanents_left,
-        nonland_permanents_left,
-        warped_this_turn,
-        loyalty_abilities_activated,
-        exhaust_abilities_activated,
-        cards_discarded,
-        cards_from_library_to_graveyard,
-        scried,
-        surveilled,
-        searched_library,
-        noncombat_damage_taken,
-        proliferated,
-        plus_one_counters_put_on_creatures,
-        combat_damage_taken,
-        equip_abilities_activated,
-        max_attack_batch_power,
-        combat_phases,
-        end_steps,
-        flipped_coin,
-    } = history;
-    let mut emit = |word, count: Option<u32>| {
-        let mut text = vec![word];
-        if turn == HistoryTurn::LastTurn {
+    let Some(histories) = turn.histories(when) else {
+        return Ok(());
+    };
+    let history = &histories[seat.0];
+    let mut emit = |mut text: Program, count: Option<u32>| {
+        if when == HistoryTurn::LastTurn {
             text.push(variant("HistoryTurn::LastTurn"));
         }
         if let Some(count) = count {
@@ -188,174 +148,76 @@ fn player_history(
         }
         programs.push(text);
     };
-    for (fact, kind, spelling, count) in [
-        (
-            PermanentsSacrificed,
-            TokenKind::Variant,
-            "TurnCount::PermanentsSacrificed",
-            permanents_sacrificed,
-        ),
-        (
-            CardsDrawn,
-            TokenKind::Variant,
-            "TurnCount::CardsDrawn",
-            cards_drawn,
-        ),
-        (
-            LifeLost,
-            TokenKind::Variant,
-            "TurnCount::LifeLost",
-            life_lost,
-        ),
-        (LifeGains, TokenKind::Field, "life_gains", life_gains),
-        (
-            ManaSpentCasting,
-            TokenKind::Field,
-            "mana_spent_casting",
-            mana_spent_casting,
-        ),
-        (
-            LifeGained,
-            TokenKind::Variant,
-            "TurnCount::LifeGained",
-            life_gained,
-        ),
-        (
-            CreaturesDied,
-            TokenKind::Variant,
-            "TurnCount::CreaturesDied",
-            creatures_died,
-        ),
-        (
-            PermanentsLeft,
-            TokenKind::Field,
-            "permanents_left",
-            permanents_left,
-        ),
-        (
-            NonlandPermanentsLeft,
-            TokenKind::Field,
-            "nonland_permanents_left",
-            nonland_permanents_left,
-        ),
-        (
-            LoyaltyActivations,
-            TokenKind::Variant,
-            "TurnCount::LoyaltyActivations",
-            loyalty_abilities_activated,
-        ),
-        (
-            ExhaustActivations,
-            TokenKind::Field,
-            "exhaust_abilities_activated",
-            exhaust_abilities_activated,
-        ),
-        (
-            CardsDiscarded,
-            TokenKind::Variant,
-            "TurnCount::CardsDiscarded",
-            cards_discarded,
-        ),
-        (
-            CardsFromLibraryToGraveyard,
-            TokenKind::Variant,
-            "TurnCount::CardsFromLibraryToGraveyard",
-            cards_from_library_to_graveyard,
-        ),
-        (
-            NoncombatDamageTaken,
-            TokenKind::Variant,
-            "TurnCount::NoncombatDamageTaken",
-            noncombat_damage_taken,
-        ),
-        (
-            PlusOneCountersPutOnCreatures,
-            TokenKind::Variant,
-            "TurnCount::PlusOneCountersPutOnCreatures",
-            plus_one_counters_put_on_creatures,
-        ),
-        (
-            CombatDamageTaken,
-            TokenKind::Variant,
-            "TurnCount::CombatDamageTaken",
-            combat_damage_taken,
-        ),
-        (
-            EquipActivations,
-            TokenKind::Variant,
-            "TurnCount::EquipActivations",
-            equip_abilities_activated,
-        ),
-        (
-            MaxAttackBatchPower,
-            TokenKind::Field,
-            "max_attack_batch_power",
-            max_attack_batch_power,
-        ),
-        (
-            CombatPhases,
-            TokenKind::Field,
-            "combat_phases",
-            combat_phases,
-        ),
-        (EndSteps, TokenKind::Field, "end_steps", end_steps),
-        (
-            SpellsCast,
-            TokenKind::Variant,
-            "TurnCount::SpellsCast",
-            spells_cast,
-        ),
+
+    // Counted rules use the same query and token as the card that reads them.
+    macro_rules! count {
+        ($kind:ident) => {
+            if reads.reads_player($kind, when) {
+                let value = turn.count(seat, when, TurnCount::$kind);
+                if value > 0 {
+                    emit(program(&TurnCount::$kind)?, Some(value));
+                }
+            }
+        };
+        ($kind:ident, $member:ident) => {
+            if history.$member > 0 && reads.reads_player($kind, when) {
+                emit(vec![field(stringify!($member))], Some(history.$member));
+            }
+        };
+    }
+    count!(PermanentsSacrificed);
+    count!(CardsDrawn);
+    count!(LifeLost);
+    count!(LifeGains, life_gains);
+    count!(ManaSpentCasting, mana_spent_casting);
+    count!(LifeGained);
+    count!(CreaturesDied);
+    count!(PermanentsLeft, permanents_left);
+    count!(NonlandPermanentsLeft, nonland_permanents_left);
+    count!(LoyaltyActivations);
+    count!(ExhaustActivations, exhaust_abilities_activated);
+    count!(CardsDiscarded);
+    count!(CardsFromLibraryToGraveyard);
+    count!(NoncombatDamageTaken);
+    count!(PlusOneCountersPutOnCreatures);
+    count!(CombatDamageTaken);
+    count!(EquipActivations);
+    count!(MaxAttackBatchPower, max_attack_batch_power);
+    count!(CombatPhases, combat_phases);
+    count!(EndSteps, end_steps);
+    count!(SpellsCast);
+
+    for (fact, enabled, spelling) in [
+        (Attacked, history.attacked, "attacked"),
+        (LandEntered, history.land_entered, "land_entered"),
+        (Warped, history.warped_this_turn, "warped_this_turn"),
     ] {
-        if count > 0 && reads.reads_player(fact, turn) {
-            emit((kind as u16, name_value(spelling)), Some(count));
+        if enabled && reads.reads_player(fact, when) {
+            emit(vec![field(spelling)], None);
         }
     }
-    for (fact, kind, spelling, enabled) in [
-        (Attacked, TokenKind::Field, "attacked", attacked),
-        (LandEntered, TokenKind::Field, "land_entered", land_entered),
-        (
-            Warped,
-            TokenKind::Field,
-            "warped_this_turn",
-            warped_this_turn,
-        ),
-        (Scried, TokenKind::Variant, "KeywordAction::Scry", scried),
-        (
-            Surveilled,
-            TokenKind::Variant,
-            "KeywordAction::Surveil",
-            surveilled,
-        ),
-        (
-            SearchedLibrary,
-            TokenKind::Variant,
-            "KeywordAction::Search",
-            searched_library,
-        ),
-        (
-            Proliferated,
-            TokenKind::Variant,
-            "KeywordAction::Proliferate",
-            proliferated,
-        ),
-        (FlippedCoin, TokenKind::Field, "flipped_coin", flipped_coin),
+    use crate::state::ability::KeywordAction;
+    for (fact, action) in [
+        (Scried, KeywordAction::Scry),
+        (Surveilled, KeywordAction::Surveil),
+        (SearchedLibrary, KeywordAction::Search),
+        (Proliferated, KeywordAction::Proliferate),
     ] {
-        if enabled && reads.reads_player(fact, turn) {
-            emit((kind as u16, name_value(spelling)), None);
+        if history.performed(action) && reads.reads_player(fact, when) {
+            emit(program(&action)?, None);
         }
     }
-    if bent != 0 && reads.reads_player(Bent, turn) {
-        for (kind, word) in [
-            (Bending::Water, variant("Bending::Water")),
-            (Bending::Earth, variant("Bending::Earth")),
-            (Bending::Fire, variant("Bending::Fire")),
-            (Bending::Air, variant("Bending::Air")),
-        ] {
-            if bent & kind as u8 != 0 {
-                emit(word, None);
+    if history.flipped_coin && reads.reads_player(FlippedCoin, when) {
+        emit(vec![field("flipped_coin")], None);
+    }
+    if history.bent != 0 && reads.reads_player(Bent, when) {
+        for kind in Bending::ALL {
+            if history.bent & kind as u8 != 0 {
+                emit(program(&kind)?, None);
             }
         }
     }
+    Ok(())
 }
 
 pub(super) fn spent_graveyard_types(game: &Game) -> HashMap<PublicId, Vec<(PlayerId, CardType)>> {
@@ -534,7 +396,7 @@ impl Projection<'_> {
         }
     }
 
-    pub(super) fn permanent_history_edges(
+    pub(super) fn permanent_edges(
         &mut self,
         source: usize,
         objects: impl Iterator<Item = ObjectId>,

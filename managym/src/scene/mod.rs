@@ -41,7 +41,7 @@ use crate::{
     },
     flow::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
-        resolution::stacked_trigger_rule, statics::Characteristics,
+        history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
     },
     state::{
         ability::Effect,
@@ -630,9 +630,10 @@ impl Projection<'_> {
                 &mut self.nodes[node].programs,
             )?;
             self.effective_characteristics(node, id, &view, shown_face)?;
-            let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
-            characteristics.extend(program(&(&view.types.types, view.keywords))?);
-            self.nodes[node].programs.push(characteristics);
+            self.nodes[node].programs.push(fact(
+                TextTerm::EffectiveCharacteristics,
+                program(&(&view.types.types, view.keywords))?,
+            ));
             if let Some(choice) = perm.chosen.as_deref() {
                 self.entry_answer(node, choice)?;
             }
@@ -872,8 +873,7 @@ impl Projection<'_> {
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
-    fn standing_edges(&mut self, reads: crate::flow::history_reads::HistoryReads) {
-        use crate::flow::history_reads::HistoryReads;
+    fn standing_edges(&mut self, reads: HistoryReads) {
         let game = self.game;
         let turn = &game.state.turn;
         for seat in [self.viewer, game.next_player(self.viewer)] {
@@ -885,14 +885,14 @@ impl Projection<'_> {
                     self.edge(source, target, answer(AnswerLabel::EntryController));
                 }
                 if reads.reads(HistoryReads::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
-                    self.permanent_history_edges(
+                    self.permanent_edges(
                         source,
                         turn.damage_pairs.recipients(permanent.object),
                         AnswerLabel::Damaged,
                     );
                 }
                 if reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
-                    self.permanent_history_edges(
+                    self.permanent_edges(
                         source,
                         turn.crewed_vehicles(permanent.object),
                         AnswerLabel::Crewed,
@@ -905,18 +905,7 @@ impl Projection<'_> {
                     self.edge(source, host, (EdgeKind::Attached, None));
                 }
                 if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
-                    let mut targets: Vec<_> = chosen
-                        .iter()
-                        .filter_map(|&object| {
-                            let id = game.state.permanent_of(object)?;
-                            let target = game.state.permanents[id].as_ref()?;
-                            Some((target.id, object))
-                        })
-                        .collect();
-                    targets.sort_unstable_by_key(|&(id, _)| id);
-                    for (_, object) in targets {
-                        self.object_edge(source, object, answer(AnswerLabel::Chosen));
-                    }
+                    self.permanent_edges(source, chosen.iter().copied(), AnswerLabel::Chosen);
                 }
             }
         }

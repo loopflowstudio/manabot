@@ -3537,99 +3537,59 @@ the ordinary vector game path.
 
 ### Runtime facts, history gating and coverage
 
-Consider two battlefield positions in an open-decklist match:
+A permanent carries its effective types and keywords in `EffectiveCharacteristics`.
+Additional programs record differences from its shown printing in color, subtype
+(including Ally, Lesson, and all creature types), name, ward, conditional
+hexproof, and protection. For example, Honest Work changes a Gray Ogre's name
+to Humble Merchant and its subtype to Citizen. Its color stays red, so there
+is no color program. Face-down objects and anonymous tokens have an empty
+printed baseline for these comparisons. `AbilitiesLost` clears printed
+abilities and `HexproofFromLost` clears printed conditional hexproof. Later
+grants appear even when they restore a printed ability.
 
-- **Layered overrides:** When Honest Work enchants a red 2/2 Gray Ogre, Scene
-  emits sparse programs on the Ogre for ability loss, its effective subtype
-  (`Citizen`), and its effective name (`Humble Merchant`) alongside
-  `EffectiveCharacteristics`, while omitting unchanged facts such as color
-  (still red) and ward. A face-down manifest with no layered overrides emits
-  none of those override programs, so the concealed printing never leaks.
-- **History gating:** When two identical Gray Ogres are on the battlefield and
-  one attacked earlier this turn, Scene omits the attack-history flag in a
-  match whose rosters read no attack history, keeping both Ogres folded into
-  one stacked node. If Varragoth, Bloodsky Sire (whose boast ability checks
-  whether a creature attacked this turn) is in either disclosed roster, or if
-  the opposing decklist is closed, Scene emits `AttackedThisTurn` on the
-  attacker and keeps the two Ogres separate.
+**History and folding.** Two identical Gray Ogres can fold into one node even
+if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
+its boast ability reads that history. The attacker then carries
+`AttackedThisTurn` and has its own node. Scene and
+[object interchangeability](../managym/README.md#indistinguishable-objects)
+use the same history mask over both rosters, sideboards and reachable cards.
+Closed decklists enable all history. Source-specific reads also follow the
+permanent's effective abilities.
 
-All runtime programs and standing `Answers` edges follow three rules:
+- Player nodes carry positive counts as `[word, n]` and previous-turn counts as
+  `[word, LastTurn, n]`. Flags omit the count. Creature deaths use the
+  respective player's `CreaturesDied` count.
+- Permanent history distinguishes damage taken (`DealtDamageThisTurn`), damage
+  dealt (`HasDealtDamageThisTurn`), combat damage, attacking, and becoming
+  tapped. `Damaged` and `Crewed` edges identify other live permanents.
+  `DealtCombatDamageTo` links a live source to the hit player. The player's
+  deduplicated `CombatDamageSource` summaries retain legendary status, types,
+  colors and creature types after the source leaves.
+- `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
+  encoding.
 
-- **Effective-characteristics sparsity:** Beyond `EffectiveCharacteristics`
-  (effective card types and keywords), an effective-characteristic fact appears
-  on a battlefield permanent if and only if its layered value differs from what
-  the node's shown face prints (an empty baseline with no colors, subtypes,
-  name, ward, or printed protection/hexproof for a face-down permanent or
-  anonymous token). This covers effective colors, effective subtypes (including
-  Ally, Lesson, and all-creature-types), effective name, ward cost/program, and
-  conditional `HexproofFrom` / `Protection` statics. `AbilitiesLost` clears
-  printed abilities for this comparison, so subsequent grants are visible even
-  when they restore a printed ability. `HexproofFromLost` marks a separate
-  removal of printed conditional hexproof and any surviving conditional
-  hexproof is emitted alongside it. `GrantedFirebending` and `CantBeBlocked`
-  appear only when active.
-- **Match-pool history gating:** Turn-history facts appear only when cards in
-  the match can read them, using `Game::history_reads()` (the union over both
-  disclosed rosters, sideboards, and reachable definitions, or all history bits
-  when the opposing decklist is closed), matching
-  [indistinguishable objects](../managym/README.md#indistinguishable-objects).
-  - *Player history* emits one sparse program per active count or flag for this
-    turn (`[<word>, n]`) and last turn (`[<word>, LastTurn, n]`; flags omit the
-    count), reusing the words card text asks with (such as
-    `TurnCount::SpellsCast`, `TurnCount::CardsDrawn`, `KeywordAction::Scry`,
-    `Bending::Water`, or the `PlayerTurnHistory` field word) instead of
-    serializing the whole history struct. Whether a creature died this turn is
-    derived from either player's `creatures_died` fact. When combat-hit history
-    is read, the hit player node carries deduplicated last-known
-    `CombatDamageSource` summaries (legendary status, types, colors, and
-    creature types, keeping face-down attackers anonymous) paired with
-    `DealtCombatDamageTo` `Answers` edges from live attackers.
-  - *Per-object history* uses the same gates as interchangeability for
-    `DealtCombatDamage`, `DealtDamageThisTurn` (damage taken),
-    `HasDealtDamageThisTurn` (damage dealt), `TappedThisTurn` (even after
-    untapping), `AttackedThisTurn`, and standing `Answers` edges (`Damaged`,
-    `Crewed`, `DealtCombatDamageTo`). Combat damage can also be read by the
-    source's effective abilities.
-    `EnteredThisTurn` and `CounterPutThisTurn` remain emitted unconditionally
-    for 0.3.x checkpoint continuity.
-- **Unconditional current state and ability usage:**
-  - *Player nodes* carry floating mana classes, player counters, enduring story
-    status, previous-turn ownership (`WasActiveLastTurn`), and scheduled extra
-    turns, additional combats, and additional end steps. Scheduled turns and
-    combats appear in play order on their player node. Consecutive entries with
-    the same instructions or attacker restriction share a program with a count.
-  - *Permanent nodes* carry counters, transform count, first-strike
-    participation, loyalty activation this turn, and spent graveyard play types
-    on the granting permanent. A false boolean marks a type spent by the other
-    player. An `EntryController` `Answers` edge records when current control
-    differs from entry control. Ability usage carries the ability's
-    text. `UsedAbility` marks activated abilities at their limit,
-    `AbilityResolved` counts resolutions this turn, and `AbilityTriggered`
-    counts once-each-turn triggers. Usage of acquired triggers follows the
-    effective ability for as long as its grant remains active.
+**Current state.** Player nodes carry counters, enduring story, previous-turn
+ownership, extra turns, additional combats and additional end steps. Scheduled
+turns and combats appear in play order per player, with consecutive identical
+entries counted together. Permanents carry transform count, first-strike
+participation, loyalty activation, granted firebending and unblockability.
+`EntryController` identifies the original controller after control changes.
+Spent graveyard types belong to the granting permanent, with a false boolean
+when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
+and `AbilityTriggered` identify the ability by its text. Acquired trigger
+counts follow the effective grant while it lasts.
 
-[`managym/src/scene/coverage.rs`](../managym/src/scene/coverage.rs) tracks every
-field of `TurnData`, `PlayerData`, `PermanentData`, and `CharacteristicsData`
-at compile time with zero unprojected gaps and four intentional omissions (the
-inventory covers those four records, not `CardData` or `StackObjectData`):
+**Coverage.** The compile-time inventory covers `TurnData`, `PlayerData`,
+`PermanentData`, and `CharacteristicsData`. It omits the initial main and
+sideboard counts. Scene describes the live inventory through zones, the
+unseen pool and the disclosed remaining sideboard. The other two omissions,
+permanent and keyword counter timestamps, are inputs to layer evaluation. Projecting them would split
+otherwise foldable permanents. [Scene field inventory](../managym/src/scene/coverage.rs)
 
-- `PlayerData.main_counts` and `PlayerData.sideboard_counts` — initial rosters
-  before play; Scene already projects visible zones, the unseen pool, and
-  disclosed remaining sideboard inventory.
-- `PermanentData.timestamp` and `PermanentData.keyword_counter_timestamps` —
-  static and attachment timestamp ordering; `Game::characteristics` already
-  evaluates layers into effective state, and per-permanent timestamps would
-  prevent folding interchangeable permanents without an `EffectNode` timestamp
-  column.
-
-Because both column layouts stay fixed, 0.3.x Scene checkpoints continue to
-load via `rebind_embeddings` with zero-initialized embeddings for newly added
-words. When the only new input is a one-token flag with a newly added word,
-such as `WasActiveLastTurn`, its zero embedding adds nothing to the summed
-text stream, preserving logits and values. A fact that reuses a learned word,
-a count such as last turn's noncombat damage, or a new `Answers` edge can
-change those scores through existing embeddings, numeric projections, or edge
-weights.
+When a 0.3.x checkpoint rebinds, a new one-token flag such as
+`WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits
+and values. Facts that reuse learned words, carry numbers, or add edges can
+change scores through the checkpoint's existing weights.
 
 ## Resolution contracts
 
