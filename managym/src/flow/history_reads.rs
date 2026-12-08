@@ -73,8 +73,13 @@ impl PlayerHistoryFact {
         }
     }
 
-    pub(crate) const fn bit(self, turn: HistoryTurn) -> u128 {
+    const fn bit(self, turn: HistoryTurn) -> u128 {
         1 << (Self::offset(turn) + self as u32)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reader(self, turn: HistoryTurn) -> HistoryReads {
+        HistoryReads(self.bit(turn))
     }
 
     fn count_reads(count: &Value, turn: HistoryTurn) -> u128 {

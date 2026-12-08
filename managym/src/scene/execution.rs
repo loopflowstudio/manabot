@@ -34,11 +34,9 @@ impl Projection<'_> {
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
     pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> Span {
-        let programs = &mut self.nodes[node].programs;
-        if programs.is_empty() {
+        let Some(body) = self.nodes[node].programs.first_mut() else {
             return self.program_span(node, text);
-        }
-        let body = &mut programs[0];
+        };
         let start = body.len();
         body.extend(text);
         Span {
@@ -51,7 +49,7 @@ impl Projection<'_> {
     fn resolution_target(
         &mut self,
         node: usize,
-        span: &Span,
+        span: Span,
         label: AnswerLabel,
         slot: ResolutionTarget,
         operand: usize,
@@ -107,7 +105,7 @@ impl Projection<'_> {
         {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
-                self.resolution_target(node, &span, AnswerLabel::Target, slot, 0);
+                self.resolution_target(node, span, AnswerLabel::Target, slot, 0);
             }
         }
         let iteration = frame
@@ -117,7 +115,7 @@ impl Projection<'_> {
         if let Some(it) = iteration {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
-                self.resolution_target(node, &span, AnswerLabel::Remaining, *slot, operand);
+                self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -137,14 +135,14 @@ impl Projection<'_> {
                             .iter()
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
-                            self.resolution_target(node, &span, AnswerLabel::Target, *slot, 0);
+                            self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
                         }
                     }
                     if actor != frame.controller {
                         let player = self.target(Target::Player(actor));
                         self.instruction_edge(
                             node,
-                            &span,
+                            span,
                             answer(AnswerLabel::Controller),
                             player,
                             0,

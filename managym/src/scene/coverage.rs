@@ -265,18 +265,12 @@ fn scene_coverage_columns_and_gap_count() {
 
 #[cfg(test)]
 #[test]
-fn every_history_reads_bit_maps_to_a_scene_fact() {
-    use super::{admit_words, field, program, variant, AnswerLabel};
+fn every_object_history_bit_maps_to_a_scene_fact() {
+    use super::{admit_words, program, AnswerLabel};
     use crate::{
         agent::effect_execution::ManaSpent,
-        flow::{
-            history_reads::{HistoryReads, PlayerHistoryFact},
-            turn::Bending,
-        },
-        state::{
-            ability::{HistoryTurn, KeywordAction, TurnCount},
-            card::Keyword,
-        },
+        flow::history_reads::{HistoryReads, PlayerHistoryFact},
+        state::{ability::HistoryTurn, card::Keyword},
     };
 
     let mut covered = 0;
@@ -325,63 +319,4 @@ fn every_history_reads_bit_maps_to_a_scene_fact() {
     }
     assert_eq!(covered, HistoryReads::OBJECT_MASK);
     assert!(covered < (1 << PlayerHistoryFact::offset(HistoryTurn::ThisTurn)));
-
-    for when in [HistoryTurn::ThisTurn, HistoryTurn::LastTurn] {
-        let mut player_bits = 0;
-        for &fact in PlayerHistoryFact::ALL {
-            use PlayerHistoryFact::*;
-            let mut words = match fact {
-                Attacked => vec![field("attacked")],
-                LandEntered => vec![field("land_entered")],
-                Warped => vec![field("warped_this_turn")],
-                FlippedCoin => vec![field("flipped_coin")],
-                LifeGains => vec![field("life_gains")],
-                ManaSpentCasting => vec![field("mana_spent_casting")],
-                PermanentsLeft => vec![field("permanents_left")],
-                NonlandPermanentsLeft => vec![field("nonland_permanents_left")],
-                ExhaustActivations => vec![field("exhaust_abilities_activated")],
-                MaxAttackBatchPower => vec![field("max_attack_batch_power")],
-                CombatPhases => vec![field("combat_phases")],
-                EndSteps => vec![field("end_steps")],
-                Bent => Bending::ALL
-                    .iter()
-                    .flat_map(|kind| program(kind).unwrap())
-                    .collect(),
-                Scried => program(&KeywordAction::Scry).unwrap(),
-                Surveilled => program(&KeywordAction::Surveil).unwrap(),
-                SearchedLibrary => program(&KeywordAction::Search).unwrap(),
-                Proliferated => program(&KeywordAction::Proliferate).unwrap(),
-                PermanentsSacrificed => program(&TurnCount::PermanentsSacrificed).unwrap(),
-                CardsDrawn => program(&TurnCount::CardsDrawn).unwrap(),
-                LifeLost => program(&TurnCount::LifeLost).unwrap(),
-                LifeGained => program(&TurnCount::LifeGained).unwrap(),
-                CreaturesDied => program(&TurnCount::CreaturesDied).unwrap(),
-                LoyaltyActivations => program(&TurnCount::LoyaltyActivations).unwrap(),
-                CardsDiscarded => program(&TurnCount::CardsDiscarded).unwrap(),
-                CardsFromLibraryToGraveyard => {
-                    program(&TurnCount::CardsFromLibraryToGraveyard).unwrap()
-                }
-                NoncombatDamageTaken => program(&TurnCount::NoncombatDamageTaken).unwrap(),
-                PlusOneCountersPutOnCreatures => {
-                    program(&TurnCount::PlusOneCountersPutOnCreatures).unwrap()
-                }
-                CombatDamageTaken => program(&TurnCount::CombatDamageTaken).unwrap(),
-                EquipActivations => program(&TurnCount::EquipActivations).unwrap(),
-                SpellsCast => program(&TurnCount::SpellsCast).unwrap(),
-            };
-            assert!(!words.is_empty(), "{fact:?}");
-            if when == HistoryTurn::LastTurn {
-                words.push(variant("HistoryTurn::LastTurn"));
-            }
-            let bit = fact.bit(when);
-            assert_eq!((covered | player_bits) & bit, 0, "{fact:?}");
-            admit_words(words).unwrap_or_else(|error| panic!("{fact:?}: {error}"));
-            player_bits |= bit;
-        }
-        assert_eq!(
-            player_bits,
-            PlayerHistoryFact::ALL_MASK << PlayerHistoryFact::offset(when)
-        );
-        covered |= player_bits;
-    }
 }

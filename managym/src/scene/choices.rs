@@ -1149,7 +1149,7 @@ impl<'game> Projection<'game> {
                 } else {
                     index
                 };
-                self.instruction_edge(node, &span, answer(AnswerLabel::Order), card, rank);
+                self.instruction_edge(node, span, answer(AnswerLabel::Order), card, rank);
             }
         }
         self.offers(actions, |view, action| {

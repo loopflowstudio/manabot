@@ -2768,58 +2768,50 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
 
     let player = PlayerId(0);
     let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
-    for (reader, from_battlefield, terms) in [
-        (
-            "Night Nurse, Healer of Heroes",
-            true,
-            &[PutIntoGraveyardThisTurn, FromBattlefieldThisTurn][..],
-        ),
-        (
-            "Night Nurse, Healer of Heroes",
-            false,
-            &[PutIntoGraveyardThisTurn],
-        ),
-        ("Spider-Islanders", false, &[DiscardedThisTurn]),
-        ("Norman Osborn", false, &[DiscardedThisTurn]),
+    let arrival = vec![PutIntoGraveyardThisTurn.word()];
+    let folded = [(3., vec![])];
+    let arrivals = [
+        (1., vec![]),
+        (1., vec![arrival.clone()]),
+        (1., vec![arrival, vec![FromBattlefieldThisTurn.word()]]),
+    ];
+    let discards = [(2., vec![]), (1., vec![vec![DiscardedThisTurn.word()]])];
+    for (roster_card, expected) in [
+        ("Island", folded.as_slice()),
+        ("Night Nurse, Healer of Heroes", arrivals.as_slice()),
+        ("Spider-Islanders", discards.as_slice()),
+        ("Norman Osborn", discards.as_slice()),
     ] {
-        for reads_history in [false, true] {
-            let mut names = vec!["Gray Ogre", "Gray Ogre"];
-            if reads_history {
-                names.push(reader);
-            }
-            let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
-            let old = hand_card(&mut game, player, "Gray Ogre");
-            game.move_object(old, ZoneType::Graveyard);
-            game.state.turn.graveyard_arrivals.clear();
-            let current = if from_battlefield {
-                let permanent = game
-                    .scenario_force_battlefield(player, "Gray Ogre", true)
-                    .unwrap();
-                game.permanent_object(permanent).unwrap()
-            } else {
-                hand_card(&mut game, player, "Gray Ogre")
-            };
-            let arrival = game.move_object(current, ZoneType::Graveyard);
-            if terms == [DiscardedThisTurn] {
-                game.state.turn.discarded_this_turn.push(arrival);
-            }
-            game.refresh_priority_actions(player);
-            for card_frames in [false, true] {
-                let scene = admitted_scene(&game, card_frames);
-                let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
-                    node.definition == Some(definition.0)
-                        && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Graveyard as i32 + 1)
-                }).collect();
-                assert_eq!(ogres.len(), if reads_history { 2 } else { 1 }, "{reader}");
-                assert_eq!(ogres.iter().map(|node| node.count).sum::<f32>(), 2.);
-                let expected: Vec<_> = terms.iter().map(|term| vec![term.word()]).collect();
-                assert_eq!(
+        let names = ["Gray Ogre", "Gray Ogre", "Gray Ogre", roster_card];
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let old = hand_card(&mut game, player, "Gray Ogre");
+        game.move_object(old, ZoneType::Graveyard);
+        game.state.turn.graveyard_arrivals.clear();
+        let permanent = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        game.move_object(
+            game.permanent_object(permanent).unwrap(),
+            ZoneType::Graveyard,
+        );
+        let card = hand_card(&mut game, player, "Gray Ogre");
+        let discarded = game.move_object(card, ZoneType::Graveyard);
+        game.state.turn.discarded_this_turn.push(discarded);
+        game.refresh_priority_actions(player);
+
+        for card_frames in [false, true] {
+            let scene = admitted_scene(&game, card_frames);
+            let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
+                node.definition == Some(definition.0)
+                    && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Graveyard as i32 + 1)
+            }).collect();
+            assert_eq!(ogres.len(), expected.len(), "{roster_card}");
+            for (count, programs) in expected {
+                assert!(
                     ogres
                         .iter()
-                        .filter(|node| node.programs == expected)
-                        .count(),
-                    usize::from(reads_history),
-                    "{reader}, card_frames={card_frames}",
+                        .any(|ogre| ogre.count == *count && ogre.programs == *programs),
+                    "{roster_card}, card_frames={card_frames}: missing {count} × {programs:?}"
                 );
             }
         }
@@ -3111,6 +3103,57 @@ fn scene_projects_stack_ability_history_after_departure() {
             matches!(&node.data, NodeData::Effect(data) if data.stack_depth == 1)
                 && node.programs.contains(&resolved)
         }));
+    }
+}
+
+#[test]
+fn every_player_history_bit_emits_a_distinct_scene_fact() {
+    use crate::{
+        agent::record_vocabulary::PLAYER_HISTORY_WITNESS,
+        flow::{
+            history_reads::PlayerHistoryFact,
+            turn::{Bending, CompletedTurn, PlayerTurnHistory},
+        },
+        state::ability::HistoryTurn,
+    };
+    use std::{collections::HashSet, sync::Arc};
+
+    let mut game = priority_fixture(&[]);
+    let seat = PlayerId(1);
+    let turn = &mut game.state.turn;
+    turn.history[seat.0] = PlayerTurnHistory {
+        bent: Bending::ALL.iter().fold(0, |bits, &kind| bits | kind as u8),
+        ..PLAYER_HISTORY_WITNESS
+    };
+    let casts = Arc::make_mut(&mut turn.casts);
+    casts.unidentified[seat.0] = 1;
+    casts.previous = Some(Arc::new(CompletedTurn {
+        active_player: PlayerId(0),
+        casts: Default::default(),
+        unidentified: casts.unidentified,
+        history: turn.history,
+    }));
+
+    let mut distinct = HashSet::new();
+    for when in [HistoryTurn::ThisTurn, HistoryTurn::LastTurn] {
+        for &fact in PlayerHistoryFact::ALL {
+            let mut programs = Vec::new();
+            runtime_facts::player_programs(&game, seat, fact.reader(when), &mut programs).unwrap();
+            let expected = match fact {
+                PlayerHistoryFact::Bent => Bending::ALL.len(),
+                _ => 1,
+            };
+            assert_eq!(programs.len(), expected, "{fact:?} {when:?}");
+            for text in programs {
+                assert!(!text.is_empty(), "{fact:?} {when:?}");
+                assert_eq!(
+                    text.contains(&variant("HistoryTurn::LastTurn")),
+                    when == HistoryTurn::LastTurn
+                );
+                admit_words(text.iter().copied()).unwrap();
+                assert!(distinct.insert(text), "{fact:?} {when:?} repeats a program");
+            }
+        }
     }
 }
 

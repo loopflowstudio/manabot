@@ -3553,13 +3553,7 @@ grants appear even when they restore a printed ability.
 **History and folding.** Two identical Gray Ogres can fold into one node even
 if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
 its boast ability reads that history. The attacker then carries
-`AttackedThisTurn` and has its own node. Two identical cards in a graveyard
-fold the same way when nothing in an open roster reads graveyard arrival or
-discards: if one died from the battlefield this turn alongside Night Nurse,
-Healer of Heroes, that copy splits off with `PutIntoGraveyardThisTurn` and
-`FromBattlefieldThisTurn`; if one was discarded this turn alongside
-Spider-Islanders or Norman Osborn, it splits off with `DiscardedThisTurn`.
-Scene and
+`AttackedThisTurn` and has its own node. Scene and
 [object interchangeability](../managym/README.md#indistinguishable-objects)
 use the same history mask over both rosters, sideboards and reachable cards.
 Closed decklists enable all history. Source-specific reads also follow the
@@ -3574,16 +3568,14 @@ permanent's effective abilities.
   `DealtCombatDamageTo` links a live source to the hit player. The player's
   deduplicated `CombatDamageSource` summaries retain legendary status, types,
   colors and creature types after the source leaves.
-- Graveyard-card history emits `PutIntoGraveyardThisTurn` (plus
-  `FromBattlefieldThisTurn` when the card arrived from the battlefield) when a
-  roster card reads graveyard arrival, and `DiscardedThisTurn` when a roster
-  card reads discards.
-- Stacked spells with a nonempty mana receipt emit `ManaSpent` when the mana
-  granted spend-effect bonuses (entry counters, keywords or copy triggers),
-  when a card in the match reads mana or colors spent to cast (such as Toph,
-  Greatest Earthbender or Magmablood Archaic), or under closed decklists.
-  Ordinary open-decklist spells without a reader or bonus omit `ManaSpent` so
-  spells and their copies keep matching programs.
+- With a graveyard-arrival reader such as Night Nurse, a card that entered the
+  graveyard this turn carries `PutIntoGraveyardThisTurn`. A card that arrived
+  from the battlefield also carries `FromBattlefieldThisTurn`. With
+  Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
+  eligible for Mayhem.
+- A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
+  reads mana or colors spent, the decklists are closed, or the spent mana
+  grants entry counters, keywords or copy triggers.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
@@ -3598,35 +3590,28 @@ when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
-**Zone cards and stack objects.** Visible off-battlefield objects set `is_token`
-for tokens and spell copies. They set `face_down` for face-down exile cards the
-viewer may see (concealed opponent exile cards stay collapsed on `card_count`
-with no card identity or `face_down` bit). They also carry object counters as
-sparse counter programs. Non-`Prepared` play grants in any visible zone (such
-as exile or a graveyard) attach as separate programs with their own permission
-spans. On the stack, a spell emits
-`EffectiveCharacteristics` when granted keywords differ from its printed
-keywords (preserving non-evergreen keywords in both column layouts), and a
-physical card cast from outside the hand (for example, exile or a graveyard)
-appends `[CastFrom, <zone>]` while hand casts and spell copies omit it. Stack
-objects also carry source power (live or last known battlefield power) when
-their rules read it, and activated abilities carry paid cost amounts when their
-effects read one. When an ability's source has already left the battlefield,
-its `DealtCombatDamageTo` edges (for activated abilities when combat hits are
-read, as with Steel Hellkite) and `AbilityResolved` counts (for triggered
-abilities) attach to the stack ability node instead of a permanent node.
+**Zone cards.** Each non-`Prepared` play grant on a visible card has its own
+program and span alongside the card's counter programs. Tokens and spell copies
+set `is_token`. A viewer with permission to see a face-down exile card sees
+its identity and `face_down` bit. Other viewers see the concealed exile count.
 
-**Coverage.** The compile-time inventory covers all seven live observation
-records: `TurnData`, `PlayerData`, `PermanentData`, `CharacteristicsData`,
-`CardData`, `StackObjectData`, and `SpellData`, with zero uncovered gaps and
-five deliberate omissions. It omits initial main and sideboard counts (Scene
-describes the live inventory through zones, the unseen pool and the disclosed
-remaining sideboard), permanent and keyword counter timestamps (inputs to layer
-evaluation whose projection would split otherwise foldable permanents), and
-`CardData.x` (a legacy stack-spell JSON field; live non-stack cards have no
-announced `X`). A matching check verifies that every object, zone and spell
-history bit and every `PlayerHistoryFact` across `ThisTurn` and `LastTurn` maps
-to an admitted Scene word or edge.
+**Stack objects.** `EffectiveCharacteristics` records keywords that differ
+from the printing in either column layout. A physical card cast from outside
+the hand carries `[CastFrom, <zone>]`. Stack objects carry source power when their instructions
+read it, including last known power after a sacrifice. Activated abilities
+carry the paid amount when their effects read it.
+When the source has left the battlefield, its stacked activation carries any
+roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
+the `AbilityResolved` count.
+
+**Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
+`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
+unseen pool and the remaining sideboard, so it omits initial main and sideboard
+counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
+The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
+vocabulary for every object history bit and project each player history bit
+in isolation for both the current and previous turn.
 [Scene field inventory](../managym/src/scene/coverage.rs)
 
 When a 0.3.x checkpoint rebinds, a new one-token flag such as

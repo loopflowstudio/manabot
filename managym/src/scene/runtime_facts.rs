@@ -91,8 +91,8 @@ pub(super) fn stack_object_programs(
             }
         }
         StackObject::ActivatedAbility(_) => {
-            if let Some((amount, value)) = game.stack_paid_amount(item) {
-                programs.push(program(&(&amount, value))?);
+            if let Some(paid) = game.stack_paid_amount(item) {
+                programs.push(program(&paid)?);
             }
         }
         StackObject::TriggeredAbility(trigger) => {

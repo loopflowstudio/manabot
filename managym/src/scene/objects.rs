@@ -149,7 +149,7 @@ impl Projection<'_> {
             return node;
         }
         let record = self.game.state.entry_object(object);
-        let mut data = self.live_frame(object, record, || record.keywords);
+        let mut data = self.live_frame(object, record, record.keywords);
         data.is_token = matches!(record.kind(), ObjectKind::Token | ObjectKind::SpellCopy).into();
         data.face_down =
             (zone == Some(ZoneType::Exile) && self.game.is_face_down_in_exile(object)).into();
@@ -167,7 +167,7 @@ impl Projection<'_> {
         &self,
         object: ObjectId,
         record: &Object,
-        keywords: impl FnOnce() -> Keywords,
+        keywords: Keywords,
     ) -> ObjectNode {
         if !self.card_frames {
             return ObjectNode::default();
@@ -184,7 +184,7 @@ impl Projection<'_> {
                 ..CardFrame::new(
                     &record.types,
                     record.is_legendary(),
-                    keywords(),
+                    keywords,
                     game.object_mana_value(object),
                 )
             },

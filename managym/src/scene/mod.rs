@@ -165,7 +165,7 @@ fn unadmitted_word_is_a_read_failure() {
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Span {
     pub text: usize,
     pub start: usize,
@@ -205,7 +205,7 @@ impl Edge {
 
     #[getter]
     fn span(&self) -> Option<Span> {
-        self.span.clone()
+        self.span
     }
 
     #[getter]
@@ -482,9 +482,9 @@ impl Projection<'_> {
             };
             let span = self.program_span(card, self.permission_program(grant, caster, face)?);
             let grantee = self.target(Target::Player(caster));
-            self.instruction_edge(card, &span, answer(AnswerLabel::Grantee), grantee, 0);
+            self.instruction_edge(card, span, answer(AnswerLabel::Grantee), grantee, 0);
             if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {
-                self.instruction_edge(card, &span, (EdgeKind::Source, None), source, 0);
+                self.instruction_edge(card, span, (EdgeKind::Source, None), source, 0);
             }
         }
         Ok(())
@@ -802,7 +802,7 @@ impl Projection<'_> {
                         let keywords = self.game.spell_keywords(s.object, s.controller);
                         (
                             card,
-                            self.live_frame(s.object, card, || keywords),
+                            self.live_frame(s.object, card, keywords),
                             (keywords != card.keywords).then_some(keywords),
                         )
                     }
@@ -1042,7 +1042,7 @@ impl Projection<'_> {
                 };
             }
             if let Ok(card) = self.game.state.object(object) {
-                return self.live_frame(object, card, || card.keywords);
+                return self.live_frame(object, card, card.keywords);
             }
         }
         ObjectNode::default()
@@ -1080,13 +1080,13 @@ impl Projection<'_> {
     fn instruction_edge(
         &mut self,
         node: usize,
-        span: &Span,
+        span: Span,
         relation: Relation,
         target: usize,
         slot: usize,
     ) -> &mut Edge {
         let edge = self.edge(node, target, relation);
-        edge.span = Some(span.clone());
+        edge.span = Some(span);
         edge.slot = slot;
         edge
     }
@@ -1164,7 +1164,7 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
-        let edge = self.instruction_edge(source, &span, role, target, operand);
+        let edge = self.instruction_edge(source, span, role, target, operand);
         if let Some(&amount) = division.filter(|&&amount| amount > 0) {
             edge.literal.extend(number(amount));
         }
@@ -1276,7 +1276,7 @@ pub(crate) fn project_with_offer_limit(
     for (relation, target) in std::mem::take(&mut view.context) {
         let edge = view.edge(holder, target, relation);
         if holder != target {
-            edge.span = Some(span.clone());
+            edge.span = Some(span);
         }
     }
     let offers = std::mem::take(&mut view.offers);
@@ -1286,7 +1286,7 @@ pub(crate) fn project_with_offer_limit(
             kind: EdgeKind::Answers.word(),
             source: holder,
             target: target.unwrap_or(holder),
-            span: Some(span.clone()),
+            span: Some(span),
             slot: view.ask_slot,
             label: None,
             literal,

@@ -147,23 +147,16 @@ impl<'a> Instructions<'a> {
                 .rposition(|window| window == selected)
                 .ok_or_else(|| SceneReadError::projection("target is outside its source program"))?
         };
-        if self.whole {
-            return Ok((
-                Span {
-                    text: 0,
-                    start: base,
-                    end: base + selected.len(),
-                },
-                operand,
-            ));
-        }
-        // Each standalone effect list has one opening and one closing word.
-        // The selected program flattens its bullets inside one pair of delimiters.
-        let mut start = base + 1;
-        for span in &self.spans[..index] {
-            start += program(span)?.len() - 2;
-        }
-        let end = start + program(&self.spans[index])?.len() - 2;
+        let (start, end) = if self.whole {
+            (base, base + selected.len())
+        } else {
+            // Flattened bullets share one pair of list delimiters.
+            let mut start = base + 1;
+            for span in &self.spans[..index] {
+                start += program(span)?.len() - 2;
+            }
+            (start, start + program(&self.spans[index])?.len() - 2)
+        };
         Ok((
             Span {
                 text: 0,
