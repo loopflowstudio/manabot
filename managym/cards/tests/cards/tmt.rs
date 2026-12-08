@@ -108,3 +108,34 @@ fn foot_ninjas_sneaks_in_tapped_and_attacking_and_gains_three() {
     assert_eq!(combat.defender(ninjas[0]), defender);
     assert_eq!(s.life(0), life + 3);
 }
+
+/// Leonardo, Big Brother gets +1/+0 per other creature; Splinter pumps only
+/// other Ninjas; Raphael gives double strike to attackers only.
+#[test]
+fn sneak_turtles_scale_and_grant_from_the_battlefield() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&[
+        "Leonardo, Big Brother",
+        "Splinter, Hamato Yoshi",
+        "Raphael, the Nightwatcher",
+        "Foot Ninjas",
+        "Gray Ogre",
+    ]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Big Brother");
+    assert_eq!(s.game().characteristics(leo).power, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(leo).power, 2);
+    let splinter = s.force_permanent_on_battlefield(0, "Splinter, Hamato Yoshi");
+    let ninjas = s.force_permanent_on_battlefield(0, "Foot Ninjas");
+    assert_eq!(s.game().characteristics(ninjas).power, 6, "Ninja +1/+1");
+    assert_eq!(s.game().characteristics(splinter).power, 1, "not itself");
+    assert_eq!(s.game().characteristics(ogre).power, 2, "not a Ninja");
+    assert_eq!(s.game().characteristics(leo).power, 4, "Leonardo is a Ninja");
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, the Nightwatcher");
+    assert!(!s.game().characteristics(raphael).keywords.has(Keyword::DoubleStrike));
+    clear_summoning_sickness(&mut s, raphael);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raphael);
+    assert!(s.game().characteristics(raphael).keywords.has(Keyword::DoubleStrike));
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::DoubleStrike));
+}

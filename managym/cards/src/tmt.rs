@@ -1,10 +1,15 @@
 //! Teenage Mutant Ninja Turtles.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectClause, ObjectSelector,
-        PlayerQuantity, PlayerSelector, TargetSpec, TriggerCondition, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectClause, ObjectSelector, Per,
+        PlayerQuantity, PlayerSelector, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
-    card::{AdditionalCost, CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    card::{
+        AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
+        PrintedCharacteristics, StaticAbility, StaticScope,
+    },
+    effect::Modification,
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -14,6 +19,12 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
+        leonardo_big_brother(),
+        leonardo_cutting_edge(),
+        splinter_hamato_yoshi(),
+        oroku_saki_shredder_rising(),
+        shredder_unrelenting(),
+        raphael_the_nightwatcher(),
         foot_ninjas(),
         donatellos_technique(),
         jennikas_technique(),
@@ -184,5 +195,203 @@ fn new_generations_technique() -> CardDefinition {
             2.into(),
             vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
         )],
+    )
+}
+
+/// A legendary creature with Sneak (CR 702.190a); `rules` is the text after the
+/// Sneak reminder and the keyword lines it follows.
+fn sneak_creature(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    sneak: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.supertypes = vec!["Legendary".into()];
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.power = Some(pt.0);
+    printed.toughness = Some(pt.1);
+    printed
+        .additional_costs
+        .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+    printed.text_box = format!(
+        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. He enters tapped and attacking.)\n{rules}"
+    )
+    .into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+fn leonardo_big_brother() -> CardDefinition {
+    let others = ObjectSelector::each_other_you_control(CardPredicate::creature()).count();
+    sneak_creature(
+        "tmt.leonardo_big_brother",
+        "e802838f-cc8c-4313-8c3b-32a6a7248e64",
+        "Leonardo, Big Brother",
+        "{2}{W}",
+        "{W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 3),
+        "Leonardo gets +1/+0 for each other creature you control.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: others,
+                    toughness: 0.into(),
+                }],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn leonardo_cutting_edge() -> CardDefinition {
+    sneak_creature(
+        "tmt.leonardo_cutting_edge",
+        "74c11ee3-19d1-4ad5-a727-1d74c565d6a5",
+        "Leonardo, Cutting Edge",
+        "{1}{W}",
+        "{W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 1),
+        "Lifelink\nWhenever you gain life, put a +1/+1 counter on Leonardo.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            ..Default::default()
+        },
+    )
+}
+
+fn splinter_hamato_yoshi() -> CardDefinition {
+    sneak_creature(
+        "tmt.splinter_hamato_yoshi",
+        "9ea9d072-aa98-405e-a475-26f93cc37e53",
+        "Splinter, Hamato Yoshi",
+        "{1}{B}",
+        "{B}",
+        &["Mutant", "Ninja", "Rat"],
+        (1, 3),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nOther Ninjas you control get +1/+1.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(CardPredicate::subtype("Ninja")),
+                None,
+                vec![Modification::pump(1, 1)],
+            )],
+            ..Default::default()
+        },
+    )
+}
+
+fn oroku_saki_shredder_rising() -> CardDefinition {
+    sneak_creature(
+        "tmt.oroku_saki_shredder_rising",
+        "e65ff1f4-a061-4c31-a78e-92af6e7bc56f",
+        "Oroku Saki, Shredder Rising",
+        "{2}{B}",
+        "{1}{B}",
+        &["Human", "Ninja"],
+        (3, 1),
+        "Whenever Oroku Saki deals combat damage to a player, you draw a card and lose 1 life.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 1.into(),
+                    },
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn shredder_unrelenting() -> CardDefinition {
+    let grant = || {
+        Effect::another_target(
+            TargetSpec::permanent_you_control(CardPredicate::creature()),
+            |spec| {
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(spec),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                )]
+            },
+        )
+    };
+    sneak_creature(
+        "tmt.shredder_unrelenting",
+        "88a48867-5c65-483c-92b0-f70c53ea2a9e",
+        "Shredder, Unrelenting",
+        "{4}{B}",
+        "{3}{B}",
+        &["Human", "Ninja"],
+        (6, 4),
+        "Deathtouch\nWhenever Shredder enters or attacks, another target creature you control gains deathtouch until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![
+                Ability::enters(vec![grant()]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![grant()].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn raphael_the_nightwatcher() -> CardDefinition {
+    sneak_creature(
+        "tmt.raphael_the_nightwatcher",
+        "6af50b50-3776-4383-b493-7c5dd732c965",
+        "Raphael, the Nightwatcher",
+        "{2}{R}{R}",
+        "{1}{R}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 3),
+        "Attacking creatures you control have double strike.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::you_control(CardPredicate {
+                    attacking: true,
+                    ..CardPredicate::creature()
+                }),
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::DoubleStrike,
+                ]))],
+            )],
+            ..Default::default()
+        },
     )
 }
