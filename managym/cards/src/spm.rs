@@ -5118,7 +5118,7 @@ fn superior_spider_man() -> CardDefinition {
                 additional_counters: None,
                 then: vec![Effect::exile(ObjectSelector::Triggering)],
             }],
-            text_box: "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile the card you chose.".into(),
+            text_box: "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile that card.".into(),
             ..Default::default()
         },
         ..Default::default()
@@ -5210,7 +5210,7 @@ fn black_cat_cunning_thief() -> CardDefinition {
                     vec![rest],
                 )],
             }])],
-            text_box: "When Black Cat enters, look at the top nine cards of target opponent's library. You may exile two of them face down. Put the rest on the bottom of that library in a random order. You may play the exiled cards for as long as they remain exiled. Mana of any type can be spent to cast spells this way.".into(),
+            text_box: "When Black Cat enters, look at the top nine cards of target opponent's library, exile two of them face down, then put the rest on the bottom of their library in a random order. You may play the exiled cards for as long as they remain exiled. Mana of any type can be spent to cast spells this way.".into(),
             ..Default::default()
         },
     )
@@ -5414,7 +5414,7 @@ fn spider_verse() -> CardDefinition {
                 }]
                 .into(),
             }],
-            text_box: "The \"legend rule\" doesn't apply to Spiders you control.\nWhenever you cast a spell from anywhere other than your hand, if it's the first time this turn you've cast a spell from anywhere other than your hand, copy that spell. If the copy is a permanent spell, it gains haste. (A copy of a permanent spell becomes a token.)".into(),
+            text_box: "The \"legend rule\" doesn't apply to Spiders you control.\nWhenever you cast a spell from anywhere other than your hand, you may copy it. If you do, you may choose new targets for the copy. If the copy is a permanent spell, it gains haste. Do this only once each turn.".into(),
             ..Default::default()
         },
         ..Default::default()
