@@ -6211,7 +6211,10 @@ fn spider_verse_copy_is_optional_and_spent_only_by_accepting() {
         inspect::keywords,
         play::{cast_card, resolve_top, settle},
     };
-    use managym::{agent::action::{ActionSpaceKind, ActionType}, state::card::Keyword};
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::card::Keyword,
+    };
     let mut s = five_color_setup(&[
         "Spider-Verse",
         "Thrill of Possibility",
@@ -6582,6 +6585,66 @@ fn maximum_carnage_does_not_force_creatures_that_cannot_attack_or_pay() {
     }
     s.advance_to_active_step(1, StepKind::PostcombatMain);
     assert_eq!(s.game().state.players[0].life, life);
+}
+
+/// CR 508.1d: attacking the player would cost mana the creature's controller
+/// doesn't have, so the requirement doesn't bar attacking a planeswalker.
+#[test]
+fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters, until_end_of_turn},
+        play::{resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            card::StaticAbility, effect::Modification, mana::ManaCost, permanent::CounterKind,
+        },
+    };
+    let walker = "The Theorist, Jace Beleren";
+    let mut s = five_color_setup(&["Maximum Carnage", "Gray Ogre", walker]);
+    let saga = s.force_permanent_on_battlefield(0, "Maximum Carnage");
+    set_counters(&mut s, saga, CounterKind::Lore, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let jace = s.force_permanent_on_battlefield(0, walker);
+    set_counters(&mut s, jace, CounterKind::Loyalty, 3);
+    let taxed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, taxed);
+    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
+            cost: ManaCost::parse("{1}"),
+            condition: None,
+        })),
+    );
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    let attacks: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareAttacker { attack, .. } => Some(*attack),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        attacks.contains(&Some(AttackTarget::Permanent(
+            s.game().permanent_object(jace).unwrap()
+        ))),
+        "the planeswalker can be attacked: {attacks:?}"
+    );
+    assert!(
+        !attacks.contains(&Some(AttackTarget::Player(PlayerId(0)))),
+        "the taxed player can't be afforded: {attacks:?}"
+    );
 }
 
 #[test]

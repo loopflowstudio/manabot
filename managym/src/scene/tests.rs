@@ -3450,9 +3450,7 @@ fn riot_entry_choice_projects_counter_and_haste_offers() {
         {
             break;
         }
-        step_offer(&mut game, |a| {
-            matches!(a, Action::PassPriority { .. })
-        });
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
     let scene = admitted_scene(&game, false);
     let operands: Vec<_> = offers(&scene).map(|edge| edge.literal.clone()).collect();

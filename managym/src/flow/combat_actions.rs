@@ -285,12 +285,15 @@ impl Game {
     fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
         let AttackTarget::Player(defender) = target else {
             // "Attacks a player other than you if able": a planeswalker
-            // doesn't satisfy it while the player can be attacked.
+            // doesn't satisfy it while the player can be attacked without
+            // paying an attack cost (CR 508.1d).
             let controller = self.live_permanent(attacker).controller;
+            let player = AttackTarget::Player(self.next_player(controller));
             return !self
                 .attack_requirement_sources(attacker)
                 .any(|source| source == controller)
-                || !self.attack_permitted(attacker, AttackTarget::Player(self.next_player(controller)));
+                || !self.attack_permitted(attacker, player)
+                || self.attack_tax(player).is_some();
         };
         let board = self.layer_board();
         let barred = self

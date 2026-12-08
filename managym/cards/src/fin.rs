@@ -7097,7 +7097,8 @@ fn torgal_a_fine_hound() -> CardDefinition {
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
                     owner: Actor::AnyPlayer,
-                    cast_from: None, cast_outside_hand: false,
+                    cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(

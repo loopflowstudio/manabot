@@ -3,19 +3,20 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, BoundController, CompareOp,
-        CastFrom, CastManaValue, CastWindow, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, LinkedExile, Modes, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
-        StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
-        TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
+        Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, BoundController,
+        CastFrom, CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
+        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        EntryCounters, LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, StackAbilityKind,
+        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerProgram,
+        TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, TapCost, StaticAbility, StaticKeywordGrant,
-        StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
+        DamageTransform, EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword,
+        Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -3120,15 +3121,17 @@ fn eddie_brock_venom_lethal_protector() -> CardDefinition {
         max_mana_value: Some(1),
         ..CardPredicate::creature()
     });
-    let sacrificed_value = || {
-        ObjectSelector::Remembered.property(ObjectProperty::ManaValue, Aggregate::Sum)
-    };
+    let sacrificed_value =
+        || ObjectSelector::Remembered.property(ObjectProperty::ManaValue, Aggregate::Sum);
     let mut drop_permanent = Effect::select_cards(
         ObjectSelector::Zone(ZoneType::Hand),
         CardPredicate::permanent(),
         0,
         1.into(),
-        vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Battlefield)],
+        vec![Effect::move_to(
+            ObjectSelector::Selected,
+            ZoneType::Battlefield,
+        )],
         Vec::new(),
     );
     if let Effect::SelectCards { max_mana_value, .. } = &mut drop_permanent {
@@ -4340,7 +4343,10 @@ fn symbiote_spider_man() -> CardDefinition {
                 Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
                 Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
             ],
-            vec![Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard)],
+            vec![Effect::move_to(
+                ObjectSelector::Unselected,
+                ZoneType::Graveyard,
+            )],
         )]
         .into(),
     };
@@ -6085,9 +6091,16 @@ fn web_warriors() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                program: vec![Effect::put_counters(ObjectSelector::each_other_you_control(CardPredicate::creature()), CounterKind::PlusOnePlusOne, 1)].into(),
+                program: vec![Effect::put_counters(
+                    ObjectSelector::each_other_you_control(CardPredicate::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
             }],
-            text_box: "When this creature enters, put a +1/+1 counter on each other creature you control.".into(),
+            text_box:
+                "When this creature enters, put a +1/+1 counter on each other creature you control."
+                    .into(),
             ..Default::default()
         },
         ..Default::default()

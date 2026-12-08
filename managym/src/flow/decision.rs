@@ -135,7 +135,10 @@ pub enum FrameCompletion {
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
-    PlayLand { card: CardId, from: ZoneType },
+    PlayLand {
+        card: CardId,
+        from: ZoneType,
+    },
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -3239,7 +3242,11 @@ impl Game {
                 // A player who cannot discard cannot choose to (CR 608.2d), so
                 // "each player who doesn't" still catches them.
                 actions: (!(effects.iter().any(|e| matches!(e, Effect::Discard { .. }))
-                    && self.state.zones.zone_objects(ZoneType::Hand, *player).is_empty()))
+                    && self
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, *player)
+                        .is_empty()))
                 .then_some(Action::ChooseMode {
                     player: *player,
                     mode: 0,

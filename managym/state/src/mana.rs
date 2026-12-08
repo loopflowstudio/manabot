@@ -397,7 +397,9 @@ impl ManaRestriction {
     fn predicates(&self) -> impl Iterator<Item = &SpendPredicate> {
         match self {
             Self::Only(predicates) => Some(predicates.iter()),
-            Self::ExceptNonartifactSpells | Self::ExceptSpellsFromHand | Self::OnlySpellsFrom(_) => None,
+            Self::ExceptNonartifactSpells
+            | Self::ExceptSpellsFromHand
+            | Self::OnlySpellsFrom(_) => None,
         }
         .into_iter()
         .flatten()

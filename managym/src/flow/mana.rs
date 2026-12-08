@@ -3801,13 +3801,11 @@ impl Game {
                 amount,
                 colors,
                 restriction,
-            } => {
-                Some(crate::state::card::materialize_mana_combination(
-                    self.effect_value(amount, frame),
-                    colors,
-                    restriction.as_ref(),
-                ))
-            }
+            } => Some(crate::state::card::materialize_mana_combination(
+                self.effect_value(amount, frame),
+                colors,
+                restriction.as_ref(),
+            )),
             Effect::AddManaPerColor { predicate } => {
                 let colors =
                     self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));

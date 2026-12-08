@@ -5276,7 +5276,8 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             player: None,
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
-        cast_from: None, cast_outside_hand: false,
+        cast_from: None,
+        cast_outside_hand: false,
     }
 }
 
@@ -8265,7 +8266,8 @@ fn spell_targets_your_creature() -> TriggerCondition {
                 false,
             )),
         },
-        cast_from: None, cast_outside_hand: false,
+        cast_from: None,
+        cast_outside_hand: false,
     }
 }
 
