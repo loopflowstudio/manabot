@@ -191,6 +191,7 @@ def _serialize_permanent(
             for field in (
                 "transforms",
                 "exhausted_abilities",
+                "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
             )

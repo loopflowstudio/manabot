@@ -78,6 +78,48 @@ def test_every_native_continuation_stage_is_admitted() -> None:
     assert native <= _STAGES, sorted(native - _STAGES)
 
 
+def test_printed_minimum_blockers_reaches_text_and_academy() -> None:
+    env = priority_root((), ("Relentless X-ATM092",))
+    decision = capture_text_decision(env)
+    assert (
+        "Rules: This creature can't be blocked except by three or more creatures."
+        in decision.text
+    )
+    actor = env.current_agent_index()
+    [robot] = decision_surface_view(env, actor)["agent"]["battlefield"]
+    assert robot["restrictions"] == [{"kind": "min_blockers", "amount": 3}]
+
+
+def test_power_up_activations_reach_text_and_academy_before_limit_is_spent() -> None:
+    quicksilver = "Quicksilver, Brash Blur"
+    env = priority_root(
+        (), (quicksilver, "Wonder Man, Hollywood Hero") + ("Mountain",) * 10
+    )
+    actor = env.current_agent_index()
+    for count in range(3):
+        decision = capture_text_decision(env)
+        [line] = [
+            line
+            for line in decision.text.splitlines()
+            if line.startswith("P") and f"({quicksilver}) [" in line
+        ]
+        if count:
+            assert f"power-up abilities activated {count};" in line
+        else:
+            assert "power-up abilities activated" not in line
+        assert ("used-up abilities" in line) == (count == 2)
+        [permanent] = [
+            p
+            for p in decision_surface_view(env, actor)["agent"]["battlefield"]
+            if p["name"] == quicksilver
+        ]
+        assert permanent.get("power_up_activations") == (count or None)
+        if count < 2:
+            _choose(env, f"({quicksilver}); ability 1")
+            _choose(env, "Pass priority")
+            _choose(env, "Pass priority")
+
+
 def test_prepared_designation_reaches_text() -> None:
     """The prepared record carries no description, so the text agent
     renders it by name; an unknown name would fail every later decision."""
@@ -2124,13 +2166,19 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "duration": "Indefinite",
             "timestamp": 93,
         },
+        {
+            "modification": "MinBlockers",
+            "amount": 4,
+            "duration": "EndOfTurn",
+            "timestamp": 94,
+        },
     ]
     state["agent"]["effects"] = [
         {
             "modification": "KeepUnspentMana",
             "color": "Red",
             "duration": "EndOfTurn",
-            "timestamp": 94,
+            "timestamp": 95,
         }
     ]
     if historical:
@@ -2166,7 +2214,7 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
                             "object_id": state["agent"]["id"],
                             "incarnation": None,
                         },
-                        "order": 4,
+                        "order": len(ogre["effects"]),
                     }
                 ],
             }
@@ -2178,9 +2226,12 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "+2/+0",
             "flying, first strike",
             "is also a creature",
+            "can't be blocked except by 4 or more creatures",
             "keeps unspent red mana",
         ]
-        positions = [text.index(f"Effect {index}: ") for index in range(1, 6)]
+        positions = [
+            text.index(f"Effect {index}: ") for index in range(1, len(phrases) + 1)
+        ]
         assert positions == sorted(positions)
         for position, phrase in zip(positions, phrases, strict=True):
             assert phrase in text[position:].splitlines()[0]
@@ -2190,7 +2241,9 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "; effect until end of turn: loses all abilities"
         "; effect until end of turn: +2/+0"
         "; effect until end of turn: flying, first strike"
-        "; effect is also a creature;" in text
+        "; effect is also a creature"
+        "; effect until end of turn: can't be blocked except by 4 or more creatures;"
+        in text
     )
     assert "Effect: until end of turn: keeps unspent red mana." in text
     for absent in (

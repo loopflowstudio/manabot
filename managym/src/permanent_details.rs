@@ -5,10 +5,12 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
     agent::ability_description::cost_description,
+    cards::content_pack::default_content_pack,
     experience::{
         AbilityGrantView, KeywordAbilityView, PermanentDetails, PermanentRestriction,
         RestrictionView,
     },
+    flow::statics::RestrictionSource,
     state::{
         ability::{
             Ability, AbilityOrigin, Condition, Effect, EffectValue, PaymentCost, Per,
@@ -257,8 +259,27 @@ impl Game {
                     own.chain(sources).map(move |source| RestrictionView {
                         kind,
                         source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: None,
                     })
                 })
+                .chain(
+                    self.min_blocker_sources(id)
+                        .into_iter()
+                        .map(|(source, count)| {
+                            let source = match source {
+                                RestrictionSource::Static(source) => (source != id)
+                                    .then(|| self.characteristics(source).name.clone()),
+                                RestrictionSource::Effect(definition) => definition
+                                    .and_then(|id| default_content_pack().definition(id))
+                                    .map(|definition| definition.name.clone()),
+                            };
+                            RestrictionView {
+                                kind: PermanentRestriction::MinBlockers,
+                                source,
+                                amount: Some(u32::from(count)),
+                            }
+                        }),
+                )
                 .collect();
                 (
                     permanent.id.0,
@@ -285,7 +306,6 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::content_pack::default_content_pack;
 
     #[test]
     fn permanent_details_recognize_keyword_declarations_on_every_face_and_token() {

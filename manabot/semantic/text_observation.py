@@ -1290,6 +1290,10 @@ class _Renderer:
                 optional += f"; temporary subtypes {', '.join(permanent.temp_subtypes)}"
             if permanent.exhausted_abilities:
                 optional += f"; exhaust abilities used {permanent.exhausted_abilities}"
+            if permanent.power_up_activations:
+                optional += (
+                    f"; power-up abilities activated {permanent.power_up_activations}"
+                )
             if permanent.counters_put_this_turn:
                 kinds = ", ".join(
                     kind.replace("_", " ") for kind in permanent.counters_put_this_turn

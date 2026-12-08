@@ -19,7 +19,7 @@ export interface Badge {
   inspectOnly?: boolean;
 }
 
-const restrictions: Record<PermanentRestriction, string> = {
+const restrictions: Record<Exclude<PermanentRestriction, 'min_blockers'>, string> = {
   cant_be_blocked: "Can't be blocked",
   cant_block: "Can't block",
   cant_attack_or_block: "Can't attack or block",
@@ -43,6 +43,7 @@ const recordStatuses: Record<string, string> = {
   DoesntUntap: restrictions.doesnt_untap,
   CantBecomeUntapped: restrictions.cant_become_untapped,
   Saddled: 'Saddled',
+  Harnessed: 'Harnessed',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
   ProtectionFromEverything: 'Protection from everything',
@@ -119,21 +120,38 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
 
   // Static rules and resolved effects can give the same restriction. Keep
   // one board label and every named source/duration in its inspection.
-  const statuses = new Map<string, Set<string>>();
-  function addStatus(label: string, source?: string) {
-    const sources = statuses.get(label) ?? new Set<string>();
-    if (source) sources.add(source);
-    statuses.set(label, sources);
+  const effects = p.effects ?? [];
+  const statuses = new Map<string, { sources: Set<string>; shortLabel?: string }>();
+  function addStatus(label: string, source?: string, shortLabel = shortStatuses[label]) {
+    const status = statuses.get(label) ?? { sources: new Set<string>(), shortLabel };
+    if (source) status.sources.add(source);
+    statuses.set(label, status);
   }
-  for (const rule of p.restrictions ?? []) addStatus(restrictions[rule.kind], rule.source);
-  for (const effect of p.effects ?? []) {
+  function addMinBlockers(amount: number, source?: string) {
+    addStatus(`Can't be blocked except by ${amount} or more creatures`, source, `${amount}+ blockers`);
+  }
+  for (const rule of p.restrictions ?? []) {
+    if (rule.kind === 'min_blockers') {
+      if (rule.amount === undefined) continue;
+      const fromEffect = effects.some(effect => effect.modification === 'MinBlockers' &&
+        effect.amount === rule.amount && effect.source === rule.source);
+      addMinBlockers(rule.amount, fromEffect ? undefined : rule.source);
+    } else {
+      addStatus(restrictions[rule.kind], rule.source);
+    }
+  }
+  for (const effect of effects) {
+    if (effect.modification === 'MinBlockers' && effect.amount !== undefined) {
+      addMinBlockers(effect.amount, effectLabel(effect));
+      continue;
+    }
     const label = recordStatuses[effect.modification];
     if (label) addStatus(label, effectLabel(effect));
   }
-  for (const [label, sources] of statuses) {
-    badges.push({ kind: 'status', label, shortLabel: shortStatuses[label], source: [...sources].join(' · ') || undefined });
+  for (const [label, { sources, shortLabel }] of statuses) {
+    badges.push({ kind: 'status', label, shortLabel, source: [...sources].join(' · ') || undefined });
   }
-  for (const effect of p.effects ?? []) {
+  for (const effect of effects) {
     if (effect.description && (effect.modification === 'ModifyDamage' || effect.modification === 'GraveyardInstead')) {
       badges.push({ kind: 'status', label: effect.description, source: effectLabel(effect) });
     }
@@ -143,6 +161,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     badges.push({ kind: 'status', label: abilities.length ? 'Lost base abilities' : 'No abilities',
       source: loss ? effectLabel(loss) : undefined });
   }
+  if (p.power_up_activations) badges.push({ kind: 'status', label: p.power_up_activations === 1 ? 'Powered up' : `Powered up ×${p.power_up_activations}` });
   if (p.first_strike_participant) badges.push({ kind: 'status', label: 'Struck first', detail: 'first-strike participant' });
   const counters = { '+1/+1': p.plus1_counters, ...p.counters };
   for (const [kind, amount] of Object.entries(counters)) {
