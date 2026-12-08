@@ -4828,3 +4828,39 @@ fn inner_demons_gangsters_discard_pumps_and_grants_menace_at_sorcery_speed() {
     assert!(keywords(&s, gangsters).has(managym::state::card::Keyword::Menace));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Hide on the Ceiling with X=2 exiles both chosen targets together and
+/// returns both at the next end step.
+#[test]
+fn hide_on_the_ceiling_with_two_targets_exiles_and_returns_both() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Hide on the Ceiling", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Hide on the Ceiling");
+    choose_mode(&mut s, 2);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[wurm].is_none());
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let named = |s: &crate::support::game::Scenario, n: &str| {
+        s.game()
+            .state
+            .permanents
+            .iter()
+            .filter(|p| p.as_ref().is_some_and(|p| s.game().state[p.object].name == n))
+            .count()
+    };
+    assert_eq!(named(&s, "Gray Ogre"), 1);
+    assert_eq!(named(&s, "Craw Wurm"), 1);
+}
