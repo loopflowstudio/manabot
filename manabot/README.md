@@ -1459,6 +1459,49 @@ The learner packs each minibatch's card rules on the host, then encodes them
 in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
 
+On CUDA BF16, Torch Inductor compiles Scene's dynamic-shape collection and
+Transformer program-encoding passes automatically during self-play:
+
+```python
+from manabot.backends.torch.collection import CollectionSession
+from manabot.backends.torch.compile import eager_forward
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.scene_policy import ScenePolicy
+
+policy = ScenePolicy(256, 4, depth=8, program_depth=4, mlp_mult=4).to("cuda")
+learner = Learner(policy, "cuda", minibatch_rows=64, precision="bf16")
+session = CollectionSession(device="cuda", seed=0, precision="bf16")
+
+with session.scope(policy) as collection:
+    collection.inference.compiled  # True: compiles board scoring and Transformer programs
+
+with learner.forward_precision():
+    # Compiles Transformer program encoding (runtime + card-rules batches) with gradients;
+    # learner board scoring stays eager.
+    logits, value = policy.forward_distribution(prepared)
+
+with eager_forward(), learner.forward_precision():
+    # Runs both board scoring and program encoding eagerly for parity checks or timing.
+    eager_logits, eager_value = policy.forward_distribution(prepared)
+```
+
+Board scoring compiles only during CUDA BF16 collection
+(`SceneInference(policy, compiled=True)`) and stays eager on the learner.
+Program compilation activates only under CUDA BF16 autocast for Transformer
+`ProgramBlock` work (programs longer than two tokens); short-only tables (at
+most two tokens per program), GRU encoders, and program pooling stay eager.
+CPU, MPS, float32 forwards (including float32 critic roundoff checks),
+standalone `policy.scene_inference()` evaluation, `eager_forward()`,
+`Learner(..., compile_forward=False)`, and `MANABOT_TORCH_COMPILE=0` run both
+eagerly. Program compilation captures at most two dynamic-shape graphs per
+handle (single-program dense attention and multi-program jagged attention) and
+keeps compiled callables in a weak-keyed table outside the module tree, leaving
+`state_dict()`, checkpoints, EMA, and optimizer parameter identities unchanged.
+Portable MegaCache artifacts (`~/.cache/manabot/torch-compile/` or
+`MANABOT_COMPILE_CACHE_DIR`, plus R2 via `MANABOT_COMPILE_CACHE_URI`) key each
+Scene body by grad/inference mode, device, dtype, config, and policy source,
+and flush active keys at process exit so the next process starts warm.
+
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for
 cold, partial and warm caches, including regrouped learner rows. Critic values

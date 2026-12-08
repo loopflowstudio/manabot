@@ -57,6 +57,7 @@ backend:
 | `runtime.py` | device setup, execution admission (`admit_execution`), fresh policy construction |
 | `policy.py` | `ActorCritic`, `PolicyInference`, `ObjectEncoder`, and policy sub-encoders (`semantic_cards.py`, `facts.py`, `shared_effects.py`, `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`, `packed_gru.py`, `object_attention.py`, `decision_memory.py`, `scene_policy.py`) |
 | `collection.py` | frozen collection forwards (`CollectionSession`) and the collector's private RNG |
+| `compile.py`, `compile_cache.py` | dynamic-shape CUDA Inductor dispatch (`eager_forward`, `MANABOT_TORCH_COMPILE`) and local/R2 MegaCache persistence |
 | `rl.py` | policy terms, losses, returns, selection, and `NumericalError` over `torch.Tensor` |
 | `learner.py` | `Learner`: Adam optimizer, gradient clipping, guarded step, EMA, precision contexts |
 | `rollout.py` | `AdmittedRollout`: admitted `Prepared` learner batches and one-ahead prefetch |
@@ -308,6 +309,19 @@ Scene pools each program span in token order. The final critic MLP runs in
 float32 under autocast. On CUDA the node column projections also use float32
 so the learner can regroup the same decisions into batches with different
 numbers of rows per node kind.
+
+On CUDA BF16, `CollectionSession.scope` opens `SceneInference(policy, compiled=True)`
+to compile both Scene board scoring and Transformer `ProgramBlock` encoding
+(runtime programs and card-rules cache misses), and
+`Learner(..., precision="bf16", compile_forward=True)` compiles Transformer
+`ProgramBlock` encoding on the learner while keeping learner board scoring
+eager. Short-only program tables (`<= 2` tokens), GRU encoders, program
+pooling, standalone `policy.scene_inference()`, non-BF16/non-CUDA forwards,
+`eager_forward()`, and `MANABOT_TORCH_COMPILE=0` run eagerly. Scene compile
+caches share one `scene_cache_key` schema (body, grad/inference mode, device,
+dtype, config, and policy source) across local disk
+(`MANABOT_COMPILE_CACHE_DIR`) and R2 (`MANABOT_COMPILE_CACHE_URI`), flushing
+all active Scene keys at process exit.
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"`, and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
