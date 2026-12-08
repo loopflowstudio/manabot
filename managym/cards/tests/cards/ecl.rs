@@ -1686,3 +1686,63 @@ fn wildvine_pummeler_cost_drops_with_colors() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, pummeler));
 }
+
+/// Shinestriker draws one card per color: green Hill-less setup has blue Shinestriker alone.
+#[test]
+fn shinestriker_draws_the_color_count() {
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Shinestriker", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Shinestriker");
+    // Blue Shinestriker + red Hill Giant; the cast card left the hand via the helper.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// Kithkeeper makes one Kithkin per color among permanents, counting itself.
+#[test]
+fn kithkeeper_creates_a_token_per_color() {
+    use crate::support::play::enter_and_settle;
+
+    let mut s = five_color_unfunded_setup(&["Kithkeeper", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    enter_and_settle(&mut s, "Kithkeeper");
+    resolve_everything(&mut s);
+    crate::assert_creature_tokens(
+        &s,
+        "Kithkin",
+        2,
+        (1, 1),
+        &[
+            managym::state::mana::Color::Green,
+            managym::state::mana::Color::White,
+        ],
+        &[],
+    );
+}
+
+/// Rime Chill's discount reads the colors you control as it is cast.
+#[test]
+fn rime_chill_costs_less_per_color() {
+    let mut s = five_color_unfunded_setup(&["Rime Chill", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, chill));
+    s.set_player_mana_pool(0, "UUUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, chill));
+}
+
+/// Colorless permanents add no color: a Squawkroaster beside a colorless artifact counts one.
+#[test]
+fn squawkroaster_ignores_colorless_permanents() {
+    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Sol Ring"]);
+    let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert_eq!(s.game().characteristics(roaster).power, 1);
+}
