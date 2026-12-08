@@ -216,38 +216,22 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
-A graveyard card's `discarded_this_turn` flag distinguishes an appearance
-discarded into the graveyard this turn from other graveyard arrivals. After
-casting Thrill of Possibility and discarding Spider-Islanders while another
-Spider-Islanders was already in the graveyard from an earlier turn:
+If you discard Spider-Islanders to cast Thrill of Possibility, both cards
+are in the graveyard after Thrill resolves. Only the discarded copy qualifies for Mayhem.
 
-```python
-graveyard = [c for c in obs.agent_cards if c.zone == managym.ZoneEnum.GRAVEYARD]
-for card in graveyard:
-    print(
-        card.characteristics.name,
-        card.put_into_graveyard_this_turn,
-        card.discarded_this_turn,
-    )
-# Spider-Islanders False False        (in the graveyard from a prior turn)
-# Spider-Islanders True True          (discarded this turn; eligible for Mayhem)
-# Thrill of Possibility True False    (resolved into the graveyard this turn)
-```
+| Graveyard card | `put_into_graveyard_this_turn` | `discarded_this_turn` |
+| --- | --- | --- |
+| Spider-Islanders discarded to pay for Thrill | true | true |
+| Thrill of Possibility after resolution | true | false |
+| Spider-Islanders already there from a prior turn | false | false |
 
-Canonical Observation JSON writes `"discarded_this_turn": true` only when set
-and omits the key when `false` (matching `from_battlefield_this_turn` and
-`put_into_graveyard_this_turn`); `Observation.from_json` defaults an absent key
-to `false` on older captures. The flag clears when the turn advances or if the
-card leaves the graveyard and returns as a new object (CR 400.7), and stays
-`false` when a discard is redirected out of the graveyard. Semantic text appends
-`; discarded this turn` after the graveyard-arrival clause, rendering
-`; put into the graveyard this turn; discarded this turn` on the discarded
-Spider-Islanders and `; put into the graveyard this turn` alone on the resolved
-Thrill of Possibility. Scene carries the same fact as `DiscardedThisTurn` when a
-roster card reads it
-([Runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
-Frozen v11 policy inputs omit the discard flag. Academy's `LegacyCardView`
-omits all three graveyard arrival flags.
+Observation JSON includes `"discarded_this_turn": true` for the discarded copy.
+An absent key reads as false, including in older captures. The flag expires at
+turn change and belongs to that graveyard appearance (CR 400.7). A discard
+redirected to exile never sets it. Semantic text appends `; discarded this turn`
+to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
+it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
+all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
 
 #### Empty combat steps
 

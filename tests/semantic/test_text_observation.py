@@ -62,6 +62,7 @@ from managym.experience_projection import (
     serialize_observation,
 )
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import advance_to_next_turn
 
 
 def test_every_native_decision_code_has_a_label() -> None:
@@ -1228,28 +1229,21 @@ def test_discarded_graveyard_card_is_distinct_from_the_resolved_spell() -> None:
     )
     assert islanders.discarded_this_turn
     assert not thrill.discarded_this_turn
-    for card, clause in (
-        (islanders, "; put into the graveyard this turn; discarded this turn;"),
-        (thrill, "; put into the graveyard this turn; unlisted"),
-    ):
+    for card in (islanders, thrill):
         [line] = [
             line
             for line in decision.text.splitlines()
             if f"({card.characteristics.name}) [" in line
             and "; zone graveyard;" in line
         ]
-        assert clause in line
+        assert "; put into the graveyard this turn;" in line
+        assert ("; discarded this turn;" in line) == card.discarded_this_turn
 
     thrill.discarded_this_turn = True
     assert thrill.discarded_this_turn
 
-    for _ in range(30):
-        later = env.observation_for_player(owner)
-        if later.turn.turn_number > obs.turn.turn_number:
-            break
-        _choose(env, "Pass priority")
-    else:
-        pytest.fail("next turn was not reached")
+    advance_to_next_turn(env)
+    later = env.observation_for_player(owner)
     [older_islanders] = [card for card in later.agent_cards if card.id == islanders.id]
     assert older_islanders.zone == managym.ZoneEnum.GRAVEYARD
     assert not older_islanders.discarded_this_turn

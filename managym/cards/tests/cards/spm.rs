@@ -734,11 +734,14 @@ fn surveil_land_ability_bins_or_keeps_the_top_card() {
 fn mayhem_casts_only_the_card_discarded_this_turn() {
     use crate::support::{
         game::{clear_hand, force_lands, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{now, zone_of},
+        inspect::now,
         play::{cast_card, castable, select_card, settle},
     };
     use managym::{
-        agent::{action::ActionSpaceKind, observation::Observation},
+        agent::{
+            action::ActionSpaceKind,
+            observation::{CardData, Observation},
+        },
         state::player::ManaPayment,
     };
     let mut s = five_color_unfunded_setup(&["Thrill of Possibility", "Spider-Islanders"]);
@@ -756,22 +759,8 @@ fn mayhem_casts_only_the_card_discarded_this_turn() {
     select_card(&mut s, islanders);
     settle(&mut s);
     s.game_mut().scenario_refresh_priority().unwrap();
-    let islanders = s
-        .game()
-        .state
-        .zones
-        .latest()
-        .find(|&o| {
-            o != milled
-                && s.game().state[o].name == "Spider-Islanders"
-                && zone_of(&s, o) == Some(ZoneType::Graveyard)
-        })
-        .expect("discarded copy");
-    assert_eq!(zone_of(&s, islanders), Some(ZoneType::Graveyard));
+    let islanders = now(&s, islanders);
     let obs = Observation::for_player(s.game(), PlayerId(0));
-    let json = obs.to_json();
-    let wire: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let restored: Observation = serde_json::from_str(&json).unwrap();
     for (object, arrived, discarded) in [
         (islanders, true, true),
         (now(&s, thrill), true, false),
@@ -783,21 +772,12 @@ fn mayhem_casts_only_the_card_discarded_this_turn() {
         assert_eq!(card.put_into_graveyard_this_turn, arrived);
         assert!(!card.from_battlefield_this_turn);
         assert_eq!(card.discarded_this_turn, discarded);
-        let wire_card = wire["agent_cards"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|card| card["id"] == id)
-            .unwrap();
+        let wire = serde_json::to_value(card).unwrap();
         assert_eq!(
-            wire_card.get("discarded_this_turn"),
+            wire.get("discarded_this_turn"),
             discarded.then_some(&serde_json::Value::Bool(true))
         );
-        let restored = restored
-            .agent_cards
-            .iter()
-            .find(|card| card.id == id)
-            .unwrap();
+        let restored: CardData = serde_json::from_value(wire).unwrap();
         assert_eq!(restored.discarded_this_turn, discarded);
     }
 
