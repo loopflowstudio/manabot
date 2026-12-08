@@ -12,6 +12,7 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import board_cache_key
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.scene.config import Backbone
 from manabot.scene.input import PreparedScene
 from tests.fixtures.scene_nodes import reordered_opt_rows
 
@@ -80,11 +81,13 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
             assert not collection.inference.compile_board
 
 
+@pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
 def test_compiled_board_traces_without_owning_weights(
     monkeypatch: pytest.MonkeyPatch,
+    backbone: Backbone,
 ) -> None:
     monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
-    model = ScenePolicy(16, 2, depth=1)
+    model = ScenePolicy(16, 2, depth=1, backbone=backbone)
     rows = reordered_opt_rows()
     original = deepcopy(model.state_dict())
     parameters = tuple(model.parameters())

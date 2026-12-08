@@ -23,6 +23,12 @@ from manabot.scene.input import SceneColumns, Vocabulary, Word, scene_columns
 from manabot.scene.rows import SceneSpace
 
 PROGRAM_TRANSFORMER_ARCHITECTURE = "rope_qk_norm"
+# The settings used by checkpoints before these fields were recorded.
+_HISTORICAL_SETTINGS = {
+    "program_depth": 2,
+    "mlp_mult": None,
+    "backbone": "layernorm_relu",
+}
 
 
 class SceneVocabulary(BaseModel):
@@ -51,8 +57,8 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
         "edge_labels": "separate",
         "card_content": "expanded_programs",
         "node_projection": "normalized_streams",
-        "actor": "relu",
-        "critic": "count_weighted_relu",
+        "actor": "silu" if model.uses_swiglu else "relu",
+        "critic": "count_weighted_silu" if model.uses_swiglu else "count_weighted_relu",
     }
     if model.encoder == "transformer":
         architecture["program_encoder"] = PROGRAM_TRANSFORMER_ARCHITECTURE
@@ -61,9 +67,16 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
 
 def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
     """Bind the architecture, lookup indices and printed text used in training."""
+    architecture = scene_architecture(model)
+    # Preserve saved input hashes when the effective computation has not changed.
+    for key, historical in _HISTORICAL_SETTINGS.items():
+        if architecture[key] == historical:
+            del architecture[key]
+    if model.mlp_mult == model.heads:
+        del architecture["mlp_mult"]
     return canonical_sha256(
         {
-            "architecture": scene_architecture(model),
+            "architecture": architecture,
             "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
             "printed": vocabulary.catalog.card_bank,
         }
@@ -139,6 +152,14 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
         card_frames = vocabulary.columns == scene_columns(True)
         model_hypers = {**model_hypers, "card_frames": card_frames}
         architecture = {**architecture, "card_frames": card_frames}
+    if isinstance(architecture, Mapping):
+        architecture = dict(architecture)
+        # compatibility: remove in 0.4.0 (scene-backbone)
+        for key, historical in _HISTORICAL_SETTINGS.items():
+            if (key in architecture) != (key in model_hypers):
+                raise ValueError(f"Scene architecture receipt differs on {key}")
+            if key not in architecture:
+                architecture[key] = model_hypers[key] = historical
     model = TypeAdapter(SceneConfig).validate_python(model_hypers)
     if architecture != scene_architecture(model):
         raise ValueError(
