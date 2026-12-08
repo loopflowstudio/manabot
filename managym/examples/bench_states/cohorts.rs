@@ -15,4 +15,5 @@ cohorts! {
     msh_final => "msh_final.rs",
     tmt => "tmt.rs",
     spm => "spm.rs",
+    spm_final => "spm_final.rs",
 }

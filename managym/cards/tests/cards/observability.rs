@@ -354,6 +354,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
+        permanent(Modification::Suspected),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
             Keyword::Hexproof,
@@ -416,6 +417,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             Modification::replacement(ReplacementEffect::MultiplyTokens { multiplier: 2 }),
         ),
         (true, Modification::DamageCantBePrevented),
+        (true, Modification::NothingCanBeCountered),
+        (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
@@ -467,6 +470,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
         ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
+        ObjectSelector::LibraryTopOf { .. } => "ObjectSelector::LibraryTopOf",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
         ObjectSelector::Remembered => "ObjectSelector::Remembered",
@@ -579,6 +583,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
         PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
+        PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::Owner => "PlayerSelector::Owner",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
@@ -598,6 +603,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::TargetController,
         PlayerSelector::TargetOwner,
         PlayerSelector::Accepting,
+        PlayerSelector::Declining,
         PlayerSelector::Owner,
         PlayerSelector::EnchantedPlayer,
         PlayerSelector::SourceOwner,
@@ -672,6 +678,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         surveilled: _,
         proliferated: _,
         flipped_coin: _,
+        plays_outside_hand: _,
         plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
@@ -709,6 +716,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.combat_phases", Seen::Via("player turn state")),
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
+        ("history.plays_outside_hand", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -902,6 +910,8 @@ effect_variants! {
     Sacrifice,
     DealDamageToPlayer,
     DrainLife,
+    ExchangeLifeTotals,
+    RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
     SelectCards,
@@ -935,6 +945,7 @@ effect_variants! {
     Prepare,
     Unprepare,
     Harness,
+    Suspect,
     Tap,
     Untap,
     Unattach,
@@ -1066,6 +1077,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Harness {
             what: ObjectSelector::This,
         },
+        Effect::Suspect {
+            what: ObjectSelector::This,
+        },
         Effect::Connive {
             what: ObjectSelector::This,
         },
@@ -1121,6 +1135,12 @@ fn effect_witnesses() -> Vec<Effect> {
             if_declined: draw(),
         },
         Effect::DrainLife { amount: value() },
+        Effect::ExchangeLifeTotals {
+            with: PlayerSelector::EachOpponent,
+        },
+        Effect::RevealTopCrossLoseLife {
+            players: PlayerSelector::EachPlayer,
+        },
         Effect::TargetClause {
             requirement: TargetRequirement::one(target()),
             effects: draw(),
@@ -1469,6 +1489,14 @@ fn effect_witnesses() -> Vec<Effect> {
                 .property(ObjectProperty::Power, Aggregate::Sum)
                 .non_negative(),
             colors: [Color::Blue, Color::Red].into(),
+            restriction: None,
+        },
+        Effect::AddManaCombination {
+            amount: 2.into(),
+            colors: Color::COLORS.into_iter().collect(),
+            restriction: Some(managym::state::mana::ManaRestriction::OnlySpellsFrom(
+                ZoneType::Exile,
+            )),
         },
         Effect::AddManaPerColor {
             predicate: creature(),
@@ -1604,6 +1632,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             nth: Some(2),
             targets: SpellTargetFilter::Any,
             cast_from: None,
+            cast_outside_hand: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1616,6 +1645,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 permanent: Some(TriggerSubject::This),
             },
             cast_from: None,
+            cast_outside_hand: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -1684,18 +1714,21 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             source: TriggerSubject::you_control(CardPredicate::default()),
             to: DamageRecipientFilter::Player(Actor::Opponent),
             per: managym_state::ability::Per::Object,
+            min_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::you_control(CardPredicate::creature()),
             to: DamageRecipientFilter::Any,
             per: managym_state::ability::Per::Object,
+            min_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Combat,
             source: TriggerSubject::any(CardPredicate::creature()),
             to: DamageRecipientFilter::EnchantedPlayer,
             per: managym_state::ability::Per::Object,
+            min_amount: None,
         },
         TriggerCondition::DealsDamage {
             kind: DamageKind::Any,
@@ -1705,13 +1738,17 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 ..Default::default()
             }))),
             per: managym_state::ability::Per::Object,
+            min_amount: Some(4),
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
-        TriggerCondition::PlaysLand {
-            who: Actor::AnyPlayer,
-            predicate: CardPredicate::default()
+        TriggerCondition::plays_land(
+            Actor::AnyPlayer,
+            CardPredicate::default()
                 .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
-        },
+        ),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default())
+            .from_zone(ZoneType::Exile),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).from_outside_hand(),
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,
@@ -1849,6 +1886,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
+        Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
+            "Condition::PermanentsEnteredThisTurnAtLeast"
+        }
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
@@ -1904,6 +1944,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::attacked_this_turn(),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
+        Condition::PermanentsEnteredThisTurnAtLeast {
+            predicate: CardPredicate::creature(),
+            count: 2,
+        },
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,
@@ -2012,6 +2056,7 @@ const fn witnessed(
 fn static_seen(ability: &StaticAbility) -> Witnessed {
     match ability {
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
+        StaticAbility::HasChosenBasicLandType => witnessed("StaticAbility::HasChosenBasicLandType", Seen::Via("effective subtype and entry choice fact"), "Multiversal Passage", "spm", "multiversal_passage_is_the_chosen_type_and_asks_before_the_life_payment"),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
         StaticAbility::AnyNumberInDeck => witnessed(
             "StaticAbility::AnyNumberInDeck",
@@ -2393,6 +2438,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
     let creature = CardPredicate::creature;
     vec![
         StaticAbility::HasChosenCreatureType,
+        StaticAbility::HasChosenBasicLandType,
         StaticAbility::BeginOnBattlefield,
         StaticAbility::AnyNumberInDeck,
         StaticAbility::Continuous(managym::state::card::StaticContinuous {
@@ -2838,6 +2884,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             )),
         },
         cast_from: None,
+        cast_outside_hand: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [
@@ -2845,6 +2892,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackSize::Alone,
         AttackSize::AloneAtDefender,
         AttackSize::AtLeast(2),
+        AttackSize::MatchingAtLeast(2),
         AttackSize::WithGreaterPower,
         AttackSize::Exact(2),
         AttackSize::TotalPowerAtLeast(12),
@@ -2859,6 +2907,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(match attackers {
             AttackSize::AtLeast(_) => "AttackSize::AtLeast".to_string(),
+            AttackSize::MatchingAtLeast(_) => "AttackSize::MatchingAtLeast".to_string(),
             AttackSize::Exact(_) => "AttackSize::Exact".to_string(),
             AttackSize::TotalPowerAtLeast(_) => "AttackSize::TotalPowerAtLeast".to_string(),
             _ => format!("AttackSize::{attackers:?}"),
@@ -4216,6 +4265,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
         flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
+        plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],

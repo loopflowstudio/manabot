@@ -29,6 +29,7 @@ fn flesh_duplicate() -> CardDefinition {
                     StaticAbility::Vanishing(3),
                 ))],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()

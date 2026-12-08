@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 77] = [
+pub const MODIFICATION_NAMES: [&str; 80] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -741,6 +741,7 @@ pub const MODIFICATION_NAMES: [&str; 77] = [
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
+    "NothingCanBeCountered",
     "ModifyDamage",
     "CantCast",
     "Prepared",
@@ -749,6 +750,7 @@ pub const MODIFICATION_NAMES: [&str; 77] = [
     "ProtectionFromOpponents",
     "LoseLandTypes",
     "Harnessed",
+    "Suspected",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
     Restriction::CantAttackOrBlock.name(),
@@ -771,6 +773,7 @@ pub const MODIFICATION_NAMES: [&str; 77] = [
     "CantCastOrActivateNonmana",
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
+    "EachCreatureAttacksAndAvoidsController",
 ];
 
 impl ContinuousEffectData {
@@ -938,6 +941,7 @@ impl ContinuousEffectData {
             | Modification::Saddled
             | Modification::Prepared
             | Modification::Harnessed
+            | Modification::Suspected
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
@@ -957,7 +961,9 @@ impl ContinuousEffectData {
             | Modification::PhasedOut
             | Modification::Control
             | Modification::HasAbilitiesOfSource
-            | Modification::DamageCantBePrevented => {}
+            | Modification::DamageCantBePrevented
+            | Modification::NothingCanBeCountered
+            | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
         data
     }

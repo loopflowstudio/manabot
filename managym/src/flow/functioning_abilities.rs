@@ -156,7 +156,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
-        | StaticAbility::HasChosenCreatureType => FunctionZones::Default,
+        | StaticAbility::HasChosenCreatureType
+        | StaticAbility::HasChosenBasicLandType => FunctionZones::Default,
     }
 }
 
@@ -251,6 +252,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::This,
         }
         | ReplacementEffect::EntersTappedUnless(_)
+        | ReplacementEffect::Riot {
+            on: EntryScope::This,
+        }
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..
@@ -268,6 +272,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
         | ReplacementEffect::EntersUntapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
+        | ReplacementEffect::Riot {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
         | ReplacementEffect::EntersWithCounters {

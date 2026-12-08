@@ -132,6 +132,15 @@ pub enum Modification<N = i32> {
     /// protection's damage prevention don't apply while it lasts; other
     /// replacement effects on damage still do.
     DamageCantBePrevented,
+    /// Rules effect on the game: spells and abilities can't be countered
+    /// (CR 101.2, 701.6). They stay legal targets and the countering object's
+    /// other effects still happen.
+    NothingCanBeCountered,
+    /// Rules effect on the game (CR 508.1d, 611.2c): each creature attacks
+    /// each combat if able, and its controller's creatures attack a player
+    /// other than the effect's controller if able. Applied to both players, it
+    /// binds creatures that enter later; it does not goad.
+    EachCreatureAttacksAndAvoidsController,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -212,6 +221,11 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
+    /// The permanent is suspected (CR 701.60a): a designation that is not
+    /// copiable (CR 701.60d) and ends when the permanent leaves the
+    /// battlefield. Menace and "can't block" are separate Layer 6 records
+    /// created with it, so losing abilities leaves the designation.
+    Suspected,
     /// The affected player can't gain life.
     CantGainLife,
     /// The affected player can cast spells only from their hand.
@@ -325,6 +339,7 @@ impl<N> Modification<N> {
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
+            Self::Suspected => Modification::Suspected,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
@@ -332,6 +347,10 @@ impl<N> Modification<N> {
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
+            Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
+            Self::EachCreatureAttacksAndAvoidsController => {
+                Modification::EachCreatureAttacksAndAvoidsController
+            }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
@@ -783,8 +802,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object for a source-bound duration or a player
-    /// replacement or prevention record.
+    /// The exact source object for a source-bound duration or for a player
+    /// replacement, protection, or granted static.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,

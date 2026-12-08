@@ -448,6 +448,8 @@ fn unsupported_object_clause_zones(definition: &PrintedCharacteristics) -> Vec<S
                             .expect("object clauses round trip");
                         let supported = if key == "Each" {
                             clause.only_batch_zones()
+                        } else if key == "EntersAsCopy" {
+                            clause.only_entry_copy_zones()
                         } else {
                             clause.only_battlefield()
                         };
@@ -501,6 +503,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             ..Default::default()
         };
@@ -515,7 +518,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
         assert_eq!(contains("/Each/clause"), outside_batch, "{zone:?}");
         assert_eq!(
             contains("/EntersAsCopy/on/This"),
-            off_battlefield,
+            !matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard),
             "{zone:?}"
         );
     }

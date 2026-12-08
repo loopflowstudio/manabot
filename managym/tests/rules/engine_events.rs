@@ -174,6 +174,7 @@ fn combat_damage_to_a_creature_triggers_deals_damage() {
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
                 per: managym::state::ability::Per::Object,
+                min_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::gain_life(EffectValue::TriggeringAmount)].into(),
@@ -216,6 +217,7 @@ fn deals_damage_binds_source_as_triggering_object() {
                 source: TriggerSubject::you_control(CardPredicate::creature()),
                 to: DamageRecipientFilter::Any,
                 per: managym::state::ability::Per::Object,
+                min_amount: None,
             },
             intervening_if: None,
             program: vec![Effect::put_counters(

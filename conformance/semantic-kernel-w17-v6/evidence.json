@@ -99,8 +99,8 @@
       "orientation": "temur_right_vs_left",
       "commands": 147,
       "outcome": "terminal",
-      "final_state_hash": "v54:52eb47537b10316be32ad0818aa1e4de11645c701a2c4a5aca71c08644c13903",
-      "trace_sha256": "a4b15bb2a680c7fba35ea8c8f661359101d1b4baa9f2e98d9b2e4df86c522add"
+      "final_state_hash": "v54:30925c4c77a8cd1a863cedad522ce7f02219eedd842b26ed4595b322d0f08cde",
+      "trace_sha256": "991b348ceb0647c59b5d4ed214134d48a1086cb9ad1b8840cee96304ec7aa895"
     },
     {
       "case_id": "elemental-world-gr_vs_ug",
