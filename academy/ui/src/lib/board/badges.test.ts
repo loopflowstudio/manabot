@@ -50,6 +50,12 @@ describe('effective battlefield state', () => {
       'Firebending 3 · Fire Lord, until end of turn']);
   });
 
+  it('shows a Class’s level from its ClassLevel record', () => {
+    const p = creature({ effects: [{ modification: 'ClassLevel', amount: 2, duration: 'Indefinite',
+      source: 'Mutagen Class', timestamp: 1 }] });
+    expect(board(p).map(badgeReading)).toContain('Level 2 · Mutagen Class');
+  });
+
   it('shows how long Old Fat Spider prevents damage', () => {
     const p = creature({ effects: [{ modification: 'PreventDamageDealtBy',
       duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 1 }] });

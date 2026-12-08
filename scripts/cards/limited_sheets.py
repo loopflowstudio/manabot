@@ -88,7 +88,6 @@ SHEETS = (
     LimitedSheet("eoe", "eos", "Stellar Sights"),
     LimitedSheet("spm", "mar", "Marvel Universe", released_at="2025-09-26"),
     LimitedSheet("msh", "mar", "Marvel Universe", released_at="2026-06-26"),
-    LimitedSheet("tmt", "pza", "Source Material"),
     LimitedSheet("sos", "soa", "Mystical Archive"),
     LimitedSheet("trk", "sds", "Stardates"),
 )

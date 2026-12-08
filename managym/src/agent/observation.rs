@@ -3,7 +3,7 @@ pub(super) mod permanent;
 use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
-use crate::flow::decision::SelectionDomain;
+use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::LeaveStack;
@@ -304,6 +304,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Playing a card through this grant ends the rest of the group one
+    /// instruction issued ("you may play one of them").
+    #[serde(default)]
+    pub one_of: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,
@@ -693,7 +697,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 80] = [
+pub const MODIFICATION_NAMES: [&str; 81] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -750,6 +754,7 @@ pub const MODIFICATION_NAMES: [&str; 80] = [
     "ProtectionFromOpponents",
     "LoseLandTypes",
     "Harnessed",
+    "ClassLevel",
     "Suspected",
     "CantBecomeUntapped",
     Restriction::CantActivateNonmanaAbilities.name(),
@@ -877,6 +882,9 @@ impl ContinuousEffectData {
             }
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
+            }
+            Modification::ClassLevel(level) => {
+                data.amount = Some(i32::from(*level));
             }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
@@ -2576,7 +2584,9 @@ impl Observation {
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
+            | GameEvent::PlayerCountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
+            | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::CoinFlipped { .. }
@@ -3652,6 +3662,15 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; the library cards in it are as visible to the
+                // chooser as in a library-only search.
+                Decision::SelectCards {
+                    origin: SelectionOrigin::OutsideGame,
+                    from: None,
+                    pool,
+                    ..
+                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }

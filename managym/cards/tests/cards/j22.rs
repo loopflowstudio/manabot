@@ -136,3 +136,64 @@ fn mild_mannered_librarian_becomes_a_werewolf_only_once() {
     assert!(!offers_ability(&mut s, librarian, 0), "activate only once");
     assert_eq!(s.game().characteristics(librarian).pt(), (3, 3));
 }
+
+/// Mill four is the "you may"; the return then sees the milled Rats as well as
+/// the ones already in the graveyard, up to two.
+#[test]
+fn ashcoat_mills_four_then_returns_up_to_two_rats_including_milled_ones() {
+    use crate::support::{
+        game::{pin_top, plant_in_graveyard},
+        inspect::hand,
+        play::{choose_mode, select_card},
+    };
+    let mut s = five_color_setup(&["Ashcoat of the Shadow Swarm", "Graf Rats", "Plains"]);
+    s.force_permanent_on_battlefield(0, "Ashcoat of the Shadow Swarm");
+    let old = plant_in_graveyard(&mut s, 0, "Graf Rats");
+    let top = pin_top(&mut s, &["Graf Rats", "Plains", "Plains", "Plains"]);
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let before = hand(&s, 0).len();
+    select_card(&mut s, top[0]);
+    select_card(&mut s, old);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    assert!(
+        s.zone_size(0, ZoneType::Graveyard) >= 3,
+        "the Plains stay milled"
+    );
+}
+
+#[test]
+fn ashcoat_declining_the_mill_returns_nothing() {
+    use crate::support::{game::plant_in_graveyard, inspect::hand, play::choose_mode};
+    let mut s = five_color_setup(&["Ashcoat of the Shadow Swarm", "Graf Rats"]);
+    s.force_permanent_on_battlefield(0, "Ashcoat of the Shadow Swarm");
+    plant_in_graveyard(&mut s, 0, "Graf Rats");
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    assert!(hand(&s, 0).is_empty());
+}
+
+/// X counts every Rat you control, Ashcoat included, and is fixed on resolution.
+#[test]
+fn ashcoat_attacking_pumps_other_rats_by_the_number_of_rats() {
+    let mut s = five_color_setup(&["Ashcoat of the Shadow Swarm", "Graf Rats", "Gray Ogre"]);
+    let ashcoat = s.force_permanent_on_battlefield(0, "Ashcoat of the Shadow Swarm");
+    let rat = s.force_permanent_on_battlefield(0, "Graf Rats");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ashcoat);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ashcoat);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(rat).pt(), (4, 3), "2/1 +2/+2");
+    assert_eq!(
+        s.game().characteristics(ashcoat).pt(),
+        (3, 4),
+        "other Rats only"
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+}

@@ -207,6 +207,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::BecomesTargeted { .. }
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
+        | TriggerCondition::BecomesClassLevel(_)
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
@@ -287,6 +288,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         }
         | ReplacementEffect::ModifyLifeGain { .. }
         | ReplacementEffect::ModifyMill { .. }
+        | ReplacementEffect::SkipExtraTurn { .. }
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::MultiplyTappedMana { .. }

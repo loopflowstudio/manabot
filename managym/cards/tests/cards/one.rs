@@ -230,3 +230,55 @@ fn ovika_counts_the_chosen_x_in_the_spells_mana_value() {
         5
     );
 }
+
+/// All Will Be One: counters its controller puts on a player (CR 122.6)
+/// deal that much damage; counters an opponent puts do not.
+#[test]
+fn all_will_be_one_pings_for_player_counters_you_put() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["All Will Be One", "Virulent Silencer"]);
+    s.force_permanent_on_battlefield(0, "All Will Be One");
+    let robot = s.force_permanent_on_battlefield(0, "Virulent Silencer");
+    clear_summoning_sickness(&mut s, robot);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, robot);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    // Combat damage (2) plus two poison counters' worth (2).
+    assert_eq!(s.game().state.players[1].life, 20 - 2 - 2);
+}
+
+/// CR 603.2c: poison counters from one toxic event arrive together, so All
+/// Will Be One triggers once for the whole amount rather than once per counter.
+#[test]
+fn all_will_be_one_triggers_once_for_simultaneous_toxic_counters() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["All Will Be One", "Virulent Silencer"]);
+    s.force_permanent_on_battlefield(0, "All Will Be One");
+    let robot = s.force_permanent_on_battlefield(0, "Virulent Silencer");
+    clear_summoning_sickness(&mut s, robot);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, robot);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "one trigger for both counters"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 20 - 2 - 2);
+}

@@ -354,6 +354,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Saddled),
         permanent(Modification::Prepared),
         permanent(Modification::Harnessed),
+        permanent(Modification::ClassLevel(2)),
         permanent(Modification::Suspected),
         (true, Modification::Hexproof),
         permanent(Modification::LoseKeywords(Keywords::of(&[
@@ -632,6 +633,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         beginning: _,
         resume_with: _,
         additional_combats: _,
+        combat_followed_by_main: _,
+        extra_main_resume: _,
         additional_end_steps: _,
         combat_attackers: _,
         day_night: _,
@@ -895,6 +898,7 @@ effect_variants! {
     EndTheTurn,
     AdditionalCombatPhase,
     AdditionalEndStep,
+    PayLifeBid,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
     ExileNamed,
@@ -997,6 +1001,7 @@ effect_variants! {
     Fight,
     RemoveCounters,
     Remember,
+    SetClassLevel,
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
@@ -1159,6 +1164,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileUntil {
             player: PlayerSelector::You,
             predicate: CardPredicate::creature(),
+            linked: false,
             effects: vec![],
         },
         Effect::If {
@@ -1299,6 +1305,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
         },
+        Effect::SetClassLevel(2),
         Effect::RecordSourceChoice {
             what: ObjectSelector::Selected,
         },
@@ -1428,8 +1435,12 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::EndTheTurn,
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
+            followed_by_main: false,
         },
         Effect::AdditionalEndStep,
+        Effect::PayLifeBid {
+            token: "token.black_rat".to_string(),
+        },
         Effect::NameAndExileFromTargetPlayer {
             count: Some(4),
             artifact_only: false,
@@ -1530,6 +1541,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesBlocked { .. } => "TriggerCondition::BecomesBlocked",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
+        TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -1657,6 +1669,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
             per: managym_state::ability::Per::Object,
+            players: false,
         },
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
@@ -1792,6 +1805,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
         },
+        TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::BecomesTargeted {
             subject: this(),
@@ -1805,6 +1819,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: managym_state::ability::Per::Object,
+            players: false,
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
@@ -1922,6 +1937,8 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
+        Condition::SourceClassLevel(_) => "Condition::SourceClassLevel",
+        Condition::SourceClassLevelAtLeast(_) => "Condition::SourceClassLevelAtLeast",
     }
 }
 
@@ -1973,6 +1990,8 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::SourceDealtCombatDamage,
         Condition::PutCounterOnSourceThisTurn { kind: None },
+        Condition::SourceClassLevel(2),
+        Condition::SourceClassLevelAtLeast(2),
         Condition::DealtCombatDamageBy {
             who: Actor::Opponent,
             source: CardPredicate::creature(),
@@ -3490,9 +3509,13 @@ fn turn_history_moves_each_players_named_column() {
             "extra_turns" => turn
                 .extra_turns
                 .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0))),
-            "additional_combats" => turn
-                .additional_combats
-                .push(managym::flow::turn::AdditionalCombat { attackers: None }),
+            "additional_combats" => {
+                turn.additional_combats
+                    .push(managym::flow::turn::AdditionalCombat {
+                        attackers: None,
+                        followed_by_main: false,
+                    })
+            }
             "additional_end_steps" => turn.additional_end_steps = 1,
             other => panic!("no directed mutation for {other}"),
         }
@@ -4336,6 +4359,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
         put_lore_counter_on_source => [FactOccurrence(FactKind::EffectProgram)],
         until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
+        one_of => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],
@@ -7057,6 +7081,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
         .additional_combats
         .push(managym::flow::turn::AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
+            followed_by_main: false,
         });
     let scheduled = encoded(&s, 0);
     assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));
