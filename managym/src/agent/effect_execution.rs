@@ -2242,12 +2242,19 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::ChooseEntryValue {
-            question, scope, ..
+            question,
+            scope,
+            bid,
+            ..
         } => {
             if let Some(object) = question.object {
                 out.object_id("entering card", object);
             }
             out.field("entry choice", &(question.kind, scope.start, scope.end));
+            if let Some(bid) = bid {
+                out.field("life bid totals", &bid.totals);
+                out.field("life bid passes", &bid.passes);
+            }
         }
         Decision::OrderReplacement { candidates, .. } => {
             for (index, candidate) in candidates.iter().enumerate() {
