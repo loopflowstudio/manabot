@@ -4979,3 +4979,48 @@ fn fugitive_droid_counters_a_spell_aimed_at_your_creature() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert!(s.battlefield_permanents_named(0, "Fugitive Droid").is_empty());
 }
+
+/// Crew `van` with exactly `crewer`, then attack with it and settle its trigger.
+fn crew_and_attack_with_van(
+    s: &mut crate::support::game::Scenario,
+    van: managym::state::game_object::PermanentId,
+    crewer: managym::state::game_object::PermanentId,
+) {
+    let ability = s.game().characteristics(van).activated_abilities.len() - 1;
+    activate(s, van, ability);
+    let object = card_of(s, crewer);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(
+            s,
+            |a| matches!(a, Action::SelectCard { object: c, .. } if *c == object),
+        );
+    }
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    settle(s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(s, van);
+}
+
+#[test]
+fn turtle_van_counters_only_a_creature_that_crewed_it_and_doubles_for_turtles() {
+    for (crewer_name, expected) in [("Gray Ogre", 1), ("Venus, Torn Between Worlds", 2)] {
+        let mut s = five_color_setup(&["Turtle Van", "Gray Ogre", "Venus, Torn Between Worlds"]);
+        let van = s.force_permanent_on_battlefield(0, "Turtle Van");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let venus = s.force_permanent_on_battlefield(0, "Venus, Torn Between Worlds");
+        for id in [van, ogre, venus] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        let (crewer, bystander) = if crewer_name == "Gray Ogre" {
+            (ogre, venus)
+        } else {
+            (venus, ogre)
+        };
+        crew_and_attack_with_van(&mut s, van, crewer);
+        settle(&mut s);
+        assert_eq!(counters(&s, crewer), expected, "{crewer_name} crewed");
+        assert_eq!(counters(&s, bystander), 0, "the other creature did not crew");
+    }
+}

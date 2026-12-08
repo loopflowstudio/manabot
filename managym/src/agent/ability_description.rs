@@ -1376,6 +1376,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         dealt_damage_this_turn,
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
+        crewed_source_this_turn,
         equipped,
         modified,
         min_mana_value,
@@ -1505,6 +1506,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             "that you put a {} counter on this turn",
             counter_description(*kind)
         ));
+    }
+    if *crewed_source_this_turn {
+        terms.push("that crewed it this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));

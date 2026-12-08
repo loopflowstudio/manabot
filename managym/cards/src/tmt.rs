@@ -30,6 +30,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
         turtle_blimp(),
+        turtle_van(),
         april_reporter_of_the_weird(),
         super_shredder(),
         savanti_romero_times_exile(),
@@ -5509,6 +5510,61 @@ fn turtle_blimp() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
             activated_abilities: vec![crew_ability(2)],
+            ..Default::default()
+        },
+    )
+}
+
+fn turtle_van() -> CardDefinition {
+    let target = || {
+        ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            crewed_source_this_turn: true,
+            ..CardPredicate::creature()
+        }))
+    };
+    let counters = || {
+        target().property(
+            ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+            Aggregate::Sum,
+        )
+    };
+    noncreature_card(
+        "tmt.turtle_van",
+        "fce6a8b6-b43c-4045-9378-97b2463f9b4d",
+        "Turtle Van",
+        "{3}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        "Whenever this Vehicle attacks, put a +1/+1 counter on target creature that crewed it this turn. Then if that creature is a Mutant, Ninja, or Turtle, double the number of +1/+1 counters on it.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        PrintedCharacteristics {
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![
+                    Effect::put_counters(target(), CounterKind::PlusOnePlusOne, 1),
+                    // Doubling puts as many counters as it has now (CR 122.8).
+                    Effect::If {
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: false,
+                            predicate: CardPredicate {
+                                subtypes_any: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
+                                ..CardPredicate::creature()
+                            },
+                        },
+                        then: vec![Effect::put_counters(
+                            target(),
+                            CounterKind::PlusOnePlusOne,
+                            counters(),
+                        )],
+                        otherwise: Vec::new(),
+                    },
+                ]
+                .into(),
+            }],
+            activated_abilities: vec![crew_ability(1)],
             ..Default::default()
         },
     )

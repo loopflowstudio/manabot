@@ -3,7 +3,7 @@
 // blocking restrictions, and zone counting (no scattered string compares).
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
-use super::game_object::{ObjectKind, PlayerId};
+use super::game_object::{ObjectId, ObjectKind, PlayerId};
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice, Parity};
 
@@ -59,6 +59,8 @@ pub struct PredicateSource<'a> {
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
     pub controller: Option<PlayerId>,
+    /// The asking source's exact appearance, when it has one.
+    pub object: Option<ObjectId>,
 }
 
 impl SourceRelation {
@@ -249,6 +251,10 @@ pub struct CardPredicate {
     /// appearance, entry counters included, even if it has since left.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub counter_put_by_you_this_turn: Option<crate::permanent::CounterKind>,
+    /// "that crewed it this turn" (CR 702.122): the permanent is a creature
+    /// that crewed the asking Vehicle this turn, as these exact appearances.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub crewed_source_this_turn: bool,
     /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -332,6 +338,7 @@ impl CardPredicate {
                 dealt_damage_this_turn: false,
                 has_dealt_damage_this_turn: false,
                 counter_put_by_you_this_turn: None,
+                crewed_source_this_turn: false,
                 equipped: false,
                 modified: false,
                 min_mana_value: None,
@@ -504,6 +511,7 @@ impl CardPredicate {
     pub fn reads_source(&self) -> bool {
         self.source_relation.is_some()
             || self.counter_put_by_you_this_turn.is_some()
+            || self.crewed_source_this_turn
             || self.children().any(Self::reads_source)
     }
 
@@ -645,6 +653,7 @@ impl CardPredicate {
                 && !p.dealt_damage_this_turn
                 && !p.has_dealt_damage_this_turn
                 && p.counter_put_by_you_this_turn.is_none()
+                && !p.crewed_source_this_turn
                 && !p.equipped
                 && !p.modified
                 && !p.tapped
@@ -738,6 +747,7 @@ mod tests {
             legendary_name_you_control: None,
             power: None,
             controller: None,
+            object: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -836,6 +846,7 @@ mod tests {
             legendary_name_you_control: None,
             power: None,
             controller: None,
+            object: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -855,6 +866,7 @@ mod tests {
             legendary_name_you_control: None,
             power: None,
             controller: None,
+            object: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

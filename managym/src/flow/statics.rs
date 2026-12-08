@@ -1650,6 +1650,7 @@ impl Game {
                 legendary_name_you_control: None,
                 power: None,
                 controller: None,
+                object: None,
             });
         }
         let object = asker.object()?;
@@ -1692,6 +1693,7 @@ impl Game {
                     .map(|id| self.live_permanent(id).controller)
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
+            object: Some(object),
         })
     }
 
