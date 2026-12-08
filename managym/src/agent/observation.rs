@@ -1181,7 +1181,7 @@ impl crate::flow::game::PendingChoice {
                 Target::Player(_) | Target::StackAbility(_) => None,
             },
             Self::ActivatedTarget(targeting) => game.activation_object(targeting.source),
-            Self::ActivationX { permanent, .. } => game.permanent_object(*permanent),
+            Self::ActivationX { source, .. } => game.activation_object(*source),
             Self::Pay { payment, .. } => match &payment.owed[0] {
                 CostComponent::Sacrifice(..) | CostComponent::ReturnToHand(..) => None,
                 CostComponent::Mana { .. } if !payment.waterbends() => None,

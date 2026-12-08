@@ -3534,9 +3534,7 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
             assert!(player
                 .programs
                 .contains(&vec![TextTerm::EnduringStory.word()]));
-            assert!(player
-                .programs
-                .contains(&fact(TextTerm::Speed, number(3))));
+            assert!(player.programs.contains(&fact(TextTerm::Speed, number(3))));
             assert!(player
                 .programs
                 .contains(&program(&(CounterKind::Poison, 2)).unwrap()));

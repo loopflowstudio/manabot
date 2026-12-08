@@ -6790,7 +6790,11 @@ impl Game {
     }
 
     /// Whether the activated mana ability is an exhaust ability (CR 702.177a).
-    fn mana_ability_is_exhaust(&self, permanent: PermanentId, ability_index: Option<usize>) -> bool {
+    fn mana_ability_is_exhaust(
+        &self,
+        permanent: PermanentId,
+        ability_index: Option<usize>,
+    ) -> bool {
         ability_index.is_some_and(|index| {
             self.layer_view(permanent)
                 .activated_abilities

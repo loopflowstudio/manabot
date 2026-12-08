@@ -1545,6 +1545,8 @@ impl Game {
                 GameEvent::LifeChanged { old, new, .. } if new > old => {
                     trigger.x = new - old;
                 }
+                // CR 702.29: cycling {X}'s trigger knows the X it was paid with.
+                GameEvent::CardCycled { x, .. } => trigger.x = i32::from(*x),
                 // A counters trigger's "that much" is the number just put.
                 GameEvent::CountersPut { count, .. }
                 | GameEvent::PlayerCountersPut { count, .. } => {
@@ -3213,7 +3215,7 @@ impl Game {
             } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id),
             _ => self.indexed_sources(EventKinds::of(event.kind())),
         };
-        if let GameEvent::CardCycled { object, player } = event {
+        if let GameEvent::CardCycled { object, player, .. } = event {
             if let Ok(card) = self.state.object(*object) {
                 if card.abilities.iter().any(|ability| {
                     let Ability::Triggered { condition, .. } = ability;
@@ -3589,7 +3591,7 @@ impl Game {
                 source_was_on_battlefield,
                 event,
             ),
-            (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player }) => {
+            (TriggerCondition::YouCycleThis, GameEvent::CardCycled { object, player, .. }) => {
                 *object == source_object && *player == source_controller
             }
             (

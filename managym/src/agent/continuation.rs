@@ -1239,11 +1239,18 @@ impl Game {
                 self.fill_activated_targeting(targeting, viewer, &mut frame);
             }
             PendingChoice::ActivationX {
-                permanent,
+                source,
                 ability_index,
                 ..
             } => {
-                frame.source = self.target_reference(Target::Permanent(*permanent), viewer);
+                frame.source = match *source {
+                    ActivationSource::Permanent(permanent) => {
+                        self.target_reference(Target::Permanent(permanent), viewer)
+                    }
+                    ActivationSource::Card(card) => {
+                        self.object_reference(self.state.object_of(card), viewer)
+                    }
+                };
                 frame.ability = Some(*ability_index);
             }
         }

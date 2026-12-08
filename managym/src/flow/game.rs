@@ -660,7 +660,7 @@ pub enum PendingChoice {
     /// 601.2b), with the finalized ability already fixed.
     ActivationX {
         player: PlayerId,
-        permanent: PermanentId,
+        source: ActivationSource,
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
         ability: Box<ActivatedAbilityDefinition>,

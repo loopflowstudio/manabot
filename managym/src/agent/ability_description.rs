@@ -4738,7 +4738,8 @@ fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
             "can attack as though they didn't have defender".into()
         }
         crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
-            "assign combat damage equal to toughness rather than power when toughness is greater".into()
+            "assign combat damage equal to toughness rather than power when toughness is greater"
+                .into()
         }
         crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
             "assign combat damage equal to the absolute value of negative power".into()

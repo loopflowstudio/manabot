@@ -449,6 +449,9 @@ pub enum GameEvent {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
         player: PlayerId,
+        /// The announced X of cycling {X}; 0 for fixed costs.
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: u8,
     },
 }
 

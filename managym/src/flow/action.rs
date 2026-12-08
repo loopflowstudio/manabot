@@ -1224,9 +1224,14 @@ impl Game {
                     continue;
                 }
                 let affordable = if ability.announces_x() {
-                    self.legal_activation_x_values(player, permanent_id, ability_index, ability)
-                        .next()
-                        .is_some()
+                    self.legal_activation_x_values(
+                        player,
+                        ActivationSource::Permanent(permanent_id),
+                        ability_index,
+                        ability,
+                    )
+                    .next()
+                    .is_some()
                 } else {
                     // The target check above priced each candidate after its reduction.
                     self.activation_priced_by_targets(player, ability)
@@ -1266,8 +1271,14 @@ impl Game {
                     || !(locked || self.nonmana_source_prohibited(object)))
                 && self.check_activation_terms(player, object, ability).is_ok()
                 && self.activation_costs_payable(player, object, ability)
-                && self.activation_targets_available(player, source, ability_index, ability, 0)
-                && self.activation_payable(player, source, ability_index, ability, 0)
+                && if ability.announces_x() {
+                    self.legal_activation_x_values(player, source, ability_index, ability)
+                        .next()
+                        .is_some()
+                } else {
+                    self.activation_targets_available(player, source, ability_index, ability, 0)
+                        && self.activation_payable(player, source, ability_index, ability, 0)
+                }
             {
                 actions.push(Action::ActivateCardAbility {
                     player,
@@ -1414,17 +1425,20 @@ impl Game {
             )),
             PendingChoice::ActivationX {
                 player,
-                permanent,
+                source,
                 ability_index,
                 ability,
                 ..
             } => Some(x_action_space(
                 *player,
-                self.legal_activation_x_values(*player, *permanent, *ability_index, ability),
-                self.state.permanents[*permanent]
-                    .as_ref()
-                    .map(|perm| vec![perm.id])
-                    .unwrap_or_default(),
+                self.legal_activation_x_values(*player, *source, *ability_index, ability),
+                match *source {
+                    ActivationSource::Permanent(permanent) => self.state.permanents[permanent]
+                        .as_ref()
+                        .map(|perm| vec![perm.id])
+                        .unwrap_or_default(),
+                    ActivationSource::Card(card) => vec![self.state[self.state.object_of(card)].id],
+                },
             )),
             PendingChoice::AnnounceHybrid {
                 player,

@@ -985,7 +985,9 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
-            GameEvent::CrewsOrSaddles { creature, target, .. } => {
+            GameEvent::CrewsOrSaddles {
+                creature, target, ..
+            } => {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*target);
             }
@@ -1210,12 +1212,17 @@ impl<'a> ReferenceCensus<'a> {
             }
             PendingChoice::ActivationX {
                 player: _,
-                permanent,
+                source,
                 ability_index: _,
                 ability,
                 copiable_ability: _,
             } => {
-                self.mark_permanent(*permanent);
+                match *source {
+                    ActivationSource::Permanent(permanent) => self.mark_permanent(permanent),
+                    ActivationSource::Card(card) => {
+                        self.mark_object(self.game.state.object_of(card))
+                    }
+                }
                 self.mark_ability_grant(ability.acquired);
             }
             PendingChoice::ChooseTargets {

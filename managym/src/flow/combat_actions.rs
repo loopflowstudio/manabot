@@ -128,7 +128,11 @@ impl Game {
             }
             std::ops::ControlFlow::Continue(())
         });
-        let base = if toughness { view.toughness } else { view.power };
+        let base = if toughness {
+            view.toughness
+        } else {
+            view.power
+        };
         i64::from(base) + bonus
     }
 

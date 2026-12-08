@@ -1690,7 +1690,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 }
                 TriggerCondition::CrewsOrSaddles {
                     subject: TriggerSubject::This,
-                ..
+                    ..
                 } => needs.extend(crew_with_source(front, None)),
                 TriggerCondition::Attacks {
                     subject: TriggerSubject::CrewedByThis { predicate },

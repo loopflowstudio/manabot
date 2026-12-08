@@ -52,7 +52,11 @@ fn cr_702_179c_speed_caps_at_four() {
 /// CR 702.179c — setting speed above the cap clamps to 4.
 #[test]
 fn cr_702_179c_set_speed_clamps() {
-    let mut s = Scenario::new(deck_of("Mountain", "Gray Ogre"), deck(&[("Forest", 60)]), 702182);
+    let mut s = Scenario::new(
+        deck_of("Mountain", "Gray Ogre"),
+        deck(&[("Forest", 60)]),
+        702182,
+    );
     s.game_mut().set_player_speed(PlayerId(0), 9);
     assert_eq!(speed(&s, 0), 4);
 }

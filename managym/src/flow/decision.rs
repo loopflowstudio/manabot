@@ -2349,6 +2349,7 @@ impl Game {
                         let cycled = cycling.then_some(GameEvent::CardCycled {
                             object: ability.source_object,
                             player: controller,
+                            x: u8::try_from(ability.x).unwrap_or(u8::MAX),
                         });
                         if let Some(target) = self.state.permanent_of(ability.source_object) {
                             use crate::state::payment::{How, Toward};

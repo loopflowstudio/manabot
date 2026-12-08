@@ -474,10 +474,7 @@ mod speed {
         inspect::{can_cast, keywords},
         play::{enter_and_settle, settle},
     };
-    use managym::state::{
-        card::Keyword,
-        zone::ZoneType,
-    };
+    use managym::state::{card::Keyword, zone::ZoneType};
 
     fn refresh(s: &mut crate::support::game::Scenario) {
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -598,11 +595,7 @@ mod speed {
             set_speed(&mut s, 1, theirs);
             enter_and_settle(&mut s, "Spikeshell Harrier");
             settle(&mut s);
-            assert_eq!(
-                speed(&s, 1),
-                expected,
-                "mine {mine}, theirs {theirs}"
-            );
+            assert_eq!(speed(&s, 1), expected, "mine {mine}, theirs {theirs}");
         }
     }
 
@@ -714,9 +707,15 @@ mod exhaust {
         let scholar = s.force_permanent_on_battlefield(0, "Boom Scholar");
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.set_player_mana_pool(0, "G");
-        assert!(offers_ability(&mut s, refueler, 0), "{{1}}{{G}} costs {{G}}");
+        assert!(
+            offers_ability(&mut s, refueler, 0),
+            "{{1}}{{G}} costs {{G}}"
+        );
         s.set_player_mana_pool(0, "RRGG");
-        assert!(!offers_ability(&mut s, scholar, 0), "its own is {{4}}{{R}}{{G}}");
+        assert!(
+            !offers_ability(&mut s, scholar, 0),
+            "its own is {{4}}{{R}}{{G}}"
+        );
         s.set_player_mana_pool(0, "RGGGGG");
         assert!(offers_ability(&mut s, scholar, 0));
     }
@@ -743,9 +742,15 @@ mod mobility {
         let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
         let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
         clear_summoning_sickness(&mut s, elves);
-        assert!(!offers_ability(&mut s, blades, CREW), "1 power is not Crew 2");
+        assert!(
+            !offers_ability(&mut s, blades, CREW),
+            "1 power is not Crew 2"
+        );
         let ace = s.force_permanent_on_battlefield(0, "Interface Ace");
-        assert!(offers_ability(&mut s, blades, CREW), "toughness 4 crews alone");
+        assert!(
+            offers_ability(&mut s, blades, CREW),
+            "toughness 4 crews alone"
+        );
 
         activate(&mut s, blades, CREW);
         let rider = card_of(&s, ace);
@@ -753,7 +758,10 @@ mod mobility {
         choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
         settle(&mut s);
         assert!(s.game().characteristics(blades).is_creature());
-        assert!(!tapped(&s, ace), "tapped on its controller's turn, it untaps");
+        assert!(
+            !tapped(&s, ace),
+            "tapped on its controller's turn, it untaps"
+        );
         assert_eq!(s.game().characteristics(ace).power, 0);
     }
 
@@ -769,8 +777,16 @@ mod mobility {
         activate(&mut s, blades, CREW);
         // The Vaulter is the only creature to tap, so the payment completes itself.
         settle(&mut s);
-        assert!(s.game().characteristics(blades).keywords.has(Keyword::Flying));
-        assert!(!s.game().characteristics(vaulter).keywords.has(Keyword::Flying));
+        assert!(s
+            .game()
+            .characteristics(blades)
+            .keywords
+            .has(Keyword::Flying));
+        assert!(!s
+            .game()
+            .characteristics(vaulter)
+            .keywords
+            .has(Keyword::Flying));
     }
 
     /// Cloudspire Captain anthems Vehicles once, and counts as 4 power for crew.
@@ -798,7 +814,11 @@ mod mobility {
     /// animation pays no crew cost, so neither Pilot triggers.
     #[test]
     fn reckless_velocitaur_pumps_what_it_crews_but_guidelight_matrix_does_not_crew() {
-        let mut s = five_color_unfunded_setup(&["Rover Blades", "Reckless Velocitaur", "Guidelight Matrix"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Rover Blades",
+            "Reckless Velocitaur",
+            "Guidelight Matrix",
+        ]);
         let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
         let velocitaur = s.force_permanent_on_battlefield(0, "Reckless Velocitaur");
         clear_summoning_sickness(&mut s, velocitaur);
@@ -809,7 +829,11 @@ mod mobility {
         assert_eq!((view.power, view.toughness), (4, 2));
         assert!(view.keywords.has(Keyword::Trample));
 
-        let mut s = five_color_unfunded_setup(&["Rover Blades", "Reckless Velocitaur", "Guidelight Matrix"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Rover Blades",
+            "Reckless Velocitaur",
+            "Guidelight Matrix",
+        ]);
         let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
         s.force_permanent_on_battlefield(0, "Reckless Velocitaur");
         let matrix = s.force_permanent_on_battlefield(0, "Guidelight Matrix");
@@ -822,5 +846,105 @@ mod mobility {
         assert!(view.is_creature());
         assert_eq!((view.power, view.toughness), (2, 2));
         assert!(!view.keywords.has(Keyword::Trample));
+    }
+}
+
+mod cycling {
+    //! Cycling {X} announces X from hand and feeds it to the cycling trigger (CR 702.29a, 107.3).
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        inspect::{offered_targets, zone_of},
+        play::{choose, choose_mode, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    fn cycle(s: &mut crate::support::game::Scenario, card: managym::state::game_object::ObjectId) {
+        choose(
+            s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+    }
+
+    /// X is announced before payment, paid in mana, and read by the trigger.
+    #[test]
+    fn valors_flagship_cycles_for_x_pilots() {
+        for x in [0usize, 2] {
+            let mut s = five_color_unfunded_setup(&["Valor's Flagship", "Forest"]);
+            let flagship = force_new_card_in_hand(&mut s, 0, "Valor's Flagship");
+            s.set_player_mana_pool(0, "5W");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cycle(&mut s, flagship);
+            choose_mode(&mut s, x);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, flagship), Some(ZoneType::Graveyard));
+            assert_eq!(s.battlefield_permanents_named(0, "Pilot Token").len(), x);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "the cycled card draws");
+        }
+    }
+
+    /// X above the available mana is not offered.
+    #[test]
+    fn x_is_limited_by_available_mana() {
+        let mut s = five_color_unfunded_setup(&["Valor's Flagship"]);
+        let flagship = force_new_card_in_hand(&mut s, 0, "Valor's Flagship");
+        s.set_player_mana_pool(0, "3W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, flagship);
+        let modes: Vec<usize> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(modes, vec![0, 1]);
+    }
+
+    /// Webstrike Elite destroys only an artifact or enchantment of mana value X.
+    #[test]
+    fn webstrike_elite_destroys_artifact_with_mana_value_x() {
+        let mut s =
+            five_color_unfunded_setup(&["Webstrike Elite", "Guidelight Matrix", "Rover Blades"]);
+        s.force_permanent_on_battlefield(1, "Guidelight Matrix");
+        s.force_permanent_on_battlefield(1, "Rover Blades");
+        let elite = force_new_card_in_hand(&mut s, 0, "Webstrike Elite");
+        s.set_player_mana_pool(0, "2GG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, elite);
+        choose_mode(&mut s, 2);
+        assert_eq!(
+            offered_targets(&s).len(),
+            1,
+            "only the mana value 2 artifact is a legal target"
+        );
+        s.choose_target_named("Guidelight Matrix");
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Guidelight Matrix").len(),
+            0
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Rover Blades").len(), 1);
+    }
+
+    /// One discard trigger per batch counts its cards; cycling is a discard.
+    #[test]
+    fn magmakin_artillerist_and_mako_count_cycled_discards() {
+        let mut s =
+            five_color_unfunded_setup(&["Magmakin Artillerist", "Marauding Mako", "Forest"]);
+        let mako = s.force_permanent_on_battlefield(0, "Marauding Mako");
+        let artillerist = force_new_card_in_hand(&mut s, 0, "Magmakin Artillerist");
+        pin_top(&mut s, &["Forest"]);
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle(&mut s, artillerist);
+        settle(&mut s);
+        assert_eq!(
+            s.life(1),
+            19,
+            "its cycle trigger; the discard trigger works only on the battlefield"
+        );
+        assert_eq!(crate::support::inspect::counters(&s, mako), 1);
     }
 }

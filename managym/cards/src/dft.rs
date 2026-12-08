@@ -2,20 +2,20 @@
 use managym_state::{
     ability::{
         Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        Per, PlayerQuantity, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
-        StaticAbility, StaticScope,
+        CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, StaticAbility, StaticScope,
     },
     cost_modification::{ActivatedKind, CostModification, CostSubject},
     effect::Modification,
     mana::{Mana, ManaCost},
     payment::How,
-    permission::{PlayScope, PlayTerms, StaticPlay},
     permanent::CounterKind,
+    permission::{PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -46,6 +46,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         reckless_velocitaur(),
         rover_blades(),
         guidelight_matrix(),
+        valors_flagship(),
+        webstrike_elite(),
+        magmakin_artillerist(),
+        marauding_mako(),
     ]
 }
 
@@ -237,7 +241,10 @@ fn engine_card(
     }
 }
 
-fn with(mut card: CardDefinition, edit: impl FnOnce(&mut PrintedCharacteristics)) -> CardDefinition {
+fn with(
+    mut card: CardDefinition,
+    edit: impl FnOnce(&mut PrintedCharacteristics),
+) -> CardDefinition {
     edit(&mut card.printed);
     card
 }
@@ -271,8 +278,11 @@ fn streaking_oilgorger() -> CardDefinition {
             "Flying, haste\n{SYE}\nMax speed — This creature has lifelink.",
         ),
         |p| {
-            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Haste, Keyword::StartYourEngines]);
-            p.statics = vec![max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])))];
+            p.keywords =
+                Keywords::of(&[Keyword::Flying, Keyword::Haste, Keyword::StartYourEngines]);
+            p.statics = vec![max_speed(Modification::AddKeywords(Keywords::of(&[
+                Keyword::Lifelink,
+            ])))];
         },
     )
 }
@@ -321,7 +331,9 @@ fn muraganda_raceway() -> CardDefinition {
         ),
         |p| {
             p.activated_abilities = vec![tap_for("C")];
-            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(tap_for("CC"))))];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(tap_for(
+                "CC",
+            ))))];
         },
     )
 }
@@ -672,7 +684,10 @@ fn boom_scholar() -> CardDefinition {
 
 fn mount_or_vehicle() -> CardPredicate {
     CardPredicate {
-        any_of: vec![CardPredicate::subtype("Mount"), CardPredicate::subtype("Vehicle")],
+        any_of: vec![
+            CardPredicate::subtype("Mount"),
+            CardPredicate::subtype("Vehicle"),
+        ],
         ..Default::default()
     }
 }
@@ -833,14 +848,19 @@ fn rover_blades() -> CardDefinition {
 }
 
 fn guidelight_matrix() -> CardDefinition {
-    let tap_for = |effect: Effect, restrictions: ActivationRestrictions| ActivatedAbilityDefinition {
-        restrictions,
-        costs: vec![PaymentCost::source(How::Tapped)],
-        mana_cost: ManaCost::parse("{2}"),
-        effects: vec![effect],
-        ..Default::default()
+    let tap_for =
+        |effect: Effect, restrictions: ActivationRestrictions| ActivatedAbilityDefinition {
+            restrictions,
+            costs: vec![PaymentCost::source(How::Tapped)],
+            mana_cost: ManaCost::parse("{2}"),
+            effects: vec![effect],
+            ..Default::default()
+        };
+    let you_control = |subtype| {
+        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate::subtype(
+            subtype,
+        )))
     };
-    let you_control = |subtype| ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate::subtype(subtype)));
     CardDefinition {
         key: "dft.guidelight_matrix",
         scryfall_id: "cccf7fb5-c043-4a1f-ad2f-edb280cb5037",
@@ -863,6 +883,149 @@ fn guidelight_matrix() -> CardDefinition {
                 ),
             ],
             text_box: "When this artifact enters, draw a card.\n{2}, {T}: Target Mount you control becomes saddled until end of turn. Activate only as a sorcery.\n{2}, {T}: Target Vehicle you control becomes an artifact creature until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "When you cycle this card, ..."
+fn when_you_cycle_this(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::YouCycleThis,
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+/// "Whenever you discard one or more cards, ..." (one trigger per simultaneous batch).
+fn when_you_discard_cards(program: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::Discards {
+            who: Actor::You,
+            per: Per::Batch,
+            card: TriggerSubject::any(CardPredicate::default()),
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn valors_flagship() -> CardDefinition {
+    CardDefinition {
+        key: "dft.valors_flagship",
+        scryfall_id: "8af1dddf-6c95-448b-acc8-df5a99202e9a",
+        printed: PrintedCharacteristics {
+            name: "Valor's Flagship".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}{W}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Vehicle".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::FirstStrike, Keyword::Lifelink]),
+            abilities: vec![when_you_cycle_this(vec![Effect::create_tokens(
+                "token.pilot_1_1_c_crew_saddle",
+                EffectValue::X,
+            )])],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition::crew(3),
+                ActivatedAbilityDefinition::cycling(ManaCost::parse("{X}{2}{W}")),
+            ],
+            text_box: "Flying, first strike, lifelink\nCrew 3\nCycling {X}{2}{W} ({X}{2}{W}, Discard this card: Draw a card.)\nWhen you cycle this card, create X 1/1 colorless Pilot creature tokens with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn webstrike_elite() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    CardDefinition {
+        key: "dft.webstrike_elite",
+        scryfall_id: "064cc22d-d424-4bc9-b8f0-88b170fd6c28",
+        printed: PrintedCharacteristics {
+            name: "Webstrike Elite".into(),
+            mana_cost: Some(ManaCost::parse("{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Insect".into(), "Archer".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![when_you_cycle_this(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 0,
+                    exact_mana_value: Some(Box::new(EffectValue::X)),
+                    ..TargetRequirement::one(target.clone())
+                },
+                effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+            }])],
+            activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse(
+                "{X}{G}{G}",
+            ))],
+            text_box: "Reach\nCycling {X}{G}{G} ({X}{G}{G}, Discard this card: Draw a card.)\nWhen you cycle this card, destroy up to one target artifact or enchantment with mana value X.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn magmakin_artillerist() -> CardDefinition {
+    CardDefinition {
+        key: "dft.magmakin_artillerist",
+        scryfall_id: "2ac26341-a100-424d-be84-33fbbf1b4078",
+        printed: PrintedCharacteristics {
+            name: "Magmakin Artillerist".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elemental".into(), "Pirate".into()],
+            power: Some(1),
+            toughness: Some(4),
+            abilities: vec![
+                when_you_discard_cards(vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::TriggeringAmount,
+                }]),
+                when_you_cycle_this(vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                }]),
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse(
+                "{1}{R}",
+            ))],
+            text_box: "Whenever you discard one or more cards, this creature deals that much damage to each opponent.\nCycling {1}{R} ({1}{R}, Discard this card: Draw a card.)\nWhen you cycle this card, it deals 1 damage to each opponent.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn marauding_mako() -> CardDefinition {
+    CardDefinition {
+        key: "dft.marauding_mako",
+        scryfall_id: "9efbfd67-e0f5-43e0-9fff-1eb4a2bed0d8",
+        printed: PrintedCharacteristics {
+            name: "Marauding Mako".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Shark".into(), "Pirate".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![when_you_discard_cards(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                EffectValue::TriggeringAmount,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition::cycling(ManaCost::parse(
+                "{2}",
+            ))],
+            text_box: "Whenever you discard one or more cards, put that many +1/+1 counters on this creature.\nCycling {2} ({2}, Discard this card: Draw a card.)".into(),
             ..Default::default()
         },
         ..Default::default()

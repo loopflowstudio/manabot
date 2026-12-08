@@ -2971,6 +2971,7 @@ impl Game {
                         ability_index,
                         *ability,
                         &payment.receipt,
+                        x,
                     )?,
                 };
                 ability.copiable_ability = copiable_ability;

@@ -3598,6 +3598,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
                 ..Default::default()
             },
             &Default::default(),
+            0,
         )
         .unwrap();
     let deck = Deck::new(

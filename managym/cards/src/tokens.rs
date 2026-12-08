@@ -11,8 +11,8 @@ use managym_state::{
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, ActivationRestrictions, BlockRestriction,
-        CardType, CardTypes, CombatRule, Keyword, Keywords, ManaAbility, PrintedCharacteristics, Restriction,
-        StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
+        CardType, CardTypes, CombatRule, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticRestriction, StaticScope, TokenDefinition,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},

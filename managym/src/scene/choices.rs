@@ -1797,18 +1797,13 @@ impl<'game> Projection<'game> {
             (
                 Some(PendingChoice::ActivationX {
                     player,
-                    permanent,
+                    source,
                     ability,
                     ..
                 }),
                 _,
             ) => {
-                self.announce_activation(
-                    *player,
-                    ActivationSource::Permanent(*permanent),
-                    activation_program(ability, None)?,
-                    0,
-                );
+                self.announce_activation(*player, *source, activation_program(ability, None)?, 0);
                 self.announce_x(actions)
             }
             (
