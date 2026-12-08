@@ -1284,6 +1284,44 @@ fn soulbright_seeker_resolution_count_is_observed_on_permanent_and_stack() {
     }
 }
 
+/// An activation whose only target is gone does nothing, so it adds nothing
+/// to the resolution count; while it waits, the stack object shows the count.
+#[test]
+fn soulbright_seeker_fizzled_activation_does_not_count() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, seeker, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(seeker)));
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    activate(&mut s, seeker, 0);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    spend_colorless(&mut s);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(view.stack_objects.len(), 1);
+    assert_eq!(view.stack_objects[0].ability_resolutions, 1);
+    move_card(&mut s, giant_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let data = view
+        .agent_permanents
+        .iter()
+        .find(|permanent| !permanent.activation_resolutions.is_empty())
+        .expect("the seeker is on the battlefield");
+    assert_eq!(data.activation_resolutions, vec![(0, 1)]);
+}
+
 /// Firdoch Core's base-P/T effect overwrites earlier setters, and pumps apply
 /// whatever order they started in.
 #[test]
