@@ -34,11 +34,16 @@ SEED = 61001
 type ProgramArm = Literal["board-only", "collection", "collection+learner"]
 SHAPES = {"w256l8-p4": (256, 4), "w384l8-p6": (384, 6)}
 ARM_ORDER: tuple[ProgramArm, ...] = ("board-only", "collection", "collection+learner")
+_PYTEST = "uv run --no-sync --with pytest==9.0.2 python -m pytest -q --tb=short -p no:cacheprovider "
 GATE_A = (
-    "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-    "tests/training/test_scene_self_play.py tests/model/test_scene_compile.py "
+    _PYTEST + "tests/model/test_scene_compile.py -k compiled\n"
+    "gate_a_model=$?\n"
+    + _PYTEST
+    + "tests/training/test_scene_self_play.py "
     "-k 'stabilized_scene_collection_learner_parity or blackwell_scene_study_parity "
-    "or train_mode_collection_and_learner_agree or training_sizes or compiled'\n"
+    "or train_mode_collection_and_learner_agree or training_sizes'\n"
+    "gate_a_training=$?\n"
+    "test $gate_a_model -eq 0 -a $gate_a_training -eq 0\n"
 )
 
 
