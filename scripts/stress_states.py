@@ -11,6 +11,7 @@ from operator import itemgetter
 import os
 from pathlib import Path
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -287,10 +288,14 @@ def markdown(summary: dict[str, Any]) -> str:
     failures = summary["failures"]
     if failures:
         lines += ["", "## Failures", ""]
-        lines.extend(
-            f"- {failure.get('state', 'Runner')} · {failure['message']}"
-            for failure in failures
-        )
+        for failure in failures:
+            state = failure.get("state")
+            lines.append(f"- {state or 'Runner'} · {failure['message']}")
+            if state:
+                lines.append(
+                    "  Reproduce with `uv run --no-project --python 3.13 python "
+                    f"scripts/stress_states.py --states {shlex.quote(state)}`."
+                )
     lines += [
         "",
         "## Suites",
