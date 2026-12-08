@@ -342,6 +342,29 @@ fn the_ooze_creates_a_mutagen_per_plus_counter_when_a_creature_leaves() {
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
 }
 
+/// CR 704.3, 122.3: a creature with 2 +1/+1 counters that gets enough -1/-1
+/// counters dies in the same state-based action pass that removes the counter
+/// pairs, so The Ooze still counts both +1/+1 counters.
+#[test]
+fn the_ooze_counts_plus_counters_before_simultaneous_minus_counters() {
+    let mut s = five_color_setup(&["The Ooze", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Ooze");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, ogre, CounterKind::MinusOneMinusOne, 4);
+    // Any resolution runs state-based actions; bolt the opponent's face.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1)
+    });
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
+}
+
 /// A creature without a +1/+1 counter leaving makes nothing for The Ooze.
 #[test]
 fn the_ooze_ignores_creatures_without_counters() {
@@ -564,6 +587,27 @@ fn sneaked_creatures_enter_attacking_without_attack_triggers() {
         .is_some());
 }
 
+/// Leonardo, Cutting Edge's lifelink gain happens as lethal damage is dealt to
+/// him; state-based actions kill him before his trigger can add a counter.
+#[test]
+fn leonardo_cutting_edge_dies_to_lethal_damage_dealt_as_life_is_gained() {
+    let mut s = combat_priority_setup(&["Leonardo, Cutting Edge", "Gray Ogre"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Cutting Edge");
+    clear_summoning_sickness(&mut s, leo);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, leo);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Leonardo, Cutting Edge")
+        .is_empty());
+    assert_eq!(s.life(0), life + 1, "lifelink still gained 1");
+}
+
 /// Guac & Marshmallow Pizza's Food ability and Leonardo, Cutting Edge: one
 /// gain of 3 is one life-gaining event, and two lifelinkers dealing damage
 /// together are two.
@@ -625,6 +669,32 @@ fn turncoat_kunoichi_exile_lasts_until_she_leaves_and_drops_counters() {
     let back = s.battlefield_permanents_named(1, "Gray Ogre");
     assert_eq!(back.len(), 1, "returns under its owner's control");
     assert_eq!(counters(&s, back[0]), 0, "counters cease to exist");
+}
+
+/// CR 610.3c: if an unsneaked Turncoat Kunoichi leaves the battlefield before
+/// her enter trigger resolves, the creature is never exiled.
+#[test]
+fn turncoat_kunoichi_leaving_before_her_trigger_resolves_exiles_nothing() {
+    let mut s = five_color_setup(&["Turncoat Kunoichi", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Turncoat Kunoichi");
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let kunoichi = s.battlefield_permanents_named(0, "Turncoat Kunoichi")[0];
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == kunoichi),
+    );
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Turncoat Kunoichi").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
 /// Sneaked Turncoat Kunoichi exiles for good (CR 702.190); the creature stays
@@ -729,6 +799,47 @@ fn donatello_gadget_master_copies_a_token_artifact() {
     assert!(s.choose_target(Target::Permanent(mutagen[0])));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
+}
+
+/// CR 707.2: a copy of a token that is itself a copy copies what the first
+/// copy copied. Donatello copies the Mutagen, then on the next turn copies that
+/// copy.
+#[test]
+fn donatello_gadget_master_copies_a_copy_of_an_artifact() {
+    let mut s = five_color_setup(&["Donatello, Gadget Master", "Zoo Escapees", "Lightning Bolt"]);
+    let zoo = s.force_permanent_on_battlefield(0, "Zoo Escapees");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == zoo),
+    );
+    settle(&mut s);
+    let original = s.battlefield_permanents_named(0, "Mutagen Token")[0];
+    let don = s.force_permanent_on_battlefield(0, "Donatello, Gadget Master");
+    clear_summoning_sickness(&mut s, don);
+    for round in 0..2 {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, don);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        let source = if round == 0 {
+            original
+        } else {
+            *s.battlefield_permanents_named(0, "Mutagen Token")
+                .iter()
+                .find(|id| **id != original)
+                .expect("the first copy")
+        };
+        assert!(s.choose_target(Target::Permanent(source)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mutagen Token").len(),
+            2 + round
+        );
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+    }
 }
 
 /// CR 608.2b: when the only target is illegal on resolution, the whole spell
