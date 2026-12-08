@@ -8217,3 +8217,106 @@ fn web_of_life_and_destiny_puts_a_creature_from_the_top_five_onto_the_battlefiel
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
 }
+
+/// Superior Spider-Man copies the chosen card "as though it were entering",
+/// so the copied "enters with a +1/+1 counter" ability applies (ruling
+/// 72a36904ea89): the 4/4 copy of Selfless Police Captain enters as a 5/5.
+#[test]
+fn superior_spider_man_copy_gets_the_copied_cards_enters_with_counters() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::permanent,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Superior Spider-Man", "Selfless Police Captain"]);
+    let captain = plant_in_graveyard(&mut s, 1, "Selfless Police Captain");
+    s.set_player_mana_pool(0, "4UB");
+    cast(&mut s, "Superior Spider-Man");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(captain)));
+    settle(&mut s);
+    let spider = s.battlefield_permanents_named(0, "Superior Spider-Man");
+    assert_eq!(spider.len(), 1);
+    assert_eq!(
+        permanent(&s, spider[0])
+            .counters
+            .get(CounterKind::PlusOnePlusOne),
+        1
+    );
+    let c = s.game().characteristics(spider[0]);
+    assert_eq!((c.power, c.toughness), (5, 5));
+}
+
+/// Interdimensional Web Watch's mana pays for any spell cast from exile, not
+/// only those exiled by its own enter trigger (ruling 720ff4fd0fa6): a card
+/// exiled by Gwen Stacy is castable with it.
+#[test]
+fn interdimensional_web_watch_mana_casts_a_spell_exiled_by_another_effect() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast_card, castable, enter_and_settle, pay_rest, settle},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Interdimensional Web Watch", "Gwen Stacy", "Aunt May"]);
+    s.force_permanent_on_battlefield(0, "Interdimensional Web Watch");
+    let top = pin_library_top(&mut s, 0, &["Aunt May"]);
+    enter_and_settle(&mut s, "Gwen Stacy");
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    let exiled = now(&s, top[0]);
+    assert!(castable(&mut s, exiled), "Web Watch mana pays for it");
+    cast_card(&mut s, exiled);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Aunt May").len(), 1);
+}
+
+/// A spell cast through Gwenom's "rather than pay its mana cost" cannot also
+/// use web-slinging (CR 118.9a, ruling 42c0f5121b0d): the life payment is the
+/// only cost and the tapped creature stays on the battlefield.
+#[test]
+fn gwenom_cast_from_the_top_cannot_also_web_sling() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+            pin_library_top,
+        },
+        inspect::now,
+        play::{attack_with_group, cast_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Gwenom, Remorseless",
+        "Spider-Sense",
+        "Lightning Bolt",
+        "Gray Ogre",
+    ]);
+    let gwenom = s.force_permanent_on_battlefield(0, "Gwenom, Remorseless");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let top = pin_library_top(&mut s, 0, &["Spider-Sense"]);
+    clear_summoning_sickness(&mut s, gwenom);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[gwenom]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(gwenom)));
+    let bolt_spell = crate::support::inspect::top_spell(&s).object;
+    let life = s.life(0);
+    let sense = now(&s, top[0]);
+    cast_card(&mut s, sense);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no web-slinging question"
+    );
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    assert_eq!(s.life(0), life - 2, "life equal to mana value 2");
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
+}
