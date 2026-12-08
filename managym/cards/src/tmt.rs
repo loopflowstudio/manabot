@@ -36,6 +36,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         new_generations_technique(),
         the_last_ronins_technique(),
         leonardos_technique(),
+        raphaels_technique(),
         karais_technique(),
         shredders_technique(),
         leonardo_leader_in_blue(),
@@ -471,6 +472,29 @@ fn the_last_ronins_technique() -> CardDefinition {
             condition: Condition::Kicked,
             then: vec![token(true)],
             otherwise: vec![token(false)],
+        }],
+    )
+}
+
+fn raphaels_technique() -> CardDefinition {
+    technique(
+        "tmt.raphaels_technique",
+        "7ce8b00f-5a4f-4206-8eb3-e79308e91f47",
+        "Raphael's Technique",
+        "{4}{R}{R}",
+        "{2}{R}",
+        CardType::Instant,
+        "Each player may discard their hand and draw seven cards.",
+        vec![Effect::EachPlayerMay {
+            effects: vec![
+                Effect::DiscardHand {
+                    who: PlayerSelector::Accepting,
+                },
+                Effect::DrawCards {
+                    who: PlayerSelector::Accepting,
+                    count: 7.into(),
+                },
+            ],
         }],
     )
 }

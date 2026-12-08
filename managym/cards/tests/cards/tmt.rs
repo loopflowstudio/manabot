@@ -1028,3 +1028,35 @@ fn squirrelanoids_utrom_scientists_splinters_technique_and_west_wind_avatar() {
         );
     }
 }
+
+/// Raphael's Technique: each player chooses whether to discard their hand and
+/// draw seven, and a player holding no cards may still accept and draw seven
+/// (ruling a24b7a86a5ee). The caster's hand is empty once the spell is cast.
+#[test]
+fn raphaels_technique_lets_each_player_wheel_even_from_an_empty_hand() {
+    let mut s = five_color_setup(&["Raphael's Technique", "Gray Ogre"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Raphael's Technique");
+    force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let opponent_hand = s.zone_size(1, ZoneType::Hand);
+    s.set_player_mana_pool(0, "4RR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    let mut answered = 0;
+    while s.action_space().kind == ActionSpaceKind::Modal {
+        if s.action_space().player.map(|p| p.0) == Some(0) {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        answered += 1;
+    }
+    settle(&mut s);
+    assert!(answered >= 1);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        7,
+        "empty hand still draws 7"
+    );
+    assert_eq!(s.zone_size(1, ZoneType::Hand), opponent_hand, "declined");
+}
