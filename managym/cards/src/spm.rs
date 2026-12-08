@@ -14,7 +14,7 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
-        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
         StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
@@ -114,6 +114,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         parker_luck(),
         spider_man_2099(),
         vibrant_cityscape(),
+        urban_retreat(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -4972,6 +4973,44 @@ fn vibrant_cityscape() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn urban_retreat() -> CardDefinition {
+    CardDefinition {
+        key: "spm.urban_retreat",
+        scryfall_id: "2581f320-8238-413d-ab04-d5535da55630",
+        printed: PrintedCharacteristics {
+            name: "Urban Retreat".into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::mana_choice(["G", "W", "U"].map(Mana::parse))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![PaymentCost::ReturnToHand(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate {
+                            tapped: true,
+                            ..CardPredicate::card_type(CardType::Creature)
+                        },
+                        another: false,
+                        attached_to_source: false,
+                    })],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)],
+                    ..Default::default()
+                },
+            ],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            text_box: "This land enters tapped.\n{T}: Add {G}, {W}, or {U}.\n{2}, Return a tapped creature you control to its owner's hand: Put this card from your hand onto the battlefield. Activate only as a sorcery.".into(),
             ..Default::default()
         },
         ..Default::default()

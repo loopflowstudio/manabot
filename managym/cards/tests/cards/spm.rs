@@ -6527,3 +6527,29 @@ fn impostor_syndrome_copies_a_connecting_nontoken_creature_once() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
 }
+
+/// Urban Retreat's hand ability returns a tapped creature and puts the land
+/// onto the battlefield from hand.
+#[test]
+fn urban_retreat_returns_a_tapped_creature_to_enter_from_hand() {
+    use crate::support::{
+        game::{force_lands, force_new_card_in_hand},
+        inspect::can_activate_card,
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Urban Retreat", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Mountain", 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = force_new_card_in_hand(&mut s, 0, "Urban Retreat");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, land), "no tapped creature yet");
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, land), "a tapped creature pays");
+    crate::support::play::activate_card(&mut s, land, 1);
+    crate::support::play::settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
