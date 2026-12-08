@@ -2279,3 +2279,250 @@ fn rhys_persist_on_a_token_returns_nothing() {
     resolve_everything(&mut s);
     assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 1);
 }
+
+/// Blight chooses a creature on resolution, not a target, so hexproof can't stop
+/// the controller from blighting their own creature.
+#[test]
+fn blight_can_choose_a_hexproof_creature() {
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Burning Curiosity", "Blossoming Defense", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let defense = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, defense);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Hexproof));
+
+    let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    let ogre_card = card_of(&s, ogre);
+    select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// With no creature to blight, the optional blight is never offered and the
+/// spell still resolves without the bonus (CR 701.68b).
+#[test]
+fn optional_blight_is_not_offered_without_a_creature() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Burning Curiosity"]);
+    let before = s.zone_size(0, ZoneType::Exile);
+    let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+    cast_card(&mut s, spell);
+    assert!(!crate::support::inspect::has_action(&s, |a| {
+        matches!(a, Action::PayCost { .. })
+    }));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 2);
+}
+
+/// Rhys's {W},{T} ability removes counters from a creature you control.
+#[test]
+fn rhys_removes_all_counters_from_a_permanent() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant"]);
+    let rhys = s.force_permanent_on_battlefield(0, "Rhys, the Evermore");
+    clear_summoning_sickness(&mut s, rhys);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, giant, CounterKind::Fire, 1);
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, rhys, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, giant, CounterKind::Fire), 0);
+    assert!(tapped(&s, rhys));
+}
+
+/// Persist returns the card under its owner's control (CR 702.79a), even when
+/// an opponent controlled it as it died.
+#[test]
+fn persist_returns_a_stolen_creature_to_its_owner() {
+    let mut s = five_color_setup(&[
+        "Rhys, the Evermore",
+        "Act of Treason",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let treason = force_new_card_in_hand(&mut s, 0, "Act of Treason");
+    cast_card(&mut s, treason);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 1);
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Hill Giant"), 0);
+    assert_eq!(
+        battlefield_count(&s, 1, "Hill Giant"),
+        1,
+        "owner gets it back"
+    );
+}
+
+/// A Clone of a creature that was granted persist copies only printed
+/// characteristics, so the copy has no persist.
+#[test]
+fn a_clone_does_not_copy_a_granted_persist() {
+    use crate::support::play::cast_clone_as;
+
+    let mut s = five_color_setup(&[
+        "Rhys, the Evermore",
+        "Clone",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let copy = cast_clone_as(&mut s, giant);
+    let copy = crate::support::inspect::permanent_of(&s, copy).unwrap();
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        battlefield_count(&s, 0, "Hill Giant"),
+        1,
+        "only the original"
+    );
+    assert_eq!(s.game().state.permanents[giant].is_some(), true);
+}
+
+/// Morcant's proliferate may choose no permanents at all.
+#[test]
+fn high_perfect_morcant_proliferate_may_choose_nothing() {
+    use crate::support::{game::set_counters, play::resolve_top};
+
+    let mut s = five_color_unfunded_setup(&[
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Chitinous Graspling",
+        "Hill Giant",
+    ]);
+    let morcant = s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    s.force_permanent_on_battlefield(0, "Heartstring Puller");
+    s.force_permanent_on_battlefield(0, "Chitinous Graspling");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, morcant, 0);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            if s.game().state.stack_objects.is_empty() {
+                s.step_action(0);
+            } else {
+                resolve_top(&mut s);
+            }
+        }
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Evershrike's Gift returns from the graveyard to its owner's hand by blighting two.
+#[test]
+fn evershrikes_gift_graveyard_ability_returns_it_to_hand_and_blights() {
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1W");
+    activate_card(&mut s, gift, 0);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+}
+
+/// Firdoch Core's base 4/4 and Minsc's base X/X are both layer 7b, so the later one wins.
+#[test]
+fn firdoch_core_and_minsc_base_stats_apply_in_timestamp_order() {
+    use crate::support::play::choose_mode;
+
+    for minsc_last in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Firdoch Core", "Minsc, Beloved Ranger"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let core = s.force_permanent_on_battlefield(0, "Firdoch Core");
+        let minsc = s.force_permanent_on_battlefield(0, "Minsc, Beloved Ranger");
+        clear_summoning_sickness(&mut s, minsc);
+        let animate = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "4");
+            activate(s, core, 1);
+            spend_colorless(s);
+            resolve_everything(s);
+        };
+        let shrink = |s: &mut Scenario| {
+            s.set_player_mana_pool(0, "2");
+            activate(s, minsc, 0);
+            choose_mode(s, 2);
+            assert!(s.choose_target(Target::Permanent(core)));
+            spend_colorless(s);
+            resolve_everything(s);
+        };
+        if minsc_last {
+            animate(&mut s);
+            shrink(&mut s);
+        } else {
+            // Minsc can only target a creature, so animate first, then re-animate last.
+            animate(&mut s);
+            shrink(&mut s);
+            animate(&mut s);
+        }
+        let c = s.game().characteristics(core);
+        assert_eq!(c.pt(), if minsc_last { (2, 2) } else { (4, 4) });
+    }
+}
+
+/// Doubling Season doubles counters a spell's effect puts down (Blight Rot's four
+/// become eight), unlike a blight cost, which it leaves alone.
+#[test]
+fn doubling_season_doubles_counters_from_an_effect() {
+    let mut s = five_color_setup(&["Doubling Season", "Blight Rot", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let rot = force_new_card_in_hand(&mut s, 0, "Blight Rot");
+    cast_card(&mut s, rot);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[giant].is_none(),
+        "8 counters kill it"
+    );
+}
