@@ -3083,3 +3083,342 @@ fn composition_reroute_systems_modes_keep_their_targets() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn composition_artifact_payoffs_follow_the_last_controlled_artifact() {
+    let mut s = five_color_unfunded_setup(&[
+        "Cloudsculpt Technician",
+        "Gravblade Heavy",
+        "All-Fates Scroll",
+        "Hullcarver",
+    ]);
+    let technician = s.force_permanent_on_battlefield(0, "Cloudsculpt Technician");
+    let heavy = s.force_permanent_on_battlefield(0, "Gravblade Heavy");
+    s.force_permanent_on_battlefield(1, "All-Fates Scroll");
+    let check = |s: &crate::support::game::Scenario, bonus| {
+        assert_eq!(s.game().characteristics(technician).pt(), (1 + bonus, 4));
+        let face = s.game().characteristics(heavy);
+        assert_eq!(face.pt(), (3 + bonus, 4));
+        assert_eq!(face.keywords.has(Keyword::Deathtouch), bonus == 1);
+    };
+
+    check(&s, 0);
+    let scroll = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
+    check(&s, 1);
+    let carver = s.force_permanent_on_battlefield(0, "Hullcarver");
+    check(&s, 1);
+    for (id, bonus) in [(scroll, 1), (carver, 0)] {
+        let card = card_of(&s, id);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        check(&s, bonus);
+    }
+}
+
+#[test]
+fn composition_illvoi_galeblade_flashes_in_and_sacrifices_to_draw() {
+    use crate::support::{
+        inspect::{hand, permanent_named, zone_of},
+        play::{cast, pay_rest},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Illvoi Galeblade"]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Illvoi Galeblade");
+    pay_rest(&mut s);
+    settle(&mut s);
+    let bird = permanent_named(&s, "Illvoi Galeblade");
+    let card = card_of(&s, bird);
+    assert!(s.game().characteristics(bird).keywords.has(Keyword::Flying));
+    s.pass_priority();
+    activate(&mut s, bird, 0);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0).is_empty());
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+#[test]
+fn composition_mechan_navigator_loots_once_on_a_station_payment() {
+    use crate::support::{
+        cards::assert_draw_then_discard,
+        game::move_to_hand,
+        inspect::{library_top, now},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Mechan Navigator",
+        "Lumen-Class Frigate",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let navigator = s.force_permanent_on_battlefield(0, "Mechan Navigator");
+    let ship = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+    let backup = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let before = move_to_hand(&mut s, "Hill Giant");
+    let drawn = library_top(&s, 0);
+    activate(&mut s, ship, 0);
+    let contributor = card_of(&s, navigator);
+    select_card(&mut s, contributor);
+    assert_draw_then_discard(&mut s, before, drawn);
+    let discard = now(&s, before);
+    select_card(&mut s, discard);
+    settle(&mut s);
+    assert!(tapped(&s, navigator));
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 2);
+    activate(&mut s, ship, 0);
+    let other = card_of(&s, backup);
+    assert_eq!(offered_cards(&s), [other]);
+    select_card(&mut s, other);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+}
+
+#[test]
+fn composition_gravkill_offers_each_creature_or_spacecraft_once() {
+    use crate::support::{
+        inspect::{offered_targets, zone_of},
+        play::{cast, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Gravkill",
+        "Gray Ogre",
+        "Lumen-Class Frigate",
+        "Galvanizing Sawship",
+        "All-Fates Scroll",
+    ]);
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let both = s.force_permanent_on_battlefield(1, "Lumen-Class Frigate");
+    let ship = s.force_permanent_on_battlefield(1, "Galvanizing Sawship");
+    s.force_permanent_on_battlefield(1, "All-Fates Scroll");
+    set_counters(&mut s, both, CounterKind::Charge, 12);
+    s.set_player_mana_pool(0, "3B");
+    cast(&mut s, "Gravkill");
+    let offers = offered_targets(&s);
+    assert_eq!(offers.len(), 3);
+    for id in [creature, both, ship] {
+        assert!(offers.contains(&Target::Permanent(id)));
+    }
+    let card = card_of(&s, ship);
+    assert!(s.choose_target(Target::Permanent(ship)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn composition_gravpack_monoist_creates_one_tapped_robot_only_when_it_dies() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["Gravpack Monoist", "Gravkill", "Lightning Bolt"]);
+    let monoist = s.force_permanent_on_battlefield(0, "Gravpack Monoist");
+    let card = card_of(&s, monoist);
+    for (spell, mana, destination) in [
+        ("Gravkill", "3B", ZoneType::Exile),
+        ("Lightning Bolt", "R", ZoneType::Graveyard),
+    ] {
+        let mut branch = s.clone();
+        branch.set_player_mana_pool(0, mana);
+        cast(&mut branch, spell);
+        assert!(branch.choose_target(Target::Permanent(monoist)));
+        pay_rest(&mut branch);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, card), Some(destination));
+        if destination == ZoneType::Graveyard {
+            branch.assert_zone_size(0, ZoneType::Battlefield, 1);
+            let objects = branch
+                .game()
+                .state
+                .zones
+                .zone_objects(ZoneType::Battlefield, PlayerId(0));
+            let robot = branch.game().state.permanent_of(objects[0]).unwrap();
+            assert!(tapped(&branch, robot));
+            let face = branch.game().characteristics(robot);
+            assert_eq!(face.pt(), (2, 2));
+            assert!(face.types.is_creature());
+            assert!(face.types.is_artifact());
+            assert!(face.subtypes.iter().any(|subtype| subtype == "Robot"));
+        } else {
+            branch.assert_zone_size(0, ZoneType::Battlefield, 0);
+        }
+    }
+}
+
+#[test]
+fn composition_hullcarver_needs_to_deal_damage_for_deathtouch() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::zone_of,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Hullcarver", "Hill Giant"]);
+    let carver = s.force_permanent_on_battlefield(0, "Hullcarver");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let blocker = card_of(&s, giant);
+    clear_summoning_sickness(&mut s, carver);
+    for expected in [ZoneType::Graveyard, ZoneType::Battlefield] {
+        let mut branch = s.clone();
+        if expected == ZoneType::Battlefield {
+            set_counters(&mut branch, giant, CounterKind::Shield, 1);
+        }
+        branch.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut branch, carver);
+        pass_until(&mut branch, ActionSpaceKind::DeclareBlocker);
+        branch.declare_block();
+        branch.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(zone_of(&branch, blocker), Some(expected));
+        if expected == ZoneType::Battlefield {
+            assert_eq!(counters_of(&branch, giant, CounterKind::Shield), 0);
+        }
+    }
+}
+
+#[test]
+fn composition_monoist_sentry_blocks_but_cannot_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::zone_of,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = combat_priority_setup(&["Monoist Sentry", "Gray Ogre", "Hill Giant"]);
+    let sentry = s.force_permanent_on_battlefield(0, "Monoist Sentry");
+    let friendly_ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let attacker = card_of(&s, enemy);
+    for id in [sentry, friendly_ogre, enemy] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(
+        s.action_space().actions.iter().any(|a| matches!(a,
+        Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == friendly_ogre))
+    );
+    s.decline_attack();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, enemy);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    if has_action(&s, |a| matches!(a,
+        Action::DeclareBlocker { blocker, attacker: None, .. } if *blocker == friendly_ogre
+    )) {
+        s.decline_block();
+    }
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a,
+        Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == sentry)
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(zone_of(&s, attacker), Some(ZoneType::Graveyard));
+    s.assert_life(0, 20);
+}
+
+#[test]
+fn composition_drill_too_deep_can_charge_or_destroy_the_same_spacecraft() {
+    use crate::support::{
+        inspect::{offered_targets, zone_of},
+        play::{cast, choose_mode, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Drill Too Deep",
+        "Atmospheric Greenhouse",
+        "Galvanizing Sawship",
+        "Uthros, Titanic Godcore",
+    ]);
+    let greenhouse = s.force_permanent_on_battlefield(0, "Atmospheric Greenhouse");
+    let enemy = s.force_permanent_on_battlefield(1, "Galvanizing Sawship");
+    let planet = s.force_permanent_on_battlefield(0, "Uthros, Titanic Godcore");
+    let card = card_of(&s, greenhouse);
+    set_counters(&mut s, greenhouse, CounterKind::Charge, 3);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Drill Too Deep");
+    let mut charge = s.clone();
+    choose_mode(&mut charge, 0);
+    let offers = offered_targets(&charge);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&Target::Permanent(planet)));
+    assert!(charge.choose_target(Target::Permanent(greenhouse)));
+    pay_rest(&mut charge);
+    settle(&mut charge);
+    assert_eq!(counters_of(&charge, greenhouse, CounterKind::Charge), 8);
+    assert!(
+        charge
+            .game()
+            .characteristics(greenhouse)
+            .types
+            .is_creature()
+    );
+
+    choose_mode(&mut s, 1);
+    let offers = offered_targets(&s);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&Target::Permanent(enemy)));
+    assert!(s.choose_target(Target::Permanent(greenhouse)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn composition_shattered_wings_illegal_target_stops_surveil() {
+    use crate::support::{
+        cards::assert_surveil_one,
+        inspect::{library_top, offered_targets, zone_of},
+        play::{cast, pay_rest},
+    };
+    use managym::state::{card::Keywords, game_object::Target};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Shattered Wings",
+        "All-Fates Scroll",
+        "Cloudsculpt Technician",
+        "Terrasymbiosis",
+        "Gray Ogre",
+    ]);
+    let artifact = s.force_permanent_on_battlefield(0, "All-Fates Scroll");
+    let flyer = s.force_permanent_on_battlefield(1, "Cloudsculpt Technician");
+    let enchantment = s.force_permanent_on_battlefield(1, "Terrasymbiosis");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        artifact,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+    );
+    s.set_player_mana_pool(0, "2G");
+    cast(&mut s, "Shattered Wings");
+    let offers = offered_targets(&s);
+    assert_eq!(offers.len(), 3);
+    assert!(offers.contains(&Target::Permanent(enchantment)));
+
+    let mut legal = s.clone();
+    assert!(legal.choose_target(Target::Permanent(artifact)));
+    pay_rest(&mut legal);
+    assert_surveil_one(&mut legal);
+    assert_eq!(
+        zone_of(&legal, card_of(&s, artifact)),
+        Some(ZoneType::Battlefield)
+    );
+
+    assert!(s.choose_target(Target::Permanent(flyer)));
+    pay_rest(&mut s);
+    let top = library_top(&s, 0);
+    let card = card_of(&s, flyer);
+    move_card(&mut s, card, ZoneType::Exile);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.suspended_decision.is_none());
+    assert_eq!(library_top(&s, 0), top);
+}

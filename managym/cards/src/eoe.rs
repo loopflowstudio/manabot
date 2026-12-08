@@ -35,6 +35,16 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         radiant_strike(),
         reroute_systems(),
         starfighter_pilot(),
+        cloudsculpt_technician(),
+        drill_too_deep(),
+        gravblade_heavy(),
+        gravkill(),
+        gravpack_monoist(),
+        hullcarver(),
+        illvoi_galeblade(),
+        mechan_navigator(),
+        monoist_sentry(),
+        shattered_wings(),
         plasma_bolt(),
         fungal_colossus(),
         all_fates_scroll(),
@@ -1336,13 +1346,7 @@ fn beyond_the_quiet() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::exile(ObjectSelector::each(
-                ObjectClause::permanent(CardPredicate {
-                    any_of: vec![
-                        CardPredicate::creature(),
-                        CardPredicate::subtype("Spacecraft"),
-                    ],
-                    ..Default::default()
-                }),
+                ObjectClause::permanent(creature_or_spacecraft()),
             ))],
             text_box: "Exile all creatures and Spacecraft.".into(),
             ..Default::default()
@@ -1490,15 +1494,287 @@ fn starfighter_pilot() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Creature]),
             subtypes: vec!["Human".into(), "Pilot".into()],
-power: Some(2), toughness: Some(2),
-            abilities: vec![Ability::Triggered {
-    condition: TriggerCondition::BecomesTapped {
-        subject: TriggerSubject::This, toward: None, per: Per::Object, first_this_turn: false,
-    },
-    intervening_if: None,
-    program: vec![Effect::Surveil { count: 1.into() }].into(),
-}],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![on_becoming_tapped(vec![Effect::Surveil { count: 1.into() }])],
             text_box: "Whenever this creature becomes tapped, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn creature_or_spacecraft() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![
+            CardPredicate::creature(),
+            CardPredicate::subtype("Spacecraft"),
+        ],
+        ..Default::default()
+    }
+}
+
+fn on_becoming_tapped(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: Per::Object,
+            first_this_turn: false,
+        },
+        intervening_if: None,
+        program: effects.into(),
+    }
+}
+
+fn while_controlling_an_artifact(modifications: Vec<Modification<EffectValue>>) -> StaticAbility {
+    StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count(),
+            1,
+        )),
+        modifications,
+    )
+}
+
+fn cloudsculpt_technician() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.cloudsculpt_technician",
+        scryfall_id: "51077a54-15cf-4088-8e84-088d72e8e861",
+        printed: PrintedCharacteristics {
+            name: "Cloudsculpt Technician".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Jellyfish".into(), "Artificer".into()],
+            power: Some(1),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![while_controlling_an_artifact(vec![Modification::pump(
+                1, 0,
+            )])],
+            text_box: "Flying\nAs long as you control an artifact, this creature gets +1/+0."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn drill_too_deep() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.drill_too_deep",
+        scryfall_id: "b9d3b6e8-47c8-49e3-b204-8b659e127bde",
+        printed: PrintedCharacteristics {
+            name: "Drill Too Deep".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {
+                            any_of: vec![CardPredicate::subtype("Spacecraft"), CardPredicate::subtype("Planet")],
+                            ..Default::default()
+                        })),
+                        CounterKind::Charge,
+                        5,
+                    )],
+                    vec![Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
+                        CardPredicate::card_type(CardType::Artifact),
+                    )))],
+                ],
+                ..Default::default()
+            })],
+            text_box: "Choose one —\n• Put five charge counters on target Spacecraft or Planet you control.\n• Destroy target artifact.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gravblade_heavy() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.gravblade_heavy",
+        scryfall_id: "b3872341-d711-407b-85e4-46ccb99988e1",
+        printed: PrintedCharacteristics {
+            name: "Gravblade Heavy".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(4),
+            statics: vec![while_controlling_an_artifact(vec![
+                Modification::pump(1, 0),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+            ])],
+            text_box:
+                "As long as you control an artifact, this creature gets +1/+0 and has deathtouch."
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gravkill() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.gravkill",
+        scryfall_id: "cfa6c57f-a193-48cc-9764-d8348548a111",
+        printed: PrintedCharacteristics {
+            name: "Gravkill".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::exile(ObjectSelector::Target(
+                TargetSpec::permanent(creature_or_spacecraft()),
+            ))],
+            text_box: "Exile target creature or Spacecraft.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gravpack_monoist() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.gravpack_monoist",
+        scryfall_id: "2a968f01-36ef-4cf6-b1db-630c9cde2064",
+        printed: PrintedCharacteristics {
+            name: "Gravpack Monoist".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Scout".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::CreateToken {
+                    token: "token.robot_2_2".into(),
+                    count: 1.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }].into(),
+            }],
+            text_box: "Flying\nWhen this creature dies, create a tapped 2/2 colorless Robot artifact creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hullcarver() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.hullcarver",
+        scryfall_id: "817b5b18-beb5-48c8-aa45-0515ff9ca5da",
+        printed: PrintedCharacteristics {
+            name: "Hullcarver".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Assassin".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            text_box: "Deathtouch".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn illvoi_galeblade() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.illvoi_galeblade",
+        scryfall_id: "769f7d13-a312-4d79-8639-6ae248452448",
+        printed: PrintedCharacteristics {
+            name: "Illvoi Galeblade".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Jellyfish".into(), "Warrior".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::Mana(ManaCost::parse("{2}")),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            text_box: "Flash\nFlying\n{2}, Sacrifice this creature: Draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mechan_navigator() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.mechan_navigator",
+        scryfall_id: "a1fe1d39-42c8-41d0-8bf0-46973e4b07d4",
+        printed: PrintedCharacteristics {
+            name: "Mechan Navigator".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Pilot".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![on_becoming_tapped(vec![
+                Effect::draw_cards(1.into()),
+                Effect::discard(),
+            ])],
+            text_box: "Whenever this creature becomes tapped, draw a card, then discard a card."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn monoist_sentry() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.monoist_sentry",
+        scryfall_id: "acc503e2-5c3a-4200-beb0-7d193d6c869e",
+        printed: PrintedCharacteristics {
+            name: "Monoist Sentry".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into()],
+            power: Some(4),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Defender]),
+            text_box: "Defender".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shattered_wings() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.shattered_wings",
+        scryfall_id: "bbece737-bd4f-4dc8-bf5c-f77930246ab1",
+        printed: PrintedCharacteristics {
+            name: "Shattered Wings".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate::card_type(CardType::Artifact),
+                        CardPredicate::card_type(CardType::Enchantment),
+                        CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            ..CardPredicate::creature()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                Effect::Surveil { count: 1.into() },
+            ],
+            text_box: "Destroy target artifact, enchantment, or creature with flying. Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
             ..Default::default()
         },
         ..Default::default()
