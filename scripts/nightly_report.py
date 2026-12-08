@@ -111,6 +111,11 @@ def valid_logins(values: list[str]) -> list[str]:
     return list(logins.values())
 
 
+def format_owners(logins: list[str], *, mention: bool) -> str:
+    pattern = "@{}" if mention else "`@{}`"
+    return ", ".join(map(pattern.format, logins)) or "Unresolved"
+
+
 @dataclass(frozen=True)
 class CommitRange:
     base: str | None
@@ -164,13 +169,10 @@ def compare(repo: str, base: str | None, head: str) -> CommitRange:
 
 def decide(
     status: str,
-    event: str,
     issue: int | None,
     head: str,
     previous_failed_sha: str | None,
 ) -> Action:
-    if event != "schedule" or status not in {"success", "failure"}:
-        return "none"
     if status == "success":
         return "close" if issue else "none"
     if not issue:
@@ -182,15 +184,10 @@ def decide(
 
 def issue_number(repo: str, marker: str) -> int | None:
     issues = gh("GET", f"{repo}/issues?state=open&labels={LABEL}&per_page=100")
-    return next(
-        (
-            issue["number"]
-            for issue in issues
-            if "pull_request" not in issue
-            and marker in (issue["body"] or "").splitlines()
-        ),
-        None,
-    )
+    for issue in issues:
+        if "pull_request" not in issue and marker in (issue["body"] or "").splitlines():
+            return issue["number"]
+    return None
 
 
 def issue_body(header: str, report: str, tail: str) -> str:
@@ -201,45 +198,13 @@ def issue_body(header: str, report: str, tail: str) -> str:
     return f"{header}\n\n{report}\n\n{tail}"
 
 
-def write_issue(
-    repo: str,
-    issue: int | None,
-    action: Action,
-    title: str,
-    body: str,
-    run_url: str,
-    dry_run: bool,
-) -> None:
-    if dry_run:
-        print(f"action: {action}")
-        if action == "create":
-            print(f"title: {title}")
-        if body:
-            print(f"body:\n{body}")
-        if action == "close":
-            print(f"comment: Nightly recovered: {run_url}")
-        return
-    if action == "create":
-        try:
-            gh("POST", f"{repo}/labels", {"name": LABEL, "color": "b60205"})
-        except GitHubError as exc:
-            if exc.status != 422:
-                raise
-            gh("GET", f"{repo}/labels/{LABEL}")
-        gh("POST", f"{repo}/issues", {"title": title, "body": body, "labels": [LABEL]})
-    elif action in {"refresh", "comment"}:
-        gh("PATCH", f"{repo}/issues/{issue}", {"body": body})
-    elif action == "close":
-        gh(
-            "POST",
-            f"{repo}/issues/{issue}/comments",
-            {"body": f"Nightly recovered: {run_url}"},
-        )
-        gh(
-            "PATCH",
-            f"{repo}/issues/{issue}",
-            {"state": "closed", "state_reason": "completed"},
-        )
+def ensure_label(repo: str) -> None:
+    try:
+        gh("POST", f"{repo}/labels", {"name": LABEL, "color": "b60205"})
+    except GitHubError as exc:
+        if exc.status != 422:
+            raise
+        gh("GET", f"{repo}/labels/{LABEL}")
 
 
 def maintain_issue(
@@ -248,11 +213,11 @@ def maintain_issue(
     head: str,
     run_id: str,
     status: str,
-    event: str,
     producer: str,
-    changes: CommitRange,
+    owners: list[str],
     section: str,
 ) -> None:
+    event = os.environ["GITHUB_EVENT_NAME"]
     if event != "schedule" or status not in {"failure", "success"}:
         return
     history = None
@@ -275,42 +240,54 @@ def maintain_issue(
             ),
             None,
         )
-    action = decide(status, event, issue, head, previous)
+    action = decide(status, issue, head, previous)
+    if args.dry_run:
+        print(f"action: {action}")
+    if action == "none":
+        return
+
     run_url = (
         f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
         f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
     )
-    body = ""
-    if action in {"create", "refresh", "comment"}:
-        owners = [f"@{login}" for login in changes.owners()]
-        if action != "create":
-            owners = [code_span(owner) for owner in owners]
-        header = (
-            f"{marker}\nRun: {run_url}\nOwners: {', '.join(owners) or 'Unresolved'}"
-        )
-        body = issue_body(header, producer, section)
-    write_issue(
-        repo,
-        issue,
-        action,
-        f"Nightly failure: {args.title}",
-        body,
-        run_url,
-        args.dry_run,
-    )
+    issue_path = f"{repo}/issues/{issue}"
+    if action == "close":
+        comment = f"Nightly recovered: {run_url}"
+        if args.dry_run:
+            print(f"comment: {comment}")
+        else:
+            gh("POST", f"{issue_path}/comments", {"body": comment})
+            gh("PATCH", issue_path, {"state": "closed", "state_reason": "completed"})
+        return
+
+    mentions = format_owners(owners, mention=action == "create")
+    header = f"{marker}\nRun: {run_url}\nOwners: {mentions}"
+    body = issue_body(header, producer, section)
+    if action == "create":
+        title = f"Nightly failure: {args.title}"
+        if args.dry_run:
+            print(f"title: {title}\nbody:\n{body}")
+        else:
+            ensure_label(repo)
+            payload = {"title": title, "body": body, "labels": [LABEL]}
+            gh("POST", f"{repo}/issues", payload)
+        return
+
+    if args.dry_run:
+        print(f"body:\n{body}")
+    else:
+        gh("PATCH", issue_path, {"body": body})
     if action == "comment":
         recent = compare(repo, previous, head)
         if recent.total:
-            owners = ", ".join(f"@{login}" for login in recent.owners()) or "Unresolved"
-            comment = f"Nightly is still failing: {run_url}\nOwners: {owners}\n\n{recent.markdown()}"
+            mentions = format_owners(recent.owners(), mention=True)
+            comment = (
+                f"Nightly is still failing: {run_url}\nOwners: {mentions}\n\n{recent.markdown()}"
+            )[:BODY_LIMIT]
             if args.dry_run:
-                print(f"comment:\n{comment[:BODY_LIMIT]}")
+                print(f"comment:\n{comment}")
             else:
-                gh(
-                    "POST",
-                    f"{repo}/issues/{issue}/comments",
-                    {"body": comment[:BODY_LIMIT]},
-                )
+                gh("POST", f"{issue_path}/comments", {"body": comment})
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -325,7 +302,6 @@ def main(argv: list[str] | None = None) -> int:
     head = os.environ["GITHUB_SHA"]
     run_id = os.environ["GITHUB_RUN_ID"]
     status = os.environ["NIGHTLY_JOB_STATUS"]
-    event = os.environ["GITHUB_EVENT_NAME"]
     warnings = []
 
     producer = f"# {args.title}\n\n{args.title} failed before writing a report."
@@ -352,18 +328,15 @@ def main(argv: list[str] | None = None) -> int:
         commits = "Commit range unavailable."
     section = f"## Commits since last green run\n\n{commits}"
 
+    owners = changes.owners() if status == "failure" else []
     try:
-        maintain_issue(
-            args, repo, head, run_id, status, event, producer, changes, section
-        )
+        maintain_issue(args, repo, head, run_id, status, producer, owners, section)
     except GitHubError as exc:
         warnings.append(str(exc))
 
     report = f"{producer}\n\n{REPORT_START}\n{section}\n"
-    if status == "failure" and (owners := changes.owners()):
-        report += (
-            "\nOwners: " + ", ".join(code_span(f"@{login}") for login in owners) + "\n"
-        )
+    if owners:
+        report += f"\nOwners: {format_owners(owners, mention=False)}\n"
     for warning in dict.fromkeys(warnings):
         print(f"::warning::{warning}")
         report += f"\n{warning}\n"

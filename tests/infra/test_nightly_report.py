@@ -134,24 +134,25 @@ def publish(tmp_path, *flags):
 
 
 @pytest.mark.parametrize(
-    ("status", "event", "issue", "previous", "action"),
+    ("status", "issue", "previous", "action"),
     [
-        ("failure", "schedule", None, None, "create"),
-        ("failure", "schedule", 42, "head", "refresh"),
-        ("failure", "schedule", 42, None, "refresh"),
-        ("failure", "schedule", 42, "previous", "comment"),
-        ("success", "schedule", 42, None, "close"),
-        ("success", "schedule", None, None, "none"),
-        ("failure", "workflow_dispatch", 42, "previous", "none"),
-        ("cancelled", "schedule", 42, "previous", "none"),
+        ("failure", None, None, "create"),
+        ("failure", 42, "head", "refresh"),
+        ("failure", 42, None, "refresh"),
+        ("failure", 42, "previous", "comment"),
+        ("success", 42, None, "close"),
+        ("success", None, None, "none"),
     ],
 )
-def test_issue_actions(status, event, issue, previous, action):
-    assert nightly_report.decide(status, event, issue, "head", previous) == action
+def test_issue_actions(status, issue, previous, action):
+    assert nightly_report.decide(status, issue, "head", previous) == action
 
 
+@pytest.mark.parametrize(
+    ("event", "status"), [("workflow_dispatch", "failure"), ("schedule", "cancelled")]
+)
 def test_range_caps_rows_with_exact_count_and_safely_renders_subject(
-    github, tmp_path, monkeypatch
+    github, tmp_path, monkeypatch, event, status
 ):
     configure, requests = github
     commits = [commit(f"Change {index}") for index in range(249)]
@@ -160,7 +161,8 @@ def test_range_caps_rows_with_exact_count_and_safely_renders_subject(
         greens=[{"id": 3, "head_sha": "head"}, {"id": 2, "head_sha": "green"}],
         **{f"GET {REPO}/compare/green...head": comparison(commits, total=290)},
     )
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("NIGHTLY_JOB_STATUS", status)
     summary = publish(tmp_path)
     assert "# Stress States\n\nStress States failed before writing a report." in summary
     assert "[290 commits" in summary
