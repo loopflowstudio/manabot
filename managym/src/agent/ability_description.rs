@@ -4679,9 +4679,14 @@ mod tests {
                 max_value: Some(Box::new(EffectValue::Fixed(2))),
                 ..TargetRequirement::one(TargetSpec::creature())
             },
-            effects: vec![Effect::untap(ObjectSelector::Targets(TargetSpec::creature()))],
+            effects: vec![Effect::untap(ObjectSelector::Targets(
+                TargetSpec::creature(),
+            ))],
         }]);
-        assert!(text.starts_with("Choose 0–2 target creature for this clause:"), "{text}");
+        assert!(
+            text.starts_with("Choose 0–2 target creature for this clause:"),
+            "{text}"
+        );
     }
 
     #[test]

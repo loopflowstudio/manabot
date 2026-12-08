@@ -45,6 +45,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         food(),
         goblin(),
         goblin_1_1_br(),
+        faerie_1_1_ub_flying(),
         human(),
         human_soldier(),
         human_soldier_training(),
@@ -484,6 +485,22 @@ fn goblin_1_1_br() -> TokenDefinition {
             1,
             [Color::Black, Color::Red],
         ),
+    )
+}
+
+fn faerie_1_1_ub_flying() -> TokenDefinition {
+    token(
+        "token.faerie_1_1_ub_flying",
+        "01524db2-c96f-4902-8394-bc7a7128e573",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Creature], &["Faerie"], "Flying"),
+                1,
+                1,
+                [Color::Blue, Color::Black],
+            )
+        },
     )
 }
 

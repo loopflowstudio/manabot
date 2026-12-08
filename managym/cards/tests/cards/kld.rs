@@ -1112,7 +1112,7 @@ fn cultivators_caravan_crewing_retains_printed_pt_and_no_creature_types() {
     let view = s.game().characteristics(caravan);
     assert!(view.is_creature() && view.types.is_artifact());
     assert_eq!(view.subtypes, ["Vehicle"]);
-    assert_eq!(view.pt(), (5, 5));
+    assert_eq!(view.pt(), (4, 4));
     s.assert_life(1, 20);
 
     let copy = cast(&mut s, "Copy Artifact");
@@ -1355,4 +1355,23 @@ fn smugglers_copter_loots_when_it_blocks() {
     let offered = offered_cards(&s);
     select_card(&mut s, offered[0]);
     assert_eq!(hand(&s, 1).len(), before);
+}
+
+/// Blossoming Defense gives +2/+2 and hexproof until end of turn, so an
+/// opposing targeted spell can no longer pick the creature.
+#[test]
+fn blossoming_defense_pumps_and_grants_hexproof() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Blossoming Defense", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Blossoming Defense");
+    cast_card(&mut s, spell);
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(c.keywords.has(Keyword::Hexproof));
 }

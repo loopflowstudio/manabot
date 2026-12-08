@@ -1888,3 +1888,48 @@ fn prismatic_undercurrents_searches_for_color_count_basics_and_grants_a_land_pla
         "second land play"
     );
 }
+
+/// Bitterbloom Bearer: each of its controller's upkeeps costs 1 life and makes a 1/1 flying Faerie.
+#[test]
+fn bitterbloom_bearer_pays_life_for_a_flying_faerie_each_upkeep() {
+    let mut s = five_color_unfunded_setup(&["Bitterbloom Bearer"]);
+    s.force_permanent_on_battlefield(0, "Bitterbloom Bearer");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.assert_life(0, 19);
+    let faeries = s.battlefield_permanents_named(0, "Faerie Token");
+    assert_eq!(faeries.len(), 1);
+    let c = s.game().characteristics(faeries[0]);
+    assert_eq!((c.power, c.toughness), (1, 1));
+    assert!(c.keywords.has(managym::state::card::Keyword::Flying));
+}
+
+/// Thoughtweft Lieutenant triggers for itself and other Kithkin you control, not other creatures.
+#[test]
+fn thoughtweft_lieutenant_pumps_when_a_kithkin_enters() {
+    let mut s = five_color_unfunded_setup(&[
+        "Thoughtweft Lieutenant",
+        "Kinsbaile Aspirant",
+        "Savannah Lions",
+    ]);
+    let size = |s: &Scenario, id| {
+        let c = s.game().characteristics(id);
+        (
+            c.power,
+            c.toughness,
+            c.keywords.has(managym::state::card::Keyword::Trample),
+        )
+    };
+    crate::support::play::enter_and_settle(&mut s, "Thoughtweft Lieutenant");
+    let lt = s.battlefield_permanents_named(0, "Thoughtweft Lieutenant")[0];
+    assert_eq!(size(&s, lt), (3, 3, true));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s, lt), (3, 3, true), "Lions is not a Kithkin");
+    crate::support::play::enter_and_settle(&mut s, "Kinsbaile Aspirant");
+    let asp = s.battlefield_permanents_named(0, "Kinsbaile Aspirant")[0];
+    let both = [size(&s, lt), size(&s, asp)];
+    assert!(
+        both.iter().any(|&(_, _, t)| t),
+        "a target got trample: {both:?}"
+    );
+}

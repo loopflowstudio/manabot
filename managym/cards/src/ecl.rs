@@ -73,6 +73,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         firdoch_core(),
         clachan_festival(),
         morcants_eyes(),
+        bitterbloom_bearer(),
+        dawns_light_archer(),
+        thoughtweft_lieutenant(),
     ]
 }
 
@@ -1644,4 +1647,89 @@ fn wildvine_pummeler() -> CardDefinition {
         },
         "Vivid — This spell costs {1} less to cast for each color among permanents you control.\nReach, trample",
     )
+}
+
+fn bitterbloom_bearer() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.bitterbloom_bearer",
+        scryfall_id: "7127164d-f2a3-4d79-b6db-93507ff5ab47",
+        printed: PrintedCharacteristics {
+            name: "Bitterbloom Bearer".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Faerie".into(), "Rogue".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 1.into(),
+                    },
+                    Effect::create_tokens("token.faerie_1_1_ub_flying", 1),
+                ]
+                .into(),
+            }],
+            text_box: "Flash\nFlying\nAt the beginning of your upkeep, you lose 1 life and create a 1/1 blue and black Faerie creature token with flying.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dawns_light_archer() -> CardDefinition {
+    CardDefinition {
+        key: "ecl.dawns_light_archer",
+        scryfall_id: "76e80656-6bcb-4d99-8bd2-ca5f75f40daf",
+        printed: PrintedCharacteristics {
+            name: "Dawn's Light Archer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Archer".into()],
+            power: Some(4),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Reach]),
+            text_box: "Flash\nReach".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn thoughtweft_lieutenant() -> CardDefinition {
+    let target = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "ecl.thoughtweft_lieutenant",
+        scryfall_id: "2c54ec67-9317-455e-a045-fa4ed9cb676f",
+        printed: PrintedCharacteristics {
+            name: "Thoughtweft Lieutenant".into(),
+            mana_cost: Some(ManaCost::parse("{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kithkin".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::subtype("Kithkin")),
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(target.clone()),
+                            Modification::pump(1, 1),
+                        ),
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(target),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                        ),
+                    ],
+                }],
+            )],
+            text_box: "Whenever this creature or another Kithkin you control enters, target creature you control gets +1/+1 and gains trample until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
