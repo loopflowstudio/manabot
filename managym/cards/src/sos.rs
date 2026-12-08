@@ -45,6 +45,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mind_into_matter(),
         page_loose_leaf(),
         practiced_offense(),
+        run_behind(),
+        stirring_honormancer(),
+        zimones_experiment(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4479,6 +4482,102 @@ fn practiced_offense() -> CardDefinition {
                 },
             ],
             statics: vec![StaticAbility::flashback(ManaCost::parse("{1}{W}"))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn run_behind() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "sos.run_behind",
+        scryfall_id: "40ecc34b-4cd0-4998-bbf4-7faa6fd3d7e0",
+        printed: PrintedCharacteristics {
+            name: "Run Behind".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "This spell costs {1} less to cast if it targets an attacking creature.\nTarget creature's owner puts it on their choice of the top or bottom of their library.".into(),
+            targeting: vec![TargetRequirement::one(creature.clone())],
+            spell_effects: vec![Effect::OwnerPutsIntoLibrary {
+                if_top: vec![],
+                target: creature,
+                top: true,
+            }],
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    },
+                    per_counter: None,
+                })
+                .into()],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn stirring_honormancer() -> CardDefinition {
+    CardDefinition {
+        key: "sos.stirring_honormancer",
+        scryfall_id: "ee84b04d-78fc-416f-9166-72e5417c3e17",
+        printed: PrintedCharacteristics {
+            name: "Stirring Honormancer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{W/B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Rhino".into(), "Bard".into()],
+            power: Some(4),
+            toughness: Some(5),
+            text_box: "When this creature enters, look at the top X cards of your library, where X is the number of creatures you control. Put one of those cards into your hand and the rest into your graveyard.".into(),
+            abilities: vec![Ability::enters(vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                )),
+                CardPredicate::default(),
+                1,
+                1.into(),
+                vec![
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
+                ],
+                vec![],
+            )])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn zimones_experiment() -> CardDefinition {
+    let land = CardPredicate::card_type(CardType::Land);
+    let creature = CardPredicate::creature();
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    CardDefinition {
+        key: "sos.zimones_experiment",
+        scryfall_id: "a6597852-4267-4ea6-a391-f927e4833be2",
+        printed: PrintedCharacteristics {
+            name: "Zimone's Experiment".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Look at the top five cards of your library. You may reveal up to two creature and/or land cards from among them, then put the rest on the bottom of your library in a random order. Put all land cards revealed this way onto the battlefield tapped and put all creature cards revealed this way into your hand.".into(),
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(5.into())),
+                CardPredicate {
+                    any_of: vec![land.clone(), creature.clone()],
+                    ..Default::default()
+                },
+                0,
+                2.into(),
+                vec![
+                    Effect::Reveal { what: ObjectSelector::Selected },
+                    rest.clone(),
+                    Effect::put_onto_battlefield(ObjectSelector::Selected.matching(land), true),
+                    Effect::return_to_hand(ObjectSelector::Selected.matching(creature)),
+                ],
+                vec![rest],
+            )],
             ..Default::default()
         },
         ..Default::default()

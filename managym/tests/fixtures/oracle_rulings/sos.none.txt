@@ -15,3 +15,4 @@ sos.ulna_alley_shopkeep
 sos.withering_curse
 sos.divergent_equation
 sos.page_loose_leaf
+sos.zimones_experiment

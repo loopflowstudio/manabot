@@ -7067,3 +7067,177 @@ fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
     assert!(!keywords(&s, own).has(Keyword::DoubleStrike));
     assert!(!keywords(&s, own).has(Keyword::Lifelink));
 }
+
+#[test]
+fn run_behind_attacking_discount_and_owner_top_or_bottom() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand},
+        inspect::{library, library_top, now, offered_targets, top_spell},
+        play::{attack_with, choose_mode, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = response_priority_setup(&[
+        "Run Behind",
+        "Gray Ogre",
+        "Hill Giant",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let run = move_to_hand(&mut s, "Run Behind");
+    let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let idle = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    clear_summoning_sickness(&mut s, attacker);
+    attack_with(&mut s, attacker);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+
+    let mut full_price = s.clone();
+    only_pool(&mut full_price, "CCCCU");
+    cast_card(&mut full_price, run);
+    assert!(full_price.choose_target(Target::Permanent(idle)));
+    assert_eq!(top_spell(&full_price).spent.total(), 5);
+    let spell = top_spell(&full_price);
+    assert_eq!(
+        full_price.game().state[spell.object].mana_value_with_x(spell.x),
+        4
+    );
+
+    only_pool(&mut s, "CCCU");
+    cast_card(&mut s, run);
+    assert_eq!(offered_targets(&s), [Target::Permanent(attacker)]);
+    assert!(s.choose_target(Target::Permanent(attacker)));
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 4);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
+    let card = card_of(&s, attacker);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let mut bottom = s.clone();
+    choose_mode(&mut s, 0);
+    choose_mode(&mut bottom, 1);
+    assert_eq!(library_top(&s, 1), now(&s, card));
+    assert_eq!(library(&bottom, 1)[0], now(&bottom, card));
+}
+
+#[test]
+fn stirring_honormancer_reads_creature_count_on_resolution() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::offered_cards,
+        play::{resolve_top, select_card},
+    };
+
+    for other_creatures in [0, 2] {
+        let mut s = response_priority_setup(&["Stirring Honormancer", "Runeclaw Bear", "Unsummon"]);
+        s.game_mut().skip_trivial = false;
+        let rhino = move_to_hand(&mut s, "Stirring Honormancer");
+        let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+        for _ in 0..other_creatures {
+            s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        }
+        s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        let top = pin_top(&mut s, &["Plains", "Island", "Swamp"]);
+        only_pool(&mut s, "CCWWB");
+        cast_card(&mut s, rhino);
+        resolve_top(&mut s);
+        let rhino = s.battlefield_permanents_named(0, "Stirring Honormancer")[0];
+
+        s.set_player_mana_pool(1, "U");
+        s.pass_priority();
+        cast_card(&mut s, bounce);
+        assert!(s.choose_target(Target::Permanent(rhino)));
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+
+        if other_creatures == 0 {
+            assert!(s.game().state.stack_objects.is_empty());
+            assert!(offered_cards(&s).is_empty());
+            for card in top {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+            }
+        } else {
+            assert_eq!(offered_cards(&s).len(), 2);
+            assert!(offered_cards(&s).contains(&top[0]));
+            assert!(offered_cards(&s).contains(&top[1]));
+            select_card(&mut s, top[1]);
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+        }
+    }
+}
+
+#[test]
+fn zimones_experiment_reveals_up_to_two_and_puts_creature_land_in_play_once() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library, now, offered_cards, tapped},
+        play::{choose, resolve_top, select_card, selection_command},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Zimone's Experiment",
+        "Dryad Arbor",
+        "Runeclaw Bear",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Zimone's Experiment");
+    let [arbor, bear, island, instant, mountain, next] = pin_top(
+        &mut s,
+        &[
+            "Dryad Arbor",
+            "Runeclaw Bear",
+            "Island",
+            "Unsummon",
+            "Mountain",
+            "Forest",
+        ],
+    )[..] else {
+        unreachable!()
+    };
+    only_pool(&mut s, "CCCG");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 4);
+    for card in [arbor, bear, island, mountain] {
+        assert!(offered.contains(&card));
+    }
+
+    let mut none = s.clone();
+    choose(&mut none, |a| matches!(a, Action::Decline { .. }));
+    for card in [arbor, bear, island, instant, mountain] {
+        assert!(library(&none, 0)[..5].contains(&now(&none, card)));
+    }
+
+    select_card(&mut s, arbor);
+    let mut one = s.clone();
+    choose(&mut one, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(zone_of(&one, arbor), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&one, bear), Some(ZoneType::Library));
+
+    let command = selection_command(&s, bear);
+    s.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    let dryad = s.battlefield_permanents_named(0, "Dryad Arbor")[0];
+    assert!(tapped(&s, dryad));
+    assert_ne!(now(&s, arbor), arbor);
+    assert_eq!(zone_of(&s, arbor), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Hand));
+    let definition = s.game().state[now(&s, bear)].definition_id;
+    assert_eq!(
+        s.game().state.players[0].known_hand.get(&definition),
+        Some(&1)
+    );
+    let remaining = library(&s, 0);
+    for card in [island, instant, mountain] {
+        assert!(remaining[..3].contains(&now(&s, card)));
+    }
+    assert_eq!(remaining.last(), Some(&next));
+}
