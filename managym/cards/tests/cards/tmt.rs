@@ -7,7 +7,8 @@ use crate::support::{
     },
     inspect::{counters, tapped},
     play::{
-        attack_with, cast_card, castable, choose, enter_and_settle, enter_until_target, settle,
+        activate, attack_with, cast_card, castable, choose, enter_and_settle, enter_until_target,
+        settle,
     },
 };
 use managym::{
@@ -396,4 +397,55 @@ fn dream_beavers_drains_one() {
     let (me, them) = (s.life(0), s.life(1));
     enter_and_settle(&mut s, "Dream Beavers");
     assert_eq!((s.life(0), s.life(1)), (me + 1, them - 1));
+}
+
+/// Michelangelo, Weirdness to 11 adds one to every +1/+1 counter placement on
+/// your creatures; Mutagen Man makes the Mutagen's {1} activation free.
+#[test]
+fn weirdness_adds_a_counter_and_mutagen_man_discounts_the_mutagen() {
+    let mut s = five_color_setup(&[
+        "Michelangelo, Weirdness to 11",
+        "Mutagen Man, Living Ooze",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Michelangelo, Weirdness to 11");
+    s.force_permanent_on_battlefield(0, "Mutagen Man, Living Ooze");
+    let mutagen = s.battlefield_permanents_named(0, "Mutagen Token")[0];
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, mutagen, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 2, "one counter plus Michelangelo's one");
+}
+
+/// Death in the Family and Leonardo's Technique read an X creature as mana
+/// value with X = 0 (CR 202.3e, 107.3b).
+#[test]
+fn x_creatures_have_x_zero_for_death_in_the_family() {
+    let mut s = five_color_setup(&["Death in the Family", "Mutagen Man, Living Ooze"]);
+    let man = s.force_permanent_on_battlefield(1, "Mutagen Man, Living Ooze");
+    let spell = force_new_card_in_hand(&mut s, 0, "Death in the Family");
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == man),
+    );
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Mutagen Man, Living Ooze")
+        .is_empty());
+}
+
+/// Leonardo, Cutting Edge triggers once per life-gaining event.
+#[test]
+fn leonardo_cutting_edge_counts_each_life_gain_event() {
+    let mut s = five_color_setup(&["Leonardo, Cutting Edge", "Dimension X", "Foot Headquarters"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Cutting Edge");
+    enter_and_settle(&mut s, "Dimension X");
+    assert_eq!(counters(&s, leo), 1);
+    enter_and_settle(&mut s, "Dimension X");
+    assert_eq!(counters(&s, leo), 2);
 }
