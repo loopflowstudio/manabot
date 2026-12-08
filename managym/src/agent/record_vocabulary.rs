@@ -573,8 +573,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RedirectToAttached,
     );
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,
-        WhileSourceOnBattlefield, WhileSourceFunctions,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
+        WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
     witnesses!(out, PlayCost;

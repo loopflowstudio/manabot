@@ -96,6 +96,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         arachne_psionic_weaver(),
         multiversal_passage(),
         superior_spider_man(),
+        superior_foes_of_spider_man(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4197,6 +4198,37 @@ fn superior_spider_man() -> CardDefinition {
                 then: vec![Effect::exile(ObjectSelector::Triggering)],
             }],
             text_box: "Mind Swap — You may have Superior Spider-Man enter as a copy of any creature card in a graveyard, except his name is Superior Spider-Man and he's a 4/4 Spider Human Hero in addition to his other types. When you do, exile the card you chose.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn superior_foes_of_spider_man() -> CardDefinition {
+    CardDefinition {
+        key: "spm.superior_foes_of_spider_man",
+        scryfall_id: "28e7bf86-5791-4412-8184-fa63fb292be4",
+        printed: PrintedCharacteristics {
+            name: "Superior Foes of Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Rogue".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate { min_mana_value: Some(4), ..Default::default() },
+                ),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    Effect::exile_top_to_play(1, PlayDuration::UntilAnotherExiledWithSource),
+                    vec![],
+                ])]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever you cast a spell with mana value 4 or greater, you may exile the top card of your library. If you do, you may play that card until you exile another card with this creature.".into(),
             ..Default::default()
         },
         ..Default::default()

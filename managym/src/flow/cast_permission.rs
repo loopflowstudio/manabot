@@ -290,6 +290,13 @@ impl CastPermissions {
     /// Keep one copy of identical terms and give distinct terms a stable
     /// key within this exact appearance. Cleanup may compact the grant list.
     pub fn grant(&mut self, mut grant: PlayGrant) {
+        if grant.until == PlayDuration::UntilAnotherExiledWithSource {
+            self.grants.retain(|other| {
+                other.until != grant.until
+                    || other.origin != grant.origin
+                    || other.object == grant.object
+            });
+        }
         let mut next = 0;
         for existing in self
             .grants
@@ -635,7 +642,8 @@ impl Game {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
-            | PlayDuration::WhileInZone => Some(grant.player),
+            | PlayDuration::WhileInZone
+            | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
             | PlayDuration::WhileSourceFunctions => {

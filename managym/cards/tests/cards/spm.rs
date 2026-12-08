@@ -5532,3 +5532,55 @@ fn superior_spider_man_declines_the_copy() {
     assert_eq!((c.power, c.toughness), (4, 4));
     assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
 }
+
+/// Exiling a second card with Superior Foes ends the first card's permission
+/// (it lasts "until you exile another card with this creature").
+#[test]
+fn superior_foes_replaces_the_previous_exile_permission_and_may_be_declined() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Superior Foes of Spider-Man", "Craw Wurm", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Superior Foes of Spider-Man");
+    let cards = pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+    let offer = |s: &mut crate::support::game::Scenario, land| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let land = now(s, land);
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == land))
+    };
+    // Decline the first trigger: the top card stays in the library.
+    s.set_player_mana_pool(0, "4GG");
+    cast(&mut s, "Craw Wurm");
+    pass_to_choice(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Library));
+    // Accept twice: the second exile revokes the first card's permission.
+    for round in 0..2 {
+        s.set_player_mana_pool(0, "4GG");
+        cast(&mut s, "Craw Wurm");
+        pass_to_choice(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[round]), Some(ZoneType::Exile));
+    }
+    assert!(!offer(&mut s, cards[0]), "first card's permission ended");
+    assert!(offer(&mut s, cards[1]), "second card is playable");
+}
+
+/// Pass priority until the resolving ability asks its controller to choose.
+fn pass_to_choice(s: &mut crate::support::game::Scenario) {
+    for _ in 0..8 {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            return;
+        }
+        s.step_action(0);
+    }
+    panic!("no choice offered: {:?}", s.action_space());
+}
