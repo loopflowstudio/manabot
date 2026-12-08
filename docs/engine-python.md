@@ -546,19 +546,20 @@ replay written under another catalog still opens across unrelated card additions
 whenever every referenced card and rule produces the same `state_digest`.
 Tampered fields fail `replay_digest`, removed deck or sideboard cards fail setup
 admission, and changed referenced definitions, rules, or pre-v52 numeric-key
-digests fail at `state_digest` (or an earlier divergent action). When a replay
-fails against a different catalog, `from_replay_json` appends the writer's
-version and catalog digest:
+digests fail at `state_digest` (or an earlier divergent action). For a replay
+that passes checksum and structure validation but fails to restore against a
+different catalog, `from_replay_json` appends the writer's version and catalog
+digest.
 
 ```text
 snapshot state_digest mismatch; snapshot cards differ: written by managym 0.3.2 cards 5be01c9a2f31…
 ```
 
 `read_record(path)` validates the snapshot replay and its intervention offsets
-before simulation. `walk(record)` (and Academy Watch) then plays the prefix
-with `build_differs = True` (and `cards_differ = True` when `card_digest`
-differs), verifies the final `state_digest`, and reports any divergence with
-both builds.
+before simulation. `walk(record)` and Academy Watch then play the prefix,
+verify the final `state_digest`, and report any divergence with both builds.
+When the catalogs differ, the walker sets `cards_differ` and `build_differs`,
+and Academy Watch records `build_differs`.
 
 Unrecorded operations such as `scenario_*`, hidden-world materialization,
 structured submissions, and external `random_action_index()` calls still
