@@ -149,7 +149,7 @@ fn finale_of_revelation() -> CardDefinition {
                             vec![],
                         ),
                         Effect::indefinitely(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::MaxHandSize(MaxHandSize::Unlimited),
                         ),
                     ],

@@ -1,5 +1,5 @@
 use managym::{
-    agent::action::ActionType,
+    agent::action::{ActionSpaceKind, ActionType},
     flow::{
         event::{DamageTarget, GameEvent},
         turn::StepKind,
@@ -364,9 +364,29 @@ fn cr_614_5_each_doubler_applies_once_to_two_damage() {
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_until(
+        |s| {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            s.current_step() == StepKind::EndOfCombat
+        },
+        "expected combat to finish without a replacement choice".into(),
+    );
     assert_eq!(committed_damage(&s.drain_events(), PlayerId(1)), Some(8));
     s.assert_life(1, 12);
+}
+
+#[test]
+fn cr_615_equal_preventions_apply_without_an_order_choice() {
+    use crate::support::play::{cast, resolve_top};
+
+    let mut s = response_priority_setup(&["Daunting Defender", "Lightning Bolt"]);
+    let target = s.force_permanent_on_battlefield(1, "Daunting Defender");
+    s.force_permanent_on_battlefield(1, "Daunting Defender");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(permanent(&s, target).damage, 1);
 }
 
 #[test]
