@@ -561,10 +561,8 @@ the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
 Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
 
-`judge_qa_census.py check` reads `managym/tests/fixtures/judge_qa_index.json`
-offline and is enforced by CI's Python Unit Tests job
-(`tests/infra/test_judge_qa_census.py`) on card, ledger, and index changes;
-add any newly qualified rows and witnesses in the same PR.
+Resolve missing or stale judge Q&A rows reported by `judge_qa_census.py check`
+in the card PR.
 [Judge rules Q&A ledger](../managym/README.md#judge-rules-qa-ledger)
 
 When Python edit surfaces also changed, run:

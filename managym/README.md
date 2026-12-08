@@ -885,11 +885,13 @@ the Bear Cub witness tests damage assignment under CR 510.1c, and its
 `superseded` note records when Foundations removed blocker ordering.
 [Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
 
-From the repository root, run the offline Rust guard on `judge_qa.jsonl` and
-the census check on the committed `judge_qa_index.json`; neither needs network
-access or a local cache. Use `mine` to print qualifying candidates as JSON
-lines, and `check` to report missing rows, stale rows, and newly catalogued
-`needs` slugs.
+For `judge_qa.jsonl` edits, `scripts/verify_plan.py` runs the Rust guard and
+offline census without building the native extension. Local card-source checks
+are Rust-only. Before publishing a card batch, run `check` to see which rows
+are missing or stale. Use `mine` to print qualifying candidates as JSON lines.
+CI's Python Unit Tests run `check` on catalog, ledger, index, and census script
+changes. Update newly qualified questions and catalogued `needs` slugs in the
+same PR, with witnesses for `tested` rows.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -908,17 +910,6 @@ superseded: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
 stale ledger rows: 0
 ```
-
-CI enforces `judge_qa_census.py check` offline in Python Unit Tests via
-`tests/infra/test_judge_qa_census.py` on card, `judge_qa.jsonl`,
-`judge_qa_index.json`, and census script changes. Adding a card that brings a
-question into scope or catalogs a `needs` slug fails Python Unit Tests with
-the exact missing or stale rows until the same PR updates `judge_qa.jsonl`
-(and adds witnesses for `tested` rows). Locally, `scripts/verify_plan.py`
-runs both `judge_qa_ledger_is_valid` and `tests/infra/test_judge_qa_census.py`
-for `judge_qa.jsonl` edits without building the native extension; card-source
-edits stay Rust-only locally, so run `judge_qa_census.py check` before
-publishing a card batch.
 
 If `judge_qa_index.json` is missing or disagrees with the pinned archive counts
 or Comprehensive Rules effective date, `mine` and `check` exit 1 and prompt you
