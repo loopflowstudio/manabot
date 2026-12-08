@@ -11,8 +11,8 @@ use crate::support::{
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        enter_and_settle, enter_until_target, fork_choosing, move_and_settle, pass_until, settle,
-        spend_colorless, tap_for_mana, target_opponent,
+        enter_and_settle, enter_until_target, fork_choosing, move_and_settle, pass_until,
+        select_card, settle, spend_colorless, tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -4938,6 +4938,36 @@ fn paramecia_coloniex_mills_three_on_entering() {
     enter_and_settle(&mut s, "Paramecia Coloniex");
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
     assert!(s.zone_size(0, ZoneType::Library) <= library - 3);
+}
+
+#[test]
+fn everything_pizza_discards_from_the_opponent_even_when_it_targets_you() {
+    let mut s = five_color_setup(&["Everything Pizza", "Gray Ogre"]);
+    let pizza = s.force_permanent_on_battlefield(0, "Everything Pizza");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let discard = force_new_card_in_hand(&mut s, 1, "Swamp");
+    let keep = force_new_card_in_hand(&mut s, 1, "Island");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.life(0);
+    let opponent_life = s.life(1);
+
+    s.set_player_mana_pool(0, "2WUBRG");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    activate(&mut s, pizza, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.life(0), life + 3);
+    select_card(&mut s, discard);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, keep), Some(ZoneType::Hand));
+    assert_eq!(s.life(1), opponent_life - 3);
+    assert_eq!(counters(&s, ogre), 3);
 }
 
 /// Broadcast Takeover steals every artifact the opponents control, untaps

@@ -13,7 +13,7 @@ use crate::{
         cast_permission::{FaceDownViewer, PlayGrant},
         decision::{
             CastOffer, Decision, EffectFrame, FrameCompletion, Leftover, OfferedCards,
-            ResolutionTarget, SelectionDomain, SelectionOrigin, TargetIteration,
+            ResolutionTarget, SelectionDomain, SelectionOrigin, SelectionWalk, TargetIteration,
         },
         event::GameEvent,
         game::Game,
@@ -803,6 +803,19 @@ impl ValueEnv for GameValueEnv<'_> {
             _ => return None,
         })
     }
+}
+
+fn select_union<T: PartialEq>(
+    members: &[ObjectSelector],
+    select: impl FnMut(&ObjectSelector) -> Vec<T>,
+) -> Vec<T> {
+    let mut selected = Vec::new();
+    for value in members.iter().flat_map(select) {
+        if !selected.contains(&value) {
+            selected.push(value);
+        }
+    }
+    selected
 }
 
 impl Game {
@@ -1975,7 +1988,9 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
-            PlayerSelector::SourceOwner => self.object_owner(frame?.source()?),
+            PlayerSelector::SourceOwner => {
+                frame?.source().and_then(|source| self.object_owner(source))
+            }
             PlayerSelector::TargetOwner => {
                 frame?.primary_target().and_then(|target| match target {
                     Target::Permanent(id) => self.with_permanent_or_lki(
@@ -2151,17 +2166,17 @@ impl Game {
     /// The players and battlefield permanents a selector names, fixed now
     /// (CR 611.2c), including player targets in the active clause.
     fn resolve_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
-        let players = match what {
-            ObjectSelector::Players(who) => Some(who),
-            ObjectSelector::You => Some(&PlayerSelector::You),
-            ObjectSelector::TriggeringPlayer => Some(&PlayerSelector::TriggeringPlayer),
-            _ => None,
-        };
-        if let Some(who) = players {
-            return self
-                .selected_players(who, frame)
-                .map(Affected::Player)
-                .collect();
+        match what {
+            ObjectSelector::Players(who) => {
+                return self
+                    .selected_players(who, frame)
+                    .map(Affected::Player)
+                    .collect();
+            }
+            ObjectSelector::Union(members) => {
+                return select_union(members, |member| self.resolve_affected(member, frame));
+            }
+            _ => {}
         }
         // "When you next cast a creature spell ... it gains haste": the
         // triggering spell, while it is still on the stack.
@@ -2242,6 +2257,9 @@ impl Game {
                 } else {
                     self.resolve_affected(affected, frame)
                 };
+                if affected.is_empty() {
+                    return None;
+                }
                 let modification = modification.resolve(|value| self.effect_value(value, frame));
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
@@ -3211,16 +3229,43 @@ impl Game {
             }
             Effect::Discard { what, count } => {
                 frame.this_way.clear();
-                let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
+                let count = self.effect_value(count, frame);
+                if count <= 0 {
                     return None;
-                };
-                let count = self.effect_value(count, frame).max(0) as usize;
-                let remaining = count.min(self.state.zone_cards(ZoneType::Hand, player).count());
-                (remaining > 0).then_some(Decision::Discard {
-                    player,
-                    remaining,
-                    selected: Vec::new(),
-                })
+                }
+                let affected = self.resolve_affected(what, frame);
+                let mut waiting = [self.active_player(), self.non_active_player()]
+                    .into_iter()
+                    .filter(|&player| {
+                        affected.contains(&Affected::Player(player)) && self.hand_size(player) > 0
+                    });
+                let player = waiting.next()?;
+                match waiting.next() {
+                    None => Some(Decision::Discard {
+                        player,
+                        remaining: (count as usize)
+                            .min(self.state.zone_cards(ZoneType::Hand, player).count()),
+                        selected: Vec::new(),
+                    }),
+                    Some(other) => self.walk_selection(
+                        SelectionWalk {
+                            from: ObjectSelector::Zone(ZoneType::Hand),
+                            own: true,
+                            min: count.into(),
+                            max: Some(count.into()),
+                            max_total_power: None,
+                            waiting: vec![player, other],
+                            chosen: Vec::new(),
+                            unchosen: Vec::new(),
+                            discard_in_place: true,
+                        },
+                        vec![Effect::Discard {
+                            what: ObjectSelector::Selected,
+                            count: 1.into(),
+                        }],
+                        frame,
+                    ),
+                }
             }
             Effect::CopyTriggeringObject => {
                 let departed = self.frame_departed_spell(frame).cloned();
@@ -3921,9 +3966,11 @@ impl Game {
                     } else {
                         let recipients =
                             recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
-                        let amount = eval_amount(None, affected_object);
-                        for &affected in recipients.iter() {
-                            events.push(damage(source, affected, amount));
+                        if !recipients.is_empty() {
+                            let amount = eval_amount(None, affected_object);
+                            for &affected in recipients.iter() {
+                                events.push(damage(source, affected, amount));
+                            }
                         }
                     }
                 };
@@ -3935,7 +3982,9 @@ impl Game {
                         }
                     }
                 }
-                frame.batch = Some(self.event_batch(binding, events));
+                if !events.is_empty() {
+                    frame.batch = Some(self.event_batch(binding, events));
+                }
                 None
             }
             Effect::AddMana {
@@ -4676,7 +4725,7 @@ impl Game {
                     }
                 };
                 self.walk_selection(
-                    super::decision::SelectionWalk {
+                    SelectionWalk {
                         from: from.clone(),
                         own: *own,
                         min: bound(min),
@@ -4685,6 +4734,7 @@ impl Game {
                         waiting,
                         chosen: Vec::new(),
                         unchosen: Vec::new(),
+                        discard_in_place: false,
                     },
                     effects.clone(),
                     frame,
@@ -5408,7 +5458,6 @@ impl Game {
                     .collect(),
                 _ => Vec::new(),
             },
-            ObjectSelector::TriggeringPlayer => Vec::new(),
             ObjectSelector::OutsideGame => self.outside_game_candidates(
                 frame.controller,
                 &CardPredicate::default(),
@@ -5535,13 +5584,7 @@ impl Game {
                     .unwrap_or_default()
             }
             ObjectSelector::Union(members) => {
-                let mut objects = Vec::new();
-                for object in members.iter().flat_map(|member| self.select(member, frame)) {
-                    if !objects.contains(&object) {
-                        objects.push(object);
-                    }
-                }
-                objects
+                select_union(members, |member| self.select(member, frame))
             }
             ObjectSelector::Zone(_)
             | ObjectSelector::TargetPlayersZone { .. }
@@ -5554,8 +5597,7 @@ impl Game {
                     .filter_map(|card| self.state.live(self.state.object_of(card)))
                     .collect()
             }
-            ObjectSelector::You
-            | ObjectSelector::Players(_)
+            ObjectSelector::Players(_)
             | ObjectSelector::NextSpellYouCast
             | ObjectSelector::Affected => Vec::new(),
             ObjectSelector::Chosen { .. } => {

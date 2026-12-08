@@ -1047,7 +1047,7 @@ fn beorn_reluctant_host() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Adventure".into()],
         text_box: "You may play an additional land this turn. (Then exile this card. You may cast the creature later from exile.)".into(),
-        spell_effects: vec![Effect::until_end_of_turn(ObjectSelector::You, Modification::AdditionalLandPlay)],
+        spell_effects: vec![Effect::until_end_of_turn(ObjectSelector::you(), Modification::AdditionalLandPlay)],
         ..Default::default()
     };
     CardDefinition {
@@ -1239,13 +1239,10 @@ fn bilbos_gambit() -> CardDefinition {
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::spell())),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::ApplyContinuous {
-                            affected: ObjectSelector::You,
-                            modification: Modification::CantCast(Box::default()),
-                            duration: EffectDuration::EndOfTurn,
-                        }],
+                    then: vec![Effect::ApplyContinuous {
+                        affected: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                        modification: Modification::CantCast(Box::default()),
+                        duration: EffectDuration::EndOfTurn,
                     }],
                     otherwise: Vec::new(),
                 },
@@ -2575,9 +2572,9 @@ fn stony_voiced_goblins() -> CardDefinition {
         &["Goblin", "Bard"],
         (1, 1),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             }])],
             text_box: "When this creature enters, each opponent discards a card.".into(),
             ..Default::default()
@@ -5601,7 +5598,7 @@ fn uncover_the_moon_letters() -> CardDefinition {
                             .property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     ),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ],
