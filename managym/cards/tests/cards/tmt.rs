@@ -4174,3 +4174,87 @@ fn leonardo_sewer_samurai_permission_keeps_costs_and_timing() {
         "sorcery timing on an opponent's turn"
     );
 }
+
+/// Punk Frogs' ward {3}: an opponent's spell aimed at it is countered unless
+/// that player pays {3}.
+#[test]
+fn punk_frogs_ward_counters_a_spell_unless_three_is_paid() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::state::game_object::PlayerId;
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Punk Frogs", "Lightning Strike"]);
+        let frogs = s.force_permanent_on_battlefield(0, "Punk Frogs");
+        force_lands(&mut s, 1, "Mountain", 6);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("Punk Frogs");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay {
+            managym::agent::action::ActionType::PayCost
+        } else {
+            managym::agent::action::ActionType::DeclineChoice
+        }));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(permanent(&s, frogs).damage, if pay { 3 } else { 0 });
+    }
+}
+
+/// Frog Butler, Purple Dragon Punks and Transdimensional Bovine tap for mana
+/// with no stack use: one any-color, one restricted red, two of one color.
+#[test]
+fn frog_butler_purple_dragon_punks_and_bovine_mana_abilities_add_at_once() {
+    for (name, mana) in [
+        ("Frog Butler", 1),
+        ("Purple Dragon Punks", 1),
+        ("Transdimensional Bovine", 2),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let source = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(&mut s, source);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let before = s.game().state.players[0].mana_pool.total();
+        // Frog Butler's reach ability is offered first; take its mana ability.
+        activate(&mut s, source, 0);
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        assert!(s.game().state.stack_objects.is_empty(), "{name}");
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            before + mana,
+            "{name}"
+        );
+    }
+}
+
+/// Omni-Cheese Pizza draws on entering and its Food ability sacrifices it for
+/// one mana of any color, paying {1} first.
+#[test]
+fn omni_cheese_pizza_draws_then_sacrifices_for_mana() {
+    let mut s = five_color_setup(&["Omni-Cheese Pizza"]);
+    let hand_before = crate::support::inspect::hand(&s, 0).len();
+    enter_and_settle(&mut s, "Omni-Cheese Pizza");
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 1);
+    let pizza = s.battlefield_permanents_named(0, "Omni-Cheese Pizza")[0];
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let pool = s.game().state.players[0].mana_pool.total();
+    activate(&mut s, pizza, 0);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Omni-Cheese Pizza")
+        .is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), pool);
+}
