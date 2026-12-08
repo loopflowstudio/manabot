@@ -132,6 +132,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         subway_train(),
         spider_manifestation(),
         sun_spider_nimble_webber(),
+        cheering_crowd(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5549,6 +5550,49 @@ fn sun_spider_nimble_webber() -> CardDefinition {
                 keywords: Keywords::of(&[Keyword::Flying]),
             })],
             text_box: "During your turn, Sun-Spider has flying.\nWhen Sun-Spider enters, search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cheering_crowd() -> CardDefinition {
+    named_creature(
+        "spm.cheering_crowd",
+        "5fbce72f-e9a1-4d9f-b9b3-24dbafeef841",
+        "Cheering Crowd",
+        "{1}{R/G}",
+        false,
+        &["Human", "Citizen"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::AnyPlayer),
+                intervening_if: None,
+                program: vec![Effect::ForPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{0}")),
+                        if_paid: vec![
+                            Effect::put_counters(
+                                ObjectSelector::This,
+                                CounterKind::PlusOnePlusOne,
+                                1,
+                            ),
+                            Effect::AddMana {
+                                mana: Mana::parse("C"),
+                                amount: ObjectSelector::This.property(
+                                    ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    Aggregate::Sum,
+                                ),
+                                until_end_of_combat: false,
+                            },
+                        ],
+                        if_declined: Vec::new(),
+                    }],
+                }]
+                .into(),
+            }],
+            text_box: "At the beginning of each player's first main phase, that player may put a +1/+1 counter on this creature. If they do, they add {C} for each counter on it.".into(),
             ..Default::default()
         },
     )

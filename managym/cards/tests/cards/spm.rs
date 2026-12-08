@@ -6445,7 +6445,9 @@ fn bagel_and_schmear_nosh_gains_life_and_draws() {
     settle(&mut s);
     assert_eq!(s.life(0), life + 3);
     assert_eq!(hand(&s, 0).len(), cards + 1);
-    assert!(s.battlefield_permanents_named(0, "Bagel and Schmear").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Bagel and Schmear")
+        .is_empty());
 }
 
 /// Wall Crawl gives Spiders +1/+1 (and not other creatures); Sun-Spider has
@@ -6456,7 +6458,10 @@ fn wall_crawl_pumps_only_spiders_and_sun_spider_flies_on_its_turn() {
     let mut s = five_color_setup(&["Wall Crawl", "Spider Manifestation", "Gwen Stacy"]);
     let spider = s.force_permanent_on_battlefield(0, "Spider Manifestation");
     let other = s.force_permanent_on_battlefield(0, "Gwen Stacy");
-    let (sp, op) = (s.game().characteristics(spider).power, s.game().characteristics(other).power);
+    let (sp, op) = (
+        s.game().characteristics(spider).power,
+        s.game().characteristics(other).power,
+    );
     s.force_permanent_on_battlefield(0, "Wall Crawl");
     assert_eq!(s.game().characteristics(spider).power, sp + 1);
     assert_eq!(s.game().characteristics(other).power, op);
@@ -6469,4 +6474,25 @@ fn sun_spider_has_flying_during_its_controllers_turn() {
     let mut s = five_color_setup(&["Sun-Spider, Nimble Webber"]);
     let id = s.force_permanent_on_battlefield(0, "Sun-Spider, Nimble Webber");
     assert!(s.game().characteristics(id).keywords.has(Keyword::Flying));
+}
+
+/// Cheering Crowd's trigger asks the player whose first main phase it is,
+/// whichever side controls the Crowd, and that player adds {C} per counter.
+#[test]
+fn cheering_crowd_asks_the_active_player_and_pays_that_player() {
+    use crate::support::{game::five_color_setup, inspect::counters_of, play::resolve_everything};
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Cheering Crowd"]);
+    let crowd = s.force_permanent_on_battlefield(0, "Cheering Crowd");
+    s.set_player_mana_pool(1, "");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    s.step_action(0);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, crowd, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
