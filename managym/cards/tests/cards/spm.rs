@@ -3276,6 +3276,26 @@ fn chameleon_enters_as_a_named_copy_of_your_creature() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
 }
 
+/// Copying a legendary creature keeps its supertype; Chameleon's own name
+/// keeps the legend rule from removing either permanent.
+#[test]
+fn chameleon_copying_a_legendary_creature_stays_legendary_beside_the_original() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s =
+        five_color_unfunded_setup(&["Chameleon, Master of Disguise", "Lizard, Connors's Curse"]);
+    let lizard = s.force_permanent_on_battlefield(0, "Lizard, Connors's Curse");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Chameleon, Master of Disguise");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(lizard)));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Chameleon, Master of Disguise");
+    assert_eq!(copies.len(), 1);
+    assert!(s.game().characteristics(copies[0]).is_legendary);
+    assert_eq!(s.battlefield_permanents_named(0, "Lizard, Connors's Curse").len(), 1);
+}
+
 /// Mayhem {2}{U}: Chameleon discarded this turn casts from the graveyard.
 #[test]
 fn chameleon_mayhem_casts_after_discard() {
