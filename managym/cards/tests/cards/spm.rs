@@ -2677,3 +2677,74 @@ fn robotics_mastery_creates_two_flying_robots() {
         .count();
     assert_eq!(robots, 2);
 }
+
+/// Thwip! gains 2 life only when its target is a Spider as it resolves.
+#[test]
+fn thwip_gains_life_only_for_a_spider() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Thwip!", "Gray Ogre", "Spider-Man Noir"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let noir = s.force_permanent_on_battlefield(0, "Spider-Man Noir");
+    for (target, life) in [(ogre, 20), (noir, 22)] {
+        s.set_player_mana_pool(0, "W");
+        cast(&mut s, "Thwip!");
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(0, life);
+    }
+}
+
+/// Spectacular Tactics' destroy mode is offered only power 4 or greater.
+#[test]
+fn spectacular_tactics_destroy_mode_needs_power_four() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets_with_aliases as offered_targets,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Spectacular Tactics", "Gray Ogre", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "WW");
+    cast(&mut s, "Spectacular Tactics");
+    crate::support::play::choose_mode(&mut s, 1);
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(wurm)]);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[wurm].is_none());
+}
+
+/// Selfless Police Captain moves only its +1/+1 counters, read from its last
+/// known state, onto the chosen creature.
+#[test]
+fn selfless_police_captain_moves_only_plus_one_counters() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent,
+        play::{cast, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Selfless Police Captain", "Gray Ogre", "Lightning Bolt"]);
+    let captain = s.force_permanent_on_battlefield(0, "Selfless Police Captain");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, captain, CounterKind::PlusOnePlusOne, 2);
+    set_counters(&mut s, captain, CounterKind::Stun, 1);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(captain)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // The lone legal target is chosen automatically.
+    resolve_top(&mut s);
+    settle(&mut s);
+    let ogre = permanent(&s, ogre);
+    assert_eq!(ogre.counter_count(CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(ogre.counter_count(CounterKind::Stun), 0);
+}
