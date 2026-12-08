@@ -2073,31 +2073,8 @@ bridge omits the rest of a resolving effect. Executable rebuilt stack abilities
 remain eligible for search. The native control reports search telemetry
 separately for live and rebuilt play.
 
-An illustrative search receipt, not a benchmark result:
-
-```json
-{
-  "seat": "checkpoint",
-  "decklists": "open",
-  "precision": "bf16",
-  "game_seconds": 600,
-  "search_arm": {
-    "algorithm": "flat_mirror",
-    "budget": null,
-    "params": {"worlds": 32, "turns": 1, "depth": 48, "beta": 0.05, "gate": "no_mana_payment", "threads": 1}
-  },
-  "search": {
-    "decisions": 118,
-    "searched": 34,
-    "skipped": 84,
-    "skipped_reasons": {"floor-skip": 71, "gate-skip": 9, "opaque-stack": 3, "truncated-continuation": 1},
-    "commands": 31820,
-    "root_branches": 3264,
-    "truncated_decisions": 12,
-    "latency_seconds": {"mean": 0.31, "median": 0.28, "p95": 0.54}
-  }
-}
-```
+The [Forge benchmark report](../experiments/reports/forge_champion_search_eval.md)
+gives measured search counts, skip reasons and throughput for both sets.
 
 ## Open direction
 

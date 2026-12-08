@@ -46,11 +46,15 @@ SUITE_SETS = {
 BASELINES = ("heuristic", "raw-closed", "raw-open")
 
 
+Arm = Literal["heuristic", "raw-closed", "raw-open", "search"]
+Suite = Literal["fdn-trophies", "tla-trophies", "random-pools"]
+
+
 class ForgeScore(BaseModel):
     control: bool
-    arms: tuple[Literal["heuristic", "raw-closed", "raw-open", "search"], ...]
+    arms: tuple[Arm, ...]
     pairs: PositiveInt = 50
-    deck_suite: Literal["fdn-trophies", "tla-trophies", "random-pools"] = "fdn-trophies"
+    deck_suite: Suite = "fdn-trophies"
 
 
 def play(config: ForgeScore) -> None:
@@ -130,8 +134,18 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
         "uv run --no-sync python -m manabot.eval.forge.setup\n"
         '} 9>"$HOME/.manabot-forge-setup.lock"\n'
     )
-    return [
-        TrainingJob(
+
+    def job(
+        name: str,
+        suite: Suite,
+        arms: tuple[Arm, ...],
+        *,
+        control: bool = False,
+        pairs: int = 50,
+        hours: float = 2.0,
+        usd: str = "2.00",
+    ) -> TrainingJob[ForgeScore]:
+        return TrainingJob(
             name=name,
             train=play,
             config=ForgeScore(
@@ -152,44 +166,44 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
             max_usd=Decimal(usd),
             max_attempts=1,
         )
-        for name, suite, pairs, control, arms, hours, usd in (
-            *(
-                (
-                    f"{set_name}-clean-{policy}-{opponent}",
-                    f"{set_name}-trophies",
-                    50,
-                    opponent == "control",
-                    arms,
-                    hours,
-                    usd,
-                )
-                for set_name in ("fdn", "tla")
-                for policy, opponent, arms, hours, usd in (
-                    ("raw", "forge", BASELINES, 2.0, "2.00"),
-                    ("raw", "control", BASELINES, 2.0, "2.00"),
-                    ("search", "forge", ("search",), 2.0, "2.00"),
-                    ("search", "control", ("search",), 3.5, "3.00"),
-                )
-            ),
-            (
-                "random-clean-forge",
-                "random-pools",
-                30,
-                False,
-                (*BASELINES, "search"),
-                2.5,
-                "2.50",
-            ),
-            (
-                "random-clean-control",
-                "random-pools",
-                30,
-                True,
-                ("raw-open", "search"),
-                3.0,
-                "2.75",
-            ),
+
+    jobs = []
+    for set_name, suite in (("fdn", "fdn-trophies"), ("tla", "tla-trophies")):
+        prefix = f"{set_name}-clean"
+        jobs.extend(
+            [
+                job(f"{prefix}-raw-forge", suite, BASELINES),
+                job(f"{prefix}-raw-control", suite, BASELINES, control=True),
+                job(f"{prefix}-search-forge", suite, ("search",)),
+                job(
+                    f"{prefix}-search-control",
+                    suite,
+                    ("search",),
+                    control=True,
+                    hours=3.5,
+                    usd="3.00",
+                ),
+            ]
         )
+    return [
+        *jobs,
+        job(
+            "random-clean-forge",
+            "random-pools",
+            (*BASELINES, "search"),
+            pairs=30,
+            hours=2.5,
+            usd="2.50",
+        ),
+        job(
+            "random-clean-control",
+            "random-pools",
+            ("raw-open", "search"),
+            control=True,
+            pairs=30,
+            hours=3.0,
+            usd="2.75",
+        ),
     ]
 
 

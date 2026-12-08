@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 from collections.abc import Sequence
 from contextlib import ExitStack
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 import json
 from math import isfinite
 from pathlib import Path
@@ -33,9 +33,8 @@ from manabot.eval.forge.protocol import (
 from manabot.eval.forge.seats import (
     SEARCH_SECONDS,
     EvaluationSeat,
-    TimedChoice,
+    SearchMetrics,
     checkpoint_seat,
-    summarize_search,
 )
 from manabot.eval.forge.translate import (
     Agreement,
@@ -58,7 +57,6 @@ class Leg:
     seat: SeatId
     result: Result
     metrics: DecisionMetrics
-    search: list[TimedChoice] = field(default_factory=list)
 
     @property
     def score(self) -> float | None:
@@ -182,6 +180,7 @@ def play_forge(
 ) -> dict:
     started = perf_counter()
     legs: list[Leg] = []
+    search = SearchMetrics() if policy.search is not None else None
     with ExitStack() as worker:
         play = worker.enter_context(forge_worker(log_path))
         for pair in pairs:
@@ -189,8 +188,7 @@ def play_forge(
                 seed = request.seed
                 setup = policy.setup(request, control=False)
                 metrics = DecisionMetrics()
-                search: list[TimedChoice] = []
-                choose_native = policy.open_game(rows=search)
+                choose_native = policy.open_game(metrics=search)
                 rng = random.Random(seed % 2**64)
                 samples = random.Random(f"policy:{seed}")
                 game_deadline = perf_counter() + request.game_timeout_seconds
@@ -213,16 +211,14 @@ def play_forge(
                     )
 
                 result = play(request, respond)
-                legs.append(
-                    Leg(pair.deck_id, seed, request.seat, result, metrics, search)
-                )
+                legs.append(Leg(pair.deck_id, seed, request.seat, result, metrics))
                 if result.outcome == "timeout_draw" and len(legs) < 2 * len(pairs):
                     worker.close()
                     timeout_log = log_path.with_name(f"{log_path.name}.{len(legs)}")
                     play = worker.enter_context(forge_worker(timeout_log))
     report = summarize(legs, perf_counter() - started)
-    if policy.search is not None:
-        report["search"] = summarize_search([row for leg in legs for row in leg.search])
+    if search is not None:
+        report["search"] = search.receipt()
     return report
 
 

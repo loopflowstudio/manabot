@@ -93,7 +93,9 @@ offers. Another 63 followed position rejection and 58 followed unmatched
 pending triggers. For TLA search, the same categories accounted for
 216, 162, 63 and 50 of 568 fallbacks, respectively.
 
-Search ran at 3,050 of 10,863 recorded decision steps against Forge on FDN.
+On a floor skip, the search arm plays the highest-prior action. Raw open
+samples from the prior, so the measured lift includes that choice as well as
+the rollouts. Search ran at 3,050 of 10,863 recorded decisions on FDN.
 The prior floor accounted for 7,019 skips, the mana-payment gate for 581,
 opaque stacks for 45, and truncated continuations for 168. The two
 reconstruction-loss reasons account for about 2% of decision steps. Search
@@ -146,10 +148,10 @@ intervals. The native-v4 controls were run for raw open and search.
 | Pooled | u1868 end-of-turn, open | 63.3% [50.7, 74.4] | 70.0% [57.5, 80.1] | 61.7% [49.0, 72.9] |
 
 The search lifts below use matching openings in both seats and paired
-95% intervals. The recovered Forge search run includes the anonymous-object
-observation fix, so its lift includes any effect of that change. Against
-Forge, search improved the point estimate in each set, with wider intervals
-on 15 pairs per set.
+95% intervals. Raw open completed all 60 Forge games before the fix for
+anonymous objects in library observations. The fix let search finish the
+rollout that had overflowed the packed encoder. Each set contributes 15
+pairs to the pooled estimate.
 
 | Set | Forge AI | Native-v4 live | Native-v4 rebuilt |
 | --- | ---: | ---: | ---: |

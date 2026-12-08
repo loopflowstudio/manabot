@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import inf
 from pathlib import Path
 from time import perf_counter
@@ -44,7 +43,6 @@ if TYPE_CHECKING:
     from manabot.eval.search_benchmark import SearchArm
 
 SEARCH_SECONDS = 25.0
-type TimedChoice = tuple[SearchChoice, float]
 
 
 class NativeChoice(Protocol):
@@ -60,30 +58,49 @@ class NativeChoice(Protocol):
     ) -> int: ...
 
 
-def summarize_search(rows: Sequence[TimedChoice]) -> dict:
-    skipped = Counter(
-        dict.fromkeys(
-            ("floor-skip", "gate-skip", "opaque-stack", "truncated-continuation"), 0
+@dataclass
+class SearchMetrics:
+    latency: list[float] = field(default_factory=list)
+    skipped_reasons: Counter[str] = field(default_factory=Counter)
+    commands: int = 0
+    root_branches: int = 0
+    truncated_decisions: int = 0
+
+    def record(self, choice: SearchChoice, seconds: float) -> None:
+        self.latency.append(seconds)
+        if choice.skipped:
+            self.skipped_reasons[choice.reason] += 1
+        else:
+            self.commands += choice.commands
+            self.root_branches += choice.root_branches
+            self.truncated_decisions += choice.truncated_decisions
+
+    def receipt(self) -> dict:
+        latency = self.latency
+        median, p95 = (
+            np.percentile(latency, [50, 95]).tolist() if latency else (None, None)
         )
-    )
-    skipped.update(choice.reason for choice, _ in rows if choice.skipped)
-    work = [choice for choice, _ in rows if not choice.skipped]
-    latency = [seconds for _, seconds in rows]
-    median, p95 = np.percentile(latency, [50, 95]).tolist() if latency else (None, None)
-    return {
-        "decisions": len(rows),
-        "searched": len(work),
-        "skipped": sum(skipped.values()),
-        "skipped_reasons": dict(skipped),
-        "commands": sum(choice.commands for choice in work),
-        "root_branches": sum(choice.root_branches for choice in work),
-        "truncated_decisions": sum(choice.truncated_decisions for choice in work),
-        "latency_seconds": {
-            "mean": sum(latency) / len(latency) if latency else None,
-            "median": median,
-            "p95": p95,
-        },
-    }
+        skipped = self.skipped_reasons.total()
+        return {
+            "decisions": len(latency),
+            "searched": len(latency) - skipped,
+            "skipped": skipped,
+            "skipped_reasons": {
+                "floor-skip": 0,
+                "gate-skip": 0,
+                "opaque-stack": 0,
+                "truncated-continuation": 0,
+                **self.skipped_reasons,
+            },
+            "commands": self.commands,
+            "root_branches": self.root_branches,
+            "truncated_decisions": self.truncated_decisions,
+            "latency_seconds": {
+                "mean": sum(latency) / len(latency) if latency else None,
+                "median": median,
+                "p95": p95,
+            },
+        }
 
 
 def heuristic_seat() -> Choose:
@@ -104,11 +121,11 @@ class EvaluationSeat:
     device: EvalTarget | None = None
     search: SearchArm | None = None
 
-    def open_game(self, *, rows: list[TimedChoice] | None = None) -> NativeChoice:
+    def open_game(self, *, metrics: SearchMetrics | None = None) -> NativeChoice:
         sampler = self.sampler
         if self.search is not None:
             assert sampler is not None
-            return _search_choice(sampler, self.search, rows=rows)
+            return _search_choice(sampler, self.search, metrics=metrics)
         heuristic = heuristic_seat() if sampler is None else None
 
         def choose(
@@ -235,7 +252,7 @@ def _search_choice(
     sampler: Sampler,
     arm: SearchArm,
     *,
-    rows: list[TimedChoice] | None,
+    metrics: SearchMetrics | None,
 ) -> NativeChoice:
     # Keep Etude scheduling and training imports off raw play and CLI help.
     from manabot.eval.search_benchmark import (
@@ -262,8 +279,8 @@ def _search_choice(
     ) -> int:
         started = perf_counter()
         choice = at_root(env, obs, seed, min(deadline, started + SEARCH_SECONDS), loss)
-        if rows is not None:
-            rows.append((choice, perf_counter() - started))
+        if metrics is not None:
+            metrics.record(choice, perf_counter() - started)
         return choice.action
 
     def at_root(

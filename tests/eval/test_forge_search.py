@@ -13,7 +13,7 @@ from manabot.eval.agents import Sampler
 from manabot.eval.forge.decks import smoke_fdn_deck
 from manabot.eval.forge.protocol import Decision, GameRequest
 from manabot.eval.forge.run import main
-from manabot.eval.forge.seats import EvaluationSeat
+from manabot.eval.forge.seats import EvaluationSeat, SearchMetrics
 from manabot.eval.forge.translate import DecisionMetrics, translate
 from manabot.verify.text_observation import priority_root, reset_to_first_main
 from managym import ActionEnum as A, Env, GameSetup, PlayerConfig, StackObjectKindEnum
@@ -66,11 +66,11 @@ def test_rebuilt_forge_opening_runs_physical_world_rollouts(search_seat):
     env, _, loss = _build_external_position(prompt.model_dump_json(), setup, seed=42)
     obs = env.decision_observation()
     before = env.state_digest()
-    rows = []
-    slot = search_seat.open_game(rows=rows)(env, obs, 7, loss=loss)
-    [(choice, elapsed)] = rows
-    assert choice.reason == "search"
-    assert choice.commands > 0 and elapsed > 0
+    metrics = SearchMetrics()
+    slot = search_seat.open_game(metrics=metrics)(env, obs, 7, loss=loss)
+    receipt = metrics.receipt()
+    assert receipt["searched"] == 1
+    assert receipt["commands"] > 0 and receipt["latency_seconds"]["mean"] > 0
     assert 0 <= slot < len(obs.action_space.actions)
     assert env.state_digest() == before
 
@@ -88,13 +88,13 @@ def test_live_and_rebuilt_executable_triggers_are_searched(search_seat):
         s.kind == StackObjectKindEnum.TRIGGERED_ABILITY for s in obs.stack_objects
     )
     assert len(obs.action_space.actions) > 1
-    rows = []
-    choose = search_seat.open_game(rows=rows)
+    metrics = SearchMetrics()
+    choose = search_seat.open_game(metrics=metrics)
     choose(live, obs, 7)
     rebuilt, _, loss = _build_external_position(live, seed=17)
     assert not loss.opaque_stack_ids and not loss.truncated
     choose(rebuilt, rebuilt.decision_observation(), 7, loss=loss)
-    assert [choice.reason for choice, _ in rows] == ["search", "search"]
+    assert metrics.receipt()["searched"] == 2
 
 
 @pytest.mark.parametrize("reason", ["opaque-stack", "truncated-continuation"])
@@ -120,8 +120,8 @@ def test_forge_passes_rebuild_loss_to_the_search_seat(search_seat, reason):
     setup = EvaluationSeat(decklists="open").setup(
         GameRequest(seed=42, seat=0, decks=(deck, deck)), control=False
     )
-    rows = []
-    choose = search_seat.open_game(rows=rows)
+    metrics = SearchMetrics()
+    choose = search_seat.open_game(metrics=metrics)
     translate(
         prompt,
         setup,
@@ -129,8 +129,7 @@ def test_forge_passes_rebuild_loss_to_the_search_seat(search_seat, reason):
         DecisionMetrics(),
         seed=42,
     )
-    assert rows
-    assert all(choice.skipped and choice.reason == reason for choice, _ in rows)
+    assert metrics.skipped_reasons[reason] == metrics.receipt()["decisions"] > 0
 
 
 def test_manual_payment_uses_the_selective_gate(search_seat):
@@ -154,9 +153,9 @@ def test_manual_payment_uses_the_selective_gate(search_seat):
         int(A.TAP_FOR_COST),
         int(A.PAY_COST),
     }
-    rows = []
-    search_seat.open_game(rows=rows)(env, obs, 7)
-    assert [choice.reason for choice, _ in rows] == ["gate-skip"]
+    metrics = SearchMetrics()
+    search_seat.open_game(metrics=metrics)(env, obs, 7)
+    assert metrics.skipped_reasons["gate-skip"] == 1
 
 
 @pytest.mark.parametrize("reason", ["search-timeout", "search-unavailable:fixture"])
@@ -170,12 +169,11 @@ def test_search_failure_samples_the_already_computed_prior(
         raise SearchError("fixture", "fixture error")
 
     monkeypatch.setattr(search_benchmark, "flat_mirror_choice", fail)
-    rows = []
-    choose = search_seat.open_game(rows=rows)
+    metrics = SearchMetrics()
+    choose = search_seat.open_game(metrics=metrics)
     deadline = 0 if reason == "search-timeout" else float("inf")
     slot = choose(env, obs, 7, deadline=deadline)
-    [(choice, _)] = rows
-    assert choice.skipped and choice.reason == reason
+    assert metrics.skipped_reasons[reason] == 1
     assert 0 <= slot < len(obs.action_space.actions)
 
 
@@ -233,6 +231,7 @@ def test_cli_seats_the_confirmed_search_arm(tmp_path, monkeypatch, budget):
         "depth": 48,
         "turns": 1,
         "gate": "no_mana_payment",
+        "rollout_mana_payment": "manual",
         "threads": 1,
         **({"worlds": 32} if budget is None else {}),
     }
