@@ -1015,14 +1015,16 @@ impl Game {
 
     /// Offer an activation (CR 602.2i, 605.3b) to the abilities watching
     /// for one. Mana abilities activate inside payments, so nothing is
-    /// recorded while no ability could trigger.
+    /// recorded while no ability could trigger, and whether the ability was an
+    /// exhaust ability is read only then.
     pub(crate) fn emit_ability_activated(
         &mut self,
         player: PlayerId,
         source_object: ObjectId,
-        exhaust: bool,
+        exhaust: impl FnOnce(&Self) -> bool,
     ) {
         if self.trigger_index().watches(EventKind::AbilityActivated) {
+            let exhaust = exhaust(self);
             self.emit_trigger_event(GameEvent::AbilityActivated {
                 player,
                 source_object,

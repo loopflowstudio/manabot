@@ -6839,8 +6839,9 @@ impl Game {
             .collect();
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
-            let exhaust = self.mana_ability_is_exhaust(permanent, Some(ability_index));
-            self.emit_ability_activated(player, object, exhaust);
+            self.emit_ability_activated(player, object, |game| {
+                game.mana_ability_is_exhaust(permanent, Some(ability_index))
+            });
         }
         let source = self.state.permanents[permanent].as_ref();
         if let Some(sink) = &mut self.ability_coverage {
@@ -6984,8 +6985,9 @@ impl Game {
             }
         }
         self.tap_permanent(permanent, true);
-        let exhaust = self.mana_ability_is_exhaust(permanent, ability_index);
-        self.emit_ability_activated(player, source, exhaust);
+        self.emit_ability_activated(player, source, |game| {
+            game.mana_ability_is_exhaust(permanent, ability_index)
+        });
         let origin = self.mana_origin(source);
         let tapped = self.tapped_for_mana(player, permanent);
         if ability_index.is_none() {

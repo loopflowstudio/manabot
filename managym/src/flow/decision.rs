@@ -2378,7 +2378,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
-                        self.emit_ability_activated(controller, activated_from, exhaust);
+                        self.emit_ability_activated(controller, activated_from, |_| exhaust);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }
