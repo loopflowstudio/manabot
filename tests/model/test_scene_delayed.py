@@ -100,8 +100,7 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             )
         readings.append(branch)
     left, right = readings
-    for a, b in zip(left["blank"], right["blank"], strict=True):
-        torch.testing.assert_close(a, b, atol=0, rtol=0)
+    torch.testing.assert_close(left["blank"], right["blank"], atol=0, rtol=0)
     for label in ("native", "intact", "body", "predicate"):
         for a, b in zip(left[label], right[label], strict=True):
             assert (a - b).abs().max() > 1e-7, label

@@ -61,6 +61,7 @@ from manabot.training.rollout.snapshots import (
     SnapshotConfig,
 )
 from manabot.training.state import policy_sources, run_record, training_setup
+from manabot.training.state.learner_checkpoint import AdmittedLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import WORLD_SETUP, Deck
 from tests.fixtures.training_records import recording
@@ -782,9 +783,9 @@ def test_retry_uses_the_first_committed_warm_start(
         settings: SelfPlay,
         *,
         seed: int,
-        checkpoint: PolicyCheckpoint | None = None,
+        fork: AdmittedLearner | None = None,
     ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
-        learner, ema = create(settings, seed=seed, checkpoint=checkpoint)
+        learner, ema = create(settings, seed=seed, fork=fork)
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
