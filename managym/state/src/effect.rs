@@ -768,7 +768,7 @@ pub struct ContinuousEffect {
     pub modification: Modification,
     pub duration: EffectDuration,
     /// The exact source object for a source-bound duration or a replacement
-    /// record on a player.
+    /// record or granted static on a player.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
