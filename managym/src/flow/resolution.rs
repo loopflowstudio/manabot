@@ -1931,6 +1931,11 @@ impl Game {
                 let seats = both().map(|seat| accepting[seat.0].then_some(seat));
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::Declining => {
+                let accepting = &frame?.accepting;
+                let seats = both().map(|seat| (!accepting[seat.0]).then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::You => Some(controller),
             PlayerSelector::EachOpponent => Some(PlayerId(1 - controller.0)),
             PlayerSelector::TriggeringPlayer => frame?.triggering_player,

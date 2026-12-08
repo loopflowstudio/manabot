@@ -1865,6 +1865,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
         PlayerSelector::TriggeringPlayer => "that player".into(),
         PlayerSelector::TriggeringPlayersOpponents => "each of that player's opponents".into(),
         PlayerSelector::Accepting => "each player who accepts".into(),
+        PlayerSelector::Declining => "each player who doesn't".into(),
         PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
         PlayerSelector::TriggeringController => "that object's controller".into(),

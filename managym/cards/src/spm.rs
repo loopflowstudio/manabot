@@ -120,6 +120,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         madame_web_clairvoyant(),
         lady_octopus_inspired_inventor(),
         hydro_man_fluid_felon(),
+        the_death_of_gwen_stacy(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -3046,6 +3047,58 @@ fn lady_octopus_inspired_inventor() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn the_death_of_gwen_stacy() -> CardDefinition {
+    CardDefinition {
+        key: "spm.the_death_of_gwen_stacy",
+        scryfall_id: "690f1f31-f8c5-4336-9ec9-72ff761e3adc",
+        printed: PrintedCharacteristics {
+            name: "The Death of Gwen Stacy".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![one_target(TargetSpec::creature(), |target| {
+                        vec![Effect::destroy(target)]
+                    })],
+                ),
+                Ability::chapter(
+                    2,
+                    vec![Effect::EachPlayerMay {
+                        effects: vec![
+                            Effect::Discard {
+                                what: ObjectSelector::Players(PlayerSelector::Accepting),
+                                count: 1.into(),
+                            },
+                            Effect::LoseLife {
+                                player: PlayerSelector::Declining,
+                                amount: 3.into(),
+                            },
+                        ],
+                    }],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(2, TargetSpec::player()),
+                        effects: vec![Effect::ForPlayer {
+                            player: PlayerSelector::TargetClause(0),
+                            effects: vec![Effect::exile(ObjectSelector::graveyard(
+                                Actor::You,
+                                CardPredicate::default(),
+                            ))],
+                        }],
+                    }],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Destroy target creature.\nII — Each player may discard a card. Each player who doesn't loses 3 life.\nIII — Exile any number of target players' graveyards.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn hydro_man_fluid_felon() -> CardDefinition {

@@ -1797,6 +1797,8 @@ pub enum PlayerSelector {
     TargetOwner,
     /// Players who accepted the enclosing each-player choice.
     Accepting,
+    /// Players who declined the enclosing each-player choice.
+    Declining,
     /// The owner of the object an instruction moves ("under its owner's
     /// control"); only [`Effect::Move`] reads it.
     Owner,
@@ -1837,6 +1839,7 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
+            | Self::Declining
             | Self::Owner
             | Self::EnchantedPlayer
             | Self::SourceOwner => None,
@@ -6386,6 +6389,7 @@ impl EffectValue {
                 | PlayerSelector::TargetController
                 | PlayerSelector::TargetOwner
                 | PlayerSelector::Accepting
+                | PlayerSelector::Declining
                 | PlayerSelector::Owner
                 | PlayerSelector::EnchantedPlayer
                 | PlayerSelector::SourceOwner => Needs::FRAME,

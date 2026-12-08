@@ -6737,3 +6737,32 @@ fn hydro_man_grows_from_blue_spells_then_becomes_an_untapped_land_at_end_step() 
     assert!(types.is_land() && !types.is_creature());
     assert!(!tapped(&s, hydro));
 }
+
+/// The Death of Gwen Stacy II: a player who discards keeps their life, a
+/// player who declines loses 3.
+#[test]
+fn the_death_of_gwen_stacy_chapter_two_punishes_only_the_player_who_declines() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, set_counters},
+        inspect::hand,
+        play::{choose, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["The Death of Gwen Stacy", "Opt"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Death of Gwen Stacy");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    let card = force_new_card_in_hand(&mut s, 0, "Opt");
+    force_new_card_in_hand(&mut s, 1, "Opt");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    if s.life(1) == 20 {
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(s.life(0), 20, "the discarding player keeps their life");
+    assert_eq!(s.life(1), 17, "the declining player loses 3");
+    assert!(!hand(&s, 0).contains(&card), "the accepting player discarded");
+}
