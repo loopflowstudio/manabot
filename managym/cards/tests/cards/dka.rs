@@ -11,6 +11,7 @@ use managym::agent::observation_layout::{permanent, player};
 use managym::agent::observation_rows::InputRows;
 use managym::cards::tokens::{name_value, TokenKind};
 use managym::flow::turn::StepKind;
+use managym::state::card::ReplacementEffect;
 use managym::state::card::{Keyword, Keywords};
 use managym::state::effect::Modification;
 use managym::state::game_object::PlayerId;
@@ -517,7 +518,13 @@ fn werewolf_ransacker_does_not_damage_if_the_artifact_avoids_the_graveyard() {
             0,
             ZoneType::Battlefield,
         ),
-        (Some(Modification::ExileIfWouldDie), 0, ZoneType::Exile),
+        (
+            Some(Modification::replacement(
+                ReplacementEffect::exile_this_instead_of_dying(),
+            )),
+            0,
+            ZoneType::Exile,
+        ),
     ] {
         let mut s = five_color_setup(&["Afflicted Deserter", "Rusted Sentinel"]);
         s.force_permanent_on_battlefield(0, "Afflicted Deserter");

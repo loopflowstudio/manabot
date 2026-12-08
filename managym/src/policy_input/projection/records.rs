@@ -1,4 +1,4 @@
-use super::{bucket, Batch, Prepared};
+use super::{bucket, schedule, Batch, Prepared};
 use crate::cards::tokens::TokenKind;
 use crate::policy_input::readings::FactReading;
 
@@ -42,6 +42,11 @@ impl Batch<'_> {
     }
 
     pub(super) fn facts(&mut self, out: &mut Prepared) -> Result<(), String> {
+        let Prepared {
+            slabs: out,
+            fact_lengths,
+            ..
+        } = out;
         let cap = self.capacity("facts");
         let rows = self.groups("facts", self.rows, cap)?;
         let schema = &self.plan.schema["facts"];
@@ -179,7 +184,7 @@ impl Batch<'_> {
                 if program {
                     if ordinal.integer(record) == 0 {
                         if length > 0 {
-                            out.fact_lengths.push(length);
+                            fact_lengths.push(length);
                             length = 0;
                         }
                     } else if length == 0 {
@@ -199,11 +204,11 @@ impl Batch<'_> {
             }
         }
         if length > 0 {
-            out.fact_lengths.push(length);
+            fact_lengths.push(length);
         }
         if !program_tokens.is_empty() {
             let n = program_tokens.len();
-            out.schedule("facts/programs/schedule", n, out.fact_lengths.len());
+            schedule(out, "facts/programs/schedule", n, fact_lengths.len());
             let rows = out.index("facts/programs/rows", &[n], 0);
             let numbers = out.float("facts/programs/numbers", &[n], 0.0);
             let positions = out.index("facts/programs/positions", &[shape[0] * f], 0);
@@ -219,6 +224,11 @@ impl Batch<'_> {
     }
 
     pub(super) fn effects(&mut self, out: &mut Prepared) -> Result<(), String> {
+        let Prepared {
+            slabs: out,
+            effect_lengths,
+            ..
+        } = out;
         let effects = self.groups("effects", self.rows, self.capacity("effects"))?;
         let details = self.groups("effect_details", self.rows, self.capacity("effect_details"))?;
         let members = self.groups("effect_members", self.rows, self.capacity("effect_members"))?;
@@ -303,7 +313,7 @@ impl Batch<'_> {
                     out.indexes[token_indexes + token] = (e_at * 3 + header_part) as i64;
                     token += 1;
                 }
-                out.effect_lengths.push(3 + d_count);
+                effect_lengths.push(3 + d_count);
                 for detail in detail_rows_in.by_ref().take(d_count) {
                     let kind = kind.integer(detail);
                     let word = value.integer(detail);
@@ -336,7 +346,7 @@ impl Batch<'_> {
                 return Err("invalid shared effect partition".into());
             }
         }
-        out.schedule("effects/schedule", e * 3 + d, e);
+        schedule(out, "effects/schedule", e * 3 + d, e);
         Ok(())
     }
 }

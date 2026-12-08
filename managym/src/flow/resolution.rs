@@ -1293,7 +1293,8 @@ impl Game {
                 .state
                 .effects
                 .on(object)
-                .any(|effect| effect.modification == Modification::CantBeCountered)
+                .any(|effect| matches!(&effect.modification,
+                    Modification::GrantStatic(ability) if **ability == StaticAbility::CantBeCountered))
         {
             return false;
         }
@@ -1528,7 +1529,7 @@ impl Game {
     }
 
     /// Clauses of the spell's chosen mode or the ability's captured program.
-    pub(super) fn stack_target_requirements<'a>(
+    pub(crate) fn stack_target_requirements<'a>(
         &'a self,
         stacked: &'a StackObject,
         copy_face: Option<&'a Object>,

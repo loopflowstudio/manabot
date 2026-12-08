@@ -3,7 +3,7 @@ use super::{
     actions, advance_to, before_resolution, combat, follow, hob,
     msh::{choose, permanent},
     msh_connive::cast,
-    Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, Target,
+    Action, ActionSpaceKind, CounterKind, Env, PlayerId, Recipe, Seat, State, Target,
 };
 use managym::state::mana::Mana;
 
@@ -13,21 +13,48 @@ const CUBE: &str = "Cosmic Cube";
 const DOOM: &str = "Doom Reigns Supreme";
 const HAWKEYE: &str = "Hawkeye, Master Marksman";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("avengers-turn-history", "N tapped attackers with counters and entry records under Kid Loki, Captain America and Iron Man; matched clone without entry records"),
-    ("ordinary-entry-history", "N Gray Ogres enter with no MSH cards; isolate entry records in otherwise identical forks"),
-    ("photon-barrage-targets", "Six Photon Blast Barrage copies with N distinct creature targets"),
-    ("photon-barrage-copies", "Photon Blast Barrage for X=N, retargeting N times among a fixed twelve creatures"),
-    ("multiversal-entry", "Multiversal Incursion copies N creatures including a legend beside Impact Tremors"),
-    ("heroic-feast-targets", "Dawnglow Infusion gains N life under Heroic Feast with N distinct targets"),
-    ("cosmic-cube-window", "Cosmic Cube looks at six, with N castable spells and a modal face (1..6)"),
-    ("doom-cast-window", "Doom Reigns Supreme exiles five with N castable spells (1..5) and offers two casts"),
-    ("hawkeye-payment", "Hawkeye attacks beside N lands (N >= 3) and chooses the maximum three payments"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "avengers-turn-history",
+        "N tapped attackers with counters and entry records under Kid Loki, Captain America and Iron Man; matched clone without entry records",
+    ),
+    State::new(
+        "ordinary-entry-history",
+        "N Gray Ogres enter with no MSH cards; isolate entry records in otherwise identical forks",
+    ),
+    State::new(
+        "photon-barrage-targets",
+        "Six Photon Blast Barrage copies with N distinct creature targets",
+    ),
+    State::sized(
+        "photon-barrage-copies",
+        "Photon Blast Barrage for X=N, retargeting N times among a fixed twelve creatures",
+        &[3, 6, 10],
+    ),
+    State::new(
+        "multiversal-entry",
+        "Multiversal Incursion copies N creatures including a legend beside Impact Tremors",
+    ),
+    State::sized(
+        "heroic-feast-targets",
+        "Dawnglow Infusion gains N life under Heroic Feast with N distinct targets",
+        &[4, 8, 12],
+    ),
+    State::sized(
+        "cosmic-cube-window",
+        "Cosmic Cube looks at six, with N castable spells and a modal face (1..6)",
+        &[1, 2, 3, 4, 5, 6],
+    ),
+    State::sized(
+        "doom-cast-window",
+        "Doom Reigns Supreme exiles five with N castable spells (1..5) and offers two casts",
+        &[1, 2, 3, 4, 5],
+    ),
+    State::new(
+        "hawkeye-payment",
+        "Hawkeye attacks beside N lands (N >= 3) and chooses the maximum three payments",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| name == state)
-}
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     let [own, opp] = seats;

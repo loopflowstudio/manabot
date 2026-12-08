@@ -19,7 +19,7 @@ use managym::{
     state::{
         ability::{DelayedExpiry, DelayedFrequency},
         binding::ObjectBinding,
-        card::StaticAbility,
+        card::{Restriction, StaticAbility},
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
@@ -120,7 +120,7 @@ fn grant_must_be_blocked(game: &mut Game, controller: PlayerId, perm: PermanentI
         source: None,
         controller,
         affected: Affected::Object(object),
-        modification: Modification::MustBeBlocked,
+        modification: Modification::Restriction(Restriction::MustBeBlocked),
         duration: EffectDuration::EndOfTurn,
         source_object: None,
     });

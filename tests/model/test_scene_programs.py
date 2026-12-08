@@ -12,7 +12,6 @@ from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
 from manabot.scene.config import Encoder
 from manabot.scene.input import (
     JaggedPrograms,
-    ProgramRanges,
     RecurrentPrograms,
     SceneInput,
 )
@@ -27,8 +26,10 @@ from tests.fixtures.scene_nodes import (
     enable_messages,
     focused_target,
     offer_edges,
+    replace_packed,
     tokens_in_program,
 )
+from tests.model.scene_reference import ProgramRanges, reference_catalog
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -200,7 +201,7 @@ def test_definition_references_use_card_rules_in_contextual_spans(
     encoder: Encoder,
 ) -> None:
     model = ScenePolicy(32, 4, depth=1, encoder=encoder)
-    catalog = model.vocabulary.catalog
+    catalog = reference_catalog(model.vocabulary.catalog)
     hare = managym.catalog_tokens()["registry_names"].index("Hare Apparent")
     hare_reference = (TOKEN_KINDS["definition_ref"], hare)
     marker = (hare_reference[0], 0)
@@ -290,7 +291,7 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
         index = node["value_start"] + names.index(column)
         values = packed.values.copy()
         values[index] = 1 - values[index]
-        cases.append(replace(packed, values=values).row(0))
+        cases.append(replace_packed(packed, values=values).row(0))
     base, owner, controller = model.prepare_many(cases)
     (logits, value), *alternatives = model.forward_many([base, owner, controller])
     for alternative_logits, alternative_value in alternatives:
@@ -558,3 +559,15 @@ def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
         loss = sum(logits.sum() + value for logits, value in scores)
     (grad,) = torch.autograd.grad(loss, model.blocks[0].reverse_message.weight)
     assert grad.isfinite().all() and grad.count_nonzero()
+
+
+def test_vocabulary_survives_copy_and_pickle_after_binding():
+    from copy import deepcopy
+    import pickle
+
+    from manabot.scene.input import program_vocabulary
+
+    vocabulary = program_vocabulary()
+    vocabulary.preparer  # populate the cached Rust handles
+    assert deepcopy(vocabulary) == vocabulary
+    assert pickle.loads(pickle.dumps(vocabulary)) == vocabulary

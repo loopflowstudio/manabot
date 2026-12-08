@@ -33,13 +33,13 @@ from manabot.policy.inference import InferenceLayout, PolicyEvaluator
 from manabot.policy.prepare import V11Prepared
 from manabot.scene.checkpoint import read_scene_checkpoint
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import ProgramRanges
 from manabot.scene.rows import SceneRows
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
 from tests.belief.support import fixture_history, fixture_schema, fixture_space
 from tests.fixtures.scene_nodes import enable_messages, reordered_opt_rows
+from tests.model.scene_reference import ProgramRanges
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,10 @@
+ori.boggart_brute	880793a2-84b0-4ae1-9bb8-6e942e3dc723	ddt j25 jmp m19 plst	jmp m19 ori
+ori.demonic_pact	19a2f0a0-9e68-4982-a5f5-b77d805befd7	akr fdn	akr ori
+ori.dwynen_gilt_leaf_daen	30d0d75f-e94c-460b-b957-9f1d655c0f65	ddu fdn khc pori prm	ori
+ori.dwynens_elite	3d4a7dd3-9258-4bd1-adc4-08f0205e196a	ddu fdn gn3 j22 j25 jmp	j22 jmp ori
+ori.elemental_bond	d9a7e5a6-3e41-4fc6-987a-18fe1b9d67dd	c17 c19 fdc plst scd tdc tle	ori
+ori.harbinger_of_the_tides	9f5277e8-1cbe-478c-a8bc-ac028f13305e	c17 ddt fdn j22 pori	j22 ori
+ori.joraga_invocation	216d3eed-cb07-40c5-869a-962e074e757d	fdn	ori
+ori.pyromancers_goggles	f76bcbfe-483f-4e63-8425-76feca1abf3e	c21 fdn sld	ori
+ori.skyraker_giant	d481630c-83c4-47d2-a770-db331154d2b9	cmr fdn	cmr ori
+ori.sphinx_s_tutelage	158db438-52ba-4c30-b7bf-d1c4f76da917	pio plst spg	ori

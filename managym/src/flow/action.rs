@@ -18,14 +18,14 @@ use crate::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
         mana::{fixed_output, scale_mana_choices},
-        payment::{CostComponent, Operation, Payment, TapPayment, TapPip},
+        payment::{CostComponent, LifePayment, Operation, Payment, TapPayment},
         statics::{CastProhibition, LayerBoard, PlayerPlayRules},
     },
     state::{
         ability::{Effect, EffectValue},
         card::{ActivationZone, CastOption, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target},
-        mana::{Color, ManaCost},
+        mana::ManaCost,
         payment::Toward,
         player::ManaFloats,
         zone::ZoneType,
@@ -448,6 +448,7 @@ impl Game {
                     | CostComponent::Mana { .. }
                     | CostComponent::TapPays { .. }
                     | CostComponent::Life(_)
+                    | CostComponent::LifeForMana(_)
                     | CostComponent::RemoveSourceCounters(..)
                     | CostComponent::AddCounters(..)
                     | CostComponent::GetCounters(..)
@@ -590,6 +591,22 @@ impl Game {
     }
 
     fn mode_description(&self, mode: usize) -> Option<String> {
+        let current = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaUpfront { activation, .. }) => Some(&activation.mana_cost),
+            Some(Decision::Payment(payment)) => match payment.current() {
+                Some(CostComponent::Mana { cost, .. }) => Some(cost),
+                _ => None,
+            },
+            None => match self.paying() {
+                Some((_, _, CostComponent::Mana { cost, .. })) => Some(cost),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(cost) = current {
+            return LifePayment::for_mode(cost, mode)
+                .map(|payment| format!("Pay 2 life for {}", payment.pip.symbol()));
+        }
         match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::AssignCombatDamage {
                 attacker,
@@ -1079,9 +1096,11 @@ impl Game {
             let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
                 continue;
             };
-            if manifest_turn_up_cost(&self.state[permanent.object])
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-            {
+            if manifest_turn_up_cost(&self.state[permanent.object]).is_some_and(|cost| {
+                self.can_pay_mana_cost(player, cost)
+                    || self.offers_life_for_mana(player, cost)
+                        && self.can_pay_with_mana_abilities(player, cost, None)
+            }) {
                 actions.push(Action::TurnFaceUp {
                     player,
                     object: permanent.object,
@@ -1605,6 +1624,7 @@ impl Game {
                 vec![self.state[*tapped].id],
             ),
             CostComponent::Life(_)
+            | CostComponent::LifeForMana(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
             | CostComponent::GetCounters(..)
@@ -1774,6 +1794,12 @@ impl Game {
             }
             Action::ChooseMode { player, mode }
                 if self.state.suspended_decision.is_none()
+                    && matches!(self.paying(), Some((_, _, CostComponent::Mana { .. }))) =>
+            {
+                self.announced_life_payment_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if self.state.suspended_decision.is_none()
                     && matches!(self.paying(), Some((_, _, CostComponent::TapPays { .. }))) =>
             {
                 self.tap_pays_action(*player, *mode)
@@ -1924,18 +1950,7 @@ fn tap_payments_text(options: &[TapPayment]) -> String {
         if index > 0 {
             text.push_str(" or ");
         }
-        match paid.pip {
-            TapPip::Fixed { color } => {
-                let symbol = match color {
-                    Color::Generic => "1",
-                    color => color.symbol(),
-                };
-                text.push_str(&format!("{{{symbol}}}"));
-            }
-            TapPip::Hybrid { hybrid: [a, b] } => {
-                text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
-            }
-        }
+        text.push_str(&paid.pip.symbol());
         if options
             .get(index + 1)
             .is_none_or(|next| next.toward != paid.toward)

@@ -3,7 +3,7 @@ use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, hob,
     msh::{choose, permanent},
     msh_connive::cast,
-    Action, ActionSpaceKind, AttachmentTarget, CounterKind, Env, Recipe, Seat, Target,
+    Action, ActionSpaceKind, AttachmentTarget, CounterKind, Env, Recipe, Seat, State, Target,
 };
 use managym::{
     flow::{decision::Decision, game::PendingChoice, payment::CostComponent},
@@ -20,18 +20,32 @@ const HERO: &str = "Brave Brawler";
 const TAM: &str = "Tam, the Possibility";
 const RETURN: &str = "Return to the Light Realms";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("baxter-building-combo", "Baxter Building and N Forests cast off-color spells; four mana in 70 color combinations"),
-    ("msh-batch-triggers", "United Front for X=N, Day of Judgment and an unblocked Hero attack beside five batch observers and N Brave Brawlers"),
-    ("wolverine-damage-replacements", "N blockers deal combat damage to shielded Wolverine equipped with Mjölnir, with Hawkeye observing"),
-    ("doc-samson-counters", "Doc Samson modifies N Mossborn Hydra entries and a proliferate over N creatures with two counter kinds"),
-    ("shang-chi-haste-mana", "Shang-Chi makes N summoning-sick mana creatures available to pay for spells and creature abilities"),
-    ("titania-bullseye-anyof", "Titania additional cost and ward, Bullseye activation, N artifacts and N discard candidates"),
+pub(super) const STATES: &[State] = &[
+    State::new(
+        "baxter-building-combo",
+        "Baxter Building and N Forests cast off-color spells; four mana in 70 color combinations",
+    ),
+    State::new(
+        "msh-batch-triggers",
+        "United Front for X=N, Day of Judgment and an unblocked Hero attack beside five batch observers and N Brave Brawlers",
+    ),
+    State::new(
+        "wolverine-damage-replacements",
+        "N blockers deal combat damage to shielded Wolverine equipped with Mjölnir, with Hawkeye observing",
+    ),
+    State::new(
+        "doc-samson-counters",
+        "Doc Samson modifies N Mossborn Hydra entries and a proliferate over N creatures with two counter kinds",
+    ),
+    State::new(
+        "shang-chi-haste-mana",
+        "Shang-Chi makes N summoning-sick mana creatures available to pay for spells and creature abilities",
+    ),
+    State::new(
+        "titania-bullseye-anyof",
+        "Titania additional cost and ward, Bullseye activation, N artifacts and N discard candidates",
+    ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     let [seat, opp] = seats;

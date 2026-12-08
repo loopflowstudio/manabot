@@ -1,8 +1,8 @@
-use super::{Batch, Prepared, OBJECTS};
+use super::{Batch, Prepared, Slabs, OBJECTS};
 use crate::policy_input::read_i32;
 
 impl Batch<'_> {
-    pub(super) fn objects(&mut self, out: &mut Prepared) -> Result<usize, String> {
+    pub(super) fn objects(&mut self, out: &mut Slabs) -> Result<usize, String> {
         let b = self.rows;
         let c = self.capacity("agent_cards");
         let p = self.capacity("agent_permanents");
@@ -149,7 +149,7 @@ impl Batch<'_> {
         Ok(valid)
     }
 
-    pub(super) fn knowledge(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn knowledge(&mut self, out: &mut Slabs) -> Result<(), String> {
         for (key, ids, values, names) in [
             ("known_hand", "known_rows", "known_counts", &["count"][..]),
             (
@@ -201,7 +201,7 @@ impl Batch<'_> {
         Ok(())
     }
 
-    pub(super) fn relations(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn relations(&mut self, out: &mut Slabs) -> Result<(), String> {
         let cap = self.capacity("relations");
         let table = self.groups("relations", self.rows, cap)?;
         let shape = [self.rows, cap];
@@ -258,6 +258,11 @@ impl Batch<'_> {
     }
 
     pub(super) fn actions(&mut self, out: &mut Prepared) -> Result<(), String> {
+        let Prepared {
+            slabs: out,
+            legal_support,
+            ..
+        } = out;
         let cap = self.tables["actions"].capacity;
         let actions = self.groups("actions", self.rows, cap)?;
         let candidates = self.groups("name_candidates", self.rows, cap)?;
@@ -296,7 +301,7 @@ impl Batch<'_> {
             if count != candidates.count(row) || count != focus.count(row) {
                 return Err("packed action, focus and name rows do not align".into());
             }
-            out.legal_support &= count > 0;
+            *legal_support &= count > 0;
             out.masks[legal + row * cap..][..count].fill(1);
             for (slot, ((action, name), focus)) in actions
                 .group(row)
@@ -364,7 +369,7 @@ impl Batch<'_> {
         Ok(())
     }
 
-    pub(super) fn events(&mut self, out: &mut Prepared) -> Result<(), String> {
+    pub(super) fn events(&mut self, out: &mut Slabs) -> Result<(), String> {
         let cap = self.capacity("events");
         let table = self.groups("events", self.rows, cap)?;
         let shape = [self.rows, cap];

@@ -19,7 +19,10 @@ use crate::{
     experience::PresentationRule,
     flow::game::Game,
     state::{
-        card::{CardDefId, Keyword, Keywords, StaticAbility},
+        card::{
+            CardDefId, GraveyardMover, Keyword, Keywords, Redirect, ReplacementEffect, Restriction,
+            StaticAbility,
+        },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Color,
@@ -66,6 +69,7 @@ impl Game {
                 .filter(|&id| !self.is_phased_out(id))
                 .map(|id| self.live_permanent(id))
         };
+        let replacement_source = source_object.or(source);
         let source_object = match duration {
             EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
@@ -79,9 +83,6 @@ impl Game {
                 source_object
             }
             EffectDuration::UntilSourceCastFromExile => source_object,
-            _ if matches!(modification, Modification::MultiplyTokens(_)) => {
-                source_object.or(source)
-            }
             _ => None,
         };
         let affected: Vec<Affected> = match duration {
@@ -129,7 +130,13 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object,
+                source_object: if matches!(affected, Affected::Player(_))
+                    && matches!(modification, Modification::Replacement(_))
+                {
+                    source_object.or(replacement_source)
+                } else {
+                    source_object
+                },
             }
         }));
         if let Some((power, toughness)) = pt_delta {
@@ -267,34 +274,23 @@ impl Game {
 
     /// "Can't be blocked this turn."
     pub fn cant_be_blocked(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBeBlocked)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::CantBeBlocked)
-    }
-
-    /// "Can't block this turn."
-    pub fn cant_block(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBlock)
+        self.has_restriction(permanent_id, Restriction::CantBeBlocked)
     }
 
     /// "It doesn't untap during its controller's untap step."
     pub fn doesnt_untap(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::DoesntUntap)
-            || self.has_restriction(permanent_id, crate::state::card::Restriction::DoesntUntap)
+        self.has_restriction(permanent_id, Restriction::DoesntUntap)
     }
 
     /// "It can't become untapped."
     pub fn cant_become_untapped(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::CantBecomeUntapped)
-            || self.has_restriction(
-                permanent_id,
-                crate::state::card::Restriction::CantBecomeUntapped,
-            )
+        self.has_restriction(permanent_id, Restriction::CantBecomeUntapped)
     }
 
     /// "Its activated abilities can't be activated this turn", mana
     /// abilities and fixed mana taps included.
     pub fn activations_prohibited(&self, permanent_id: PermanentId) -> bool {
-        self.activations_prohibited_on(&self.layer_board(), permanent_id)
+        self.has_restriction(permanent_id, Restriction::CantActivateAbilities)
     }
 
     pub(super) fn activations_prohibited_on(
@@ -302,21 +298,19 @@ impl Game {
         board: &super::statics::LayerBoard,
         permanent_id: PermanentId,
     ) -> bool {
-        (!self.state.effects.is_empty()
-            && self.permanent_has_modification(permanent_id, &Modification::CantActivateAbilities))
-            || self
-                .restriction_sources(
-                    board,
-                    permanent_id,
-                    crate::state::card::Restriction::CantActivateAbilities,
-                )
-                .next()
-                .is_some()
+        self.has_restriction_on(board, permanent_id, Restriction::CantActivateAbilities)
     }
 
     /// "If it would die this turn, exile it instead."
     pub fn exiled_if_it_would_die(&self, permanent_id: PermanentId) -> bool {
-        self.permanent_has_modification(permanent_id, &Modification::ExileIfWouldDie)
+        self.state.effects.has_replacement()
+            && self.effects_on(permanent_id).any(|record| {
+                matches!(&record.modification, Modification::Replacement(effect)
+                if matches!(effect.as_ref(), ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::This | GraveyardMover::ThisPermanent,
+                    to: Redirect::Exile,
+                }))
+            })
     }
 
     /// The modes the permanent's "choose one that hasn't been chosen"
@@ -349,8 +343,9 @@ impl Game {
     /// only while there is a maximum to change.
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
         let mut changes = Vec::new();
-        self.for_each_functioning_static(Some(player), |source, ability| {
-            let StaticAbility::ControllerHas {
+        self.for_each_functioning_static(None, |source, ability| {
+            let StaticAbility::PlayerHas {
+                who,
                 modification,
                 condition,
             } = ability
@@ -360,9 +355,11 @@ impl Game {
             let Modification::MaxHandSize(change) = **modification else {
                 return;
             };
-            if condition.as_ref().is_some_and(|condition| {
-                !self.check_source_condition(condition, player, source.object)
-            }) {
+            if !who.includes(source.controller, player)
+                || condition.as_ref().is_some_and(|condition| {
+                    !self.check_source_condition(condition, source.controller, source.object)
+                })
+            {
                 return;
             }
             let timestamp = source
@@ -465,7 +462,7 @@ impl Game {
 
     /// How many battlefield statics give `player` this rule now: each
     /// unconditional one, and each conditional one whose source's condition
-    /// holds for that player.
+    /// holds for its controller.
     pub(super) fn static_player_rules(
         &self,
         player: PlayerId,
@@ -477,8 +474,8 @@ impl Game {
             .iter()
             .filter(|rule| {
                 &rule.modification == modification
-                    && rule.condition.as_ref().is_none_or(|condition| {
-                        self.check_source_condition(condition, player, rule.source)
+                    && rule.when.as_ref().is_none_or(|(condition, controller)| {
+                        self.check_source_condition(condition, *controller, rule.source)
                     })
             })
             .count()

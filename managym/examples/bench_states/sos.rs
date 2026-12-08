@@ -3,40 +3,36 @@
 //! payment, and Infusion life-gain history invalidations.
 use super::{
     actions, advance_to, before_resolution, combat, first_action, follow, hob::distinct_cards,
-    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat,
+    settle, until, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat, State,
 };
 use managym::state::{mana::Mana, permanent::CounterKind};
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    (
+pub(super) const STATES: &[State] = &[
+    State::new(
         "colorstorm-stallion",
         "N Colorstorm Stallions on board casting 5-mana Arcane Omens; orders N Opus triggers and doubles to 2N Ward/Opus Stallions",
     ),
-    (
+    State::new(
         "emeritus-graveyard-exile",
         "Emeritus of Ideation attacks with N + 8 distinct graveyard cards; 8 sequential exile selections over shrinking graveyard",
     ),
-    (
+    State::new(
         "tester-tangential-x",
         "Tester of the Tangential with N +1/+1 counters, N Islands and N distinct creatures; beginning-of-combat OptionalManaPaymentX then reflexive MoveCounters target",
     ),
-    (
+    State::new(
         "spiritcall-token-batch",
         "4 Spiritcall Enthusiasts beside N Hare Apparents casting Hare Apparent; one simultaneous batch of N Rabbit tokens must emit 1 Simultaneous batch and queue 4 triggers",
     ),
-    (
+    State::new(
         "archaic-twobrid-converge",
         "Magmablood Archaic on board with Magmablood Archaic ({2/R}{2/R}{2/R}) and Wildgrowth Archaic ({2/G}{2/G}) in hand beside N + 2 multi-color lands/rocks",
     ),
-    (
+    State::new(
         "infusion-life-history",
         "N Infusion statics (Tenured Concocter, Thornfist Striker, Ulna Alley Shopkeep) beside N attacking SOS Pest tokens; repeated life-gain history invalidations",
     ),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;

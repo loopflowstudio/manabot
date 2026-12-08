@@ -86,8 +86,10 @@ export interface RestrictedMana {
 
 /** One continuous-effect record on a permanent or player (CR 611, 613). */
 export interface ContinuousEffect {
-  /** The engine's `Modification` variant (`ModifyPt`, `AddKeywords`, ...). */
+  /** The rule variant, including the inner name of a restriction or replacement. */
   modification: string;
+  /** Display text for the rule. */
+  description?: string;
   power?: number;
   toughness?: number;
   amount?: number;

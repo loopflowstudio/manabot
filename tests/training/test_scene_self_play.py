@@ -45,7 +45,6 @@ from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
-    ProgramRanges,
     ProgramTable,
     prepare_card_batch,
 )
@@ -67,10 +66,11 @@ from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _Scene, _scene
+from managym._managym import _PackedScenes, _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.fixtures.training_records import recording
+from tests.model.scene_reference import ProgramRanges
 from tests.training.test_tla_trophy_recipe import fixture_pools
 from tests.training.test_two_seat_learning import _agent, _collector
 
@@ -401,8 +401,11 @@ def assert_grouping_parity(
         if precision == "bf16" and (regroup or cache_split or different_kernel)
         else atol
     )
+    # Float32 GEMM batch-size changes can shift scalar outputs by a few ULPs
+    # when untrained weights land at larger magnitudes (~1e-7 relative error).
+    value_rtol = 1e-6 if precision == "float32" else 0
     torch.testing.assert_close(
-        collector_values, learner_values, atol=value_atol, rtol=0
+        collector_values, learner_values, atol=value_atol, rtol=value_rtol
     )
 
 
@@ -1440,7 +1443,7 @@ def unreadable_slots(
 
         def _scene_rows(
             self, mask: list[bool], capacity: int, overflow: str, card_frames: bool
-        ) -> tuple[dict[str, bytes], list[tuple[int, str, str]]]:
+        ) -> tuple[_PackedScenes, list[tuple[int, str, str]]]:
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
@@ -1449,10 +1452,10 @@ def unreadable_slots(
             assert mask[slot]
             readable = mask.copy()
             readable[slot] = False
-            tables, failures = native._scene_rows(
+            packed, failures = native._scene_rows(
                 readable, capacity, overflow, card_frames
             )
-            return tables, [*failures, (slot, WORD, ERROR)]
+            return packed, [*failures, (slot, WORD, ERROR)]
 
     monkeypatch.setattr(env, "native", FailingProjection())
 

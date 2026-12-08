@@ -176,8 +176,24 @@ pub fn encode(
     limits: super::observation_limits::ObservationLimits,
     out: &mut impl RowWriter,
 ) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
+    encode_with_ranks(
+        observation,
+        objects,
+        |stamp| ranks.get(&stamp).copied(),
+        limits,
+        out,
+    )
+}
+
+pub(super) fn encode_with_ranks(
+    observation: &super::observation::Observation,
+    objects: &HashMap<i32, i32>,
+    rank: impl Fn(i32) -> Option<i64>,
+    limits: super::observation_limits::ObservationLimits,
+    out: &mut impl RowWriter,
+) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
     use super::observation_encoder::{check_capacity, ObservationEncodeError as Error};
-    use crate::cards::tokens::name_value;
+    use crate::cards::tokens::{name_value, name_value_fmt};
 
     let records = observation
         .shared_effects
@@ -214,7 +230,7 @@ pub fn encode(
     for (slot, record) in records.iter().enumerate() {
         let mut row = [Cell::ZERO; EFFECT_DIM];
         let effect = &record.effect;
-        row[effect::MODIFICATION_HIGH] = Word(name_value(&format!(
+        row[effect::MODIFICATION_HIGH] = Word(name_value_fmt(format_args!(
             "Modification::{}",
             effect.modification
         )));
@@ -233,9 +249,7 @@ pub fn encode(
                 ))?,
         );
         row[effect::TIMESTAMP] = Integer(
-            *ranks
-                .get(&effect.timestamp)
-                .ok_or(Error::InvalidShared("missing effect timestamp"))?,
+            rank(effect.timestamp).ok_or(Error::InvalidShared("missing effect timestamp"))?,
         );
         row[effect::CONTROLLER] = join(Some(record.controller_id))?;
         row[effect::SOURCE_DEFINITION] =
@@ -260,7 +274,7 @@ pub fn encode(
                 effect
                     .color
                     .iter()
-                    .map(|s| (3, name_value(&format!("Color::{s}")))),
+                    .map(|s| (3, name_value_fmt(format_args!("Color::{s}")))),
             )
         {
             out.write(
