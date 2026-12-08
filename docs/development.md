@@ -654,7 +654,9 @@ test file is covered by a directory or explicit file selection; add missing
 files to the group with the most room.
 Engine Budget is the exception: it builds and measures the change and its
 reference on one runner and keeps that shape, whatever it takes. The macOS
-nightly reuses the same groups without this limit.
+nightly reuses the same groups without this limit; the step and job
+`timeout-minutes` in `manabot-integration.yml` and `academy-integration.yml` are
+safety kill limits sized for macOS runners, not the 8-minute PR budget.
 
 **Selection.** Detect Changes pipes the NUL-delimited diff (`--no-renames`, so
 both sides of a rename) into `.github/ci/select-tests.sh`. Manual dispatch, an
@@ -689,7 +691,9 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/nightly_report.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json`, `stress-states-nightly.yml`, `ability-coverage-nightly.yml`, `macos-nightly.yml`, `baseline.yml` | Python unit |
+| `manabot-integration.yml` | Python unit, integration |
+| `academy-integration.yml` | Python unit, Academy integration |
 | `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
@@ -707,36 +711,57 @@ debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
 dispatch) on `ubuntu-latest`, uploading its JSON report, `summary.md`, and any
 failure receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` runs
 the registered [stress states](#stress-states) nightly and on manual dispatch.
-Both publish commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
 `baseline.yml` trains the CPU test variant nightly on seeds 197, 281 and 419
-and combines them with `manabot.verify.learning_regression`.
+and combines them with `manabot.verify.learning_regression`. All four publish
+commit-range summaries and [nightly failure alerts](#nightly-reports-and-failure-alerts).
 `card-evaluation.yml` (manual) verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
 
 ### Nightly reports and failure alerts
 
-Stress States and Ability Coverage publish the producer's report and up to 50
-commits since the last successful scheduled run on `main`. Open the Actions job
-summary or the artifact's `summary.md` for the commit list and full comparison
-link. A build failure still gets a commit range and owners. Manual runs publish
-the same summary, including filtered Stress States runs.
-
-Each failing scheduled workflow opens one issue labeled `nightly-failure`. The
-issue links the run, includes the producer's reproduction commands when available,
-and mentions linked, non-bot commit authors. Subsequent failures refresh the
-issue. A follow-up comment mentions authors of new commits since the previous
-failure. The next green scheduled run comments with its run link and closes the
-issue. Build and run steps have separate time limits so the reporter can run
-after a timeout. Cancellations and reruns of older scheduled runs leave alerts alone.
-
-To route failures with no linked authors (including the first run and failures
-on a previously green commit), set the repository variable `NIGHTLY_ALERT_OWNERS`
-to comma- or whitespace-separated GitHub logins, optionally prefixed with `@`.
-The default is `GITHUB_TRIGGERING_ACTOR`.
+Stress States (`stress-states-nightly.yml`), Ability Coverage
+(`ability-coverage-nightly.yml`), macOS Integration (`macos-nightly.yml`), and
+Baseline Learning (`baseline.yml`) publish their report and up to 50 commits
+since the last successful scheduled run on `main`. Open the Actions job summary
+(or the uploaded `summary.md` artifact on Stress States and Ability Coverage)
+for the commit list and full comparison link. Manual runs publish the same
+summary, including filtered Stress States runs, without touching issues.
 
 Preview the issue action with an authenticated `gh` CLI. This reads GitHub run
-history and writes the summary to `/tmp/nightly-summary.md`. Substitute your
-GitHub login for `alice`.
+history and writes the summary to `/tmp/macos-nightly-summary.md` without
+modifying GitHub. Substitute your GitHub login for `alice`.
+
+```bash
+GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
+GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=0 GITHUB_SERVER_URL=https://github.com \
+GITHUB_TRIGGERING_ACTOR=alice \
+uv run --no-project --python 3.13 python scripts/nightly_report.py \
+  --workflow macos-nightly.yml --title "macOS Integration" \
+  --job "Integration=failure" --job "Academy Integration=success" \
+  --summary-md /tmp/macos-nightly-summary.md --dry-run
+```
+
+```text
+action: create
+title: Nightly failure: macOS Integration
+body:
+<!-- nightly-alert:macos-nightly.yml -->
+Run: https://github.com/manabot-community/manabot/actions/runs/0
+Owners: @alice
+
+# macOS Integration
+
+- Integration: failure
+- Academy Integration: success
+
+## Commits since last green run
+
+[2 commits since `452d7b5357e5`](https://github.com/manabot-community/manabot/compare/452d7b5357e5...<head>)
+
+- `...` `...`
+```
+
+For single-job workflows that omit `--job`, pass `NIGHTLY_JOB_STATUS` instead:
 
 ```bash
 GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
@@ -748,11 +773,59 @@ uv run --no-project --python 3.13 python scripts/nightly_report.py \
   --summary-md /tmp/nightly-summary.md --dry-run
 ```
 
-To adopt the reporter, copy the Stress States publish step and its workflow
-permissions. Set `--workflow`, `--title`, and `--summary-md` for the new
-workflow. Use `persist-credentials: false` on checkout and pass `GH_TOKEN` only
-to the publish step. GitHub API errors appear as warnings in the log and
-`summary.md`. Artifact upload continues.
+Each failing scheduled workflow opens one issue labeled `nightly-failure`,
+matched by its `<!-- nightly-alert:<workflow> -->` marker. The issue links the
+run, mentions linked non-bot commit authors, and includes failure context:
+
+- **Single-job workflows** (Stress States, Ability Coverage) include the
+  producer report and reproduction commands when available; a build failure
+  still gets a commit range and owners.
+- **Multi-job workflows** (macOS Integration, Baseline Learning) list every
+  upstream job result (`Integration` / `Academy Integration`; `Train` /
+  `Evidence`) ahead of any producer report so body truncation never drops them.
+  Baseline Learning downloads `baseline-result` with `continue-on-error: true`
+  and places `learning_regression`'s `report.md` under the job lines when
+  present.
+
+Subsequent scheduled failures refresh the issue body, and a follow-up comment
+mentions authors of commits that landed since the previous failure. The next
+green scheduled run comments with its run link and closes the issue. When
+`--job NAME=RESULT` flags are passed, the reporter derives the verdict from raw
+`needs.<job>.result` values: any `failure` alerts (including partial failures
+such as `Train: cancelled` with `Evidence: failure`), all `success` closes an
+open alert, and any other mix (all `cancelled`/`skipped` or incomplete
+`success`+`skipped`) publishes the summary while leaving alerts alone.
+Cancellations and reruns of older scheduled runs also leave alerts alone.
+
+To route failures with no linked authors (including the first run and failures
+on a previously green commit), set the repository variable `NIGHTLY_ALERT_OWNERS`
+to comma- or whitespace-separated GitHub logins, optionally prefixed with `@`.
+The default is `GITHUB_TRIGGERING_ACTOR`.
+
+Each `run` step sets an explicit `timeout-minutes` strictly below its job's
+`timeout-minutes` so a hung step finishes as `failure` and lets the reporter run
+instead of hitting the job limit and ending as `cancelled`. These are safety
+kill limits sized for the runner, distinct from the 8-minute PR job budget.
+
+To adopt the reporter in another workflow, pick the shape that matches its job
+graph:
+
+- **One job** (Stress States, Ability Coverage): copy the Stress States publish
+  step (`if: always()`) and workflow permissions (`contents: read`,
+  `actions: read`, `issues: write`), and pass
+  `NIGHTLY_JOB_STATUS: ${{ job.status }}`.
+- **Several jobs** (macOS Integration, Baseline Learning): keep top-level
+  `permissions: { contents: read }` and add a tail `report` job (`needs: [...]`,
+  `if: always()`, `runs-on: ubuntu-latest`) with job-scoped `actions: read` and
+  `issues: write`. Pass each raw `needs.<job>.result` via `env:` into a
+  `--job "<Name>=$<VAR>"` flag (no `NIGHTLY_JOB_STATUS`, and no `${{ ... }}`
+  inside `run:`), downloading any producer report artifact with
+  `continue-on-error: true` first.
+
+In both shapes, set `--workflow`, `--title`, and `--summary-md`, use
+`persist-credentials: false` on checkout, and pass `GH_TOKEN` only to the
+publish step. GitHub API errors appear as warnings in the log and `summary.md`,
+and artifact upload continues.
 
 ## Pinned pilots
 
