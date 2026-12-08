@@ -2738,7 +2738,6 @@ impl Game {
         let keyword = permission.as_ref().and_then(PlayPermission::keyword);
         if let Some(kind) = permission
             .and_then(|p| p.terms().enters_with)
-            .filter(|_| self.state[object].types.is_creature())
         {
             self.push_object_effect(
                 object,

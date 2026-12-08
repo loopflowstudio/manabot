@@ -5839,9 +5839,22 @@ fn mikey_and_don_party_planners() -> CardDefinition {
                     PlayScope::LibraryTop { owner: Actor::You },
                     PlayTerms {
                         predicate: CardPredicate {
+                            card_type: Some(CardType::Creature),
+                            subtypes_any: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
+                            ..Default::default()
+                        },
+                        enters_with: Some(CounterKind::PlusOnePlusOne),
+                        ..PlayTerms::default()
+                    },
+                ))),
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate {
                             any_of: vec![
                                 CardPredicate::land(),
                                 CardPredicate {
+                                    none_of: vec![CardPredicate::creature()],
                                     subtypes_any: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
                                     ..Default::default()
                                 },
@@ -5849,7 +5862,6 @@ fn mikey_and_don_party_planners() -> CardDefinition {
                             ..Default::default()
                         },
                         play_lands: true,
-                        enters_with: Some(CounterKind::PlusOnePlusOne),
                         ..PlayTerms::default()
                     },
                 ))),
