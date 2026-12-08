@@ -2373,6 +2373,56 @@ mod tests {
     }
 
     #[test]
+    fn external_token_in_library_is_omitted_from_definition_counts() {
+        use crate::agent::{
+            observation_encoder::{encode_rows, ObservationEncoderConfig},
+            observation_layout::observation_layout,
+            observation_rows::PackedRows,
+        };
+
+        let mut setup = setup();
+        setup.decklists = DecklistMode::Open;
+        let mut decision = fixture().remove("stack").unwrap();
+        let token = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 2)
+            .unwrap();
+        token.name = Some("Uncatalogued Elf".into());
+        token.token = true;
+        let owner = PlayerId(token.owner);
+        decision.position.seats[owner.0].library_size += 1;
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let token = game.move_object(ids.cards[&2].0, ZoneType::Library);
+
+        for inspected in [false, true] {
+            if inspected {
+                game.reveal_library_objects(owner, &[token]);
+            }
+            let observation = Observation::try_new(&game, []).unwrap();
+            let player = [&observation.agent, &observation.opponent]
+                .into_iter()
+                .find(|player| player.player_index as usize == owner.0)
+                .unwrap();
+            let anonymous = CardDefId::ANONYMOUS.0;
+            assert!(player.known_library.values().all(|&id| id != anonymous));
+            assert!(!player
+                .unseen_counts
+                .as_ref()
+                .unwrap()
+                .contains_key(&anonymous));
+            let mut rows = PackedRows::new(&observation_layout(false));
+            encode_rows(
+                &observation,
+                &ObservationEncoderConfig::default(),
+                &mut rows,
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
     fn projection_rejects_a_departed_combat_defender_instead_of_following_its_card() {
         let decision = fixture().remove("declareBlockers").unwrap();
         let viewer = PlayerId(decision.position.viewer);
