@@ -27,6 +27,7 @@ use managym::{
         game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -1506,18 +1507,12 @@ fn build(recipe: &Recipe) -> Env {
         env.fixture_game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
     }
     if recipe.state == "mayhem-graveyard" {
-        let game = env.fixture_game_mut();
-        let discarded = game
-            .state
-            .zones
-            .zone_objects(ZoneType::Graveyard, PlayerId(0))
-            .iter()
-            .step_by(2)
-            .copied()
-            .collect::<Vec<_>>();
-        for object in discarded {
-            game.state.turn.record_graveyard_arrival(object, false);
-            game.state.turn.discarded_this_turn.push(object);
+        let state = &mut *env.fixture_game_mut().state;
+        let cards = state.zones.zone_objects(ZoneType::Graveyard, PlayerId(0));
+        for &object in cards.iter().step_by(2) {
+            state
+                .turn
+                .record_graveyard_arrival(object, GraveyardArrival::Discarded);
         }
     }
     if matches!(
