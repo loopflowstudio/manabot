@@ -144,6 +144,15 @@ def rust_binary(name: str) -> RustCheck:
     return RustCheck("managym", ("--test", name), f"binary(={name})")
 
 
+def rules_test(name: str) -> RustCheck:
+    return RustCheck(
+        "managym",
+        ("--test", "rules_tests"),
+        f"test(={name})",
+        {"managym::rules_tests": (name,)},
+    )
+
+
 def engine_tests(filterset: str, *, required_tests: tuple[str, ...] = ()) -> RustCheck:
     return RustCheck(
         "managym-engine",
@@ -283,15 +292,8 @@ CONTEXT_DOCS = "tests/infra/test_context_docs.py"
 RULINGS_CENSUS = "tests/infra/test_rulings_census.py"
 EXTERNAL_CENSUS = "tests/infra/test_external_census.py"
 JUDGE_QA_CENSUS = "tests/infra/test_judge_qa_census.py"
-ORACLE_LEDGER = RustCheck(
-    "managym",
-    ("--test", "rules_tests"),
-    "test(=rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid)",
-    {
-        "managym::rules_tests": (
-            "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid",
-        )
-    },
+ORACLE_LEDGER = rules_test(
+    "rules::oracle_rulings_ledger::oracle_rulings_ledger_is_valid"
 )
 ORACLE_INPUTS = {
     "managym/tests/fixtures/oracle_rulings",
@@ -323,6 +325,7 @@ MECHANIC_INPUTS = {
     "managym/tests/fixtures/mechanic_rulings",
     "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
+JUDGE_QA_LEDGER = rules_test("rules::judge_qa_ledger::judge_qa_ledger_is_valid")
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
     EXTERNAL_CENSUS,
@@ -473,13 +476,23 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     changed_inputs: dict[str, set[str]] = {}
     for path in changed:
         file = Path(path)
+        inputs = {path, *(parent.as_posix() for parent in file.parents)}
         if file.name in {"AGENTS.md", "CLAUDE.md"} or path in {
             "experiments/ledger.tsv",
             "manabot/RESEARCH.md",
         }:
             python.add(CONTEXT_DOCS)
-            continue
-        changed_inputs[path] = {path, *(parent.as_posix() for parent in file.parents)}
+        elif not ORACLE_INPUTS.isdisjoint(inputs):
+            rust.add(ORACLE_LEDGER)
+        elif not MECHANIC_INPUTS.isdisjoint(inputs):
+            rust.add(MECHANIC_LEDGER)
+        elif path == "managym/tests/fixtures/judge_qa.jsonl":
+            rust.add(JUDGE_QA_LEDGER)
+            python.add(JUDGE_QA_CENSUS)
+        elif path == "managym/tests/rules/judge_qa_ledger.rs":
+            rust.add(JUDGE_QA_LEDGER)
+        else:
+            changed_inputs[path] = inputs
     # Enabling benchmark compiles all of these engine modules together.
     benchmark_paths = {
         path
@@ -499,8 +512,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
             )
             for path in changed_inputs
             if path not in ALLOCATION_TARGET.inputs
-            and ORACLE_INPUTS.isdisjoint(changed_inputs[path])
-            and MECHANIC_INPUTS.isdisjoint(changed_inputs[path])
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -528,10 +539,6 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
         elif file.parent == Path("managym/tests/fixtures/scryfall_cards"):
             rust.add(rust_binary("conformance_tests"))
             python.add(SCRYFALL_CHECK)
-        elif not ORACLE_INPUTS.isdisjoint(changed_inputs[path]):
-            rust.add(ORACLE_LEDGER)
-        elif not MECHANIC_INPUTS.isdisjoint(changed_inputs[path]):
-            rust.add(MECHANIC_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

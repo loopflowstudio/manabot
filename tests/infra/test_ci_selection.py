@@ -70,6 +70,7 @@ def selected(
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
         ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
         ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
+        ("managym/tests/fixtures/judge_qa.jsonl", {"rust", "python_unit"}),
         ("managym/tests/fixtures/judge_qa_index.json", {"python_unit"}),
         ("scripts/refresh_card_fixture.py", {"python_unit"}),
         (
