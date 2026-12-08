@@ -783,6 +783,15 @@ impl TargetAudit {
     }
 
     fn effect(&mut self, effect: &Effect, scope: TargetScope<'_>, top: bool, path: &str) {
+        if matches!(
+            effect,
+            Effect::DealDamage {
+                by: Some(ObjectSelector::This),
+                ..
+            }
+        ) {
+            self.reject(path, "damage from the resolving source must omit by");
+        }
         // Inspect values, selectors, and conditions through their tagged
         // definitions. Pull out child instructions before inspecting these
         // operands so a new stack object does not borrow its caller's slots.
@@ -980,6 +989,25 @@ fn authored_target_reads_have_a_placement_authority() {
         audit.definition(&meld.printed, &meld.printed.name);
     }
     assert!(audit.0.is_empty(), "{}", audit.0.join("\n"));
+}
+
+#[test]
+fn damage_from_the_resolving_source_omits_the_source_selector() {
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[Effect::DealDamage {
+            amount: 1.into(),
+            what: ObjectSelector::you(),
+            by: Some(ObjectSelector::This),
+        }],
+        &[],
+        Placement::Spell,
+        "/damage",
+    );
+    assert_eq!(
+        audit.0,
+        ["/damage/effects/0: damage from the resolving source must omit by"]
+    );
 }
 
 #[test]

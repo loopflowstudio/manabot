@@ -678,11 +678,10 @@ fn kenrith_the_returned_king() -> CardDefinition {
 fn syr_konrad_the_grim() -> CardDefinition {
     let text_box = "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard, Syr Konrad deals 1 damage to each opponent.\n{1}{B}: Each player mills a card. (They each put the top card of their library into their graveyard.)";
     let ping = || {
-        vec![Effect::DealDamageToPlayer {
-            player: PlayerSelector::EachOpponent,
-            amount: 1.into(),
-            by: Some(ObjectSelector::This),
-        }]
+        vec![Effect::deal_damage(
+            1,
+            ObjectSelector::Players(PlayerSelector::EachOpponent),
+        )]
         .into()
     };
     CardDefinition {

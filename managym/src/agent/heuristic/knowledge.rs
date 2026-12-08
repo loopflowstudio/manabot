@@ -257,6 +257,12 @@ impl Effects {
     }
 
     fn mark(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
+        visit_recipients(target, &mut |recipient| {
+            self.mark_recipient(recipient, polarity)
+        });
+    }
+
+    fn mark_recipient(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
         if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
             self.polarity.include(polarity);
         }
@@ -370,7 +376,23 @@ impl Effects {
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
                 Effect::DealDamage { amount, what, by } => {
-                    self.mark(what, Polarity::Harmful);
+                    let mut hits_each_opponent = false;
+                    let mut hits_objects_or_targets = false;
+                    visit_recipients(what, &mut |recipient| match recipient {
+                        ObjectSelector::Players(who) => {
+                            hits_each_opponent |= *who == PlayerSelector::EachOpponent;
+                        }
+                        _ => {
+                            hits_objects_or_targets = true;
+                            self.mark_recipient(recipient, Polarity::Harmful);
+                        }
+                    });
+                    if hits_each_opponent {
+                        self.burn.add(amount, repeat);
+                    }
+                    if !hits_objects_or_targets {
+                        continue;
+                    }
                     let power_bite = by.is_some() && matches!(amount, EffectValue::Property { .. });
                     if power_bite
                         && matches!(by, Some(ObjectSelector::ClauseTarget(0)))
@@ -383,12 +405,7 @@ impl Effects {
                         self.damage.add(amount, repeat);
                     }
                 }
-                Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount,
-                    ..
-                }
-                | Effect::LoseLife {
+                Effect::LoseLife {
                     player: PlayerSelector::EachOpponent,
                     amount,
                 }
@@ -398,11 +415,6 @@ impl Effects {
                 Effect::LoseLife {
                     player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
                     amount,
-                }
-                | Effect::DealDamageToPlayer {
-                    player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
-                    amount,
-                    ..
                 } => {
                     self.polarity.include(Polarity::Harmful);
                     self.damage.add(amount, repeat);
@@ -878,6 +890,17 @@ pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
     }
 }
 
+fn visit_recipients<'a>(selector: &'a ObjectSelector, visit: &mut impl FnMut(&'a ObjectSelector)) {
+    match selector {
+        ObjectSelector::Union(members) => {
+            for member in members {
+                visit_recipients(member, visit);
+            }
+        }
+        recipient => visit(recipient),
+    }
+}
+
 /// Where a selection from the library's top puts the chosen cards, when it
 /// takes them into the hand or onto the battlefield.
 fn selected_destination(effects: &[Effect]) -> Option<ZoneType> {
@@ -889,4 +912,31 @@ fn selected_destination(effects: &[Effect]) -> Option<ZoneType> {
         } => Some(*to),
         _ => None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn end_the_festivities_scores_both_sweep_and_burn() {
+        let pack = default_content_pack();
+        let card = pack
+            .definition(pack.definition_id("End the Festivities").unwrap())
+            .unwrap();
+        let effects = Effects::compile(&card.printed.spell_effects, false);
+        assert!(effects.sweep.is_some());
+        assert_eq!((effects.damage.fixed, effects.burn.fixed), (1, 1));
+    }
+
+    #[test]
+    fn player_damage_to_you_is_not_removal_or_burn() {
+        let effects = Effects::compile(
+            Box::leak(Box::new([Effect::deal_damage(2, ObjectSelector::you())])),
+            false,
+        );
+        assert!(effects.damage == Damage::default() && effects.burn == Damage::default());
+        assert!(effects.polarity == Polarity::Unknown);
+        assert!(effects.sweep.is_none() && !effects.bite);
+    }
 }
