@@ -458,6 +458,56 @@ fn sting_slinger_blights_to_activate_and_hits_each_opponent() {
     s.assert_life(1, 18);
 }
 
+/// CR 601.2 / 602.2: blight is paid while the ability is being put on the stack,
+/// so no opponent gets priority mid-payment, and a blight that kills its
+/// creature is only noticed afterwards (CR 704.3) — the ability still resolves.
+#[test]
+fn blight_payment_gives_no_priority_and_lethal_blight_still_resolves() {
+    let mut s = five_color_setup(&["Sting-Slinger", "Llanowar Elves"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    activate(&mut s, slinger, 0);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let elves_card = card_of(&s, elves);
+    select_card(&mut s, elves_card);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    spend_colorless(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[elves].is_none(),
+        "a 1/1 with a -1/-1 counter dies once state-based actions run"
+    );
+    s.assert_life(1, 18);
+}
+
+/// Boggart Mischief ruling: when it leaves with Goblins, its trigger fires for
+/// each Goblin creature that died with it. Steel Hellkite (X=3) destroys
+/// Boggart Mischief and Sting-Slinger together; only the creature counts.
+#[test]
+fn boggart_mischief_sees_goblin_dying_in_the_same_event() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Boggart Mischief", "Sting-Slinger", "Steel Hellkite"]);
+    let hellkite = s.force_permanent_on_battlefield(0, "Steel Hellkite");
+    s.force_permanent_on_battlefield(1, "Boggart Mischief");
+    let slinger = s.force_permanent_on_battlefield(1, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, hellkite);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, hellkite);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 15);
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, hellkite, 1);
+    crate::support::play::choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert!(s.game().state.permanents[slinger].is_none());
+    assert_eq!(battlefield_count(&s, 1, "Boggart Mischief"), 0);
+    assert!(s.game().state.permanents[hellkite].is_some());
+    s.assert_life(0, 19);
+    s.assert_life(1, 16);
+}
+
 /// Requiting Hex destroys a creature with mana value 2 or less; the optional
 /// blight adds two life, and a bigger creature is not a legal target.
 #[test]
