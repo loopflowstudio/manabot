@@ -5948,7 +5948,10 @@ fn spider_verse_copies_only_the_first_spell_cast_outside_the_hand() {
         let kaine = discard_for_mayhem(&mut s, "Scarlet Spider, Kaine");
         cast_card(&mut s, kaine);
         settle(&mut s);
-        while s.battlefield_permanents_named(0, "Scarlet Spider, Kaine").len() < expected
+        while s
+            .battlefield_permanents_named(0, "Scarlet Spider, Kaine")
+            .len()
+            < expected
             && s.game().state.stack_objects.len() > 0
         {
             resolve_top(&mut s);
@@ -5956,7 +5959,8 @@ fn spider_verse_copies_only_the_first_spell_cast_outside_the_hand() {
         }
         // Kaine's enter trigger may offer a discard; decline by settling.
         assert_eq!(
-            s.battlefield_permanents_named(0, "Scarlet Spider, Kaine").len(),
+            s.battlefield_permanents_named(0, "Scarlet Spider, Kaine")
+                .len(),
             expected,
             "the first mayhem cast copies, the second does not"
         );
@@ -6022,7 +6026,8 @@ fn mysterio_exiles_his_tokens_only_if_he_was_still_there() {
     };
     use managym::state::zone::ZoneType;
     let tokens = |s: &Scenario| {
-        s.battlefield_permanents_named(0, "Illusion Villain Token").len()
+        s.battlefield_permanents_named(0, "Illusion Villain Token")
+            .len()
     };
     let mut s = five_color_setup(&["Mysterio, Master of Illusion", "Lightning Bolt"]);
     let mysterio = enter_and_settle(&mut s, "Mysterio, Master of Illusion");
@@ -6064,7 +6069,9 @@ fn the_clone_saga_chapter_three_draws_for_the_named_creature() {
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Gray Ogre");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "The Clone Saga").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "The Clone Saga")
+        .is_empty());
     let before = hand(&s, 0).len();
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[ogre]);
@@ -6242,7 +6249,9 @@ fn maximum_carnage_chapters_two_and_three_add_mana_and_burn() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.life(1), life - 5);
-    assert!(s.battlefield_permanents_named(0, "Maximum Carnage").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Maximum Carnage")
+        .is_empty());
 }
 
 /// Parker Luck reveals both top cards, each player loses the other's mana
