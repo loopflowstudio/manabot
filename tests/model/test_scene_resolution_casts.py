@@ -103,7 +103,8 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
     assert price.word == word("variant", "Action::PayCost")
     (outcome,) = literal_parts(decline)
     assert outcome.word == word("variant", "Action::Decline")
-    assert word("variant", "Effect::DealDamageToPlayer") in outcome.text
+    assert word("variant", "Effect::DealDamage") in outcome.text
+    assert word("variant", "ObjectSelector::Players") in outcome.text
     assert (TOKEN_KINDS["integer"], 2) in outcome.text
     actions = score(policy, scene)
 
