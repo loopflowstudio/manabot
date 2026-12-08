@@ -1,15 +1,20 @@
 //! Aetherdrift cards expressed in the shared execution and replacement rules.
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetSpec,
-        TriggerCondition, TriggerSubject,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        Per, PlayerQuantity, PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
+        TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
+        CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
+        StaticAbility, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::Modification,
     mana::{Mana, ManaCost},
+    payment::How,
+    permission::{PlayScope, PlayTerms, StaticPlay},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -21,6 +26,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         caradora_heart_of_alacria(),
         elvish_refueler(),
         loot_the_pathfinder(),
+        walking_sarcophagus(),
+        streaking_oilgorger(),
+        gastal_thrillseeker(),
+        muraganda_raceway(),
+        starting_column(),
+        risen_necroregent(),
+        racers_scoreboard(),
+        leonin_surveyor(),
+        lightwheel_enhancements(),
+        the_speed_demon(),
+        spikeshell_harrier(),
     ]
 }
 
@@ -178,4 +194,350 @@ fn loot_the_pathfinder() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+const START_YOUR_ENGINES: &str = "Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)";
+
+/// "Max speed — [ability]" on the battlefield (CR 702.178a): a layer-6 grant
+/// while the controller's speed is 4.
+fn max_speed(modification: Modification<EffectValue>) -> StaticAbility {
+    StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::HasMaxSpeed),
+        vec![modification],
+    )
+}
+
+fn engine_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: Option<&str>,
+    types: &[CardType],
+    subtypes: &[&str],
+    stats: Option<(i32, i32)>,
+    text: &str,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: cost.map(ManaCost::parse),
+            types: CardTypes::new(types.iter().copied()),
+            subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
+            power: stats.map(|s| s.0),
+            toughness: stats.map(|s| s.1),
+            keywords: Keywords::of(&[Keyword::StartYourEngines]),
+            text_box: text.replace("{SYE}", START_YOUR_ENGINES).into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn with(mut card: CardDefinition, edit: impl FnOnce(&mut PrintedCharacteristics)) -> CardDefinition {
+    edit(&mut card.printed);
+    card
+}
+
+fn walking_sarcophagus() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.walking_sarcophagus",
+            "89ccbd73-9414-48a3-bdcf-e838fcffc08f",
+            "Walking Sarcophagus",
+            Some("{2}"),
+            &[CardType::Artifact, CardType::Creature],
+            &["Zombie", "Cat"],
+            Some((2, 1)),
+            "{SYE}\nMax speed — This creature gets +1/+2.",
+        ),
+        |p| p.statics = vec![max_speed(Modification::pump(1, 2))],
+    )
+}
+
+fn streaking_oilgorger() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.streaking_oilgorger",
+            "6ff120a2-e2bb-42a2-bcb7-a48eb7a6d9b2",
+            "Streaking Oilgorger",
+            Some("{4}{B}"),
+            &[CardType::Creature],
+            &["Vampire"],
+            Some((3, 3)),
+            "Flying, haste\n{SYE}\nMax speed — This creature has lifelink.",
+        ),
+        |p| {
+            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Haste, Keyword::StartYourEngines]);
+            p.statics = vec![max_speed(Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])))];
+        },
+    )
+}
+
+fn gastal_thrillseeker() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.gastal_thrillseeker",
+            "a8e5205d-d734-4292-a3c8-70cf5f131289",
+            "Gastal Thrillseeker",
+            Some("{B}{R}"),
+            &[CardType::Creature],
+            &["Lizard", "Berserker"],
+            Some((2, 3)),
+            "{SYE}\nWhen this creature enters, it deals 1 damage to target opponent and you gain 1 life.\nMax speed — This creature has deathtouch and haste.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![
+                Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::opponent())),
+                Effect::gain_life(1),
+            ])];
+            p.statics = vec![max_speed(Modification::AddKeywords(Keywords::of(&[
+                Keyword::Deathtouch,
+                Keyword::Haste,
+            ])))];
+        },
+    )
+}
+
+fn muraganda_raceway() -> CardDefinition {
+    let tap_for = |mana: &str| ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![Effect::add_mana(Mana::parse(mana))],
+        ..Default::default()
+    };
+    with(
+        engine_card(
+            "dft.muraganda_raceway",
+            "5041ae16-29ff-4ad5-8a37-4736e9409294",
+            "Muraganda Raceway",
+            None,
+            &[CardType::Land],
+            &[],
+            None,
+            "{SYE}\n{T}: Add {C}.\nMax speed — {T}: Add {C}{C}.",
+        ),
+        |p| {
+            p.activated_abilities = vec![tap_for("C")];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(tap_for("CC"))))];
+        },
+    )
+}
+
+fn starting_column() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.starting_column",
+            "0530b343-98c2-440a-b32e-d1566d318c3b",
+            "Starting Column",
+            Some("{3}"),
+            &[CardType::Artifact],
+            &[],
+            None,
+            "{SYE}\n{T}: Add one mana of any color.\nMax speed — {T}, Sacrifice this artifact: Draw two cards, then discard a card.",
+        ),
+        |p| {
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))],
+                ..Default::default()
+            }];
+            p.statics = vec![max_speed(Modification::GrantActivated(Box::new(
+                ActivatedAbilityDefinition {
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::draw_cards(2.into()), Effect::discard()],
+                    ..Default::default()
+                },
+            )))];
+        },
+    )
+}
+
+fn risen_necroregent() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.risen_necroregent",
+            "5a68482a-401d-48e7-854e-46e3db07ff35",
+            "Risen Necroregent",
+            Some("{4}{B}"),
+            &[CardType::Creature],
+            &["Zombie", "Cat", "Knight"],
+            Some((5, 4)),
+            "{SYE}\nMax speed — At the beginning of your end step, create a 2/2 black Zombie creature token.",
+        ),
+        |p| {
+            p.statics = vec![max_speed(Modification::GrantTriggered(Box::new(Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.zombie_2_2_b", 1)].into(),
+            })))];
+        },
+    )
+}
+
+fn racers_scoreboard() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.racers_scoreboard",
+            "50bae2ba-a6a0-4a6a-96e9-0e0372e55108",
+            "Racers' Scoreboard",
+            Some("{4}"),
+            &[CardType::Artifact],
+            &[],
+            None,
+            "{SYE}\nWhen this artifact enters, draw two cards, then discard a card.\nMax speed — Spells you cast cost {1} less to cast.",
+        ),
+        |p| {
+            p.abilities = vec![Ability::enters(vec![Effect::draw_cards(2.into()), Effect::discard()])];
+            p.statics = vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::default()),
+                1,
+            )
+            .when(Condition::HasMaxSpeed)
+            .into()];
+        },
+    )
+}
+
+fn leonin_surveyor() -> CardDefinition {
+    with(
+        engine_card(
+            "dft.leonin_surveyor",
+            "e08e4107-213f-491b-a032-8e3367009ba8",
+            "Leonin Surveyor",
+            Some("{1}{W}"),
+            &[CardType::Creature],
+            &["Cat", "Scout"],
+            Some((2, 2)),
+            "{SYE}\nDuring your turn, this creature has first strike.\nMax speed — {3}, Exile this card from your graveyard: Draw a card.",
+        ),
+        |p| {
+            p.statics = vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+            )];
+            p.activated_abilities = vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::HasMaxSpeed),
+                    ..Default::default()
+                },
+                costs: vec![PaymentCost::source(How::Exiled)],
+                mana_cost: ManaCost::parse("{3}"),
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }];
+        },
+    )
+}
+
+fn lightwheel_enhancements() -> CardDefinition {
+    let enchantable = TargetSpec::permanent(CardPredicate {
+        any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    });
+    with(
+        engine_card(
+            "dft.lightwheel_enhancements",
+            "9ab169c1-4e25-4a5d-8961-4f06298c3781",
+            "Lightwheel Enhancements",
+            Some("{W}"),
+            &[CardType::Enchantment],
+            &["Aura"],
+            None,
+            "Enchant creature or Vehicle\n{SYE}\nEnchanted permanent gets +1/+1 and has vigilance.\nMax speed — You may cast this card from your graveyard.",
+        ),
+        |p| {
+            p.spell_effects = vec![Effect::enchant(enchantable)];
+            p.statics = vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![
+                        Modification::pump(1, 1),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                    ],
+                ),
+                StaticAbility::PlayPermission(std::sync::Arc::new(StaticPlay::new(
+                    PlayScope::ThisCard(ZoneType::Graveyard),
+                    PlayTerms {
+                        condition: Some(Condition::HasMaxSpeed),
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ];
+        },
+    )
+}
+
+fn the_speed_demon() -> CardDefinition {
+    let speed = || EffectValue::player(PlayerSelector::You, PlayerQuantity::Speed);
+    with(
+        engine_card(
+            "dft.the_speed_demon",
+            "62242a80-0444-4a0e-a868-97eabcc77648",
+            "The Speed Demon",
+            Some("{3}{B}{B}"),
+            &[CardType::Creature],
+            &["Demon"],
+            Some((5, 5)),
+            "Flying, trample\n{SYE}\nAt the beginning of your end step, you draw X cards and lose X life, where X is your speed.",
+        ),
+        |p| {
+            p.supertypes = vec!["Legendary".into()];
+            p.keywords = Keywords::of(&[Keyword::Flying, Keyword::Trample, Keyword::StartYourEngines]);
+            p.abilities = vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(speed()),
+                    Effect::LoseLife { player: PlayerSelector::You, amount: speed() },
+                ]
+                .into(),
+            }];
+        },
+    )
+}
+
+fn spikeshell_harrier() -> CardDefinition {
+    let speed = |who| EffectValue::player(who, PlayerQuantity::Speed);
+    let victim = || {
+        ObjectSelector::Target(TargetSpec::permanent_opponent_controls(CardPredicate {
+            any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+            ..Default::default()
+        }))
+    };
+    let mut card = engine_card(
+        "dft.spikeshell_harrier",
+        "8f1ece22-ca32-45bb-b5f4-480f9b366cb5",
+        "Spikeshell Harrier",
+        Some("{4}{U}"),
+        &[CardType::Artifact, CardType::Creature],
+        &["Robot", "Turtle"],
+        Some((4, 4)),
+        "When this creature enters, return target creature or Vehicle an opponent controls to its owner's hand. If that opponent's speed is greater than each other player's speed, reduce that opponent's speed by 1. This effect can't reduce their speed below 1.",
+    );
+    card.printed.keywords = Keywords::default();
+    card.printed.abilities = vec![Ability::enters(vec![
+        Effect::return_to_hand(victim()),
+        Effect::If {
+            condition: Condition::compare(
+                speed(PlayerSelector::TargetController),
+                CompareOp::Gt,
+                speed(PlayerSelector::You),
+            ),
+            then: vec![Effect::ChangeSpeed {
+                player: PlayerSelector::TargetController,
+                delta: -1,
+                floor: 1,
+            }],
+            otherwise: vec![],
+        },
+    ])];
+    card
 }

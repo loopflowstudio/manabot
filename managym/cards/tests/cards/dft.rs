@@ -466,3 +466,186 @@ fn loots_exhaust_mana_ability_closes_refuelers_reopened_exhaust() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
     assert!(!offers_ability(&mut s, refueler, 0), "closed by Loot");
 }
+
+mod speed {
+    //! Start your engines! and max speed (CR 702.178, 702.179, 704.5aa).
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard, put_onto_battlefield, set_speed},
+        inspect::{can_cast, keywords},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        zone::ZoneType,
+    };
+
+    fn refresh(s: &mut crate::support::game::Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+    }
+
+    fn speed(s: &crate::support::game::Scenario, player: usize) -> u8 {
+        s.game().state.players[player].speed
+    }
+
+    /// Entering sets speed 1 as a state-based action; the max speed grant
+    /// shows only at speed 4 and leaves when speed drops (CR 702.178a).
+    #[test]
+    fn max_speed_grants_follow_the_controllers_speed() {
+        let mut s = five_color_unfunded_setup(&[
+            "Walking Sarcophagus",
+            "Streaking Oilgorger",
+            "Gastal Thrillseeker",
+        ]);
+        let sarcophagus = put_onto_battlefield(&mut s, 0, "Walking Sarcophagus");
+        let oilgorger = put_onto_battlefield(&mut s, 0, "Streaking Oilgorger");
+        let thrillseeker = put_onto_battlefield(&mut s, 0, "Gastal Thrillseeker");
+        refresh(&mut s);
+        assert_eq!(speed(&s, 0), 1);
+        assert_eq!(speed(&s, 1), 0, "speed is per player");
+        let shape = |s: &crate::support::game::Scenario| {
+            let c = s.game().characteristics(sarcophagus);
+            (c.power, c.toughness)
+        };
+        assert_eq!(shape(&s), (2, 1));
+        for at in [1u8, 3] {
+            set_speed(&mut s, 0, at);
+            assert_eq!(shape(&s), (2, 1));
+            assert!(!keywords(&s, oilgorger).has(Keyword::Lifelink));
+            assert!(!keywords(&s, thrillseeker).has(Keyword::Deathtouch));
+        }
+        set_speed(&mut s, 0, 4);
+        assert_eq!(shape(&s), (3, 3));
+        assert!(keywords(&s, oilgorger).has(Keyword::Lifelink));
+        assert!(keywords(&s, thrillseeker).has(Keyword::Deathtouch));
+        assert!(keywords(&s, thrillseeker).has(Keyword::Haste));
+        set_speed(&mut s, 0, 3);
+        assert_eq!(shape(&s), (2, 1));
+        assert!(!keywords(&s, oilgorger).has(Keyword::Lifelink));
+    }
+
+    /// The opponent's life loss on the controller's turn from the enters
+    /// trigger raises speed 1 -> 2 through the source-less trigger (CR 702.179d).
+    #[test]
+    fn thrillseeker_enters_and_its_damage_raises_speed_once() {
+        let mut s = five_color_unfunded_setup(&["Gastal Thrillseeker"]);
+        enter_and_settle(&mut s, "Gastal Thrillseeker");
+        settle(&mut s);
+        assert_eq!(s.life(1), 19);
+        assert_eq!(s.life(0), 21);
+        assert_eq!(speed(&s, 0), 2);
+    }
+
+    /// Max speed abilities that work from the graveyard use the owner's speed
+    /// (CR 702.178b).
+    #[test]
+    fn graveyard_max_speed_abilities_need_speed_four() {
+        let mut s = five_color_unfunded_setup(&["Lightwheel Enhancements", "Leonin Surveyor"]);
+        let aura = plant_in_graveyard(&mut s, 0, "Lightwheel Enhancements");
+        plant_in_graveyard(&mut s, 0, "Leonin Surveyor");
+        let _target = put_onto_battlefield(&mut s, 0, "Leonin Surveyor");
+        s.set_player_mana_pool(0, "3W");
+        s.allow_priority_floats();
+        set_speed(&mut s, 0, 3);
+        refresh(&mut s);
+        assert!(!can_cast(&s, aura));
+        set_speed(&mut s, 0, 4);
+        refresh(&mut s);
+        assert!(can_cast(&s, aura));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Muraganda Raceway's second mana ability exists only at max speed.
+    #[test]
+    fn raceway_doubles_its_mana_only_at_max_speed() {
+        let mut s = five_color_unfunded_setup(&["Muraganda Raceway"]);
+        let raceway = put_onto_battlefield(&mut s, 0, "Muraganda Raceway");
+        refresh(&mut s);
+        set_speed(&mut s, 0, 3);
+        let abilities = |s: &crate::support::game::Scenario| {
+            s.game().characteristics(raceway).activated_abilities.len()
+        };
+        assert_eq!(abilities(&s), 1);
+        set_speed(&mut s, 0, 4);
+        assert_eq!(abilities(&s), 2);
+        set_speed(&mut s, 0, 3);
+        assert_eq!(abilities(&s), 1);
+    }
+
+    /// The reduction applies only at max speed.
+    #[test]
+    fn scoreboard_reduces_spell_costs_only_at_max_speed() {
+        let mut s = five_color_unfunded_setup(&["Racers' Scoreboard", "Walking Sarcophagus"]);
+        put_onto_battlefield(&mut s, 0, "Racers' Scoreboard");
+        let lions = crate::support::game::force_new_card_in_hand(&mut s, 0, "Walking Sarcophagus");
+        s.set_player_mana_pool(0, "1");
+        s.allow_priority_floats();
+        set_speed(&mut s, 0, 3);
+        refresh(&mut s);
+        assert!(!can_cast(&s, lions));
+        set_speed(&mut s, 0, 4);
+        refresh(&mut s);
+        assert!(can_cast(&s, lions));
+    }
+
+    /// Spikeshell Harrier lowers a faster opponent's speed by 1, never below
+    /// 1, and leaves a tied or slower opponent alone.
+    #[test]
+    fn harrier_reduces_only_a_faster_opponents_speed() {
+        for (mine, theirs, expected) in [(0u8, 3u8, 2u8), (0, 1, 1), (2, 2, 2), (3, 2, 2)] {
+            let mut s = five_color_unfunded_setup(&["Spikeshell Harrier", "Savannah Lions"]);
+            s.force_permanent_on_battlefield(1, "Savannah Lions");
+            set_speed(&mut s, 0, mine);
+            set_speed(&mut s, 1, theirs);
+            enter_and_settle(&mut s, "Spikeshell Harrier");
+            settle(&mut s);
+            assert_eq!(
+                speed(&s, 1),
+                expected,
+                "mine {mine}, theirs {theirs}"
+            );
+        }
+    }
+
+    /// Risen Necroregent makes a Zombie at the end step only at max speed;
+    /// Starting Column's sacrifice draw also appears only then.
+    #[test]
+    fn necroregent_and_column_work_only_at_max_speed() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["Risen Necroregent", "Starting Column"]);
+        put_onto_battlefield(&mut s, 0, "Risen Necroregent");
+        let column = put_onto_battlefield(&mut s, 0, "Starting Column");
+        refresh(&mut s);
+        let abilities = |s: &crate::support::game::Scenario| {
+            s.game().characteristics(column).activated_abilities.len()
+        };
+        let zombies = |s: &crate::support::game::Scenario| {
+            s.battlefield_permanents_named(0, "Zombie Token").len()
+        };
+        assert_eq!(abilities(&s), 1);
+        set_speed(&mut s, 0, 3);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(zombies(&s), 0);
+        set_speed(&mut s, 0, 4);
+        assert_eq!(abilities(&s), 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(zombies(&s), 1);
+    }
+
+    /// The Speed Demon draws and loses life equal to the speed at the end step.
+    #[test]
+    fn speed_demon_draws_and_loses_x_at_end_step() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_unfunded_setup(&["The Speed Demon"]);
+        put_onto_battlefield(&mut s, 0, "The Speed Demon");
+        settle(&mut s);
+        set_speed(&mut s, 0, 3);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+        assert_eq!(s.life(0), 17);
+    }
+}
