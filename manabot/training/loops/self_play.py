@@ -264,6 +264,9 @@ class SelfPlay(BaseModel):
     learner_transitions: int | None = Field(default=None, ge=1)
     # Checkpoint at absolute updates 0, n, 2n, …; a continued run keeps the grid.
     checkpoint_every: int | None = Field(default=None, ge=1)
+    checkpoint_every_seconds: float | None = Field(
+        default=None, gt=0, allow_inf_nan=False
+    )
     checkpoint_weights: Literal["ema", "raw"] = "ema"
     # Keep Adam state so a run can fork after the rolling save advances.
     checkpoint_learner: bool = True
@@ -1783,7 +1786,9 @@ def run_training(
                 if max_training_seconds is not None or search_exit is not None
                 else {}
             )
+            interval = settings.checkpoint_every_seconds
             for update in run.steps("updates", to=updates, **save_options):
+                previous_seconds = counts.training_seconds
                 search_update = search_exit is not None and (
                     (update - 1) % (1 + search_exit.hybrid_rl_steps) == 0
                 )
@@ -1845,7 +1850,11 @@ def run_training(
                         collector, active_group_weights(schedule, update + 1)
                     )
                 run.save()
-                if is_checkpoint(settings, update):
+                if is_checkpoint(settings, update) or (
+                    interval is not None
+                    and counts.training_seconds // interval
+                    > previous_seconds // interval
+                ):
                     publish_milestone()
                 if (
                     max_training_seconds is not None

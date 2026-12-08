@@ -40,11 +40,12 @@ use crate::{
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
     },
-    state::player::PlayerConfig,
+    state::{deck::Deck, player::PlayerConfig},
 };
 
 type PyResetResult = (PyObservation, PyObject);
 type PyStepResult = (PyObservation, f64, bool, bool, PyObject);
+type PyClosedDeckWorlds = (usize, usize, Vec<PyGameSnapshot>);
 
 struct StepStateBuffers {
     shape: Vec<usize>,
@@ -658,6 +659,28 @@ impl PyVectorEnv {
                 .collect()
         })
         .map_err(map_agent_err)
+    }
+
+    fn _sample_closed_deck_worlds(
+        &mut self,
+        py: Python<'_>,
+        requests: Vec<(usize, Deck, u64, Vec<u64>)>,
+    ) -> PyResult<Vec<Option<PyClosedDeckWorlds>>> {
+        let rows = py
+            .allow_threads(|| self.inner.sample_closed_deck_worlds(&requests))
+            .map_err(map_agent_err)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                row.map(|worlds| {
+                    (
+                        worlds.viewer,
+                        worlds.offer_count,
+                        worlds.snapshots.into_iter().map(PyGameSnapshot).collect(),
+                    )
+                })
+            })
+            .collect())
     }
 
     fn slot_metadata(

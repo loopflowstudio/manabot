@@ -322,19 +322,19 @@ def policy_probabilities(
         raise SearchError(
             "mirror_invalid_evaluation", "Policy rows differ from native offers."
         )
-    probabilities = []
-    for scores, count in zip(logits, counts, strict=True):
-        legal = np.asarray(scores[:count], dtype=np.float64)
-        # The maximum is finite exactly when the row has support and contains
-        # neither NaN nor +inf. Legal offers with -inf retain zero weight.
-        peak = legal.max(initial=-np.inf)
-        if not 0 < count <= len(scores) or not np.isfinite(peak):
-            raise SearchError(
-                "mirror_invalid_evaluation", "Invalid legal-action logits."
-            )
-        weights = np.exp(legal - peak)
-        probabilities.append(weights / weights.sum())
-    return probabilities
+    sizes = np.asarray(counts)
+    legal = np.arange(logits.shape[1]) < sizes[:, None]
+    weights = logits.astype(np.float64)
+    weights[~legal] = -np.inf
+    # Finite maxima require support and reject NaN and +inf in legal offers.
+    # Legal offers with -inf retain zero weight.
+    peaks = weights.max(axis=1, keepdims=True, initial=-np.inf)
+    if (sizes > logits.shape[1]).any() or not np.isfinite(peaks).all():
+        raise SearchError("mirror_invalid_evaluation", "Invalid legal-action logits.")
+    weights -= peaks
+    np.exp(weights, out=weights)
+    weights /= weights.sum(axis=1, keepdims=True)
+    return [row[:size] for row, size in zip(weights, counts, strict=True)]
 
 
 def restrict_prior(base: FloatArray, floor: float) -> tuple[FloatArray, list[int]]:
@@ -698,6 +698,10 @@ class PhysicalSearchWorld:
     branch_seeds: list[int]
 
 
+_WORLD_SEED_SALT = 0x345ABC
+_ROLLOUT_SEED_SALT = 0x98BCDA
+
+
 def physical_search_worlds(
     env: managym.Env,
     frame: DecisionFrame,
@@ -708,8 +712,8 @@ def physical_search_worlds(
 ) -> Iterator[PhysicalSearchWorld]:
     """Sample in prefix order, with independent policy draws by native offer."""
     viewer = frame.actor
-    world_rng = np.random.default_rng(seed ^ 0x345ABC)
-    rollout_rng = np.random.default_rng(seed ^ 0x98BCDA)
+    world_rng = np.random.default_rng(seed ^ _WORLD_SEED_SALT)
+    rollout_rng = np.random.default_rng(seed ^ _ROLLOUT_SEED_SALT)
     while True:
         check()
         world_seed = int(world_rng.integers(0, 2**63))

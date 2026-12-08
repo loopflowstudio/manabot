@@ -14,8 +14,10 @@ import managym
 from managym.decision import DecisionFrame
 from managym.search import (
     Root,
+    SearchError,
     _RolloutVectorCache,
     physical_search_worlds,
+    policy_probabilities,
     rollout_values,
 )
 from tests.env.test_game_snapshot import setup
@@ -27,6 +29,20 @@ def uniform(
 ) -> tuple[np.ndarray, np.ndarray]:
     counts = batch.action_counts
     return np.zeros((len(counts), max(counts))), np.full(len(counts), 0.25)
+
+
+def test_policy_probabilities_mask_each_prefix_and_keep_zero_support() -> None:
+    logits = np.array([[1000, -np.inf, 1001, np.nan], [2, np.inf, np.nan, np.inf]])
+    many, one = policy_probabilities(logits, [3, 1])
+    np.testing.assert_allclose(many, np.array([1.0, 0.0, np.e]) / (1 + np.e))
+    np.testing.assert_array_equal(one, [1.0])
+    assert policy_probabilities(logits[:0], []) == []
+    for count in (0, -1, 2, 5):
+        with pytest.raises(SearchError, match="Invalid legal-action logits"):
+            policy_probabilities(logits[1:], [count])
+    for invalid in (-np.inf, np.nan, np.inf):
+        with pytest.raises(SearchError, match="Invalid legal-action logits"):
+            policy_probabilities(np.array([[invalid]]), [1])
 
 
 def test_rollout_mana_override_leaves_only_the_live_prefix_exportable() -> None:

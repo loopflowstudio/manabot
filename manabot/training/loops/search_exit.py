@@ -8,7 +8,6 @@ from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
-from itertools import islice
 from pathlib import Path
 from time import perf_counter
 
@@ -58,17 +57,16 @@ from manabot.training.updates.search_target import (
     update_search_target_iteration,
 )
 import managym
-from managym.decision import DecisionFrame
 from managym.search import (
+    _ROLLOUT_SEED_SALT,
+    _WORLD_SEED_SALT,
     FORWARD_ROWS,
     Evaluate,
     FloatArray,
     RolloutValues,
     Root,
     SearchBudget,
-    SearchError,
     _RolloutVectorCache,
-    physical_search_worlds,
     policy_probabilities,
     restrict_prior,
     rollout_values,
@@ -193,38 +191,6 @@ class GameTrace:
     pending: list[SearchTarget] = field(default_factory=list)
 
 
-def search_root(
-    snapshot: managym.GameSnapshot,
-    setup: managym.GameSetup,
-    actions: list[int],
-    worlds: int,
-    seed: int,
-    check: Callable[[], None],
-) -> Root:
-    engine = snapshot.restore()
-    live_frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
-    viewer = live_frame.actor
-    hidden = engine.hypothesize_decklist(
-        engine.known_decklist(viewer), setup[1 - viewer].deck, seed
-    )
-    frame = DecisionFrame.from_json(hidden.semantic_decision_frame_json())
-    if frame.actor != viewer or frame.offers != live_frame.offers:
-        raise SearchError("exit_offer_mismatch", "Hypothesis changed the live offers.")
-    samples = list(
-        islice(
-            physical_search_worlds(
-                hidden,
-                frame,
-                hidden.semantic_viewer_state_hash(viewer),
-                seed=seed,
-                check=check,
-            ),
-            worlds,
-        )
-    )
-    return Root.from_physical_worlds(viewer, samples, actions)
-
-
 def _settle_game(
     settings: SelfPlay,
     state: GameErrorState,
@@ -321,23 +287,30 @@ def evaluate_search_batch(
             logits, scores = learner.agent(prepared)
             if cuda_timing:
                 model_end.record(stream)
-            rl.require(
-                (torch.isfinite(logits) | ~prepared.legal).all(-1)
-                & torch.isfinite(scores),
-                "nonfinite_search_forward",
-                logits=logits,
-                value=scores,
-            )
-        if cuda_timing:
-            # The finite check already waits for the stream. The events bracket
-            # model execution separately from queued observation copies.
-            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
         with profiler.track("readback"):
-            # The scalar head is unconstrained; continuation outcomes are signed.
-            scores = scores.float()
-            return to_numpy(logits), to_numpy(
-                scores.clamp(-1, 1) if clip_value else scores
+            output = to_numpy(
+                torch.cat((logits.float(), scores.float()[:, None]), dim=1)
             )
+            policy, value = output[:, :-1], output[:, -1]
+            legal = (
+                np.arange(policy.shape[1]) < np.asarray(batch.action_counts)[:, None]
+            )
+            ok = (np.isfinite(policy) | ~legal).all(axis=1) & np.isfinite(value)
+            if not ok.all():
+                raise rl.NumericalError(
+                    "nonfinite_search_forward",
+                    {
+                        "logits": logits,
+                        "value": scores,
+                        "failed": torch.from_numpy(~ok),
+                    },
+                )
+            # The scalar head is unconstrained; continuation outcomes are signed.
+            if clip_value:
+                np.clip(value, -1, 1, out=value)
+        if cuda_timing:
+            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+        return policy, value
 
 
 def select_search_roots(
@@ -349,7 +322,7 @@ def select_search_roots(
     rng: np.random.Generator,
     profiler: Profiler,
 ) -> SearchSelection:
-    """Draw raw actions and apply the teacher gate before snapshotting any root."""
+    """Draw raw actions and apply the teacher gate before sampling worlds."""
     teacher = settings.teacher
     rows = vector.observation_rows()
     live = [slot for slot, enabled in enumerate(active) if enabled]
@@ -376,7 +349,7 @@ def select_search_roots(
                     slot,
                     row,
                     retained,
-                    prior,
+                    prior.copy(),  # The target outlives this wave's padded policy batch.
                     float(raw_values[row]),
                     int(rng.integers(2**63)),
                     None,
@@ -424,32 +397,45 @@ def determinize_search_roots(
 ) -> list[DeterminizedRoot]:
     if not selected:
         return []
-    mask = [False] * len(traces)
-    for decision in selected:
-        mask[decision.slot] = True
     roots = []
     with profiler.track("determinization"):
-        snapshots = vector.snapshot_slots(mask)
+        actors = vector.current_agent_indices()
+        requests = []
         for decision in selected:
-            snapshot = snapshots[decision.slot]
-            assert snapshot is not None
-            try:
-                root = search_root(
-                    snapshot,
-                    traces[decision.slot].setup,
-                    decision.actions,
-                    world_count(len(decision.actions)),
+            slot = decision.slot
+            viewer = actors[slot]
+            if viewer not in (0, 1):
+                raise managym.AgentError(f"selected slot {slot} has no current actor")
+            world_rng = np.random.default_rng(decision.seed ^ _WORLD_SEED_SALT)
+            requests.append(
+                (
+                    slot,
+                    traces[slot].setup[1 - viewer].deck,
                     decision.seed,
-                    check,
+                    world_rng.integers(
+                        0, 2**63, size=world_count(len(decision.actions))
+                    ).tolist(),
                 )
-            except (
-                managym.InfeasibleHypothesis,
-                managym.SamplingExhausted,
-                managym.AgentError,
-                SearchError,
-            ):
-                continue
-            roots.append(DeterminizedRoot(decision, root))
+            )
+        check()
+        samples = vector._sample_closed_deck_worlds(requests)
+        check()
+        for decision, sample in zip(selected, samples, strict=True):
+            if sample is not None:
+                viewer, offer_count, snapshots = sample
+                # Draw for all native offers before taking the retained prefix.
+                rollout_rng = np.random.default_rng(decision.seed ^ _ROLLOUT_SEED_SALT)
+                branch_seeds = rollout_rng.integers(
+                    0, 2**63, size=(len(snapshots), offer_count)
+                )[:, decision.actions].tolist()
+                root = Root(
+                    viewer,
+                    snapshots,
+                    [1 / len(snapshots)] * len(snapshots),
+                    decision.actions,
+                    branch_seeds,
+                )
+                roots.append(DeterminizedRoot(decision, root))
     return roots
 
 

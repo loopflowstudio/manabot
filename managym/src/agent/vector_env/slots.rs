@@ -13,6 +13,9 @@ use crate::{
 };
 use std::{collections::HashSet, sync::Arc};
 
+#[cfg(feature = "python")]
+use crate::{agent::env::ClosedDeckWorlds, state::deck::Deck};
+
 /// Loading a branch never spends a fresh seed. A fresh load uses the slot's
 /// next scheduled seed (or an explicit seed when supplied) and the vector's
 /// ordinary roster sampler.
@@ -147,6 +150,41 @@ impl VectorEnv {
         mask: &[bool],
     ) -> Result<Vec<Option<Arc<GameSnapshot>>>, AgentError> {
         self.read_slots(mask, |env| env.snapshot().map(Arc::new))
+    }
+
+    /// Sample detached worlds in request order. Invalid slots reject the call;
+    /// an unsampleable decision rejects only that root.
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn sample_closed_deck_worlds(
+        &mut self,
+        requests: &[(usize, Deck, u64, Vec<u64>)],
+    ) -> Result<Vec<Option<ClosedDeckWorlds>>, AgentError> {
+        if requests.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut available: Vec<_> = self.envs.iter_mut().map(Some).collect();
+        let mut roots = Vec::with_capacity(requests.len());
+        for (slot, deck, seed, world_seeds) in requests {
+            let env = available
+                .get_mut(*slot)
+                .and_then(Option::take)
+                .ok_or_else(|| AgentError(format!("invalid or duplicate slot {slot}")))?;
+            self.slots[*slot].readable()?;
+            roots.push((env, deck, *seed, world_seeds));
+        }
+        // Assign disjoint environments by request count, not vector capacity.
+        // Sparse selections still use all available workers.
+        let ranges = super::SlotRanges::new(roots.len(), self.threads.min(roots.len()));
+        Ok(map_chunks(ranges.split(&mut roots), |chunk| {
+            chunk
+                .iter_mut()
+                .map(|(env, deck, seed, worlds)| env.sample_closed_deck_worlds(deck, *seed, worlds))
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect())
     }
 
     pub fn slot_metadata(
