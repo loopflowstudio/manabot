@@ -364,18 +364,13 @@ impl<'game> Projection<'game> {
                     Some(TextTerm::CastSpell.word())
                 };
                 let (mut operands, focus) = view.play_offer(*object, profile, role, None)?;
-                // Only quote mana that is fixed before announcement. The
-                // payment prompt prices the choices made in the meantime.
-                let fixed = (!cast.free)
-                    .then(|| game.fixed_cast_cost_choices(player, *object, cast))
-                    .flatten();
-                if let Some(cost) =
-                    fixed.and_then(|cast| game.effective_spell_cost(player, *object, cast, None))
-                {
-                    append_term(
-                        &mut operands,
-                        literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
-                    );
+                if !cast.free {
+                    if let Some(cost) = game.fixed_cast_price(player, *object, cast) {
+                        append_term(
+                            &mut operands,
+                            literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
+                        );
+                    }
                 }
                 if cast.leave_stack == LeaveStack::ExileInsteadOfGraveyard {
                     append_term(

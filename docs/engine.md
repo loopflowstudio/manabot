@@ -1687,23 +1687,19 @@ Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
 as well. Academy describes simple exclusions using phrases such as
 “nontoken” and “without flying” and renders compound exclusions as “not (…)”.
 
-Use `has_mana_symbol` to match printed mana-cost symbols rather than effective
-color. Namor the Sub-Mariner triggers on a colorless Devoid spell costing
-`{1}{U}` and ignores a blue spell with no `{U}` symbol in its mana cost:
+Namor the Sub-Mariner uses this mana-symbol predicate on noncreature spells.
 
 ```rust
-// Namor the Sub-Mariner: "noncreature spell with one or more blue mana symbols in its mana cost"
-let blue_symbol_noncreature = CardPredicate {
+CardPredicate {
     has_mana_symbol: Some(Color::Blue),
     ..CardPredicate::noncreature()
-};
+}
 ```
 
-`has_mana_symbol` holds when `ManaCost::symbols_of` for that color is positive,
-matching `ObjectProperty::ManaSymbols(color)` (including hybrid and Phyrexian
-pips of that color). Cards without a mana cost and departed permanents return
-false. Ability descriptions render it as “with one or more \<color\> mana
-symbols in its mana cost”.
+Like `ObjectProperty::ManaSymbols`, this counts blue symbols in the mana cost,
+including hybrid and Phyrexian symbols. A colorless spell costing `{1}{U}`
+qualifies. A blue spell costing `{1}`, a card without a cost, and a departed
+permanent all have a count of zero for this predicate.
 
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
@@ -2317,16 +2313,12 @@ ActivatedAbilityDefinition {
   )
   ```
 
-  Battlefield statics and recorded player modifiers evaluate the same rule for
-  `CastOrigin`, spell predicate, and `.when(condition)`. On a recorded effect,
-  `.when(condition)` and dynamic `EffectValue` amounts bind to the effect's
-  controller. Check which `NextSpellCost` records match when the total cost is
-  fixed (CR 601.2f) and spend those records when the cast completes, even if
-  paying the cost changes the condition.
-  Live `SpellCost` and `NextSpellCost` records populate
-  `ContinuousEffectData.description` and `.program` with the exact spell
-  filter, origin, cost change/floor, and condition, which semantic text
-  observations render directly.
+  Both statics and records check the casting zone, spell predicate, and
+  `.when(condition)`. Conditions and dynamic amounts use the effect's
+  controller. The engine locks matching one-shot modifiers when it fixes the
+  price (CR 601.2f) and spends them when casting completes. Live records
+  expose the filter, origin, price change, floor, and condition through
+  `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostModification::increase` and `reduce` accept a number or
   `EffectValue` for generic mana and a `ManaCost` for colored and generic
   pips. Negative values clamp to 0. Excess colored reduction spills over to
@@ -3031,20 +3023,13 @@ the Tides can supply its own flash permission for two more mana, including
 when Omniscience pays its printed cost. If another effect grants flash,
 Harbinger also offers the cast without the surcharge.
 
-A temporary free-cast grant (`Modification::NextSpellFree`, such as World War
-Hulk's chapter I for your next red or green creature spell) opens its own
-free-cast choice before X announcement and before optional additional costs
-whenever both the free and paid casts are legal. Casting Goblin Bushwhacker
-(`{R}`, Kicker `{R}`) under World War Hulk first asks whether to cast it
-without paying its mana cost or pay its mana cost, then independently asks
-whether to kick it (CR 118.9d): free + unkicked pays `{0}`, free + kicked pays
-`{R}`, paid + unkicked pays `{R}`, and paid + kicked pays `{R}{R}`. Choosing
-the free cast sets `{X}` to 0 (CR 107.3b) and suppresses other alternative
-costs such as Web-Slinging, Sneak, exile alternatives, or cleave (CR 118.9a);
-declining the free cast leaves those alternatives available. When only one
-branch is castable, the choice settles automatically; priority offers quote
-`{0}` only when the free cast is forced and no optional cost choice remains
-open.
+World War Hulk's chapter I (`Modification::NextSpellFree`) asks whether to
+waive the mana cost before announcing X or kicker. Goblin Bushwhacker costs
+`{0}` with the waiver or `{R}` without it. Kicking it adds `{R}` to either
+price (CR 118.9d). A free cast fixes X at zero and excludes other
+alternative costs (CR 107.3b, 118.9a). Declining leaves those alternatives
+available. The engine skips forced choices and quotes the priority price
+when the remaining announcements leave it fixed.
 
 Sphinx of Forgotten Lore grants its chosen graveyard card flashback at that
 card’s mana cost until cleanup. The permission survives the Sphinx leaving

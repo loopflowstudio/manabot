@@ -41,7 +41,9 @@ use crate::{
             Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
-        game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
+        game_object::{
+            AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, PublicId, Target,
+        },
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
@@ -304,9 +306,7 @@ impl Game {
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
         if free_cast {
-            price.mana = self
-                .fixed_cast_cost_choices(player, object, cast)
-                .and_then(|cast| self.effective_spell_cost(player, object, cast, None));
+            price.mana = self.fixed_cast_price(player, object, cast);
         } else if cast.flash_surcharge {
             let surcharge = spell.flash_surcharge()?;
             price.mana = price.mana.map(|cost| cost.plus(surcharge));
@@ -1712,26 +1712,29 @@ impl Game {
     /// Quote the casting cost only when the remaining announcements cannot
     /// change it.
     #[cfg(any(feature = "python", test))]
-    pub(crate) fn fixed_cast_cost_choices(
+    pub(crate) fn fixed_cast_price(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Option<CastChoices> {
+    ) -> Option<ManaCost> {
         let cast = self.settle_free_cast_choice(player, object, cast)?;
         if self.cast_needs_x_announcement(object, cast) {
             return None;
         }
         let cast = self.fixed_kicker_cost_choices(player, object, cast)?;
-        (!self.spell_priced_by_targets(object, cast)
-            && (cast.tiered_mode.is_some()
-                || cast
+        if self.spell_priced_by_targets(object, cast)
+            || (cast.tiered_mode.is_none()
+                && cast
                     .spell(&self.state[object])
                     .spell_modes()
-                    .is_none_or(|modes| modes.costs.is_empty()))
-            && self.spell_cost_branches(object, cast).len() <= 1
-            && self.hybrid_options(player, object, cast).is_none())
-        .then_some(cast)
+                    .is_some_and(|modes| !modes.costs.is_empty()))
+            || self.spell_cost_branches(object, cast).len() > 1
+            || self.hybrid_options(player, object, cast).is_some()
+        {
+            return None;
+        }
+        self.effective_spell_cost(player, object, cast, None)
     }
 
     pub(crate) fn fixed_kicker_cost_choices(
@@ -1848,13 +1851,13 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> impl Iterator<Item = &CardPredicate> {
+    ) -> impl Iterator<Item = PublicId> + '_ {
         self.player_effects(player)
             .filter_map(move |effect| match &effect.modification {
                 Modification::NextSpellFree(predicate)
                     if cast.matches_spell(self, object, predicate, Asker::Rules) =>
                 {
-                    Some(predicate.as_ref())
+                    Some(effect.timestamp)
                 }
                 _ => None,
             })
@@ -2683,22 +2686,13 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
-        // Casting ends all matching grants, even when the normal cost was paid.
-        let spent: Vec<_> = self
-            .matching_free_cast_grants(player, object, cast)
-            .cloned()
-            .collect();
+        // Discounts match when the cost is fixed. Free-cast grants expire on
+        // the next matching cast, even when the player paid its mana cost.
+        let mut spent = next_spell_costs;
+        spent.extend(self.matching_free_cast_grants(player, object, cast));
         if !spent.is_empty() {
             self.end_effects(|effect| {
-                effect.affects_player(player)
-                    && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
-            });
-        }
-        if let Some(spent) = next_spell_costs {
-            self.end_effects(|effect| {
-                effect.affects_player(player)
-                    && matches!(effect.modification, Modification::NextSpellCost(_))
-                    && spent.contains(&effect.timestamp)
+                effect.affects_player(player) && spent.contains(&effect.timestamp)
             });
         }
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);

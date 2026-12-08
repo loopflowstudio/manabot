@@ -1232,7 +1232,11 @@ impl<'a> ReferenceCensus<'a> {
             stage: _,
         } = payment;
         match operation {
-            Operation::Spell { object, cast, .. } => {
+            Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: _,
+            } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
             }

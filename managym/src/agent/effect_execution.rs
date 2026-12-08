@@ -3233,7 +3233,7 @@ mod tests {
                 operation: Operation::Spell {
                     object,
                     cast,
-                    next_spell_costs: None,
+                    next_spell_costs: Vec::new(),
                 },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),

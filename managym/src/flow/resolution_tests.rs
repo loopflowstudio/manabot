@@ -3580,7 +3580,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             operation: Operation::Spell {
                 object,
                 cast,
-                next_spell_costs: None,
+                next_spell_costs: Vec::new(),
             },
             owed: Vec::new(),
             receipt: Default::default(),
@@ -9297,7 +9297,7 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         operation: crate::flow::payment::Operation::Spell {
                             object,
                             cast,
-                            next_spell_costs: None,
+                            next_spell_costs: Vec::new(),
                         },
                         owed: Vec::new(),
                         receipt: Default::default(),

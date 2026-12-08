@@ -44,8 +44,8 @@ pub enum Operation<A = Box<ActivatedAbilityDefinition>> {
         #[serde(flatten)]
         cast: CastChoices,
         /// One-shot cost records that matched when this spell's cost was fixed.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        next_spell_costs: Option<Box<[PublicId]>>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        next_spell_costs: Vec<PublicId>,
     },
     Activation {
         source: ActivationSource,

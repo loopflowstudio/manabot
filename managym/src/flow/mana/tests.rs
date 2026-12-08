@@ -2593,7 +2593,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let operation = Operation::Spell {
         object,
         cast,
-        next_spell_costs: None,
+        next_spell_costs: Vec::new(),
     };
     let payment = Payment {
         stage: Default::default(),
@@ -2679,7 +2679,7 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let op = Operation::Spell {
         object,
         cast,
-        next_spell_costs: None,
+        next_spell_costs: Vec::new(),
     };
     let pay = Payment {
         stage: Default::default(),
@@ -2772,7 +2772,7 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     let op = Operation::Spell {
         object,
         cast,
-        next_spell_costs: None,
+        next_spell_costs: Vec::new(),
     };
     let payment = Payment {
         stage: Default::default(),
