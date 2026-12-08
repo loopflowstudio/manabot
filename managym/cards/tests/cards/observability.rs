@@ -1860,6 +1860,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
+        Condition::PermanentsEnteredThisTurnAtLeast { .. } => {
+            "Condition::PermanentsEnteredThisTurnAtLeast"
+        }
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
@@ -1915,6 +1918,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::attacked_this_turn(),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
+        Condition::PermanentsEnteredThisTurnAtLeast {
+            predicate: CardPredicate::creature(),
+            count: 2,
+        },
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,

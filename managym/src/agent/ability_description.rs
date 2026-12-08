@@ -1076,6 +1076,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "{} entered the battlefield under your control this turn",
             with_indefinite_article(&predicate_description(predicate, "permanent"))
         ),
+        Condition::PermanentsEnteredThisTurnAtLeast { predicate, count } => format!(
+            "{count} or more {} entered the battlefield under your control this turn",
+            predicate_description(predicate, "permanents")
+        ),
         Condition::AttackedThisTurn(predicate) => format!(
             "you attacked with {} this turn",
             with_indefinite_article(&predicate_description(predicate, "creature"))

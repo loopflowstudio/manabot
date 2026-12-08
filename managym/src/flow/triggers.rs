@@ -3761,10 +3761,10 @@ impl Game {
                                 .filter(|&&cast| {
                                     (!cast_outside_hand || cast.outside_hand)
                                         && self.recorded_cast_matches_predicate(
-                                        cast,
-                                        predicate,
-                                        Asker::Source(source_object),
-                                    )
+                                            cast,
+                                            predicate,
+                                            Asker::Source(source_object),
+                                        )
                                 })
                                 .count()
                         }) == Some(n as usize - 1)

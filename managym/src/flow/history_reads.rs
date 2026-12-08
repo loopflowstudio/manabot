@@ -315,6 +315,7 @@ impl HistoryReads {
                             }
                         }
                         ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
+                        ("PermanentsEnteredThisTurnAtLeast", _) => Self::ENTERED_PERMANENTS,
                         ("PermanentEnteredThisTurn", predicate) => {
                             if *predicate == *LAND_PREDICATE {
                                 Player::LandEntered.bit(ThisTurn)

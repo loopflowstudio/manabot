@@ -1167,6 +1167,7 @@ impl ReadSet {
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
             Condition::PermanentEnteredThisTurn(predicate)
+            | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate) => {
                 self.state.history = true;
                 self.predicate(predicate);

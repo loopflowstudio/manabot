@@ -5966,3 +5966,93 @@ fn spider_verse_does_not_exempt_non_spiders_from_the_legend_rule() {
     crate::support::play::resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
 }
+
+/// Spider-UK needs two creature entries this turn, counting ones that died.
+#[test]
+fn spider_uk_draws_and_gains_life_after_two_creatures_enter() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{bolt, enter_and_settle, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Spider-UK", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Spider-UK");
+    enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    let before = hand(&s, 0).len();
+    let mut one = s.clone();
+    one.advance_to_active_step(0, StepKind::End);
+    settle(&mut one);
+    assert_eq!(hand(&one, 0).len(), before, "one entry is not enough");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    enter_and_settle(&mut s, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    let life = s.game().state.players[0].life;
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    s.assert_life(0, life + 2);
+}
+
+/// Mysterio makes a token per nontoken Villain (himself included) and exiles
+/// them when he leaves; gone before the entry trigger resolves, they stay.
+#[test]
+fn mysterio_exiles_his_tokens_only_if_he_was_still_there() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{bolt, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let tokens = |s: &Scenario| {
+        s.battlefield_permanents_named(0, "Illusion Villain Token").len()
+    };
+    let mut s = five_color_setup(&["Mysterio, Master of Illusion", "Lightning Bolt"]);
+    let mysterio = enter_and_settle(&mut s, "Mysterio, Master of Illusion");
+    assert_eq!(tokens(&s), 1);
+    let permanent = s.battlefield_permanents_named(0, "Mysterio, Master of Illusion")[0];
+    bolt(&mut s, permanent);
+    settle(&mut s);
+    assert_eq!(tokens(&s), 0, "the token is exiled with Mysterio");
+    let _ = mysterio;
+
+    let mut s = five_color_setup(&["Mysterio, Master of Illusion"]);
+    s.force_permanent_on_battlefield(0, "Mysterio, Master of Illusion");
+    let id = crate::support::inspect::library_card(&mut s, 0, "Mysterio, Master of Illusion");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    let now_id = crate::support::inspect::now(&s, id);
+    move_card(&mut s, now_id, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(tokens(&s), 1, "no watcher exists, so the token stays");
+}
+
+/// The Clone Saga III names a card; the watcher outlives the sacrificed Saga.
+#[test]
+fn the_clone_saga_chapter_three_draws_for_the_named_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::hand,
+        play::{attack_with_group, choose_entry_value, resolve_top, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["The Clone Saga", "Gray Ogre"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Clone Saga");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "The Clone Saga").is_empty());
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}

@@ -869,6 +869,12 @@ pub enum Condition {
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
     PermanentEnteredThisTurn(CardPredicate),
+    /// "if two or more [quality] entered the battlefield under your control
+    /// this turn": counts every matching entry, including ones that have left.
+    PermanentsEnteredThisTurnAtLeast {
+        predicate: CardPredicate,
+        count: u32,
+    },
     /// "if you attacked with a [quality] this turn" (raid with any attacker
     /// for the default predicate). Only declared attackers count (CR 508.4).
     /// Reads the attacker's last known information once it leaves.
@@ -1371,6 +1377,7 @@ impl Condition {
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
             | Self::PermanentEnteredThisTurn(predicate)
+            | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -6596,6 +6603,23 @@ impl TriggerCondition {
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }
             | Self::PlaysLand { .. } => None,
+        }
+    }
+
+    /// Resolve "with the chosen name" against `name` for a watcher that
+    /// outlives the choosing source (The Clone Saga's chapter III): the
+    /// damage source predicate then names the card directly (CR 201.2).
+    pub fn bind_chosen_name(&mut self, name: &str) {
+        let Self::DealsDamage {
+            source: TriggerSubject::Matching { predicate, .. },
+            ..
+        } = self
+        else {
+            return;
+        };
+        if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
+            predicate.source_relation = None;
+            predicate.named = Some(name.to_owned());
         }
     }
 

@@ -99,6 +99,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
         human_citizen_1_1_gw(),
+        illusion_villain_3_3_u(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -1204,6 +1205,19 @@ fn human_citizen_1_1_gw() -> TokenDefinition {
             1,
             1,
             [Color::Green, Color::White],
+        ),
+    )
+}
+
+fn illusion_villain_3_3_u() -> TokenDefinition {
+    token(
+        "token.illusion_villain_3_3_u",
+        "f67d6b6d-c57e-431f-ae80-a9658d628827",
+        creature(
+            face([CardType::Creature], &["Illusion", "Villain"], ""),
+            3,
+            3,
+            [Color::Blue],
         ),
     )
 }

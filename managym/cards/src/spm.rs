@@ -4,10 +4,11 @@ use std::sync::Arc;
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, BoundController, CompareOp,
-        Condition, CopyTargets, DamageKind, DamageRecipientFilter, Effect, EffectValue,
-        EntryCounters, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, StackAbilityKind, TargetRequirement, TargetSpec,
-        TargetsTogether, TriggerCondition, TriggerProgram, TriggerSubject, TurnStep, Whose,
+        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
+        DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, StackAbilityKind,
+        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerProgram,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -103,6 +104,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spinneret_and_spiderling(),
         kraven_the_hunter(),
         spider_verse(),
+        mysterio_master_of_illusion(),
+        the_clone_saga(),
+        spider_uk(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4505,4 +4509,141 @@ fn spider_verse() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn mysterio_master_of_illusion() -> CardDefinition {
+    CardDefinition {
+        key: "spm.mysterio_master_of_illusion",
+        scryfall_id: "facbd96f-c088-4377-b740-5e0fe99102bb",
+        printed: PrintedCharacteristics {
+            name: "Mysterio, Master of Illusion".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![
+                    Effect::create_tokens(
+                        "token.illusion_villain_3_3_u",
+                        ObjectSelector::each_you_control(
+ CardPredicate::subtype("Villain").and_not(CardPredicate::token()),
+ )
+                        .count(),
+                    ),
+                    // CR 603.7: with Mysterio already gone, no watcher is created.
+                    Effect::If {
+                        condition: Condition::at_least(ObjectSelector::This.count(), 1),
+                        then: vec![Effect::CreateDelayedTrigger {
+                            intervening_if: None,
+                            x: None,
+                            remember: Some(ObjectSelector::CreatedThisWay),
+                            event: DelayedEvent::Whenever(Box::new(
+                                TriggerCondition::LeavesTheBattlefield {
+                                    subject: TriggerSubject::This,
+                                    to: None,
+                                },
+                            )),
+                            frequency: DelayedFrequency::Once,
+                            expiry: DelayedExpiry::Never,
+                            program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
+                        }],
+                        otherwise: vec![],
+                    },
+                ],
+            )],
+            text_box: "When Mysterio enters, create a 3/3 blue Illusion Villain creature token for each nontoken Villain you control. Exile those tokens when Mysterio leaves the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_clone_saga() -> CardDefinition {
+    CardDefinition {
+        key: "spm.the_clone_saga",
+        scryfall_id: "976432b3-bc17-4edb-86d6-00fd1baf9670",
+        printed: PrintedCharacteristics {
+            name: "The Clone Saga".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(1, vec![Effect::surveil(3)]),
+                Ability::chapter(
+                    2,
+                    vec![Effect::CreateDelayedTrigger {
+                        intervening_if: None,
+                        x: None,
+                        remember: None,
+                        event: DelayedEvent::YouCastSpell(Box::new(CardPredicate::creature())),
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::ThisTurn,
+                        program: vec![Effect::CopySpell {
+                            what: ObjectSelector::Triggering,
+                            exceptions: vec![CopyException::Nonlegendary],
+                            targets: CopyTargets::MayChooseNew,
+                        }]
+                        .into(),
+                    }],
+                ),
+                Ability::chapter(
+                    3,
+                    vec![Effect::ChooseValue {
+                        kind: EntryChoiceKind::CardName,
+                        effects: vec![Effect::CreateDelayedTrigger {
+                            intervening_if: None,
+                            x: None,
+                            remember: None,
+                            event: DelayedEvent::Whenever(Box::new(
+                                TriggerCondition::DealsDamage {
+                                    kind: DamageKind::Combat,
+                                    source: TriggerSubject::any(CardPredicate {
+                                        card_type: Some(CardType::Creature),
+                                        source_relation: Some(SourceRelation::ChosenName),
+                                        ..Default::default()
+                                    }),
+                                    to: DamageRecipientFilter::Player(Actor::AnyPlayer),
+                                    per: Per::Object,
+                                    min_amount: None,
+                                },
+                            )),
+                            frequency: DelayedFrequency::EachMatch,
+                            expiry: DelayedExpiry::ThisTurn,
+                            program: vec![Effect::draw_cards(1.into())].into(),
+                        }],
+                    }],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Surveil 3.\nII — When you next cast a creature spell this turn, copy it, except the copy isn't legendary.\nIII — Choose a card name. Whenever a creature with the chosen name deals combat damage to a player this turn, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_uk() -> CardDefinition {
+    web_slinging_creature(
+        "spm.spider_uk",
+        "6beb4548-1fab-4b9e-bf24-f7b9aadecc87",
+        "Spider-UK",
+        "{3}{W}",
+        "{2}{W}",
+        &["Spider", "Human", "Hero"],
+        (3, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::PermanentsEnteredThisTurnAtLeast {
+                    predicate: CardPredicate::creature(),
+                    count: 2,
+                }),
+                program: vec![Effect::draw_cards(1.into()), Effect::gain_life(2)].into(),
+            }],
+            text_box: "At the beginning of your end step, if two or more creatures entered the battlefield under your control this turn, you draw a card and gain 2 life.".into(),
+            ..Default::default()
+        },
+    )
 }

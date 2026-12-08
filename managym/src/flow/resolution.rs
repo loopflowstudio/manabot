@@ -4537,7 +4537,13 @@ impl Game {
                     }
                     DelayedEvent::Upkeep => vec![DelayedTriggerEvent::Upkeep],
                     DelayedEvent::Whenever(condition) => {
-                        vec![DelayedTriggerEvent::Whenever(condition.clone())]
+                        let mut condition = condition.clone();
+                        if let Some(crate::state::permanent::EntryChoice::CardName(name)) =
+                            frame.chosen_value.as_deref()
+                        {
+                            condition.bind_chosen_name(name);
+                        }
+                        vec![DelayedTriggerEvent::Whenever(condition)]
                     }
                 };
                 let mut program = program.clone();

@@ -516,7 +516,8 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 profile: _,
                 outside_hand: _,
-            } in seat_casts {
+            } in seat_casts
+            {
                 self.mark_object(*object);
             }
         }
