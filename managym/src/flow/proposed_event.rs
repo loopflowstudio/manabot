@@ -1073,6 +1073,15 @@ impl EventBatch {
     }
 }
 
+/// Whom a battlefield arrival enters attacking (CR 508.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) enum AttackingDestination {
+    /// Any defender the controller could attack.
+    AnyDefender,
+    /// Only this player: no planeswalker or battle of theirs is offered.
+    Player(PlayerId),
+}
+
 /// Which result of the interrupted instruction its frame consumes. Consequent
 /// child batches never replace these results with their own moves.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1086,9 +1095,10 @@ pub(crate) enum EventBinding {
         shuffle: bool,
         library_end: Option<crate::state::ability::LibraryEnd>,
         reveal: bool,
-        /// Battlefield arrivals enter attacking (CR 508.4).
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        attacking: bool,
+        /// Battlefield arrivals enter attacking (CR 508.4), `None` when they
+        /// enter without attacking.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        attacking: Option<AttackingDestination>,
     },
     ThisWay,
     Surveil,
@@ -2400,16 +2410,19 @@ impl Game {
         binding: &EventBinding,
         entering: &ProspectiveEntry<'_>,
     ) -> Option<(PlayerId, Vec<super::combat::AttackTarget>)> {
-        if !matches!(
-            binding,
-            EventBinding::Created { attacking: true }
-                | EventBinding::Moved {
-                    attacking: true,
-                    ..
-                }
-        ) || entering.entry.attack_target.is_some()
-            || self.state.combat.is_none()
-        {
+        let only = match binding {
+            EventBinding::Created { attacking: true } => None,
+            EventBinding::Moved {
+                attacking: Some(AttackingDestination::AnyDefender),
+                ..
+            } => None,
+            EventBinding::Moved {
+                attacking: Some(AttackingDestination::Player(player)),
+                ..
+            } => Some(*player),
+            _ => return None,
+        };
+        if entering.entry.attack_target.is_some() || self.state.combat.is_none() {
             return None;
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature
@@ -2421,7 +2434,14 @@ impl Game {
         if player != self.active_player() {
             return None;
         }
-        Some((player, self.attack_targets(player).collect()))
+        // CR 508.4: an effect naming the player attacks that player and
+        // never a planeswalker or battle; if they are not defending, the
+        // entrant is simply not attacking.
+        let defenders = self.attack_targets(player).filter(|target| {
+            only.is_none_or(|only| *target == super::combat::AttackTarget::Player(only))
+        });
+        let defenders: Vec<_> = defenders.collect();
+        (!defenders.is_empty()).then_some((player, defenders))
     }
 
     /// CR 303.4f–g: an Aura put onto the battlefield without a specified

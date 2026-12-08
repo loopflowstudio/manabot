@@ -388,6 +388,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 1,
             ))),
         ),
+        (
+            true,
+            Modification::NextSpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(Default::default()),
+                1,
+            ))),
+        ),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantGainLife),
@@ -1110,6 +1117,8 @@ fn effect_witnesses() -> Vec<Effect> {
             random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: EffectValue::Fixed(2),
@@ -3221,6 +3230,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         };
         assert!(

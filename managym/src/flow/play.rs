@@ -2557,6 +2557,7 @@ impl Game {
                     && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
             });
         }
+        self.spend_next_spell_costs(player, object, cast);
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {
             if let Some(source) = origin.prepared_source {

@@ -1674,8 +1674,13 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
-            power: (predicate.source_relation
-                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower))
+            power: matches!(
+                predicate.source_relation,
+                Some(
+                    crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
+                        | crate::state::predicate::SourceRelation::PowerGreaterThanSource
+                )
+            )
             .then(|| {
                 view.map(|view| view.power)
                     .or_else(|| self.object_lki(object).map(|lki| lki.power))

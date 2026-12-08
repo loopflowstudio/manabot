@@ -126,6 +126,7 @@ fn thrasios_triton_hero() -> CardDefinition {
                             attacking: false,
                             under: None,
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         }],
                         otherwise: vec![Effect::draw_cards(EffectValue::Fixed(1))],

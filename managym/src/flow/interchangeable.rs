@@ -1876,6 +1876,8 @@ impl<'a> ReferenceCensus<'a> {
                 distinct_names: _,
                 candidates,
                 selected,
+                max_total_mana_value: _,
+                slots: _,
                 min: _,
                 max: _,
                 effects: _,

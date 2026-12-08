@@ -136,6 +136,7 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                                 attacking: false,
                                 under: None,
                                 linked: None,
+                                attacking_player: None,
                                 attach_to: None,
                             }],
                             vec![],

@@ -6033,7 +6033,12 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
         inspect::top_spell,
         play::{cast_card, castable, select_card},
     };
-    use managym::state::{mana::ManaCost, player::ManaPayment};
+    use managym::state::{
+        effect::{Affected, EffectDuration, Modification},
+        game_object::PlayerId,
+        mana::ManaCost,
+        player::ManaPayment,
+    };
     let mut s =
         five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Geist of Saint Thalia"]);
     let vision = plant_in_graveyard(&mut s, 0, "Twinned Vision");
@@ -6042,17 +6047,29 @@ fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
     s.set_player_mana_pool(0, "1U");
     assert!(!castable(&mut s, vision));
 
-    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
-    let reducer = s.game().permanent_object(reducer).unwrap();
-    s.game_mut().state[reducer].statics = vec![CostModification::reduce(
+    let discount = CostModification::reduce(
         CostSubject::spells(CardPredicate::default()),
         ManaCost::parse("{U}"),
-    )
-    .into()];
-    assert!(castable(&mut s, vision));
-    cast_card(&mut s, vision);
-    select_card(&mut s, discard);
-    assert_eq!(top_spell(&s).spent.total(), 2);
+    );
+    let mut recorded = s.clone();
+    let player = PlayerId(0);
+    recorded.game_mut().apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        Modification::SpellCost(discount.clone().into()),
+        EffectDuration::EndOfTurn,
+    );
+    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let reducer = s.game().permanent_object(reducer).unwrap();
+    s.game_mut().state[reducer].statics = vec![discount.into()];
+
+    for game in [&mut s, &mut recorded] {
+        assert!(castable(game, vision));
+        cast_card(game, vision);
+        select_card(game, discard);
+        assert_eq!(top_spell(game).spent.total(), 2);
+    }
 }
 
 #[test]

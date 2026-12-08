@@ -155,6 +155,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "batch",
     "bind moved",
     "bind moved attacking",
+    "bind moved attacking player",
     "bind result",
     "caller frame",
     "captured activation",
@@ -276,6 +277,9 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "mana spent",
     "spending option",
     "cost sacrifice",
+    "maximum total mana value",
+    "remaining total mana value",
+    "one card per slot, slots",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
@@ -1527,8 +1531,15 @@ impl<'a> Projection<'a> {
                 attacking,
             } => {
                 self.field("bind moved", &(shuffle, library_end, reveal));
-                if *attacking {
-                    self.field("bind moved attacking", attacking);
+                match attacking {
+                    None => {}
+                    Some(crate::flow::proposed_event::AttackingDestination::AnyDefender) => {
+                        self.field("bind moved attacking", &true);
+                    }
+                    Some(crate::flow::proposed_event::AttackingDestination::Player(player)) => {
+                        self.field("bind moved attacking", &true);
+                        self.field("bind moved attacking player", player);
+                    }
                 }
                 if let Some((linked_source, returns)) = linked {
                     self.object("linked source", linked_source.creator);
@@ -2129,8 +2140,20 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             min,
             max,
             walk,
+            max_total_mana_value,
+            slots,
             ..
         } => {
+            if let Some(limit) = max_total_mana_value {
+                out.field("maximum total mana value", limit);
+                out.field(
+                    "remaining total mana value",
+                    &game.remaining_selection_mana_value(*limit, selected),
+                );
+            }
+            if let Some(slots) = slots {
+                out.field("one card per slot, slots", &slots.as_ref());
+            }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);
             }
