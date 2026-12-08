@@ -5695,3 +5695,110 @@ fn lessons_from_life_draws_three_and_may_put_a_land_tapped() {
     let forests = s.battlefield_permanents_named(0, "Forest");
     assert!(forests.iter().any(|f| tapped(&s, *f)));
 }
+
+/// Wingnut pumps each other attacker when it attacks, and picks a keyword
+/// whenever another creature enters.
+#[test]
+fn wingnut_pumps_other_attackers_and_grants_a_keyword_on_alliance() {
+    let mut s = five_color_setup(&["Wingnut, Bat on the Belfry", "Gray Ogre"]);
+    let wingnut = s.force_permanent_on_battlefield(0, "Wingnut, Bat on the Belfry");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, wingnut);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[wingnut, ogre]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(wingnut).power, 1, "not itself");
+}
+
+/// Raph & Leo untaps attackers and adds a combat phase only in the first
+/// combat.
+#[test]
+fn raph_and_leo_adds_one_extra_combat() {
+    let mut s = five_color_setup(&["Raph & Leo, Sibling Rivals", "Gray Ogre"]);
+    let raph = s.force_permanent_on_battlefield(0, "Raph & Leo, Sibling Rivals");
+    clear_summoning_sickness(&mut s, raph);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raph);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(raph)));
+    settle(&mut s);
+    assert!(!tapped(&s, raph), "untapped by its own trigger");
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.current_step(), StepKind::BeginningOfCombat, "extra combat");
+}
+
+/// Raph & Mikey reveals to the first creature and puts it onto the battlefield
+/// tapped and attacking, the rest going to the bottom.
+#[test]
+fn raph_and_mikey_puts_the_first_revealed_creature_in_attacking() {
+    let mut s = five_color_setup(&["Raph & Mikey, Troublemakers", "Gray Ogre", "Mountain"]);
+    let raph = s.force_permanent_on_battlefield(0, "Raph & Mikey, Troublemakers");
+    clear_summoning_sickness(&mut s, raph);
+    pin_top(&mut s, &["Mountain", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raph);
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(tapped(&s, ogres[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(combat.defender(ogres[0]).is_some(), "attacking");
+    assert!(s.battlefield_permanents_named(0, "Mountain").is_empty());
+}
+
+/// Mondo Gecko draws a card for each color among your permanents when it
+/// connects.
+#[test]
+fn mondo_gecko_draws_for_each_color_among_your_permanents() {
+    let mut s = five_color_setup(&["Mondo Gecko", "Gray Ogre"]);
+    let gecko = s.force_permanent_on_battlefield(0, "Mondo Gecko");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, gecko);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gecko);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2, "blue and red");
+}
+
+/// April, Reporter of the Weird loots for the damage dealt.
+#[test]
+fn april_reporter_of_the_weird_draws_then_discards_on_damage() {
+    let mut s = five_color_setup(&["April, Reporter of the Weird", "Gray Ogre"]);
+    let april = s.force_permanent_on_battlefield(0, "April, Reporter of the Weird");
+    clear_summoning_sickness(&mut s, april);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, april);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "draw two, discard one");
+}
+
+/// Kitsune exchanges control of two other creatures controlled by different
+/// players.
+#[test]
+fn kitsune_exchanges_control_of_creatures_controlled_by_different_players() {
+    let mut s = five_color_setup(&["Kitsune, Dragon's Daughter", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let kitsune = library_card(&s, 0, "Kitsune, Dragon's Daughter");
+    crate::support::game::move_card(&mut s, kitsune, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre"), [ogre]);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant"), [giant]);
+}

@@ -5241,7 +5241,7 @@ fn kitsune_dragons_daughter() -> CardDefinition {
                 effects: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::default()),
                     if_paid: vec![Effect::ExchangeControl {
-                        what: ObjectSelector::Targets(creature.clone()),
+                        what: ObjectSelector::AllTargets,
                     }],
                     if_declined: vec![],
                 }],
