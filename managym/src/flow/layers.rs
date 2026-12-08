@@ -455,8 +455,15 @@ impl<'a> EvaluatedBoard<'a> {
         let (view, shares_seed_details) = if object.view_index == SEED_VIEW {
             (Arc::clone(&seed.view), true)
         } else {
-            let owned = self.owned_views[object.view_index as usize].take().unwrap();
+            let mut owned = self.owned_views[object.view_index as usize].take().unwrap();
             let shares = Arc::ptr_eq(&seed.view.details, &owned.details);
+            if !shares
+                && (owned.triggered_abilities != seed.view.triggered_abilities
+                    || owned.activated_abilities != seed.view.activated_abilities)
+            {
+                owned.source_history_reads =
+                    HistoryReads::source_abilities(&owned, HistoryReads::ALL);
+            }
             (Arc::new(owned), shares)
         };
         Some(EvaluatedSlot {
@@ -2141,7 +2148,7 @@ pub(super) fn evaluate_board<T>(
             };
             (object.view_index, dirty)
         };
-        if dirty != 0 || view_index != SEED_VIEW {
+        if dirty != 0 {
             let permanent = input.permanent(id);
             let record = &seeds_slice[id.0].as_ref().unwrap().source;
             let statics = eval.objects[id.0]
@@ -2162,20 +2169,7 @@ pub(super) fn evaluate_board<T>(
                 dirty,
                 permanent.chosen.as_deref(),
             );
-            if let Cow::Owned(mut v) = view {
-                let seed = &seeds_slice[id.0].as_ref().unwrap().view;
-                // A grant can change only the trigger list, with no dirty
-                // derived fields. Unchanged ability lists reuse the seed's mask.
-                if !Arc::ptr_eq(&v.details, &seed.details)
-                    && (v.triggered_abilities != seed.triggered_abilities
-                        || v.activated_abilities != seed.activated_abilities)
-                {
-                    v.source_history_reads = HistoryReads::source_abilities(
-                        &v.triggered_abilities,
-                        &v.activated_abilities,
-                        HistoryReads::ALL,
-                    );
-                }
+            if let Cow::Owned(v) = view {
                 if view_index != SEED_VIEW {
                     eval.owned_views[view_index as usize] = Some(v);
                 } else {
@@ -2284,11 +2278,7 @@ fn build_seed(
             .map_or(HistoryReads::ALL, |_| {
                 HistoryReads::definition(source.definition_id)
             });
-        view.source_history_reads = HistoryReads::source_abilities(
-            &view.triggered_abilities,
-            &view.activated_abilities,
-            possible,
-        );
+        view.source_history_reads = HistoryReads::source_abilities(&view, possible);
     }
     let node_source = NodeSource::permanent(permanent.object, id);
     let nodes: Vec<SeedNode> = statics

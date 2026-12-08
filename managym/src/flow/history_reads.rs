@@ -6,12 +6,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
-    cards::content_pack::{default_content_pack, ContentPack},
-    state::{
-        ability::EffectiveTrigger,
-        card::{ActivatedAbilityDefinition, CardDefId},
-        predicate::CardPredicate,
-    },
+    cards::content_pack::default_content_pack,
+    flow::statics::Characteristics,
+    state::{card::CardDefId, predicate::CardPredicate},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -59,31 +56,32 @@ impl HistoryReads {
     }
 
     pub(super) fn program(program: &impl Serialize) -> Self {
+        Self::scan(program, |_, _| {})
+    }
+
+    fn scan(program: &impl Serialize, mut dependency: impl FnMut(&str, &str)) -> Self {
         let Ok(value) = serde_json::to_value(program) else {
             return Self::ALL;
         };
         let mut reads = Self::default();
-        reads.walk(&value, &mut |_, _| {});
+        reads.walk(&value, &mut dependency);
         reads
     }
 
-    pub(super) fn source_abilities(
-        triggered: &[EffectiveTrigger],
-        activated: &[ActivatedAbilityDefinition],
-        possible: Self,
-    ) -> Self {
+    pub(super) fn source_abilities(view: &Characteristics, possible: Self) -> Self {
         let mut facts = 0;
-        if activated
+        if view
+            .activated_abilities
             .iter()
             .any(|ability| ability.restrictions.power_up)
         {
             facts |= Self::ENTRY;
         }
         if possible.reads(Self::SOURCE_FACTS) {
-            for trigger in triggered {
+            for trigger in &view.triggered_abilities {
                 facts |= Self::program(&trigger.ability).0 & Self::SOURCE_FACTS;
             }
-            for ability in activated {
+            for ability in &view.activated_abilities {
                 facts |= Self::program(ability).0 & Self::SOURCE_FACTS;
             }
         }
@@ -163,25 +161,18 @@ impl HistoryReads {
 fn catalog_reads() -> Vec<HistoryReads> {
     let pack = default_content_pack();
     let mut dependencies = Vec::with_capacity(pack.len());
-    let mut catalog: Vec<_> =
-        pack.definitions()
-            .map(|definition| {
-                let mut children = Vec::new();
-                let mut reads = HistoryReads::default();
-                if let Ok(value) = serde_json::to_value(definition) {
-                    reads.walk(&value, &mut |field, name| match definition_reference(
-                        pack, field, name,
-                    ) {
-                        Some(id) => children.push(id.0 as usize),
-                        None => children.push(pack.len()),
-                    });
-                } else {
-                    reads = HistoryReads::ALL;
-                }
-                dependencies.push(children);
-                reads
-            })
-            .collect();
+    let mut catalog = Vec::with_capacity(pack.len());
+    for definition in pack.definitions() {
+        let mut children = Vec::new();
+        catalog.push(HistoryReads::scan(definition, |field, name| {
+            children.push(match field {
+                "token_name" => pack.token_id(name),
+                "emblem_key" => pack.emblem_id(name),
+                _ => pack.definition_id(name),
+            });
+        }));
+        dependencies.push(children);
+    }
 
     // Definitions may create each other. Propagate until no row gains a bit.
     loop {
@@ -189,22 +180,14 @@ fn catalog_reads() -> Vec<HistoryReads> {
         for (id, children) in dependencies.iter().enumerate() {
             let mut reads = catalog[id];
             for &child in children {
-                reads.include(catalog.get(child).copied().unwrap_or(HistoryReads::ALL));
+                reads.include(child.map_or(HistoryReads::ALL, |id| catalog[id.0 as usize]));
             }
-            changed |= reads.0 != catalog[id].0;
+            changed |= reads != catalog[id];
             catalog[id] = reads;
         }
         if !changed {
             return catalog;
         }
-    }
-}
-
-fn definition_reference(pack: &ContentPack, field: &str, name: &str) -> Option<CardDefId> {
-    match field {
-        "token_name" => pack.token_id(name),
-        "emblem_key" => pack.emblem_id(name),
-        _ => pack.definition_id(name),
     }
 }
 
@@ -217,65 +200,38 @@ mod tests {
     fn catalog_history_readers() {
         // A new reader variant needs a catalog witness for the fact it reads.
         let cases = [
-            (
-                HistoryReads::FIRST_TAP,
-                "FIRST_TAP",
-                "msh.captain_america_living_legend",
-            ),
-            (
-                HistoryReads::DAMAGE_TAKEN,
-                "DAMAGE_TAKEN",
-                "fin.qutrub_forayer",
-            ),
-            (
-                HistoryReads::DAMAGE_DEALT,
-                "DAMAGE_DEALT",
-                "msh.red_guardian_super_soldier",
-            ),
-            (HistoryReads::COUNTERS_PUT, "COUNTERS_PUT", "msh.kid_loki"),
-            (
-                HistoryReads::ATTACKS,
-                "ATTACKS",
-                "khm.varragoth_bloodsky_sire",
-            ),
-            (HistoryReads::ENTRY, "ENTRY", "fra.gallia_the_merrymaker"),
-            (
-                HistoryReads::DAMAGE_PAIRS,
-                "DAMAGE_PAIRS",
-                "dka.predator_ooze",
-            ),
-            (HistoryReads::COMBAT_HITS, "COMBAT_HITS", "fin.blitzball"),
-            (HistoryReads::CREWED, "CREWED", "fin.balthier_and_fran"),
+            (HistoryReads::FIRST_TAP, "msh.captain_america_living_legend"),
+            (HistoryReads::DAMAGE_TAKEN, "fin.qutrub_forayer"),
+            (HistoryReads::DAMAGE_DEALT, "msh.red_guardian_super_soldier"),
+            (HistoryReads::COUNTERS_PUT, "msh.kid_loki"),
+            (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
+            (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
+            (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
+            (HistoryReads::COMBAT_HITS, "fin.blitzball"),
+            (HistoryReads::CREWED, "fin.balthier_and_fran"),
             (
                 HistoryReads::GRAVEYARD_ARRIVAL,
-                "GRAVEYARD_ARRIVAL",
                 "msh.night_nurse_healer_of_heroes",
             ),
             (
                 HistoryReads::SOURCE_COMBAT_DAMAGE,
-                "SOURCE_COMBAT_DAMAGE",
                 "fra.ruric_thar_magecrusher",
             ),
-            (
-                HistoryReads::SOURCE_COUNTERS_PUT,
-                "SOURCE_COUNTERS_PUT",
-                "sos.fractal_tender",
-            ),
+            (HistoryReads::SOURCE_COUNTERS_PUT, "sos.fractal_tender"),
             (
                 HistoryReads::ENTERED_PERMANENTS,
-                "ENTERED_PERMANENTS",
                 "msh.iron_man_master_of_machines",
             ),
         ];
         let pack = default_content_pack();
-        for (fact, name, key) in cases {
+        for (fact, key) in cases {
             let (id, _) = pack
                 .definition_entries()
                 .find(|(_, row)| row.key == key)
-                .unwrap_or_else(|| panic!("missing catalog witness {key} for {name}"));
+                .unwrap_or_else(|| panic!("missing catalog witness {key}"));
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
-            assert!(reads.reads(fact), "{key} should read {name}");
+            assert!(reads.reads(fact), "{key} is missing history bit {fact:#x}");
         }
         let forest = pack.definition_id("Forest").unwrap();
         assert_eq!(HistoryReads::definition(forest), HistoryReads::default());
