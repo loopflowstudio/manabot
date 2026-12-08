@@ -107,6 +107,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         stockman_mad_fly_entist(),
         bebop_warthog_warrior(),
         zog_triceraton_castaway(),
+        dimensional_exile(),
+        retro_mutation(),
+        uneasy_alliance(),
     ]
 }
 
@@ -2354,4 +2357,109 @@ fn zog_triceraton_castaway() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+/// An Aura card: it enters attached to a target matching `spec` (CR 303.4).
+fn aura_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    spec: TargetSpec,
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.spell_effects = vec![Effect::enchant(spec.clone())];
+    printed.targeting = vec![TargetRequirement::one(spec)];
+    noncreature_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        &[CardType::Enchantment],
+        &["Aura"],
+        rules,
+        printed,
+    )
+}
+
+fn dimensional_exile() -> CardDefinition {
+    aura_card(
+        "tmt.dimensional_exile",
+        "be8d96fb-a1be-4fff-b844-e38d185884e1",
+        "Dimensional Exile",
+        "{1}{W}",
+        TargetSpec::permanent_you_control(CardPredicate::basic_land()),
+        "Enchant basic land you control\nWhen this Aura enters, exile target creature an opponent controls until this Aura leaves the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::creature_opponent_controls(),
+                1,
+            )])],
+            ..Default::default()
+        },
+    )
+}
+
+fn retro_mutation() -> CardDefinition {
+    aura_card(
+        "tmt.retro_mutation",
+        "4af284ba-fa54-43c5-8c76-3e1128957452",
+        "Retro-Mutation",
+        "{2}{U}",
+        TargetSpec::creature(),
+        "Flash\nEnchant creature\nEnchanted creature is a Turtle with base power and toughness 0/1. It can't attack and loses all abilities. (It also loses all other creature types.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![
+                        Modification::SetCreatureTypes(vec!["Turtle".into()]),
+                        Modification::LoseAllAbilities,
+                        Modification::SetBasePt {
+                            power: Some(0.into()),
+                            toughness: Some(1.into()),
+                        },
+                    ],
+                ),
+                StaticAbility::Restriction(StaticRestriction {
+                    scope: StaticScope::Attached,
+                    kind: Restriction::CantAttack,
+                    unless: None,
+                }),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn uneasy_alliance() -> CardDefinition {
+    aura_card(
+        "tmt.uneasy_alliance",
+        "5d9a4f9a-1e3a-4de8-a7c0-7158c6703b4e",
+        "Uneasy Alliance",
+        "{1}{W}",
+        TargetSpec::creature(),
+        "Enchant creature\nEnchanted creature can't attack or block.\n{5}, Sacrifice this Aura: Exile enchanted creature. You create a 1/1 black Ninja creature token. Activate only as a sorcery.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Attached,
+                kind: Restriction::CantAttackOrBlock,
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![
+                    Effect::exile(ObjectSelector::Attached),
+                    Effect::create_tokens("token.ninja_1_1_b", 1),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
 }

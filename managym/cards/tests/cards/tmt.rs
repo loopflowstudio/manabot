@@ -2379,3 +2379,66 @@ fn zog_stops_a_creature_blocking() {
         assert_eq!(blocker_offered(&mut s, attacker, giant), !stopped);
     }
 }
+
+/// Casts an Aura from player 0's library onto `target` and returns its permanent.
+fn enchant_with(
+    s: &mut crate::support::game::Scenario,
+    name: &str,
+    mana: &str,
+    target: managym::state::game_object::PermanentId,
+) -> managym::state::game_object::PermanentId {
+    s.set_player_mana_pool(0, mana);
+    let aura = cast(s, name);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    crate::support::inspect::permanent_of(s, aura).expect("aura entered")
+}
+
+/// Dimensional Exile exiles until it leaves: removing the Aura returns the
+/// creature (a new object, CR 610.3).
+#[test]
+fn dimensional_exile_exiles_until_the_aura_leaves() {
+    let mut s = five_color_setup(&["Dimensional Exile", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    let aura = enchant_with(&mut s, "Dimensional Exile", "1W", land);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Retro-Mutation: base 0/1 Turtle with no abilities; counters still apply
+/// (CR 613.4c) and it cannot attack.
+#[test]
+fn retro_mutation_makes_a_zero_one_turtle_that_cannot_attack() {
+    let mut s = five_color_setup(&["Retro-Mutation", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    enchant_with(&mut s, "Retro-Mutation", "2U", ogre);
+    assert_eq!(s.game().characteristics(ogre).pt(), (0, 1));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (1, 2));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let asked = crate::walk_attack_declaration(&mut s, &[]);
+    assert!(asked.iter().all(|(c, _)| *c != ogre), "{asked:?}");
+}
+
+/// Uneasy Alliance: the sacrificed Aura still exiles the creature it was
+/// enchanting (last known information) and makes a Ninja.
+#[test]
+fn uneasy_alliance_sacrifice_exiles_the_enchanted_creature() {
+    let mut s = five_color_setup(&["Uneasy Alliance", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let aura = enchant_with(&mut s, "Uneasy Alliance", "1W", giant);
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, aura, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert!(s.game().state.permanents[aura].is_none());
+    assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 1);
+}
