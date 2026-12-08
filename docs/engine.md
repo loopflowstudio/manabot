@@ -1779,19 +1779,38 @@ have no controller and cannot match that restriction.
 
 ### Player selectors in object slots
 
-Use `ObjectSelector::Players(who)` for non-targeted players in
-`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`, including
+Mixed-recipient verbs take `ObjectSelector` so one effect handles permanents,
+players, and unions of both. Use `ObjectSelector::Players(who)` for
+non-targeted players in `AddCounterOfEachKind`, `ApplyContinuous`,
+`ControlPlayer`, `DealDamage`, `Discard`, and `PutCounters`, including
 untargeted player-damage mana ability suffixes such as painlands.
 `ObjectSelector::you()` selects the resolving player. Lightning, Army of One
 uses `Players(TriggeringPlayer)` to apply its damage replacement to the
-player it hit. An empty player selection affects nobody. Object-only verbs
-ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
-
-Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
-targeted players so targeting checks and divided damage read the chosen slots.
-For simultaneous damage, a union includes each recipient once.
+player it hit, and Fynn, the Fangbearer uses it with `PutCounters` to give
+the damaged player two poison counters:
 
 ```rust
+// Fynn, the Fangbearer: that player gets two poison counters.
+// Places 2 poison counters on the damaged player and sets Condition::CountersPut
+// when at least one counter is placed (a non-positive count places none, CR 107.1b).
+Effect::put_counters(
+    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+    CounterKind::Poison,
+    2,
+)
+```
+
+An empty player selection affects nobody. Object-only verbs ignore player
+recipients. [Lightning definition](../managym/cards/src/fin.rs) · [Fynn definition](../managym/cards/src/khm.rs)
+
+Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
+targeted players so targeting checks, divided damage, and divided counters
+read the chosen slots. For simultaneous damage or counter placement, a union
+includes each recipient once and `PutCounters` binds `Condition::CountersPut`
+uniformly across permanent, player, and mixed placements.
+
+```rust
+// Deals 2 damage simultaneously to each creature and each player (once per recipient).
 Effect::deal_damage(
     2,
     ObjectSelector::Union(vec![
@@ -1806,11 +1825,34 @@ damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
 another object deals the damage, such as the creature that triggered an
 Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
+Player-only verbs — including `DrawCards`, `LoseLife`, `MillCards`,
+`MillUntil`, and `DiscardHand` — take `PlayerSelector` directly instead of
+`ObjectSelector`. For `MillCards`, use `Effect::mill(count)` for the resolving
+player (`PlayerSelector::You`, omitted in serialized learning tokens), or pass
+`PlayerSelector::Target(...)`, `PlayerSelector::TargetClause(i)`, `EachPlayer`,
+`EachOpponent`, or `TriggeringPlayer` on `player`:
+
+```rust
+// Self-mill: the resolving player mills 2 cards (cards arriving in public zones
+// bind CardsThisWay).
+Effect::mill(2)
+
+// Jidoor // Overture: target opponent mills half their library, rounded down.
+// Sharing one PlayerSelector::Target binds both the milling player and the count;
+// an illegal target mills zero cards.
+let target = PlayerSelector::Target(Box::new(TargetSpec::opponent()));
+Effect::MillCards {
+    player: target.clone(),
+    count: EffectValue::player(target, PlayerQuantity::CardsInLibrary).div_down(2),
+}
+```
+
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
 The variant and structure tokens for `Effect::DealDamageToPlayer` map to
-their `Effect::DealDamage` counterparts and preserve a previously learned
-successor row. [Token renames](../managym/src/cards/token_renames.rs)
+their `Effect::DealDamage` counterparts, and those for
+`Effect::GivePlayerCounters` map to `Effect::PutCounters`, each preserving a
+previously learned successor row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
