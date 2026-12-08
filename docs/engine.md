@@ -2101,6 +2101,21 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
+With two Twinflame Tyrants, a 2-damage hit quadruples to 8 without an ordering
+prompt; with two Daunting Defenders, 3 damage to a Cleric you control drops to
+1 automatically (and 1 damage stops at 0 after the first). When no unapplied
+redirect (`RedirectToSource` or `RedirectToAttached`) competes, the first
+unapplied `DamageTransform::Double` and the first unapplied
+`DamageTransform::Prevent(n)` for each distinct `n` represent their identical
+copies in the choice. Unlike `PreventAll`, folded copies remain unapplied and
+reappear on the next round, applying automatically once nothing else competes.
+Distinct transforms (such as `Add`, unequal `Prevent(n)` amounts, or
+counter-modifying preventions) stay separate so every CR 616.1 outcome remains
+reachable. While an unapplied redirect is present, duplicate `Double` and
+`Prevent(n)` candidates stay unfolded because redirecting can change which
+recipient filters match. Conformance inspection still observes the full
+unfiltered candidate list before folding. [Daunting Defender](../managym/cards/src/ons.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
