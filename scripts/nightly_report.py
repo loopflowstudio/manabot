@@ -17,6 +17,7 @@ PRODUCER_START = "<!-- nightly-report:producer -->"
 REPORT_START = "<!-- nightly-report:start -->"
 REPORT_END = "<!-- nightly-report:end -->"
 BODY_LIMIT = 60_000
+FAILURE_CONCLUSIONS = {"failure", "timed_out"}
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 Action = Literal["none", "create", "refresh", "comment", "close"]
 
@@ -63,6 +64,35 @@ def code_span(text: str) -> str:
     if fence != "`" or line.startswith(" ") or line.endswith(" "):
         return f"{fence} {line} {fence}"
     return f"`{line}`"
+
+
+def failing_jobs(page: dict, run_url: str) -> str:
+    jobs = page["jobs"]
+    rows = []
+    for job in sorted(jobs, key=lambda job: (job["name"], job["id"])):
+        conclusion = job["conclusion"]
+        if conclusion is not None and conclusion not in FAILURE_CONCLUSIONS:
+            continue
+        failed_steps = [
+            step
+            for step in job.get("steps", [])
+            if step["conclusion"] in FAILURE_CONCLUSIONS
+        ]
+        if conclusion is None and not failed_steps:
+            continue
+        names = [
+            step["name"]
+            for step in sorted(failed_steps, key=lambda step: step["number"])
+        ]
+        details = ", ".join(map(code_span, names or [conclusion]))
+        rows.append(
+            f"- [{code_span(job['name'])}]({run_url}/job/{job['id']}): {details}"
+        )
+    if not rows:
+        return ""
+    if page["total_count"] > len(jobs):
+        rows += ["", f"Showing the first {len(jobs)} of {page['total_count']} jobs."]
+    return "\n".join(["## Failing jobs", "", *rows])
 
 
 def scheduled_runs(repo: str, workflow: str, **filters: str | int) -> list[dict]:
@@ -182,6 +212,7 @@ def maintain_issue(
     repo: str,
     head: str,
     run_id: str,
+    run_url: str,
     status: str,
     producer: str,
     owners: list[str],
@@ -205,8 +236,7 @@ def maintain_issue(
             (
                 run["head_sha"]
                 for run in history
-                if str(run["id"]) != run_id
-                and run["conclusion"] in {"failure", "timed_out"}
+                if str(run["id"]) != run_id and run["conclusion"] in FAILURE_CONCLUSIONS
             ),
             None,
         )
@@ -216,10 +246,6 @@ def maintain_issue(
     if action == "none":
         return
 
-    run_url = (
-        f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
-        f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}"
-    )
     issue_path = f"{repo}/issues/{issue}"
     if action == "close":
         comment = f"Nightly recovered: {run_url}"
@@ -291,9 +317,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    repo = f"repos/{os.environ['GITHUB_REPOSITORY']}"
+    repository = os.environ["GITHUB_REPOSITORY"]
+    repo = f"repos/{repository}"
     head = os.environ["GITHUB_SHA"]
     run_id = os.environ["GITHUB_RUN_ID"]
+    run_url = (
+        f"{os.getenv('GITHUB_SERVER_URL', 'https://github.com')}/"
+        f"{repository}/actions/runs/{run_id}"
+    )
     warnings = []
 
     producer = None
@@ -329,10 +360,23 @@ def main(argv: list[str] | None = None) -> int:
         warnings.append(str(exc))
         commits = "Commit range unavailable."
     section = f"## Commits since last green run\n\n{commits}"
+    if status == "failure":
+        try:
+            page = gh(
+                "GET", f"{repo}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+            )
+            failures = failing_jobs(page, run_url)
+        except GitHubError as exc:
+            warnings.append(f"Could not read failing jobs. {exc}")
+            failures = "## Failing jobs\n\nFailing job details unavailable."
+        if failures:
+            section = f"{failures}\n\n{section}"
 
     owners = changes.owners() if status == "failure" else []
     try:
-        maintain_issue(args, repo, head, run_id, status, producer, owners, section)
+        maintain_issue(
+            args, repo, head, run_id, run_url, status, producer, owners, section
+        )
     except GitHubError as exc:
         warnings.append(str(exc))
 
