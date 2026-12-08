@@ -1,3 +1,6 @@
 ecl.bile_vial_boggart
+ecl.bitterbloom_bearer
 ecl.blight_rot
 ecl.darkness_descends
+ecl.dawns_light_archer
+ecl.thoughtweft_lieutenant
