@@ -5022,3 +5022,261 @@ fn moment_of_reckoning_copy_keeps_repeated_modes_and_retargets_each() {
     assert!(s.game().permanent_object(angel).is_none());
     assert!(s.game().permanent_object(ogre).is_some());
 }
+
+#[test]
+fn geometers_arthropod_reads_stack_x_and_lki_when_countered() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{hand, library, offered_cards, stack_spell_card},
+        play::{choose, resolve_top},
+    };
+    use managym::state::stack_object::StackObject;
+
+    let mut s = response_priority_setup(&[
+        "Geometer's Arthropod",
+        "Fblthp, Knows the Way",
+        "Counterspell",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Geometer's Arthropod");
+    let spell = move_to_hand(&mut s, "Fblthp, Knows the Way");
+    let top = pin_library_top(&mut s, 0, &["Island", "Forest", "Plains", "Swamp"]);
+    let private = s.game().state[top[1]].definition_id;
+    cast_card(&mut s, spell);
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 1, .. })
+    });
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+
+    // Model an effect changing X on the stack, not a different payment.
+    let StackObject::Spell(spell) = &mut s.game_mut().state.stack_objects[0] else {
+        panic!("expected the triggering spell")
+    };
+    assert_eq!(spell.x, 1);
+    spell.x = 3;
+
+    for countered in [false, true] {
+        let mut branch = s.clone();
+        if countered {
+            let spell = stack_spell_card(&branch, "Fblthp, Knows the Way");
+            branch.pass_priority();
+            let counter = move_from_library(&mut branch, 1, "Counterspell", ZoneType::Hand);
+            cast_card(&mut branch, counter);
+            resolve_top(&mut branch);
+            assert_eq!(branch.game().state.stack_objects.len(), 1);
+            assert_eq!(branch.game().state.spell_lki[&spell].x, 3);
+            let snapshot = branch.snapshot();
+            branch.restore(&snapshot);
+        }
+        resolve_top(&mut branch);
+        let mut offered = offered_cards(&branch);
+        offered.sort();
+        let mut expected = top[..3].to_vec();
+        expected.sort();
+        assert_eq!(offered, expected);
+        choose(
+            &mut branch,
+            |action| matches!(action, Action::SelectCard { object, .. } if *object == top[1]),
+        );
+        assert!(hand(&branch, 0)
+            .iter()
+            .any(|id| branch.game().state[*id].name == "Forest"));
+        assert!(!branch.game().state.players[0]
+            .known_hand
+            .contains_key(&private));
+        let library = library(&branch, 0);
+        assert_eq!(library.last(), Some(&top[3]));
+        assert!(library[..2].contains(&top[0]) && library[..2].contains(&top[2]));
+    }
+
+    let mut non_x = response_priority_setup(&["Geometer's Arthropod", "Gray Ogre"]);
+    non_x.force_permanent_on_battlefield(0, "Geometer's Arthropod");
+    let ogre = move_to_hand(&mut non_x, "Gray Ogre");
+    cast_card(&mut non_x, ogre);
+    assert_eq!(non_x.game().state.stack_objects.len(), 1);
+}
+
+#[test]
+fn geometers_arthropod_free_x_spell_looks_at_zero_cards() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{hand, library, offered_cards},
+        play::resolve_top,
+    };
+    use managym::{agent::observation::Observation, state::stack_object::StackObject};
+
+    let mut s = response_priority_setup(&[
+        "Geometer's Arthropod",
+        "Fblthp, Knows the Way",
+        "Omniscience",
+    ]);
+    s.force_permanent_on_battlefield(0, "Geometer's Arthropod");
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    let spell = move_to_hand(&mut s, "Fblthp, Knows the Way");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let free = Observation::for_player(s.game(), PlayerId(0))
+        .action_space
+        .actions
+        .iter()
+        .position(|offer| offer.route_mana_value == Some(0))
+        .expect("Omniscience offers a free cast");
+    assert!(
+        matches!(s.action_space().actions[free], Action::CastSpell { object, .. } if object == spell)
+    );
+    s.step_action(free);
+    let [StackObject::Spell(spell), StackObject::TriggeredAbility(_)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected the free spell and the Arthropod trigger")
+    };
+    assert_eq!(spell.x, 0);
+    let before = (hand(&s, 0), library(&s, 0));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(offered_cards(&s).is_empty());
+    assert_eq!((hand(&s, 0), library(&s, 0)), before);
+}
+
+#[test]
+fn paradox_surveyor_uses_the_library_face_mana_cost() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{hand, library, offered_cards},
+        play::{choose, resolve_top},
+    };
+    let mut s = response_priority_setup(&[
+        "Paradox Surveyor",
+        "Fblthp, Knows the Way",
+        "Jadzi, Steward of Fate",
+        "Crashing Wave",
+    ]);
+    let surveyor = move_to_hand(&mut s, "Paradox Surveyor");
+    let top = pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Jadzi, Steward of Fate",
+            "Fblthp, Knows the Way",
+            "Crashing Wave",
+            "Island",
+            "Forest",
+            "Swamp",
+        ],
+    );
+    let revealed = s.game().state[top[1]].definition_id;
+    cast_card(&mut s, surveyor);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut expected = vec![top[1], top[3], top[4]];
+    expected.sort();
+    assert_eq!(offered, expected);
+
+    let mut declined = s.clone();
+    let before = hand(&declined, 0);
+    choose(&mut declined, |action| {
+        matches!(action, Action::Decline { .. })
+    });
+    assert_eq!(hand(&declined, 0), before);
+    let declined_library = library(&declined, 0);
+    assert_eq!(declined_library.last(), Some(&top[5]));
+    assert!(top[..5].iter().all(|id| declined_library[..5].contains(id)));
+
+    choose(
+        &mut s,
+        |action| matches!(action, Action::SelectCard { object, .. } if *object == top[1]),
+    );
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|id| s.game().state[*id].name == "Fblthp, Knows the Way"));
+    assert_eq!(
+        s.game().state.players[0].known_hand.get(&revealed),
+        Some(&1)
+    );
+    let library = library(&s, 0);
+    assert_eq!(library.last(), Some(&top[5]));
+    assert!(top[..5]
+        .iter()
+        .enumerate()
+        .all(|(i, id)| i == 1 || library[..4].contains(id)));
+}
+
+#[test]
+fn matterbending_mage_etb_bounce_and_x_cast_unblockable_if_countered() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{hand, offered_targets, permanent_named},
+        play::{choose, resolve_top},
+    };
+    let mut s = response_priority_setup(&[
+        "Matterbending Mage",
+        "Gray Ogre",
+        "Fblthp, Knows the Way",
+        "Counterspell",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mage = move_to_hand(&mut s, "Matterbending Mage");
+    cast_card(&mut s, mage);
+    resolve_top(&mut s);
+    let mage = permanent_named(&s, "Matterbending Mage");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert!(hand(&s, 1)
+        .iter()
+        .any(|id| s.game().state[*id].name == "Gray Ogre"));
+
+    let spell = move_to_hand(&mut s, "Fblthp, Knows the Way");
+    cast_card(&mut s, spell);
+    choose(&mut s, |action| {
+        matches!(action, Action::ChooseMode { mode: 0, .. })
+    });
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    s.pass_priority();
+    let counter = move_from_library(&mut s, 1, "Counterspell", ZoneType::Hand);
+    cast_card(&mut s, counter);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(!s.game().cant_be_blocked(mage));
+    resolve_top(&mut s);
+    assert!(s.game().cant_be_blocked(mage));
+}
+
+#[test]
+fn geometers_arthropod_reads_x_once_for_a_double_x_prepared_spell() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::offered_cards,
+        play::{choose_mode, play_and_settle, resolve_top, spend_colorless},
+    };
+    let mut s = response_priority_setup(&["Geometer's Arthropod", "Jadzi, Steward of Fate"]);
+    s.force_permanent_on_battlefield(0, "Geometer's Arthropod");
+    play_and_settle(&mut s, "Jadzi, Steward of Fate");
+    let gift = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(0))
+        .iter()
+        .copied()
+        .find(|id| s.game().state[*id].name == "Oracle's Gift")
+        .expect("Jadzi prepared Oracle's Gift");
+    let top = pin_library_top(&mut s, 0, &["Island", "Forest", "Plains"]);
+    cast_card(&mut s, gift);
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "{:?} {:?}",
+        s.action_space(),
+        s.game().state.stack_objects
+    );
+    resolve_top(&mut s);
+    let mut offered = offered_cards(&s);
+    offered.sort();
+    let mut expected = top[..2].to_vec();
+    expected.sort();
+    assert_eq!(offered, expected);
+}

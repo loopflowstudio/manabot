@@ -93,6 +93,8 @@ pub struct SpellLki {
     pub profile: SpellProfile,
     /// Including its announced X (CR 202.3e).
     pub mana_value: u8,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
     #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
     pub cast_from: super::zone::ZoneType,

@@ -1881,6 +1881,8 @@ pub enum ObjectProperty {
     /// How many mana symbols of this color its mana cost has, a hybrid symbol
     /// counted once (CR 107.4e, 700.5). A permanent reads its copiable cost.
     ManaSymbols(Color),
+    /// The spell’s current chosen X, or its last value on the stack (CR 608.2h).
+    AnnouncedX,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -6742,7 +6744,7 @@ impl TriggerCondition {
         };
         if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
             predicate.source_relation = None;
-            predicate.named = Some(name.to_owned());
+            predicate.named = Some(name.into());
         }
     }
 

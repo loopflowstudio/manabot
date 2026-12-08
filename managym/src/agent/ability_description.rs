@@ -1402,6 +1402,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         subtypes_any,
         colors_any,
         has_mana_symbol,
+        has_x_in_mana_cost,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1575,6 +1576,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if *has_x_in_mana_cost {
+        terms.push("with {X} in its mana cost".into());
     }
     if let Some(color) = has_mana_symbol {
         terms.push(format!(
@@ -2304,6 +2308,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Power => "power".into(),
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
+                ObjectProperty::AnnouncedX => "announced X".into(),
                 ObjectProperty::ManaSpent => "mana spent to cast".into(),
                 ObjectProperty::ColorsSpent => "colors of mana spent to cast".into(),
                 ObjectProperty::ManaSymbols(color) => {

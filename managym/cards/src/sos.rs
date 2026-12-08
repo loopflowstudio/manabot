@@ -26,6 +26,9 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         moment_of_reckoning(),
+        geometers_arthropod(),
+        paradox_surveyor(),
+        matterbending_mage(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3410,6 +3413,118 @@ fn moment_of_reckoning() -> CardDefinition {
                 ],
                 ..Default::default()
             })],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn x_in_mana_cost() -> CardPredicate {
+    CardPredicate {
+        has_x_in_mana_cost: true,
+        ..Default::default()
+    }
+}
+
+fn geometers_arthropod() -> CardDefinition {
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    CardDefinition {
+        key: "sos.geometers_arthropod",
+        scryfall_id: "ec0f3613-1edc-40e8-8f26-2e5ef13be55e",
+        printed: PrintedCharacteristics {
+            name: "Geometer's Arthropod".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Fractal".into(), "Crab".into()],
+            power: Some(1),
+            toughness: Some(4),
+            text_box: "Whenever you cast a spell with {X} in its mana cost, look at the top X cards of your library. Put one of them into your hand and the rest on the bottom of your library in a random order.".into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, x_in_mana_cost()),
+                intervening_if: None,
+                program: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(ObjectSelector::Triggering.property(
+                        ObjectProperty::AnnouncedX,
+                        Aggregate::Sum,
+                    ))),
+                    CardPredicate::default(),
+                    1,
+                    1.into(),
+                    vec![Effect::put_in_hand_unrevealed(ObjectSelector::Selected), rest.clone()],
+                    vec![rest],
+                )].into(),
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn paradox_surveyor() -> CardDefinition {
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    CardDefinition {
+        key: "sos.paradox_surveyor",
+        scryfall_id: "d7cb1af2-0302-46ff-8303-ae9d07541a01",
+        printed: PrintedCharacteristics {
+            name: "Paradox Surveyor".into(),
+            mana_cost: Some(ManaCost::parse("{G}{G/U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Druid".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            text_box: "Reach\nWhen this creature enters, look at the top five cards of your library. You may reveal a land card or a card with {X} in its mana cost from among them and put it into your hand. Put the rest on the bottom of your library in a random order.".into(),
+            abilities: vec![Ability::enters(vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(5.into())),
+                CardPredicate {
+                    any_of: vec![CardPredicate::card_type(CardType::Land), x_in_mana_cost()],
+                    ..Default::default()
+                },
+                0,
+                1.into(),
+                vec![
+                    Effect::Reveal { what: ObjectSelector::Selected },
+                    Effect::return_to_hand(ObjectSelector::Selected),
+                    rest.clone(),
+                ],
+                vec![rest],
+            )])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn matterbending_mage() -> CardDefinition {
+    let creature = TargetSpec::permanent(CardPredicate::creature());
+    CardDefinition {
+        key: "sos.matterbending_mage",
+        scryfall_id: "460c6afd-cddf-4fea-925f-b27517ff250a",
+        printed: PrintedCharacteristics {
+            name: "Matterbending Mage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: "When this creature enters, return up to one other target creature to its owner's hand.\nWhenever you cast a spell with {X} in its mana cost, this creature can't be blocked this turn.".into(),
+            abilities: vec![
+                Ability::enters(vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(1, creature.clone())
+                    },
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(creature))],
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::casts(Actor::You, x_in_mana_cost()),
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::Restriction(Restriction::CantBeBlocked),
+                    )].into(),
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()

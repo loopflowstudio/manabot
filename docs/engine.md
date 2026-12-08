@@ -1707,6 +1707,13 @@ including hybrid and Phyrexian symbols. A colorless spell costing `{1}{U}`
 qualifies. A blue spell costing `{1}`, a card without a cost, and a departed
 permanent all have a count of zero for this predicate.
 
+`CardPredicate.has_x_in_mana_cost` tests the object's applicable mana cost,
+not what was paid or the value chosen for X. A spell cast for X = 0 still
+matches, and X in an additional cost does not count. To read the chosen
+number from a cast trigger, use `ObjectSelector::Triggering` with
+`ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
+left the stack, its last known X (CR 608.2h).
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```rust
