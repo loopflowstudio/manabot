@@ -1,9 +1,10 @@
-//! Sparse player and permanent facts read from the live game.
+//! Sparse facts read from the live game.
 use super::{
     answer, fact, field, number, program, variant, AnswerLabel, Program, Projection,
     SceneReadError, TextTerm,
 };
 use crate::{
+    agent::effect_execution::ManaSpent,
     cards::tokens::public_activation,
     flow::{
         cast_permission::PlayRoute,
@@ -12,10 +13,15 @@ use crate::{
         turn::{Bending, TurnState},
     },
     state::{
-        ability::{AbilitySet, HistoryTurn, TurnCount},
+        ability::{
+            AbilitySet, Aggregate, EffectValue, HistoryTurn, ObjectProperty, ObjectSelector,
+            TurnCount,
+        },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
         permanent::{ActivationLimits, PermanentHistoryFlag},
+        stack_object::StackObject,
+        zone::ZoneType,
     },
     Game,
 };
@@ -28,6 +34,84 @@ fn flag(programs: &mut Vec<Program>, enabled: bool, term: TextTerm) {
     if enabled {
         programs.push(vec![term.word()]);
     }
+}
+
+pub(super) fn graveyard_card_programs(
+    game: &Game,
+    object: ObjectId,
+    reads: HistoryReads,
+    programs: &mut Vec<Program>,
+) {
+    let turn = &game.state.turn;
+    if reads.reads(HistoryReads::GRAVEYARD_ARRIVAL) {
+        let arrival = turn.graveyard_arrival_from_battlefield(object);
+        flag(
+            programs,
+            arrival.is_some(),
+            TextTerm::PutIntoGraveyardThisTurn,
+        );
+        flag(
+            programs,
+            arrival == Some(true),
+            TextTerm::FromBattlefieldThisTurn,
+        );
+    }
+    flag(
+        programs,
+        reads.reads(HistoryReads::DISCARDED) && turn.discarded_into_graveyard(object),
+        TextTerm::DiscardedThisTurn,
+    );
+}
+
+pub(super) fn source_power_program(
+    evaluate: impl FnOnce(&EffectValue) -> i32,
+) -> Result<Program, SceneReadError> {
+    let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
+    program(&(&value, evaluate(&value)))
+}
+
+pub(super) fn stack_object_programs(
+    game: &Game,
+    item: &StackObject,
+    reads: HistoryReads,
+    programs: &mut Vec<Program>,
+) -> Result<(), SceneReadError> {
+    match item {
+        StackObject::Spell(spell) => {
+            if game.state[spell.object].is_card() && spell.cast_from != ZoneType::Hand {
+                programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
+            }
+            let spent = &spell.spent;
+            let units = spent.mana();
+            if !units.is_empty()
+                && (reads.reads(HistoryReads::MANA_SPENT)
+                    || units.iter().any(|unit| unit.effect.is_some()))
+            {
+                programs.push(program(&ManaSpent::of(spent))?);
+            }
+        }
+        StackObject::ActivatedAbility(_) => {
+            if let Some((amount, value)) = game.stack_paid_amount(item) {
+                programs.push(program(&(&amount, value))?);
+            }
+        }
+        StackObject::TriggeredAbility(trigger) => {
+            if game.state.permanent_of(trigger.source_object()).is_none() {
+                let count = trigger
+                    .ability_key()
+                    .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
+                    .copied()
+                    .unwrap_or(0);
+                if count > 0 {
+                    programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
+                }
+            }
+        }
+    }
+    if let Some(power) = game.stack_source_power(item) {
+        programs.push(source_power_program(|_| power)?);
+    }
+    Ok(())
 }
 
 pub(super) fn player_programs(
@@ -376,11 +460,11 @@ fn ability_use(
 }
 
 impl Projection<'_> {
-    pub(super) fn combat_history_edges(&mut self, reads: HistoryReads) {
+    pub(super) fn combat_history_edges(&mut self) {
         let game = self.game;
         let turn = &game.state.turn;
         let mut hits = BTreeSet::new();
-        if reads.reads(HistoryReads::COMBAT_HITS) {
+        if self.reads.reads(HistoryReads::COMBAT_HITS) {
             for hit in &turn.combat_hit_sources {
                 if let Some(&node) = self.cards.get(&hit.source.object) {
                     hits.insert((node, hit.player));

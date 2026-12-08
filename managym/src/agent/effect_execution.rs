@@ -38,7 +38,7 @@ use crate::{
         selection_sampling::VisibleObjects,
     },
     state::{
-        ability::{ContextRead, Effect},
+        ability::{ContextRead, Effect, EffectValue},
         card::CardDefId,
         effect::CopyException,
         game_object::{AttachmentTarget, CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
@@ -1579,7 +1579,7 @@ pub(crate) struct ManaSpent {
 }
 
 impl ManaSpent {
-    fn of(spent: &PaymentReceipt) -> Self {
+    pub(crate) fn of(spent: &PaymentReceipt) -> Self {
         Self {
             amounts: spent.amounts(),
             entry_counters: spent.entry_counters(),
@@ -1830,6 +1830,21 @@ impl Game {
             out.finish(frame);
         }
         Ok(())
+    }
+
+    pub(crate) fn stack_source_power(&self, object: &StackObject) -> Option<i32> {
+        self.stack_object_reads(object, ContextRead::SourcePower)
+            .then(|| self.permanent_power_or_lki(object.source_object()))
+            .flatten()
+    }
+
+    pub(crate) fn stack_paid_amount(&self, object: &StackObject) -> Option<(EffectValue, i32)> {
+        let StackObject::ActivatedAbility(ability) = object else {
+            return None;
+        };
+        let amount = ability.effects.iter().find_map(Effect::paid_cost_amount)?;
+        let value = self.paid_cost_value(&amount, ability.controller, &ability.paid);
+        Some((amount, value))
     }
 
     pub(super) fn stack_object_reads(&self, object: &StackObject, read: ContextRead) -> bool {

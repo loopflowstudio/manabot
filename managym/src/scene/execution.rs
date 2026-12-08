@@ -1,7 +1,7 @@
 //! Public work that resumes after a choice during resolution.
 use super::{
-    answer, instructions::effect_program, nodes::EffectNode, number, program, AnswerLabel,
-    EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
+    answer, instructions::effect_program, nodes::EffectNode, number, program, runtime_facts,
+    AnswerLabel, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError, Span,
 };
 use crate::{
     cards::tokens::{name_value, TokenKind},
@@ -10,7 +10,7 @@ use crate::{
         event::GameEvent,
     },
     state::{
-        ability::{Aggregate, ContextRead, Effect, ObjectProperty, ObjectSelector},
+        ability::{ContextRead, Effect},
         game_object::Target,
         zone::ZoneType,
     },
@@ -33,22 +33,25 @@ impl Projection<'_> {
 
     /// Edges address spans in the occurrence's first program. Each inserted
     /// list has its own rules-token delimiters.
-    pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> (usize, usize) {
+    pub(super) fn instruction_span(&mut self, node: usize, text: Program) -> Span {
         let programs = &mut self.nodes[node].programs;
         if programs.is_empty() {
-            programs.push(text);
-            return (0, programs[0].len());
+            return self.program_span(node, text);
         }
         let body = &mut programs[0];
         let start = body.len();
         body.extend(text);
-        (start, body.len())
+        Span {
+            text: 0,
+            start,
+            end: body.len(),
+        }
     }
 
     fn resolution_target(
         &mut self,
         node: usize,
-        span: (usize, usize),
+        span: &Span,
         label: AnswerLabel,
         slot: ResolutionTarget,
         operand: usize,
@@ -104,7 +107,7 @@ impl Projection<'_> {
         {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
-                self.resolution_target(node, span, AnswerLabel::Target, slot, 0);
+                self.resolution_target(node, &span, AnswerLabel::Target, slot, 0);
             }
         }
         let iteration = frame
@@ -114,7 +117,7 @@ impl Projection<'_> {
         if let Some(it) = iteration {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
-                self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
+                self.resolution_target(node, &span, AnswerLabel::Remaining, *slot, operand);
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -134,14 +137,14 @@ impl Projection<'_> {
                             .iter()
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
-                            self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
+                            self.resolution_target(node, &span, AnswerLabel::Target, *slot, 0);
                         }
                     }
                     if actor != frame.controller {
                         let player = self.target(Target::Player(actor));
                         self.instruction_edge(
                             node,
-                            span,
+                            &span,
                             answer(AnswerLabel::Controller),
                             player,
                             0,
@@ -160,10 +163,11 @@ impl Projection<'_> {
                     .any(|(_, effects)| read.in_effects(effects))
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
-            let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
             self.nodes[node]
                 .programs
-                .push(program(&(&value, game.effect_value(&value, frame)))?);
+                .push(runtime_facts::source_power_program(|value| {
+                    game.effect_value(value, frame)
+                })?);
         }
         if let Some(object) = source {
             self.object_edge(node, object, (EdgeKind::Source, None));

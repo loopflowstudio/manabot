@@ -567,7 +567,7 @@ impl Projection<'_> {
                 let span = self.instruction_span(node, text);
                 if let Some(target) = self.game.present_primary_target(frame) {
                     let target = self.target(target);
-                    self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0);
+                    self.instruction_edge(node, &span, answer(AnswerLabel::Target), target, 0);
                 }
             }
         }
