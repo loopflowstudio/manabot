@@ -2000,6 +2000,28 @@ fn technodrome_needs_power_six_and_grows_by_sacrificing_artifacts() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// Attack with `attacker` and report whether `blocker` is offered a block.
+fn blocker_offered(
+    s: &mut crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+    blocker: managym::state::game_object::PermanentId,
+) -> bool {
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(
+        s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker),
+    );
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    while s.action_space().kind != ActionSpaceKind::DeclareBlocker {
+        s.step_action(0);
+    }
+    s.action_space().actions.iter().any(|a| {
+        matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker)
+    })
+}
+
 /// April O'Neil is blocked by power 2 but not power 3 (CR 509.1b).
 #[test]
 fn april_oneil_cannot_be_blocked_by_power_three() {
@@ -2009,22 +2031,53 @@ fn april_oneil_cannot_be_blocked_by_power_three() {
         let other = s.force_permanent_on_battlefield(1, blocker);
         clear_summoning_sickness(&mut s, april);
         clear_summoning_sickness(&mut s, other);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == april),
-        );
-        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-            s.decline_attack();
-        }
-        while s.action_space().kind != ActionSpaceKind::DeclareBlocker {
-            s.step_action(0);
-        }
-        let can_block = s.action_space().actions.iter().any(|a| {
-            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == other)
-        });
-        assert_eq!(can_block, blocked, "{blocker}");
+        assert_eq!(blocker_offered(&mut s, april, other), blocked, "{blocker}");
     }
+}
+
+/// CR 702.118a skulk: Prehistoric Pet is not blocked by greater power, read
+/// from both creatures' current power, so a counter on Pet widens the field.
+#[test]
+fn prehistoric_pet_cannot_be_blocked_by_greater_power() {
+    for (counters, blocker, blocked) in [
+        (0, "Gray Ogre", false),
+        (1, "Gray Ogre", true),
+        (1, "Hill Giant", false),
+        (2, "Hill Giant", true),
+    ] {
+        let mut s = five_color_setup(&["Prehistoric Pet", blocker]);
+        let pet = s.force_permanent_on_battlefield(0, "Prehistoric Pet");
+        let other = s.force_permanent_on_battlefield(1, blocker);
+        clear_summoning_sickness(&mut s, pet);
+        clear_summoning_sickness(&mut s, other);
+        set_counters(&mut s, pet, CounterKind::PlusOnePlusOne, counters);
+        assert_eq!(
+            blocker_offered(&mut s, pet, other),
+            blocked,
+            "{counters} counters vs {blocker}"
+        );
+    }
+}
+
+/// Prehistoric Pet bounces another creature you control, only on your turn.
+#[test]
+fn prehistoric_pet_returns_another_creature_during_your_turn_only() {
+    let mut s = five_color_setup(&["Prehistoric Pet", "Gray Ogre"]);
+    let pet = s.force_permanent_on_battlefield(0, "Prehistoric Pet");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, pet);
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, pet, 0);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[pet].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
 /// Raphael's enrage mana equals the damage and lasts through the turn.

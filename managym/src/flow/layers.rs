@@ -817,6 +817,8 @@ impl ReadSet {
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
             | None => 0,
+            // Candidate power is read below; the source's is not layered here.
+            Some(SourceRelation::PowerGreaterThanSource) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -4767,6 +4769,7 @@ impl CharacteristicView<'_> {
                     |s| self.has_subtype(s),
                     |t| self.types.types.contains(&t),
                     || self.derived.mana_value(),
+                    || self.power,
                 )
         })
     }

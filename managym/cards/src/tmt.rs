@@ -10,7 +10,7 @@ use managym_state::{
         TriggerSubject, TurnStep, Whose, DamageKind,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes,
         BlockRestriction, EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
         SacrificeCost, StaticAbility, StaticRestriction, StaticScope,
     },
@@ -20,7 +20,7 @@ use managym_state::{
     payment::How,
     permanent::CounterKind,
     permission::{PlayScope, PlayTerms, StaticPlay},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, SourceRelation},
     zone::ZoneType,
 };
 
@@ -97,6 +97,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rocksteady_crash_courser(),
         raphael_ninja_destroyer(),
         madame_null_power_broker(),
+        prehistoric_pet(),
     ]
 }
 
@@ -1930,6 +1931,39 @@ fn mouser_mark_iii() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+fn prehistoric_pet() -> CardDefinition {
+    creature_card(
+        "tmt.prehistoric_pet",
+        "148e6acd-a96a-4bea-8cfe-a129cd8d1003",
+        "Prehistoric Pet",
+        "{W}",
+        &["Dinosaur", "Ninja"],
+        (1, 2),
+        "This creature can't be blocked by creatures with greater power.\n{1}{W}, {T}: Return another target creature you control to its owner's hand. Activate only during your turn.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBeBlockedBy(
+                    CardPredicate::default().with_source(SourceRelation::PowerGreaterThanSource),
+                ),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{1}{W}"),
+                restrictions: ActivationRestrictions {
+                    own_turn_only: true,
+                    ..Default::default()
+                },
+                effects: vec![Effect::another_target(
+                    TargetSpec::permanent_you_control(CardPredicate::creature()),
+                    |spec| vec![Effect::return_to_hand(ObjectSelector::Target(spec))],
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
 }
 
 fn technodrome() -> CardDefinition {

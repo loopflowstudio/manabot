@@ -38,6 +38,10 @@ pub enum SourceRelation {
     /// Laufeyson's "mana value less than or equal to Loki's power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     ManaValueAtMostSourcePower,
+    /// Power greater than the asking source's current power (Skulk, CR
+    /// 702.118a: "can't be blocked by creatures with greater power"). Read
+    /// from the source's battlefield power; a source that left reads nothing.
+    PowerGreaterThanSource,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +70,7 @@ impl SourceRelation {
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
+        power: impl FnOnce() -> i32,
     ) -> bool {
         match self {
             Self::Namesake => !name.is_empty() && name == source.name,
@@ -99,7 +104,10 @@ impl SourceRelation {
                 Some(EntryChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueAtMostSourcePower => source
                 .power
-                .is_some_and(|power| i32::from(mana_value()) <= power),
+                .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
+            Self::PowerGreaterThanSource => source
+                .power
+                .is_some_and(|source_power| power() > source_power),
         }
     }
 }
@@ -562,10 +570,19 @@ impl CardPredicate {
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
+        power: impl FnOnce() -> i32,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
             source.is_some_and(|source| {
-                relation.matches(source, name, has_color, has_subtype, has_type, mana_value)
+                relation.matches(
+                    source,
+                    name,
+                    has_color,
+                    has_subtype,
+                    has_type,
+                    mana_value,
+                    power,
+                )
             })
         })
     }
@@ -662,6 +679,7 @@ impl CardPredicate {
                     |s| object.has_subtype(s),
                     has_type,
                     || mana_value,
+                    || power,
                 )
         })
     }
