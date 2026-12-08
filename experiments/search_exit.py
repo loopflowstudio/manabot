@@ -79,9 +79,9 @@ HOUR = 3600
 ACTIVE_SECONDS = 6 * HOUR
 RAW_DEALS = range(64)
 RAW_SHARD_USD = Decimal("0.25")
-PROBE_MAX_USD = Decimal("2.50")
+PROBE_MAX_USD = Decimal("6.10")
 TRAINING_MAX_USD = Decimal("3.50")
-TRAINING_RESOURCES = Resources(vram_gb=13, ram_gb=14, vcpus=4)
+TRAINING_RESOURCES = Resources(vram_gb=12, ram_gb=10, vcpus=2)
 TEACHER = SearchTeacher(
     worlds=16, depth=48, turn_horizon=1, gate="no_mana_payment", beta=0.05
 )
@@ -179,6 +179,7 @@ class Config(tla_trophy.Config):
         default=HOUR, gt=0, allow_inf_nan=False
     )
     rows: int = Field(default=256, ge=1)
+    workers: int = Field(default=TRAINING_RESOURCES.vcpus, ge=1)
     max_training_seconds: float | None = Field(
         default=ACTIVE_SECONDS, gt=0, allow_inf_nan=False
     )
@@ -467,7 +468,7 @@ def training_jobs(
                 max_hours=2.0 if probe else 7.5,
                 max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
                 max_attempts=1,
-                resources=TRAINING_RESOURCES,
+                resources=None if probe else TRAINING_RESOURCES,
             )
         )
     return jobs

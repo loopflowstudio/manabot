@@ -114,7 +114,7 @@ def scheduled(job: EvalJob) -> list[Scheduled]:
     return assemble([job.recorded()]).schedule()
 
 
-def test_training_cohorts_bind_distinct_anchors_and_share_one_host_each() -> None:
+def test_training_cohorts_bind_distinct_anchors_and_fit_one_blackwell() -> None:
     jobs = search_exit.training_jobs(cohort="all")
     assert {job.name for job in jobs} == {
         f"{cohort}-{arm}" for cohort in ("u400", "u1600") for arm in search_exit.ARMS
@@ -134,7 +134,7 @@ def test_training_cohorts_bind_distinct_anchors_and_share_one_host_each() -> Non
         )
         assert config.max_training_seconds == 21_600
         assert config.device == "cuda"
-        assert (config.workers, config.threads) == (4, 2)
+        assert (config.workers, config.threads) == (2, 2)
         assert config.teacher.worlds == 16 and config.teacher.turn_horizon == 1
         assert config.teacher.depth == 48 and config.teacher.beta == 0.05
         assert config.teacher.gate == "no_mana_payment"
@@ -142,12 +142,11 @@ def test_training_cohorts_bind_distinct_anchors_and_share_one_host_each() -> Non
         assert config.search_probability == 0.50
         assert job.seeds == (79101,)
         assert job.resources is not None
-        assert (job.resources.vram_gb, job.resources.ram_gb, job.resources.vcpus) == (
-            13,
-            14,
-            4,
-        )
+        assert job.resources.vcpus == config.workers
         assert job.max_hours == 7.5 and job.max_usd == Decimal("3.50")
+    assert sum(job.resources.vram_gb for job in jobs if job.resources) <= 80
+    assert sum(job.resources.ram_gb for job in jobs if job.resources) <= 64
+    assert sum(job.resources.vcpus for job in jobs if job.resources) <= 16
 
 
 def test_probe_warms_then_times_matched_updates(
@@ -156,7 +155,9 @@ def test_probe_warms_then_times_matched_updates(
     (hosted,) = search_exit.training_jobs(probe=True, cohort="u400")
     assert hosted.name == "throughput-opt"
     assert hosted.config.cohort == "u1600"
-    assert hosted.max_hours == 2 and hosted.max_usd == Decimal("2.50")
+    assert hosted.max_hours == 2 and hosted.max_usd == Decimal("6.10")
+    assert hosted.resources is None
+    assert (hosted.config.workers, hosted.config.threads) == (2, 2)
     assert len(hosted.inputs) == 2  # corpus and warm weights, no quality shortlist
     assert search_exit.PROBE_CELLS == (
         search_exit.ProbeCell(64, 512, "manual"),

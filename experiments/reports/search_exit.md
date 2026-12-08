@@ -11,6 +11,11 @@ The sections below preserve the earlier probe and its proposed follow-up.
 The current locked-teacher throughput grid and six-hour cohort commands are in
 the [experiment guide](../README.md#search-expert-iteration-exit-experiment).
 
+On December 8 UTC, RunPod had no L40S stock. The follow-up probe and matched
+cohorts moved to `rp-pro6000-s8`. The probe runs alone with the same worker and
+Torch thread counts as the planned six-arm pack. Its L40S comparison measures
+the combined effect of the code and hardware switch.
+
 ## What the GPU probe found
 
 Stage A scored 84 configurations on 372 common roots from 64 closed-deck games.

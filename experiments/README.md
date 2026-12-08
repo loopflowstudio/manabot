@@ -81,7 +81,7 @@ has not been run, so typing the command again launches what is new.
 | [search_ladder](search_ladder.py) | matched-wall-time search evaluation and compute-scaling curves ([guide](../docs/evaluation.md#search-evaluation)) | — | calibrated open-deck TLA trophy deals against raw and native-v4 across pinned deployments | [leaderboard](reports/search_program.md) |
 | [search_u1868_meta](search_u1868_meta.py) | strong-policy (`u1868`) search meta-parameter sweep and per-bucket attribution across TLA and FDN ([guide](../docs/evaluation.md#decision-bucket-attribution-and-selective-search)) | — | open-deck TLA (`380..435`) and FDN (`200..255`) screen, confirm, and selective-gate ablation deals | [report](reports/search_u1868_meta.md) |
 | [search_auto_mana](search_auto_mana.py) | rollout-only automatic mana payment in `flat_mirror` search and live `auto` vs `manual` parity on `u1868` ([guide](../docs/evaluation.md#rollout-only-automatic-mana-payment)) | — | closed-deck TLA/FDN (`0..63`) live parity and open-deck TLA (`380..395`, `404..435`) / FDN (`200..215`, `224..255`) rollout benchmarks | [report](reports/search_auto_mana.md) |
-| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) throughput optimization and 6-hour ExIt vs pure-RL trial on `u400` and `u1600` ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `throughput-opt` probe (`--probe`) or matched 6-hour `pure-rl`, `exit-pure`, and `exit-hybrid` arms on `--cohort {u400,u1600,all}` (seed `79101`) | hourly (`0h` anchor + `1h..6h`) 64-deal closed-deck TLA `vs native-v4` and pairwise H2H on hosted L40S, plus `vs anchor` at `6h` | throughput breakdown and cohort-separated `0h -> 6h` learning curves |
+| [search_exit](search_exit.py) | Search Expert Iteration (ExIt) throughput optimization and 6-hour ExIt vs pure-RL trial on `u400` and `u1600` ([loop guide](../docs/training-loop.md#search-expert-iteration-exit)) | `throughput-opt` probe (`--probe`) or matched 6-hour `pure-rl`, `exit-pure`, and `exit-hybrid` arms on `--cohort {u400,u1600,all}` (seed `79101`) | hourly (`0h` anchor + `1h..6h`) 64-deal closed-deck TLA `vs native-v4` and pairwise H2H on hosted GPU, plus `vs anchor` at `6h` | throughput breakdown and cohort-separated `0h -> 6h` learning curves |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -402,17 +402,16 @@ defaults to one cohort's three arms. The probe fixture times the manual and
 auto paths at a small fixed batch size. They log `exit/*`, `labels/*`,
 `throughput/*`, and, for the probe, `probe/phase_seconds/*`.
 
-On hosted RunPod L40S (`rp-l40s-s6`), quote and run either the throughput
-optimization probe (`--probe`) or a 6-hour training cohort (`--cohort u400`,
-`--cohort u1600`, or `--cohort all`):
+On hosted RunPod RTX PRO 6000 Blackwell (`rp-pro6000-s8`), quote and run the
+isolated throughput probe (`--probe`) first. After verifying throughput,
+memory and numerical health, quote both six-hour cohorts together and check
+that all six arms fit on one rental before submitting.
 
 ```sh
 doppler run -p manabot -c prd -- \
-  uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-l40s-s6 --quote
+  uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-pro6000-s8 --quote
 doppler run -p manabot -c prd -- \
-  uv run --no-sync etude launch experiments/search_exit.py --cohort u400 --rent rp-l40s-s6 --quote
-doppler run -p manabot -c prd -- \
-  uv run --no-sync etude launch experiments/search_exit.py --cohort u1600 --rent rp-l40s-s6 --quote
+  uv run --no-sync etude launch experiments/search_exit.py --cohort all --rent rp-pro6000-s8 --quote
 ```
 
 - **Locked teacher:** `flat_mirror` with 16 worlds per retained offer,
@@ -433,14 +432,14 @@ doppler run -p manabot -c prd -- \
   `21,600 s` active training time on seed `79101` starting from either
   `u400` (mid-ramp pure-TLA `w384l8` from `tla_w384l8_promotion/w384l8-qk@40902`)
   or `u1600` (late-stage `g4_champion_credit/champion-u4000@65501`). Each job
-  reserves `13 GiB` VRAM, `14 GiB` RAM, and `4` vCPUs so all three arms of a
-  cohort pack onto one 12-vCPU `rp-l40s-s6` and publish hourly checkpoints via
-  `checkpoint_every_seconds=3600.0`.
+  reserves `12 GiB` VRAM, `10 GiB` RAM, and `2` vCPUs. Across both cohorts
+  that is `72 GiB` VRAM, `60 GiB` RAM, and `12` vCPUs on one `rp-pro6000-s8`.
+  Each arm publishes hourly checkpoints via `checkpoint_every_seconds=3600.0`.
 - **Hourly evaluations and readout:** Once a cohort's three lines finish,
   `eval_jobs(state)` scores the `0h` anchor (`vs native-v4`) and hourly
   `1h..6h` checkpoints (`vs native-v4`, all three pairwise arm H2Hs per hour,
   and `vs anchor` at `6h`) on 64 held-out closed-deck TLA deals (`256` games
-  per pair, CUDA bf16 on hosted L40S). Print cohort-separated `0h -> 6h` tables
+  per pair, CUDA bf16 on a hosted GPU). Print cohort-separated `0h -> 6h` tables
   and seated checkpoint digests with:
 
 ```sh
