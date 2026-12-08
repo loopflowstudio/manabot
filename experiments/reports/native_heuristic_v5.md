@@ -7,5 +7,5 @@ screen runs each of the eleven candidate rules against all-off on 471 TLA and
 with closed decklists and the first 64 actions. Any selected combination gets a
 separate held-out comparison. Intervals resample whole deals and are conditional
 on these pools. Head-to-head gains need not generalize to trained policies or
-Forge. The training rental is capped at USD 4, with USD 8 reserved for the
-whole experiment.
+Forge. The games run serially on local CPU through the Rust `bench_heuristic`
+example, with a compute budget of USD 0.
