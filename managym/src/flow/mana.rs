@@ -790,6 +790,11 @@ impl Obligation {
     fn life(cost: LifeCost) -> Option<Self> {
         (cost.amount > 0).then_some(Self::PayLife(cost))
     }
+
+    /// A `{0}` payment, which every board can make without a source.
+    fn owes_nothing(&self) -> bool {
+        matches!(self, Self::Pay { cost, .. } if cost.mana_value == 0 && cost.x == 0)
+    }
 }
 
 impl<C> Obligation<C> {
@@ -5897,8 +5902,8 @@ impl Game {
             CostComponent::Tap(cost, toward) => Some((cost, *toward)),
             _ => None,
         });
-        if let Some((cost, toward)) =
-            tap.filter(|_| obligations.is_empty() && model.coupled.is_none())
+        if let Some((cost, toward)) = tap
+            .filter(|_| obligations.iter().all(Obligation::owes_nothing) && model.coupled.is_none())
         {
             // With no mana or life owed, the matcher's answer is whether
             // enough unreserved candidates remain untapped.
