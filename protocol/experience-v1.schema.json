@@ -557,6 +557,10 @@
             "null"
           ]
         },
+        "followed_by_main": {
+          "description": "An additional main phase follows this combat phase.",
+          "type": "boolean"
+        },
         "player_index": {
           "type": "integer",
           "format": "uint32",
@@ -1310,6 +1314,10 @@
           "type": "boolean"
         },
         "on_adventure": {
+          "type": "boolean"
+        },
+        "one_of": {
+          "description": "Playing a card through this grant ends the rest of its group.",
           "type": "boolean"
         },
         "own_turn_only": {

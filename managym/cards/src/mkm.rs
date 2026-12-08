@@ -22,6 +22,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         escape_tunnel(),
         proft_s_eidetic_memory(),
         warleaders_call(),
+        undercity_sewers(),
     ]
 }
 
@@ -167,6 +168,26 @@ fn escape_tunnel() -> CardDefinition {
                 },
             ],
             text_box: "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n{T}, Sacrifice this land: Target creature with power 2 or less can't be blocked this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn undercity_sewers() -> CardDefinition {
+    CardDefinition {
+        key: "mkm.undercity_sewers",
+        scryfall_id: "2b5801fb-2026-4f25-98bc-ebb2f99684b9",
+        printed: PrintedCharacteristics {
+            name: "Undercity Sewers".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: vec!["Island".into(), "Swamp".into()],
+            replacement_effects: vec![managym_state::card::ReplacementEffect::enters_tapped()],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::surveil(1)],
+            )],
+            text_box: "({T}: Add {U} or {B}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
             ..Default::default()
         },
         ..Default::default()

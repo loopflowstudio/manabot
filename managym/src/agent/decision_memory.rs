@@ -1620,6 +1620,7 @@ mod tests {
                         kind: EntryChoiceKind::CreatureType,
                     },
                     scope,
+                    bid: None,
                 },
             });
             ActionSpace {

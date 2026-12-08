@@ -95,6 +95,10 @@ pub struct PlayGrant {
     pub fixed_cost: Option<ManaCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<PlayKeyword>,
+    /// Grants issued by one `one_of` instruction; playing a card through
+    /// one ends the rest of its group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
 }
 
 impl PlayGrant {
@@ -110,6 +114,7 @@ impl PlayGrant {
             granted_turn: None,
             fixed_cost: None,
             keyword: None,
+            group: None,
         }
     }
 
@@ -179,7 +184,8 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) => Some(cost.clone()),
+            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
                     if let Some(cost) = &grant.fixed_cost {
@@ -306,6 +312,29 @@ impl CastPermissions {
         }
         grant.key = next;
         self.grants.push(grant);
+    }
+
+    /// A group number no live grant uses.
+    pub fn next_group(&self) -> u32 {
+        self.grants
+            .iter()
+            .filter_map(|grant| grant.group)
+            .max()
+            .map_or(0, |group| group + 1)
+    }
+
+    /// Playing `object` through grant `key` ends the other grants issued by
+    /// the same instruction.
+    pub fn end_group_of(&mut self, object: ObjectId, key: usize) {
+        let group = self
+            .grants
+            .iter()
+            .find(|grant| grant.object == object && grant.key == key)
+            .and_then(|grant| grant.group);
+        if let Some(group) = group {
+            self.grants
+                .retain(|grant| grant.group != Some(group) || grant.object == object);
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -860,7 +889,8 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None | Some(PlayKeyword::Mayhem),
+                            None
+                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,

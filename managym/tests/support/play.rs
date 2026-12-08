@@ -379,6 +379,36 @@ pub fn choose_entry_value(s: &mut Scenario, value: &str) {
     }
 }
 
+/// Follow the published labels through a (possibly grouped) life payment.
+pub fn pay_life(s: &mut Scenario, amount: u32) {
+    loop {
+        let frame = s.game().semantic_decision_frame().unwrap();
+        if let Some(index) = frame
+            .offers
+            .iter()
+            .position(|offer| offer.label == format!("Pay {amount} life"))
+        {
+            s.step_action(index);
+            return;
+        }
+        let group = frame
+            .offers
+            .iter()
+            .position(|offer| {
+                offer
+                    .label
+                    .strip_prefix("Pay ")
+                    .and_then(|r| r.strip_suffix(" life"))
+                    .and_then(|r| r.split_once(" through "))
+                    .is_some_and(|(lo, hi)| {
+                        lo.parse::<u32>().unwrap() <= amount && amount <= hi.parse::<u32>().unwrap()
+                    })
+            })
+            .unwrap_or_else(|| panic!("missing {amount} in {:?}", frame.offers));
+        s.step_action(group);
+    }
+}
+
 /// Submit a native spending offer matching its public description. A color
 /// predicate must not accidentally select an "Add" offer during production.
 pub fn spend_named(s: &mut Scenario, predicate: impl Fn(&str) -> bool) {

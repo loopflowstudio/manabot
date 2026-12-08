@@ -142,6 +142,8 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counters removed this way",
     "entering Aura",
     "legal attachment",
+    "life bid passes",
+    "life bid totals",
     "player counter placement",
     "players accepting",
     "revealed cards",
@@ -222,6 +224,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
+    "riot choices remaining",
     "entry modifications",
     "entry choice",
     "chosen on entry",
@@ -1319,6 +1322,7 @@ impl<'a> Projection<'a> {
                     player,
                     kind,
                     delta,
+                    ..
                 } => {
                     self.field("player counter placement", &(player, kind, delta));
                     self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
@@ -1504,6 +1508,9 @@ impl<'a> Projection<'a> {
                     })
                     .collect();
                 self.field("applied replacements", &applied);
+            }
+            if pending.riot_owed > 0 {
+                self.field("riot choices remaining", &pending.riot_owed);
             }
             if let Some((kind, count)) = pending.copy_counters {
                 self.field("copy entry counters", &(kind, count));
@@ -2240,12 +2247,19 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             }
         }
         Decision::ChooseEntryValue {
-            question, scope, ..
+            question,
+            scope,
+            bid,
+            ..
         } => {
             if let Some(object) = question.object {
                 out.object_id("entering card", object);
             }
             out.field("entry choice", &(question.kind, scope.start, scope.end));
+            if let Some(bid) = bid {
+                out.field("life bid totals", &bid.totals);
+                out.field("life bid passes", &bid.passes);
+            }
         }
         Decision::OrderReplacement { candidates, .. } => {
             for (index, candidate) in candidates.iter().enumerate() {
