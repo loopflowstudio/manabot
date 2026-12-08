@@ -35,7 +35,7 @@ use crate::{
         permanent::CounterKind,
         permanent::EntryChoice,
         permanent::{Permanent, SpellEntry},
-        predicate::CardPredicate,
+        predicate::{CardPredicate, GraveyardArrival},
         stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -1558,12 +1558,10 @@ impl Game {
                 .or_default() += 1;
         }
         if to_zone == ZoneType::Graveyard {
-            self.state
-                .turn
-                .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
-            if entry.discard.is_some() {
-                self.state.turn.discarded_this_turn.push(object_id);
-            }
+            self.state.turn.record_graveyard_arrival(
+                object_id,
+                GraveyardArrival::from_move(old_zone, entry.discard.is_some()),
+            );
         }
         if to_zone == ZoneType::Exile && entry_face_down {
             self.state
@@ -1687,7 +1685,7 @@ impl Game {
             if to_zone == ZoneType::Graveyard {
                 self.state
                     .turn
-                    .record_graveyard_arrival(object, old_zone == Some(ZoneType::Battlefield));
+                    .record_graveyard_arrival(object, GraveyardArrival::from_move(old_zone, false));
                 // CR 713.8: a second physical card arrives, with no second
                 // permanent departing. The primary move represents both in
                 // the public event history.

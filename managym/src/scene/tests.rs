@@ -6,7 +6,11 @@ use crate::{
         content_pack::default_content_pack,
         tokens::{name_value, TokenKind},
     },
-    flow::{cast_permission::PlayRoute, event::GameEvent, proposed_event::EventCause},
+    flow::{
+        cast_permission::PlayRoute,
+        event::GameEvent,
+        proposed_event::{DiscardCause, EventBinding, EventCause},
+    },
     state::{
         ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
         card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
@@ -2829,8 +2833,8 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
             ZoneType::Graveyard,
         );
         let card = hand_card(&mut game, player, "Gray Ogre");
-        let discarded = game.move_object(card, ZoneType::Graveyard);
-        game.state.turn.discarded_this_turn.push(discarded);
+        let discard = game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [card]);
+        assert!(game.complete_immediate_batch(discard)[0].committed);
         game.refresh_priority_actions(player);
 
         for card_frames in [false, true] {

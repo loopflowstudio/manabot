@@ -5,6 +5,7 @@ use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
 use crate::state::card::{Keyword, Keywords, Restriction, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
+use crate::state::predicate::GraveyardArrival;
 use std::borrow::Cow;
 
 #[derive(Clone)]
@@ -465,7 +466,7 @@ struct CoupledMemoKey {
     permanents: Vec<Option<crate::state::permanent::Permanent>>,
     life: [i32; 2],
     history: [crate::flow::turn::PlayerTurnHistory; 2],
-    arrivals: Vec<(ObjectId, bool)>,
+    arrivals: Vec<(ObjectId, GraveyardArrival)>,
     damage: crate::flow::turn::DamageHistory,
     effects: crate::state::effect::EffectRecords,
     zones: [[Vec<ObjectId>; 2]; 2],

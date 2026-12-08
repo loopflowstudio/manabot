@@ -13,6 +13,7 @@ use crate::{
         ability::DayNight,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -62,7 +63,7 @@ struct HistoryFold {
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
-    graveyard: Vec<(ObjectId, bool, Option<ObjectId>)>,
+    graveyard: Vec<(ObjectId, GraveyardArrival, Option<ObjectId>)>,
     entered: Vec<(ObjectId, PlayerId)>,
 }
 
@@ -228,7 +229,11 @@ impl HistoryFold {
                 }
                 history[controller.0].cards_discarded += u32::from(discarded);
                 if to == ZoneType::Graveyard {
-                    self.graveyard.push((object_id, left, partner));
+                    self.graveyard.push((
+                        object_id,
+                        GraveyardArrival::from_move(from, discarded),
+                        partner,
+                    ));
                     if from == Some(ZoneType::Library) {
                         history[controller.0].cards_from_library_to_graveyard += 1;
                     }
@@ -429,18 +434,19 @@ impl HistoryFold {
         Ok(())
     }
 
-    fn compare_graveyard(&self, actual: &[(ObjectId, bool)]) -> Result<(), String> {
+    fn compare_graveyard(&self, actual: &[(ObjectId, GraveyardArrival)]) -> Result<(), String> {
         let mut actual = actual.iter().copied();
-        for &(object, from_battlefield, meld_partner) in &self.graveyard {
+        for &(object, origin, meld_partner) in &self.graveyard {
             equal(
                 "turn.graveyard_arrivals",
-                &Some((object, from_battlefield)),
+                &Some((object, origin)),
                 &actual.next(),
             )?;
             if let Some(partner) = meld_partner {
                 // The meld partner has no ledger move of its own (CR 713.8).
-                if !actual.next().is_some_and(|(arrival, left)| {
-                    left && arrival.slot() == partner.slot()
+                if !actual.next().is_some_and(|(arrival, origin)| {
+                    origin == GraveyardArrival::Battlefield
+                        && arrival.slot() == partner.slot()
                         && partner.generation().checked_add(1) == Some(arrival.generation())
                 }) {
                     return Err(format!(
@@ -544,7 +550,7 @@ mod tests {
     use crate::{
         agent::action::Action,
         flow::{
-            proposed_event::{ProposedDamageTarget, ProposedEvent},
+            proposed_event::{DiscardCause, EventBinding, ProposedDamageTarget, ProposedEvent},
             state_edit::GameStateEdit,
         },
         state::{card::SpellProfile, player::PlayerConfig},
@@ -601,6 +607,11 @@ mod tests {
             .object;
         assert!(game.change_life(PlayerId(0), 2));
         game.draw_cards(PlayerId(0), 1);
+        let player = PlayerId(0);
+        let hand_card = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let discard =
+            game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [hand_card]);
+        assert!(game.complete_immediate_batch(discard)[0].committed);
         game.set_day_night(DayNight::Day);
         for target in [
             ProposedDamageTarget::Object(target),
@@ -666,7 +677,19 @@ mod tests {
             }),
             ("turn.graveyard_arrivals", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
-                g.state.turn.graveyard_arrivals.push((object, true));
+                g.state
+                    .turn
+                    .record_graveyard_arrival(object, GraveyardArrival::Battlefield);
+            }),
+            ("turn.graveyard_arrivals", |g| {
+                let (_, origin) = g
+                    .state
+                    .turn
+                    .graveyard_arrivals
+                    .iter_mut()
+                    .find(|(_, origin)| *origin == GraveyardArrival::Discarded)
+                    .unwrap();
+                *origin = GraveyardArrival::Other;
             }),
             ("damage_history.dealt_combat", |g| {
                 g.state.permanents[PermanentId(0)]

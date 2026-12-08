@@ -33,6 +33,7 @@ use crate::{
         card::{Keyword, SourceQuality},
         game_object::ObjectId,
         mana::ManaRestriction,
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
 };
@@ -910,8 +911,8 @@ impl ProjectedCard {
                 .optional_cost()
                 .map_or(0, |cost| i32::from(cost.mana_value)),
             x: None,
-            from_battlefield_this_turn: card.arrival.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.arrival.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
         };
         Self {
             id: card.id,

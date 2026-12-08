@@ -622,7 +622,6 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         casts,
         history,
         graveyard_arrivals: _,
-        discarded_this_turn: _,
         entered_this_turn: _,
         ability_triggers_this_turn: _,
         attacks_this_turn: _,
@@ -818,16 +817,12 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             Seen::Via("player_turn_state column 0"),
         ),
         (
-            "discarded_this_turn",
-            Seen::Via("cast permission: legal actions offer the mayhem cast only for the discarded card (play route codes 7 and 9)"),
-        ),
-        (
             "entered_this_turn",
             Seen::Via("permanent column entered_this_turn while the permanent is on the battlefield"),
         ),
         (
             "graveyard_arrivals",
-            Seen::Via("card column put_into_graveyard_this_turn and card_turn_state (from_battlefield_this_turn)"),
+            Seen::Via("card column put_into_graveyard_this_turn, card_turn_state (from_battlefield_this_turn), and mayhem cast offers for discarded cards (play route codes 7 and 9)"),
         ),
         (
             "history.attacked",
