@@ -84,6 +84,38 @@ study cap for screen scoring at admission. All six replacement arms
 delivered their first training update by 02:19 UTC on December 8.
 [Replacement screen anchor](https://server.etude.gg/runs/79ecc887e0c0463f8670e69e4b2441df)
 
+The replacement finished all six runs at u500 on one Blackwell for about
+$9.6 in settled rental spend. All six terminal policy checkpoints were
+delivered with digests, including p6, the last arm to reach u500. The p2
+arm reached u500 first at 2.831 active hours and set the time budget. The
+equal-time panel uses each arm's last checkpoint inside that budget.
+
+| Arm | Active hours at u500 | Matched-time update | Matched active hours |
+| --- | ---: | ---: | ---: |
+| Scene w256l8-p4 | 3.192 | 425 | 2.629 |
+| Scene w256l8-p2 | 2.831 | 500 | 2.831 |
+| Scene w256l8-p6 | 4.121 | 350 | 2.724 |
+| Scene w256l12-p4 | 3.577 | 400 | 2.733 |
+| Scene w384l8-p4 | 3.732 | 400 | 2.797 |
+| v11 w384l8 | 3.683 | 350 | 2.716 |
+
+Active time counts collection and learning. The selected checkpoints
+range from 92.9% to 100% of the p2 budget. These are times on a shared host
+whose load changed as arms finished.
+
+All six arms logged zero rejected optimizer steps and zero nonfinite counts
+in u476–u500. The p6 arm's sampled pre-clip norm was 0.58, compared with 1.09
+for p2 and 1.76 for p4 at the same width and board depth. Program depth
+didn't order the gradient norms at this endpoint. The sample is one
+optimizer step per arm, so it cannot establish persistent differences.
+
+The first scoring submission exceeded Etude's 4 MiB worker-reply limit.
+It was canceled before any worker started or played a deal. The TLA screen
+now uses separate native-v4 and v11 head-to-head tournaments, with $1.25
+and 12 vCPUs reserved per rental. This keeps each worker reply below the
+limit and preserves the same match keys. The two full checkpoint panels
+still use the probe's scorer and card catalog.
+
 ## Hosted runs
 
 Parity and both training cohorts use the RTX PRO 6000. On December 7,
@@ -167,10 +199,11 @@ follow-up tournaments that need the same scoring environment.
 For the completed probe's scoring environment, recover
 `tla_scene_stabilized/evals-d8901ef8c9fa`. The recovered declaration selects
 seed 40902 for both cohorts. Apply the experiment-file diff from `cdead2857f`
-to select seed 40903 for the replacement screen. Keep the recovered Managym
-build and verify that the scorer and card catalog digests still match the
-probe. Commit the declaration in the recovered checkout and run the evaluation
-commands from there with `--revision HEAD`.
+to select seed 40903 and the experiment-file diff from `c6b7aef16e` to split
+the scoring jobs. Keep the recovered Managym build and verify that the
+scorer and card catalog digests still match the probe. Commit the declaration
+in the recovered checkout and run the evaluation commands from there with
+`--revision HEAD`.
 
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
@@ -209,10 +242,14 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
    both panels have checkpoints for all six arms before launching. TLA
    compares all arms at the shared saved update and
    at comparable active time against native-v4, plus each Scene arm directly
-   against the new v11 control.
+   against the new v11 control. The two tournaments take separate L40S windows,
+   at up to $1.25 each. A full schedule can exceed the quote endpoint's 1 MiB
+   request limit. For this study, the pricing request omitted the executable
+   config and preserved each job's resources, inputs, and dollar cap. The
+   launch submitted the full executable schedules.
    After reviewing the TLA results, set `MANABOT_SCENE_FINALISTS` to three
    comma-separated Scene screen job names in the same order on each scoring
-   invocation. Quote and launch the two finalist tournaments together. They
+   invocation. Quote and launch the two finalist tournaments. They
    seat the finalists against each other on TLA and against native-v4 and
    v11 on FDN. FDN also includes the v11 vs native-v4 anchor.
 
