@@ -416,6 +416,32 @@ fn two_rhythms_of_the_wild_offer_two_riot_choices() {
     }
 }
 
+/// CR 702.136a + 614.1: Riot's counter is part of the entry, so Doubling
+/// Season doubles it (ruling: the +1/+1 counter is placed as the creature enters).
+#[test]
+fn doubling_season_doubles_the_riot_counter() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_named},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{card::Keyword, player::ManaPayment};
+
+    for (choice, expected) in [(1, 2), (0, 0)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Doubling Season", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        cast(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.pass_priority();
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters(&s, ogre), expected);
+        assert_eq!(keywords(&s, ogre).has(Keyword::Haste), expected == 0);
+    }
+}
+
 /// Riot's counter or haste is permanent once chosen: it survives the end of
 /// the turn and Rhythm of the Wild leaving the battlefield.
 #[test]
