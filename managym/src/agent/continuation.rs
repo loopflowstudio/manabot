@@ -1225,6 +1225,7 @@ impl Game {
                 }
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
