@@ -3373,9 +3373,12 @@ zone.
 ## Experimental Scene graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
-Player nodes carry life, zone counts, opening-hand progress, floating mana,
+Player nodes carry life, zone counts, opening-hand progress, floating mana
+(including combat-expiring, spend-restricted, and spend-effect mana classes),
 and how many lands the active player has played this turn (zero for the
-non-active player; lands put onto the battlefield by effects do not count).
+non-active player; lands put onto the battlefield by effects do not count),
+plus sparse programs for player counters, schedule entries, and turn history
+([runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
 
 Each object node links to its printing when disclosed and uses one of two
 column layouts selected by `SceneConfig.card_frames` (both share the object's
@@ -3437,14 +3440,16 @@ hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including `Harnessed`,
-`NextCreatureCastFlash`, `CantActivatePowerUp`, and continuous `MinBlockers`),
+`NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
+`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
-(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding these
-runtime facts as node programs leaves both the 20-column and 47-column layouts
-unchanged so 0.3.x Scene checkpoints keep loading, giving newly added program
-words a zero embedding while preserving existing weights.
+(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
+runtime facts as sparse node programs and standing edges leaves both the
+20-column and 47-column layouts unchanged so 0.3.x Scene checkpoints keep
+loading, giving newly added program words a zero embedding while preserving
+existing weights.
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -3529,6 +3534,94 @@ Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
 action-type-uniform learning reference. Step outcomes and replay records use
 the ordinary vector game path.
+
+### Runtime facts, history gating and coverage
+
+Consider two battlefield positions in an open-decklist match:
+
+- **Layered overrides:** When Honest Work enchants a red 2/2 Gray Ogre, Scene
+  emits sparse programs on the Ogre for ability loss, its effective subtype
+  (`Citizen`), and its effective name (`Humble Merchant`) alongside
+  `EffectiveCharacteristics`, while omitting unchanged facts such as color
+  (still red) and ward. A face-down manifest with no layered overrides emits
+  none of those override programs, so the concealed printing never leaks.
+- **History gating:** When two identical Gray Ogres are on the battlefield and
+  one attacked earlier this turn, Scene omits the attack-history flag in a
+  match whose rosters read no attack history, keeping both Ogres folded into
+  one stacked node. If Varragoth, Bloodsky Sire (whose boast ability checks
+  whether a creature attacked this turn) is in either disclosed roster, or if
+  the opposing decklist is closed, Scene emits `AttackedThisTurn` on the
+  attacker and keeps the two Ogres separate.
+
+All runtime programs and standing `Answers` edges follow three rules:
+
+- **Effective-characteristics sparsity:** Beyond `EffectiveCharacteristics`
+  (effective card types and keywords), an effective-characteristic fact appears
+  on a battlefield permanent if and only if its layered value differs from what
+  the node's shown face prints (an empty baseline with no colors, subtypes,
+  name, ward, or printed protection/hexproof for a face-down permanent or
+  anonymous token). This covers effective colors, effective subtypes (including
+  Ally, Lesson, and all-creature-types), effective name, ward cost/program, and
+  conditional `HexproofFrom` / `Protection` statics. Active layered grants and
+  restrictions — `AbilitiesLost`, `GrantedFirebending`, and `CantBeBlocked` —
+  appear only when active.
+- **Match-pool history gating:** Turn-history facts appear only when cards in
+  the match can read them, using `Game::history_reads()` (the union over both
+  disclosed rosters, sideboards, and reachable definitions, or all history bits
+  when the opposing decklist is closed), matching
+  [indistinguishable objects](../managym/README.md#indistinguishable-objects).
+  - *Player history* emits one sparse program per active count or flag for this
+    turn (`[<word>, n]`) and last turn (`[<word>, LastTurn, n]`; flags omit the
+    count), reusing the words card text asks with (such as
+    `TurnCount::SpellsCast`, `TurnCount::CardsDrawn`, `KeywordAction::Scry`,
+    `Bending::Water`, or the `PlayerTurnHistory` field word) instead of
+    serializing the whole history struct. Whether a creature died this turn is
+    derived from either player's `creatures_died` fact. When combat-hit history
+    is read, the hit player node carries deduplicated last-known
+    `CombatDamageSource` summaries (legendary status, types, colors, and
+    creature types, keeping face-down attackers anonymous) paired with
+    `DealtCombatDamageTo` `Answers` edges from live attackers.
+  - *Per-object history* gates `DealtCombatDamage`, `DealtDamageThisTurn`,
+    `AttackedThisTurn`, and standing `Answers` edges (`Damaged`, `Crewed`,
+    `DealtCombatDamageTo`) on the same mask, so Scene never splits permanents
+    the engine folds together. (`EnteredThisTurn` and `CounterPutThisTurn`
+    remain emitted unconditionally for 0.3.x checkpoint continuity.)
+- **Unconditional current state and ability usage:**
+  - *Player nodes* carry floating mana classes, player counters, enduring story
+    status, previous-turn ownership (`WasActiveLastTurn`), and scheduled extra
+    turns, additional combats (one program per distinct scheduled turn or
+    combat with its count and restriction or attacker tail), and additional end
+    steps.
+  - *Permanent nodes* carry counters, transform count, first-strike
+    participation, loyalty activation this turn, spent graveyard play types (on
+    the granting permanent), an `EntryController` `Answers` edge when current
+    control differs from entry control, and per-ability usage named by the
+    ability's text rather than by index (`UsedAbility` for exhausted activated
+    abilities, `AbilityResolved` for resolutions this turn, and
+    `AbilityTriggered` for once-each-turn trigger counts).
+
+[`managym/src/scene/coverage.rs`](../managym/src/scene/coverage.rs) tracks every
+field of `TurnData`, `PlayerData`, `PermanentData`, and `CharacteristicsData`
+at compile time with zero unprojected gaps and four intentional omissions (the
+inventory covers those four records, not `CardData` or `StackObjectData`):
+
+- `PlayerData.main_counts` and `PlayerData.sideboard_counts` — initial rosters
+  before play; Scene already projects visible zones, the unseen pool, and
+  disclosed remaining sideboard inventory.
+- `PermanentData.timestamp` and `PermanentData.keyword_counter_timestamps` —
+  static and attachment timestamp ordering; `Game::characteristics` already
+  evaluates layers into effective state, and per-permanent timestamps would
+  prevent folding interchangeable permanents without an `EffectNode` timestamp
+  column.
+
+Because both column layouts stay fixed, 0.3.x Scene checkpoints continue to
+load via `rebind_embeddings` with zero-initialized embeddings for newly added
+words. On positions where no new fact fires (including matches whose card pool
+reads no turn history) or where only new 1-token flags fire, a 0.3.x checkpoint
+reproduces exact logits and values because a zero embedding adds nothing to the
+summed text stream; a newly emitted multi-token fact carrying an integer or
+known card words, or a new `Answers` edge, changes a 0.3.x checkpoint's output
+because those tokens and edges carry trained weights.
 
 ## Resolution contracts
 
