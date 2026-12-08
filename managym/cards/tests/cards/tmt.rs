@@ -4524,6 +4524,20 @@ fn class_levels_use_the_stack_and_track_each_permanent() {
     activate(&mut s, first, 1);
     settle(&mut s);
     assert_eq!(level(&s, first), 3);
+    let object = s.game().state.permanents[first].as_ref().unwrap().object;
+    let records = s
+        .game()
+        .state
+        .effects
+        .on(object)
+        .filter(|effect| {
+            matches!(
+                effect.modification,
+                managym::state::effect::Modification::ClassLevel(_)
+            )
+        })
+        .count();
+    assert_eq!(records, 1, "level 3 replaces the level 2 record");
     assert!(
         !crate::support::inspect::can_activate(&s, first),
         "a level-3 Class offers no further level ability"

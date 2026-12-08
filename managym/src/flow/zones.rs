@@ -838,6 +838,10 @@ impl Game {
         if self.class_level(source) >= level {
             return;
         }
+        self.state.effects.retain(|effect| {
+            !(effect.affects_object(source)
+                && matches!(effect.modification, Modification::ClassLevel(_)))
+        });
         self.apply_continuous(
             None,
             controller,
