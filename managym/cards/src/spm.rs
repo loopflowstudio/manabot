@@ -1390,6 +1390,7 @@ fn prison_break() -> CardDefinition {
                     with_counter: Some(EntryCounters { kind: CounterKind::PlusOnePlusOne, count: 1.into() }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }],
@@ -1488,6 +1489,7 @@ fn carnage_crimson_chaos() -> CardDefinition {
                         with_counter: None,
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     },
                     Effect::indefinitely(

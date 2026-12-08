@@ -1638,6 +1638,8 @@ fn completed_private_capture(player: PlayerId) -> Game {
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -1792,6 +1794,8 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -1907,6 +1911,8 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
             random: false,
             from: ObjectSelector::Remembered,
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 1,
             max: 1.into(),
@@ -3327,6 +3333,8 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 0,
                 max: 1.into(),
@@ -3970,6 +3978,8 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 random: false,
                 from: ObjectSelector::Moved,
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: EffectValue::Fixed(1),
@@ -4042,6 +4052,8 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
             predicate: CardPredicate::default(),
@@ -4941,6 +4953,8 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: 1.into(),
@@ -5305,6 +5319,8 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                 random: false,
                 from: ObjectSelector::Zone(zone),
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 0,
                 max: 1.into(),
@@ -5779,6 +5795,62 @@ fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
     panic!("sampled prefixes cover both a creature and none");
 }
 
+/// A slotted choice from a hidden hand keeps its slots in every sampled
+/// world: the opponent's resampled hand offers exactly the cards that fill
+/// some slot, and a total mana value budget excludes the cards over it.
+#[test]
+fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    // A land matches only the ninth slot.
+    let mut slots = vec![CardPredicate::creature(); 8];
+    slots.push(CardPredicate::land());
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::SelectCards {
+            may: true,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: CardPredicate::default(),
+            max_total_mana_value: Some(Box::new(EffectValue::Fixed(2))),
+            slots: slots.clone(),
+            max_mana_value: None,
+            min: 0,
+            max: 2.into(),
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let mut offered = false;
+    for seed in 0..32 {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let Decision::SelectCards { candidates, .. } =
+            &branch.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("a pending hand selection");
+        };
+        let hand = branch
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .to_vec();
+        for &object in &hand {
+            let fills = slots
+                .iter()
+                .any(|slot| branch.object_matches_predicate(object, slot, Asker::SourceNotKept))
+                && branch.object_mana_value(object) <= 2;
+            assert_eq!(candidates.contains(&object), fills);
+            offered |= fills;
+        }
+    }
+    assert!(offered, "some sampled hand holds a land or cheap creature");
+}
+
 /// A resolved mana-value bound joins the selection predicate; a bound
 /// below zero admits no card, and zero admits only lands.
 #[test]
@@ -5795,6 +5867,8 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: CardPredicate::default(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: Some(Box::new(EffectValue::Fixed(limit))),
                 min: 1,
                 max: 1.into(),
@@ -6965,6 +7039,8 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
             predicate: CardPredicate {
@@ -7177,6 +7253,8 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -7277,6 +7355,8 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate {
@@ -7571,6 +7651,8 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             may: false,
             distinct_names: false,
             random: false,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),

@@ -2434,7 +2434,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
+                        attacking: None,
                     }
                 } else {
                     EventBinding::OwnSacrifices
@@ -2451,6 +2451,7 @@ impl Game {
                 tapped,
                 transformed,
                 attacking,
+                attacking_player,
                 under,
                 with_counter,
                 entry_modifications,
@@ -2575,19 +2576,31 @@ impl Game {
                 }
                 let order =
                     library_end.and_then(|end| self.reorder_library_cards(reordered, end, frame));
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Moved {
-                        linked: linked.and_then(|linked| {
-                            self.linked_ability_source(frame)
-                                .map(|source| (source, linked == LinkedExile::UntilSourceLeaves))
-                        }),
-                        shuffle: *to == ZoneType::Library && library_end.is_none(),
-                        library_end: *library_end,
-                        reveal: *to == ZoneType::Hand && !unrevealed,
-                        attacking: *attacking && *to == ZoneType::Battlefield,
-                    },
-                    events,
-                ));
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Moved {
+                            linked: linked.and_then(|linked| {
+                                self.linked_ability_source(frame).map(|source| {
+                                    (source, linked == LinkedExile::UntilSourceLeaves)
+                                })
+                            }),
+                            shuffle: *to == ZoneType::Library && library_end.is_none(),
+                            library_end: *library_end,
+                            reveal: *to == ZoneType::Hand && !unrevealed,
+                            attacking: (*attacking && *to == ZoneType::Battlefield)
+                                .then(|| match attacking_player {
+                                    None => Some(crate::flow::proposed_event::AttackingDestination::AnyDefender),
+                                    // An unresolved player means the arrival is
+                                    // not attacking (CR 506.3b).
+                                    Some(selector) => self
+                                        .selected_player(selector, frame)
+                                        .map(crate::flow::proposed_event::AttackingDestination::Player),
+                                })
+                                .flatten(),
+                        },
+                        events,
+                    ),
+                );
                 order
             }
             Effect::Prepare { what } | Effect::Unprepare { what } => {
@@ -2856,6 +2869,8 @@ impl Game {
                 from,
                 predicate,
                 max_mana_value,
+                max_total_mana_value,
+                slots,
                 min,
                 max,
                 may,
@@ -2873,7 +2888,12 @@ impl Game {
                 let max_mv = max_mana_value
                     .as_ref()
                     .map(|value| self.effect_value(value, frame));
-                let admits_none = max_mv.is_some_and(|limit| limit < 0);
+                // A total budget is read once; a negative one admits no pick.
+                let total_mv = max_total_mana_value
+                    .as_ref()
+                    .map(|value| self.effect_value(value, frame));
+                let admits_none = max_mv.is_some_and(|limit| limit < 0)
+                    || total_mv.is_some_and(|limit| limit < 0);
                 if let Some(bound) = max_mv.and_then(|limit| u8::try_from(limit).ok()) {
                     let predicate = predicate.to_mut();
                     predicate.max_mana_value = Some(
@@ -2925,20 +2945,35 @@ impl Game {
                             if cards_only && self.state.card_of(object).is_none() {
                                 return false;
                             }
-                            if graveyard_types {
+                            let matches = if graveyard_types {
                                 let types = &self.state[object].types.types;
                                 predicate.matches_card_types(|ty| types.contains(&ty))
-                            } else {
+                            } else if slots.is_empty() {
                                 self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
                                 )
-                            }
+                            } else {
+                                slots.iter().any(|slot| {
+                                    self.object_matches_predicate(object, slot, Asker::Frame(frame))
+                                })
+                            };
+                            matches
+                                && total_mv.is_none_or(|limit| {
+                                    i32::from(self.object_mana_value(object)) <= limit
+                                })
                         })
                         .collect()
                 };
-                let max = self.effect_value(max, frame).max(0) as usize;
+                let mut max = self.effect_value(max, frame).max(0) as usize;
+                if !slots.is_empty() {
+                    max = max.min(self.filled_selection_slots(
+                        slots.iter(),
+                        candidates.iter().copied(),
+                        Asker::Frame(frame),
+                    ));
+                }
                 let available = if *distinct_names {
                     candidates
                         .iter()
@@ -2948,6 +2983,24 @@ impl Game {
                 } else {
                     candidates.len()
                 };
+                // A total budget caps how many cards can be chosen at all:
+                // count the cheapest candidates that fit under it.
+                if let Some(limit) = total_mv {
+                    let mut values: Vec<i32> = candidates
+                        .iter()
+                        .map(|&object| i32::from(self.object_mana_value(object)))
+                        .collect();
+                    values.sort_unstable();
+                    let mut spent = 0;
+                    let affordable = values
+                        .into_iter()
+                        .take_while(|value| {
+                            spent += value;
+                            spent <= limit
+                        })
+                        .count();
+                    max = max.min(affordable);
+                }
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
@@ -3022,6 +3075,9 @@ impl Game {
                         look,
                         candidates,
                         selected: Vec::new(),
+                        max_total_mana_value: total_mv
+                            .map(|limit| u8::try_from(limit).unwrap_or(u8::MAX)),
+                        slots: (!slots.is_empty()).then(|| slots.as_slice().into()),
                         min,
                         max,
                         may: *may,
@@ -3179,6 +3235,8 @@ impl Game {
                         look: None,
                         candidates: objects,
                         selected: Vec::new(),
+                        max_total_mana_value: None,
+                        slots: None,
                         min: 1,
                         max: 1,
                         distinct_names: false,
@@ -3270,7 +3328,7 @@ impl Game {
                         shuffle: false,
                         library_end: None,
                         reveal: false,
-                        attacking: false,
+                        attacking: None,
                     },
                     events,
                 ));
@@ -3996,7 +4054,9 @@ impl Game {
             } => Some(
                 PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(cost),
+                    CostComponent::resolving(
+                        &cost.with_life_read(&mut |value| self.effect_value(value, frame)),
+                    ),
                     if_paid.clone(),
                     if_declined.clone(),
                 )
@@ -4855,6 +4915,7 @@ impl Game {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         }]),
                         frequency: DelayedFrequency::Once,
@@ -5167,8 +5228,27 @@ impl Game {
                 .filter_map(|slot| self.present_target_object(slot.target))
                 .collect(),
             ObjectSelector::TargetAndSameName(_) => {
-                let Some(Target::Permanent(target)) = self.present_primary_target(frame) else {
-                    return Vec::new();
+                let target = match self.present_primary_target(frame) {
+                    Some(Target::Permanent(target)) => target,
+                    // "and all other cards with the same name from your
+                    // graveyard": the owner's graveyard holds every copy.
+                    Some(Target::GraveyardCard(card)) => {
+                        let name = self.state[card].name.clone();
+                        let owner = self.state[card].owner;
+                        return std::iter::once(card)
+                            .chain(
+                                self.state
+                                    .zones
+                                    .zone_objects(ZoneType::Graveyard, owner)
+                                    .iter()
+                                    .copied()
+                                    .filter(|other| {
+                                        *other != card && self.state[*other].name == name
+                                    }),
+                            )
+                            .collect();
+                    }
+                    _ => return Vec::new(),
                 };
                 let named = CardPredicate {
                     named: Some(self.layer_view(target).name.clone()),

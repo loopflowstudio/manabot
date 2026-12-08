@@ -912,6 +912,7 @@ impl Game {
                         selected,
                         min,
                         walk,
+                        slots,
                         ..
                     }) => {
                         // Earlier choosers' hidden-hand picks, and what they
@@ -931,7 +932,19 @@ impl Game {
                         }
                         // Picks already made from a hidden pool keep
                         // satisfying its predicate in every sampled world.
-                        retain(from.as_ref().map(SelectionDomain::selection), selected);
+                        // A slotted pick fills one of its slots, so a resampled
+                        // card must still match at least one.
+                        match (from.as_ref().map(SelectionDomain::selection), slots) {
+                            (Some(source), Some(slots)) => {
+                                let mut source = source.clone();
+                                source.predicate = CardPredicate {
+                                    any_of: slots.to_vec(),
+                                    ..CardPredicate::default()
+                                };
+                                retain(Some(&source), selected);
+                            }
+                            (source, _) => retain(source, selected),
+                        }
                         if let Some(source) = from.as_ref().and_then(SelectionDomain::whole_zone) {
                             minimums.push(SelectionMinimum {
                                 source: source.as_ref().clone(),
@@ -1578,6 +1591,8 @@ impl Game {
                 selected,
                 min,
                 walk,
+                slots,
+                max_total_mana_value,
                 ..
             } => {
                 if let Some(walk) = walk {
@@ -1587,15 +1602,29 @@ impl Game {
                     );
                 }
                 rebind(selected.iter_mut(), &rebinding.objects);
+                let slots = slots.as_deref();
+                let max_total_mana_value = *max_total_mana_value;
                 let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
                     pool.iter()
                         .copied()
                         .filter(|&object| {
-                            self.object_matches_predicate(
-                                object,
-                                &source.predicate,
-                                Asker::SourceNotKept,
-                            )
+                            let matches = match slots {
+                                Some(slots) => slots.iter().any(|slot| {
+                                    self.object_matches_predicate(
+                                        object,
+                                        slot,
+                                        Asker::SourceNotKept,
+                                    )
+                                }),
+                                None => self.object_matches_predicate(
+                                    object,
+                                    &source.predicate,
+                                    Asker::SourceNotKept,
+                                ),
+                            };
+                            matches
+                                && max_total_mana_value
+                                    .is_none_or(|limit| self.object_mana_value(object) <= limit)
                         })
                         .collect()
                 };

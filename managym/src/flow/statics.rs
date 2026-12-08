@@ -1695,6 +1695,7 @@ impl Game {
                 Some(
                     crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
                         | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
+                        | crate::state::predicate::SourceRelation::PowerGreaterThanSource
                 )
             )
             .then(|| {

@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 78] = [
+pub const MODIFICATION_NAMES: [&str; 79] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -769,6 +769,7 @@ pub const MODIFICATION_NAMES: [&str; 78] = [
     "CastOnlyFromHand",
     "CantCastOrActivateNonmana",
     "CantLoseAndOpponentsCantWin",
+    "NextSpellCost",
 ];
 
 impl ContinuousEffectData {
@@ -863,6 +864,9 @@ impl ContinuousEffectData {
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
+            }
+            Modification::NextSpellCost(_) => {
+                data.describe_program(modification, &ObjectSelector::You);
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();

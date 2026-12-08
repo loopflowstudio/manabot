@@ -4135,6 +4135,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }]
@@ -4233,6 +4234,8 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         may: false,
         from,
         predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),

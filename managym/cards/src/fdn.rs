@@ -3617,6 +3617,8 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     random: false,
                     from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                             .count(),
@@ -3685,6 +3687,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         with_counter: Some(CounterKind::Stash.into()),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     }],
                     otherwise: vec![],
@@ -4000,6 +4003,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         }),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                         library_end: None,
                     }],

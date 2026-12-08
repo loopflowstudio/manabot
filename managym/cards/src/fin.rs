@@ -1970,6 +1970,8 @@ fn sin_spiras_punishment() -> CardDefinition {
             effects: vec![Effect::SelectCards {
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::permanent(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: 1.into(),
@@ -6170,6 +6172,7 @@ fn garland_knight_of_cornelia() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -9163,6 +9166,8 @@ fn beatrix_loyal_general() -> CardDefinition {
                             hosts: Box::new(ObjectSelector::ClauseTarget(0)),
                         },
                         predicate: equipment,
+                        max_total_mana_value: None,
+                        slots: Vec::new(),
                         max_mana_value: None,
                         min: 0,
                         max: EffectValue::Fixed(100),
@@ -9212,6 +9217,7 @@ fn evil_reawakened() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }],
@@ -9936,6 +9942,7 @@ fn the_darkness_crystal() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -10124,6 +10131,8 @@ fn unexpected_request() -> CardDefinition {
     effects.push(Effect::SelectCards {
         from: ObjectSelector::each_you_control(equipment.clone()),
         predicate: equipment,
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),
@@ -10178,6 +10187,8 @@ fn magitek_scythe() -> CardDefinition {
         effects: vec![Effect::SelectCards {
             from: ObjectSelector::This,
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: EffectValue::Fixed(1),
@@ -10860,6 +10871,7 @@ fn return_with_finality(what: ObjectSelector, tapped: bool) -> Effect {
         under: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     }
 }

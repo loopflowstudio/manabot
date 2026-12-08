@@ -25,6 +25,7 @@ use super::{
         ActivatedAbilityDefinition, CardDefId, CardType, Keywords, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility,
     },
+    cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, PublicId},
     mana::{Color, Colors},
 };
@@ -147,6 +148,10 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that the modifier's subject matches is
+    /// priced by it (Don & Raph's affinity). Casting any matching spell ends
+    /// every such record, even when the change reduced nothing.
+    NextSpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// Rules effect on a player: an exception to attack declaration or combat
     /// damage assignment for the creatures they control (CR 611.2c), read as
     /// a record so it survives ability loss and covers creatures entering
@@ -319,6 +324,7 @@ impl<N> Modification<N> {
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CombatRule(rule) => Modification::CombatRule(*rule),
             Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),
@@ -784,6 +790,38 @@ impl ContinuousEffect {
     }
 }
 
+/// Categories of player records consulted while pricing or spending a spell.
+#[derive(Clone, Copy)]
+pub enum SpellCostRecord {
+    Increase = 1,
+    GenericReduction = 2,
+    ManaReduction = 4,
+    OneShot = 8,
+}
+
+impl SpellCostRecord {
+    fn bits(modification: &Modification) -> u8 {
+        let (modifier, one_shot) = match modification {
+            Modification::SpellCost(modifier) => (modifier, 0),
+            Modification::NextSpellCost(modifier) => (modifier, Self::OneShot as u8),
+            _ => return 0,
+        };
+        let price = match modifier.change {
+            CostChange::Increase(_) => Self::Increase as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Generic(_),
+                ..
+            } => Self::GenericReduction as u8,
+            CostChange::Reduce {
+                amount: ManaAmount::Mana(_),
+                ..
+            } => Self::ManaReduction as u8,
+            CostChange::Alternative(_) | CostChange::Loyalty(_) => 0,
+        };
+        price | one_shot
+    }
+}
+
 /// Every continuous-effect record in timestamp order, indexed by whom it
 /// affects so a permanent's layers read only its own records. The canonical
 /// state hash serializes the ordered records alone (`as_slice`); the index
@@ -798,6 +836,8 @@ pub struct EffectRecords {
     next_spell: [Vec<usize>; 2],
     /// Common battlefield reads skip the object index when these records are absent.
     restriction_bits: u32,
+    /// Four SpellCostRecord bits per player.
+    spell_cost_bits: u8,
     phased_out: bool,
     has_copy: bool,
     has_replacement: bool,
@@ -808,7 +848,11 @@ impl EffectRecords {
         let index = self.records.len();
         match record.affected {
             Affected::Object(object) => self.by_object.entry(object).or_default().push(index),
-            Affected::Player(player) => self.by_player[player.0].push(index),
+            Affected::Player(player) => {
+                self.by_player[player.0].push(index);
+                self.spell_cost_bits |=
+                    SpellCostRecord::bits(&record.modification) << (4 * player.0);
+            }
             Affected::NextSpell(player) => self.next_spell[player.0].push(index),
         }
         match record.modification {
@@ -898,6 +942,10 @@ impl EffectRecords {
         self.records.is_empty()
     }
 
+    pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
+        self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
+    }
+
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {
@@ -926,6 +974,7 @@ impl EffectRecords {
         self.has_copy = false;
         self.has_replacement = false;
         self.restriction_bits = 0;
+        self.spell_cost_bits = 0;
         self.extend(records.into_iter().filter(|record| keep(record)));
     }
 }
