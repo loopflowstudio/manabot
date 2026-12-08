@@ -575,7 +575,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Suspected": "suspected (menace, can't block)",
         "NothingCanBeCountered": "spells and abilities can't be countered",
         "EachCreatureAttacksAndAvoidsController": (
-            "each creature attacks a player other than its controller if able"
+            "each creature attacks a player other than the effect's controller if able"
         ),
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
