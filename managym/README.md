@@ -918,12 +918,14 @@ validates each source by parsing before writing it to the cache, retries
 transient HTTP, timeout, and truncated-body errors with backoff, and rewrites
 `judge_qa_index.json` once every pinned source parses. Rerunning `fetch` after
 a failure resumes from valid cached files. Run it after changing `ISSUES`,
-`SINCE`, or the CR pin — or to audit the committed index against upstream via
-`git diff`:
+`SINCE`, or the CR pin.
 
 ```bash
 uv run --no-project python scripts/judge_qa_census.py fetch
 ```
+
+To audit the index against upstream, pass a fresh directory to `--cache-dir`
+and review `git diff -- managym/tests/fixtures/judge_qa_index.json`.
 
 ### Ability coverage fuzzing
 
