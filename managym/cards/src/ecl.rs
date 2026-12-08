@@ -1,17 +1,19 @@
 //! Lorwyn Eclipsed.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, Modes, ObjectProperty,
         ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        TriggerCondition, TriggerSubject, TurnStep, WhenKicked,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
+    permission::PlayDuration,
     effect::Modification,
     mana::ManaCost,
-    payment::How,
+    payment::{How, Toward},
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -33,6 +35,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dose_of_dawnglow(),
         sourbread_auntie(),
         boggart_mischief(),
+        burning_curiosity(),
+        high_perfect_morcant(),
+        shadow_urchin(),
+        evershrikes_gift(),
+        spiral_into_solitude(),
+        warren_torchmaster(),
     ]
 }
 
@@ -478,6 +486,215 @@ fn boggart_mischief() -> CardDefinition {
                     .into(),
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn burning_curiosity() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, you may blight 1. (You may put a -1/-1 counter on a creature you control.)\nExile the top two cards of your library. If this spell's additional cost was paid, exile the top three cards instead. Until the end of your next turn, you may play those cards.";
+    let exile = |count| Effect::exile_top_to_play(count, PlayDuration::ThroughYourNextTurn);
+    CardDefinition {
+        key: "ecl.burning_curiosity",
+        scryfall_id: "689ed288-6228-4d7e-b198-56a12b8be299",
+        printed: PrintedCharacteristics {
+            name: "Burning Curiosity".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(1))],
+            spell_effects: vec![Effect::If {
+                condition: Condition::Kicked,
+                then: exile(3),
+                otherwise: exile(2),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn high_perfect_morcant() -> CardDefinition {
+    let text_box = "Whenever High Perfect Morcant or another Elf you control enters, each opponent blights 1. (They each put a -1/-1 counter on a creature they control.)\nTap three untapped Elves you control: Proliferate. Activate only as a sorcery. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)";
+    let elf = || CardPredicate {
+        subtype: Some("Elf".into()),
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "ecl.high_perfect_morcant",
+        scryfall_id: "dfe7b8bf-c150-4be0-aef4-e8bb6f09787a",
+        printed: PrintedCharacteristics {
+            name: "High Perfect Morcant".into(),
+            supertypes: vec!["Legendary".into()],
+            mana_cost: Some(ManaCost::parse("{2}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Noble".into()],
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(elf()),
+                vec![Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![blight(1)],
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Tap(
+                    TapCost {
+                        predicate: elf(),
+                        count: 3,
+                    },
+                    Toward::Printed,
+                )],
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::Proliferate],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shadow_urchin() -> CardDefinition {
+    let text_box = "Whenever this creature attacks, blight 1. (Put a -1/-1 counter on a creature you control.)\nWhenever a creature you control with one or more counters on it dies, exile that many cards from the top of your library. Until your next end step, you may play those cards.";
+    CardDefinition {
+        key: "ecl.shadow_urchin",
+        scryfall_id: "4e54c39b-6149-467b-a9a8-7ad09ca0cbd4",
+        printed: PrintedCharacteristics {
+            name: "Shadow Urchin".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B/R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Ouphe".into()],
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(
+                        TriggerSubject::This,
+                        managym_state::ability::Per::Object,
+                    ),
+                    intervening_if: None,
+                    program: vec![blight(1)].into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate {
+                            no_counters: true,
+                            ..Default::default()
+                        }),
+                    )),
+                    intervening_if: None,
+                    program: Effect::exile_top_to_play(
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::TotalCounters, Aggregate::Sum),
+                        PlayDuration::UntilYourNextEndStep,
+                    )
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn evershrikes_gift() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature gets +1/+0 and has flying.\n{1}{W}, Blight 2: Return this card from your graveyard to your hand. Activate only as a sorcery. (To blight 2, put two -1/-1 counters on a creature you control.)";
+    CardDefinition {
+        key: "ecl.evershrikes_gift",
+        scryfall_id: "231e46b6-b91a-4582-8894-e7de1c50213f",
+        printed: PrintedCharacteristics {
+            name: "Evershrike's Gift".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 0)]),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::Attached,
+                    condition: None,
+                    keywords: Keywords::of(&[Keyword::Flying]),
+                }),
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{1}{W}"),
+                costs: vec![PaymentCost::Blight(2)],
+                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spiral_into_solitude() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature can't attack or block.\n{1}{W}, Blight 1, Sacrifice this Aura: Exile enchanted creature. (To blight 1, put a -1/-1 counter on a creature you control.)";
+    CardDefinition {
+        key: "ecl.spiral_into_solitude",
+        scryfall_id: "e7a12664-a930-4159-8311-19862488fb05",
+        printed: PrintedCharacteristics {
+            name: "Spiral into Solitude".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::Attached,
+                kind: Restriction::CantAttackOrBlock,
+                unless: None,
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{W}"),
+                costs: vec![PaymentCost::Blight(1), PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::exile(ObjectSelector::Attached)],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn warren_torchmaster() -> CardDefinition {
+    let text_box = "At the beginning of combat on your turn, you may blight 1. When you do, target creature gains haste until end of turn. (To blight 1, put a -1/-1 counter on a creature you control.)";
+    CardDefinition {
+        key: "ecl.warren_torchmaster",
+        scryfall_id: "8f067a14-6667-4acf-b33d-e1149188a84d",
+        printed: PrintedCharacteristics {
+            name: "Warren Torchmaster".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warrior".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![may_blight(
+                    1,
+                    vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::creature()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                        )]
+                        .into(),
+                    }],
+                    vec![],
+                )]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

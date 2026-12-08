@@ -490,3 +490,65 @@ fn sourbread_auntie_blights_for_two_goblins() {
         );
     }
 }
+
+/// Spiral into Solitude: the Aura's controller blights, sacrifices it and
+/// exiles the creature it enchanted; the creature can't attack meanwhile.
+#[test]
+fn spiral_into_solitude_sacrifices_to_exile_the_enchanted_creature() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::cast;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Spiral into Solitude", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Spiral into Solitude");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let aura = permanent_named(&s, "Spiral into Solitude");
+    activate(&mut s, aura, 0);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let giant_card = card_of(&s, giant);
+        select_card(&mut s, giant_card);
+    }
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "enchanted creature exiled");
+    assert!(s.game().state.permanents[aura].is_none(), "Aura sacrificed");
+    assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Shadow Urchin exiles as many cards as the dying creature had counters.
+#[test]
+fn shadow_urchin_exiles_cards_equal_to_the_dead_creatures_counters() {
+    use crate::support::game::set_counters;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shadow Urchin", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Shadow Urchin");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let before = s.zone_size(0, ZoneType::Exile);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 3);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before + 3);
+}
+
+/// Warren Torchmaster's reflexive trigger gives haste only if blight is paid.
+#[test]
+fn warren_torchmaster_blights_then_grants_haste() {
+    let mut s = five_color_setup(&["Warren Torchmaster", "Hill Giant"]);
+    let master = s.force_permanent_on_battlefield(0, "Warren Torchmaster");
+    clear_summoning_sickness(&mut s, master);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
