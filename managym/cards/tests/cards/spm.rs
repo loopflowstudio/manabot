@@ -6665,3 +6665,43 @@ fn madame_web_casts_only_spider_and_noncreature_spells_from_the_top() {
         assert_eq!(can, castable, "{top}");
     }
 }
+
+/// Lady Octopus gains an ingenuity counter for each of the first two draws
+/// each turn, and taps to cast an artifact from hand free only while its mana
+/// value does not exceed those counters.
+#[test]
+fn lady_octopus_counts_early_draws_and_casts_cheap_artifacts_free() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{counters_of, now},
+        play::{activate_named, cast, resolve_top, settle},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Lady Octopus, Inspired Inventor",
+        "Divination",
+        "Sol Ring",
+        "Gilded Lotus",
+    ]);
+    let octopus = s.force_permanent_on_battlefield(0, "Lady Octopus, Inspired Inventor");
+    clear_summoning_sickness(&mut s, octopus);
+    let [ring, lotus, _] = pin_top(&mut s, &["Sol Ring", "Gilded Lotus", "Sol Ring"])
+        .try_into()
+        .unwrap();
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, octopus, CounterKind::Ingenuity), 2);
+    activate_named(&mut s, "Lady Octopus, Inspired Inventor", 0);
+    resolve_top(&mut s);
+    let offered = |s: &mut crate::support::game::Scenario, card| {
+        let object = now(s, card);
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object: o, .. } if *o == object))
+    };
+    assert!(offered(&mut s, ring), "MV 1 fits two counters");
+    assert!(!offered(&mut s, lotus), "MV 5 exceeds two counters");
+}

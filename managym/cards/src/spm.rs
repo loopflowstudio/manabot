@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, BoundController, CompareOp,
-        Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
+        CastFrom, CastManaValue, CastWindow, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, Modes, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
         StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
@@ -118,6 +118,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rent_is_due(),
         rhinos_rampage(),
         madame_web_clairvoyant(),
+        lady_octopus_inspired_inventor(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -2997,6 +2998,50 @@ fn madame_web_clairvoyant() -> CardDefinition {
                 .into(),
             }],
             text_box: "You may look at the top card of your library any time.\nYou may cast Spider spells and noncreature spells from the top of your library.\nWhenever you attack, you may mill a card. (You may put the top card of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lady_octopus_inspired_inventor() -> CardDefinition {
+    let ingenuity = |nth| Ability::Triggered {
+        condition: TriggerCondition::Draws {
+            who: Actor::You,
+            nth: Some(nth),
+        },
+        intervening_if: None,
+        program: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::Ingenuity,
+            1,
+        )]
+        .into(),
+    };
+    named_creature(
+        "spm.lady_octopus_inspired_inventor",
+        "8c5f360b-f9a0-46e0-9e8b-58e5b4b0389e",
+        "Lady Octopus, Inspired Inventor",
+        "{U}",
+        true,
+        &["Human", "Scientist", "Villain"],
+        (0, 2),
+        PrintedCharacteristics {
+            abilities: vec![ingenuity(1), ingenuity(2)],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::MayCast(CastWindow {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    mana_value: Some(CastManaValue::TotalAtMost(
+                        ObjectSelector::This.property(
+                            ObjectProperty::Counters(CounterKind::Ingenuity),
+                            Aggregate::Sum,
+                        ),
+                    )),
+                    ..CastWindow::new(CastFrom::Hand).free()
+                })],
+                ..Default::default()
+            }],
+            text_box: "Whenever you draw your first or second card each turn, put an ingenuity counter on Lady Octopus.\n{T}: You may cast an artifact spell from your hand with mana value less than or equal to the number of ingenuity counters on Lady Octopus without paying its mana cost.".into(),
             ..Default::default()
         },
     )

@@ -107,6 +107,8 @@ pub enum CounterKind {
     Film,
     /// CR 122.1b keyword counter.
     Hexproof,
+    /// No rules meaning of its own; Lady Octopus counts it.
+    Ingenuity,
 }
 
 impl CounterKind {
@@ -163,6 +165,7 @@ impl CounterKind {
             CounterKind::Blight => "blight",
             CounterKind::Film => "film",
             CounterKind::Hexproof => "hexproof",
+            CounterKind::Ingenuity => "ingenuity",
         }
     }
 
@@ -200,7 +203,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 50] = [
+    pub const ALL: [CounterKind; 51] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -251,6 +254,7 @@ impl CounterKind {
         CounterKind::Blight,
         CounterKind::Film,
         CounterKind::Hexproof,
+        CounterKind::Ingenuity,
     ];
 }
 
