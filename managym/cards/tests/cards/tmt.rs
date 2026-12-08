@@ -1625,3 +1625,65 @@ fn guac_and_marshmallow_pizza_pumps_and_untaps_its_target() {
     assert!(!tapped(&s, ogre));
     assert_eq!(crate::support::inspect::pt_modifications(&s, ogre), (2, 2));
 }
+
+/// CR 707.10: a copy of a sneaked Last Ronin's Technique keeps its sneak cost
+/// paid and the defender its tokens enter attacking, so six tokens attack.
+#[test]
+fn copy_of_a_sneaked_spell_keeps_sneak_and_defender() {
+    let mut s = combat_priority_setup(&["The Last Ronin's Technique", "Gray Ogre", "Fork"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.set_player_mana_pool(0, "RR");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast(&mut s, "Fork");
+    // The lone legal target is chosen under trivial skipping, and the
+    // opponent's pass is skipped, so one pass resolves Fork.
+    s.pass_priority();
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects.len(), 2);
+    for object in &observation.stack_objects {
+        assert!(object.kicked, "sneak cost paid on both");
+        assert_eq!(
+            object.sneak_defender,
+            Some(s.game().state.players[1].id.0 as i32)
+        );
+    }
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Ninja Turtle Spirit Token");
+    assert_eq!(tokens.len(), 6);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for token in tokens {
+        assert!(tapped(&s, token));
+        assert!(combat.defender(token).is_some(), "attacking");
+    }
+}
+
+/// CR 601.2b: with both costs affordable, The Last Ronin's Technique offers
+/// the sneak cost as a choice; declining pays the full cost for untapped tokens.
+#[test]
+fn the_last_ronins_technique_offers_both_costs() {
+    let mut s = combat_priority_setup(&["The Last Ronin's Technique", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "3WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Ninja Turtle Spirit Token");
+    assert_eq!(tokens.len(), 3);
+    assert!(tokens.iter().all(|t| !tapped(&s, *t)));
+}
