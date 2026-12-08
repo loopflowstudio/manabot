@@ -3432,3 +3432,53 @@ fn heroes_hangout_patrol_night_pumps_and_grants_first_strike() {
     assert_eq!(c.power, 3);
     assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::FirstStrike));
 }
+
+/// Hobgoblin gets +2/+0 whenever you discard a card.
+#[test]
+fn hobgoblin_pumps_when_you_discard() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Thrill of Possibility", "Gray Ogre", "Hobgoblin, Mantled Marauder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Mountain", 2);
+    let hob = s.force_permanent_on_battlefield(0, "Hobgoblin, Mantled Marauder");
+    clear_hand(&mut s, 0);
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(s.game().characteristics(hob).power, 1);
+    cast_card(&mut s, thrill);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(hob).power, 3);
+}
+
+/// Alien Symbiosis can be cast from the graveyard by discarding a card.
+#[test]
+fn alien_symbiosis_casts_from_graveyard_by_discarding() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, resolve_top, select_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Alien Symbiosis", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Swamp", 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let aura = plant_in_graveyard(&mut s, 0, "Alien Symbiosis");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    select_card(&mut s, fodder);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::Menace));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+}
