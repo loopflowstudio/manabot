@@ -49,7 +49,7 @@ from manabot.scene.input import (
 )
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
-from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
+from manabot.training.loops.self_play import SelfPlay, root_match
 from manabot.training.rollout.collection import close_collector, collect, open_collector
 from manabot.training.rollout.numerics import SampledRows
 from manabot.training.state import game_errors
@@ -68,8 +68,7 @@ import managym
 from managym._managym import _PackedScenes, _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.scene_nodes import reordered_opt_rows
-from tests.fixtures.self_play import same_arrays
-from tests.fixtures.training_records import recording
+from tests.fixtures.self_play import latest, same_arrays, train
 from tests.model.scene_reference import ProgramRanges
 from tests.training.test_tla_trophy_recipe import fixture_pools
 from tests.training.test_two_seat_learning import _agent, _collector
@@ -83,7 +82,7 @@ BF16_KERNEL_VALUE_ATOL = 1e-2
 @pytest.mark.parametrize("card_frames", [False, True])
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_scene_publishes_and_forks_from_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
+    tmp_path: Path, card_frames: bool, encoder: Encoder
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
@@ -100,18 +99,8 @@ def test_scene_publishes_and_forks_from_learner_milestones(
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
 
-    out = tmp_path / "out"
-    monkeypatch.setenv("ETUDE_OUT", str(out))
-    record = partial(
-        recording,
-        experiment="test",
-        run="scene",
-        clocks=CLOCKS,
-        directory=tmp_path / "track",
-    )
     for update in (1, 2):
-        with record(resume=update > 1) as run:
-            policy = self_play(settings, run, updates=update)
+        policy = train(tmp_path, settings, updates=update, resume=update > 1)
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
@@ -129,18 +118,17 @@ def test_scene_publishes_and_forks_from_learner_milestones(
             arrays["adam/step"].item()
             == json.loads(policy_record["bc"])["counts"]["optimizer_updates"]
         )
-        saved = read_state(out / "state")
-        assert saved is not None and saved.record.at["updates"] == update
+        saved = latest(tmp_path)
+        assert saved.record.at["updates"] == update
         assert (saved.path / "learner.safetensors").is_file()
 
-    first = out / "policies/00000001-learner.safetensors"
-    fork_out = tmp_path / "fork"
-    monkeypatch.setenv("ETUDE_OUT", str(fork_out))
-    with record(run="scene-fork") as run:
-        self_play(settings.model_copy(update={"pretrained": first}), run, updates=1)
+    first = tmp_path / "out/policies/00000001-learner.safetensors"
+    fork = train(
+        tmp_path / "fork", settings.model_copy(update={"pretrained": first}), updates=1
+    )
     expected, parent_header = read_safetensors(first)
     initial, fork_header = read_safetensors(
-        fork_out / "policies/00000000-learner.safetensors"
+        fork.with_name("00000000-learner.safetensors")
     )
     same_arrays(expected, initial)
     assert fork_header["param_steps"] == parent_header["param_steps"]

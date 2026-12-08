@@ -24,6 +24,7 @@ from manabot.policy.checkpoint import (
     PolicyCheckpoint,
     admit_checkpoint,
     checkpoint_buffer_arrays,
+    decode_policy_record,
     policy_from_arrays,
     read_safetensor_metadata,
     read_safetensors,
@@ -204,11 +205,7 @@ def read_pretrained_learner(
                 "with warmup_updates."
             )
         policy_metadata = TypeAdapter(dict[str, str]).validate_json(header["policy"])
-        policy_record = {
-            key: json.loads(value)
-            for key, value in policy_metadata.items()
-            if key != "converted_from"
-        }
+        policy_record = decode_policy_record(policy_metadata)
         is_scene = scene_family(policy_record)
         if is_scene != (settings.scene is not None):
             saved, requested = ("Scene", "v11") if is_scene else ("v11", "Scene")
@@ -242,7 +239,6 @@ def read_pretrained_learner(
         # Only this fork owns the decoded EMA and moments. Move them through
         # the raw policy's catalog joins before restoring them.
         adam = tensors.adam
-        averaged = tensors.ema
         checkpoint: PolicyCheckpoint | SceneCheckpoint
         if settings.scene is not None:
             checkpoint = scene_from_arrays(tensors.raw, policy_record)
@@ -253,13 +249,11 @@ def read_pretrained_learner(
                 raise ValueError("policy record differs from the learner settings")
             if inputs["readings"]:
                 raise ValueError("input readings differ from the learner record")
-            vocabulary = program_vocabulary(settings.scene.card_frames)
-            averaged = checkpoint.bind_rows(vocabulary, averaged)
-            adam = AdamState(
-                adam.step,
-                adam.param_steps,
-                checkpoint.bind_rows(vocabulary, adam.exp_avg),
-                checkpoint.bind_rows(vocabulary, adam.exp_avg_sq),
+            checkpoint.bind_rows(
+                program_vocabulary(settings.scene.card_frames),
+                tensors.ema,
+                adam.exp_avg,
+                adam.exp_avg_sq,
             )
         else:
             model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
@@ -279,8 +273,8 @@ def read_pretrained_learner(
                 raise ValueError("input readings differ from the learner record")
             checkpoint = admit_checkpoint(written)
             for name, rows in checkpoint.row_bindings.items():
-                if name in averaged:
-                    averaged[name] = rows.weights(averaged[name])
+                if name in tensors.ema:
+                    tensors.ema[name] = rows.weights(tensors.ema[name])
                 if name in adam.exp_avg:
                     adam.exp_avg[name] = rows.moments(adam.exp_avg[name])
                     adam.exp_avg_sq[name] = rows.moments(adam.exp_avg_sq[name])
@@ -292,7 +286,7 @@ def read_pretrained_learner(
             parent_learning, settings.learning.model_dump(mode="json")
         ),
     )
-    return AdmittedLearner(pretrained, checkpoint, averaged, adam, learning)
+    return AdmittedLearner(pretrained, checkpoint, tensors.ema, adam, learning)
 
 
 def restore_pretrained_learner(

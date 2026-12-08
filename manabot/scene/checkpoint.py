@@ -35,9 +35,8 @@ class SceneVocabulary(BaseModel):
 
     @classmethod
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
-        words = vocabulary.catalog.words
         return cls(
-            words=tuple(sorted(words, key=words.__getitem__)),
+            words=vocabulary.catalog.ordered_words,
             columns=scene_columns(vocabulary.card_frames),
         )
 
@@ -79,20 +78,29 @@ class SceneCheckpoint:
     world_binding: dict[str, Any]
 
     def bound_parameters(self, vocabulary: Vocabulary) -> dict[str, np.ndarray]:
-        return self.bind_rows(vocabulary, self.parameters)
+        parameters = dict(self.parameters)
+        self.bind_rows(vocabulary, parameters)
+        return parameters
 
-    def bind_rows(
-        self, vocabulary: Vocabulary, arrays: ParameterArrays
-    ) -> dict[str, np.ndarray]:
-        """Move word-indexed weights or Adam moments to the installed vocabulary."""
-        bound = dict(arrays)
-        if "words.weight" in bound:
-            bound["words.weight"] = rebind_embeddings(
-                self.vocabulary.words,
-                SceneVocabulary.from_vocabulary(vocabulary).words,
-                bound["words.weight"],
-            )
-        return bound
+    def bind_rows(self, vocabulary: Vocabulary, *tables: dict[str, np.ndarray]) -> None:
+        """Rebind the word table in each owned parameter or moment map in place."""
+        saved = self.vocabulary.words
+        current = vocabulary.catalog.ordered_words
+        word_tables = [table for table in tables if "words.weight" in table]
+        for table in word_tables:
+            value = table["words.weight"]
+            if value.ndim != 2 or value.shape[0] != len(saved):
+                raise ValueError("Scene embedding rows differ from their key table")
+        if saved == current:
+            return
+        rows = {word: row for row, word in enumerate(saved)}
+        sources = np.array([rows.get(word, -1) for word in current], dtype=np.intp)
+        matched = sources >= 0
+        for table in word_tables:
+            value = table["words.weight"]
+            bound = np.zeros((len(current), value.shape[1]), dtype=value.dtype)
+            bound[matched] = value[sources[matched]]
+            table["words.weight"] = bound
 
     def require_model(self, model: SceneConfig) -> None:
         if self.model != model:
@@ -189,22 +197,3 @@ def scene_from_arrays(
     return SceneCheckpoint(
         model, SceneSpace(settings, model.card_frames), vocabulary, parameters, binding
     )
-
-
-def rebind_embeddings[K](
-    saved: tuple[K, ...],
-    current: tuple[K, ...],
-    weights: np.ndarray,
-) -> np.ndarray:
-    """Copy matching learned rows and give new keys a zero embedding."""
-    if weights.ndim != 2 or weights.shape[0] != len(saved):
-        raise ValueError("Scene embedding rows differ from their key table")
-    if saved == current:
-        return weights
-    rows = {key: row for row, key in enumerate(saved)}
-    matches = [(row, rows[key]) for row, key in enumerate(current) if key in rows]
-    weights_bound = np.zeros((len(current), weights.shape[1]), weights.dtype)
-    if matches:
-        destination, source = zip(*matches, strict=True)
-        weights_bound[list(destination)] = weights[list(source)]
-    return weights_bound

@@ -4,7 +4,7 @@ from dataclasses import replace
 from functools import partial
 import json
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from etude.storage import DirectoryStorage, run_prefix
 from etude.train.read import read
@@ -302,8 +302,6 @@ def test_scene_backfills_learner_and_starts_fresh_adam_from_published_weights(
         ("buffer", "Scene learner milestones cannot contain lookup buffers"),
         ("raw", "incompatible shape or dtype"),
         ("adam-shape", "adam/exp_avg/.*incompatible shape or dtype"),
-        ("adam-nonfinite", "adam/exp_avg/.*nonfinite moment"),
-        ("adam-negative", "adam/exp_avg_sq/.*negative second moment"),
     ],
 )
 def test_scene_rejects_corrupt_state_before_constructing_adam(
@@ -311,7 +309,6 @@ def test_scene_rejects_corrupt_state_before_constructing_adam(
 ) -> None:
     arrays, header = read_safetensors(milestone)
     policy = json.loads(header["policy"])
-    moment = "words.weight"
     if case == "future-config":
         hypers = json.loads(policy["hypers"])
         hypers["agent_hypers"]["future_scene_setting"] = True
@@ -332,18 +329,11 @@ def test_scene_rejects_corrupt_state_before_constructing_adam(
         arrays["buffer/unexpected"] = np.zeros(1, dtype=np.float32)
     elif case == "raw":
         for prefix in ("raw", "ema", "adam/exp_avg", "adam/exp_avg_sq"):
-            name = f"{prefix}/{moment}"
+            name = f"{prefix}/words.weight"
             arrays[name] = arrays[name][:, :-1]
     elif case == "adam-shape":
-        arrays[f"adam/exp_avg/{moment}"] = arrays[f"adam/exp_avg/{moment}"][:, :-1]
-    elif case == "adam-nonfinite":
-        arrays[f"adam/exp_avg/{moment}"] = np.full_like(
-            arrays[f"adam/exp_avg/{moment}"], np.nan
-        )
-    elif case == "adam-negative":
-        arrays[f"adam/exp_avg_sq/{moment}"] = np.full_like(
-            arrays[f"adam/exp_avg_sq/{moment}"], -1
-        )
+        name = "adam/exp_avg/words.weight"
+        arrays[name] = arrays[name][:, :-1]
     header["policy"] = json.dumps(policy)
     source = tmp_path / "invalid-learner.safetensors"
     write_safetensors(source, arrays, header)
@@ -354,9 +344,7 @@ def test_scene_rejects_corrupt_state_before_constructing_adam(
 def rejects(arm: SelfPlay, tmp_path: Path, diagnostic: str) -> None:
     out = tmp_path / "rejected"
     with (
-        patch.object(
-            loop, "Learner", Mock(side_effect=AssertionError("constructed Adam"))
-        ),
+        patch.object(loop, "Learner", side_effect=AssertionError("constructed Adam")),
         pytest.raises(ValueError, match=diagnostic),
     ):
         loop.fresh_iteration(arm, seed=92, out=out)

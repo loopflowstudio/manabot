@@ -965,8 +965,9 @@ accumulate moments before weights move.
 By default, both v11 and Scene self-play write
 `out/policies/NNNNNNNN-learner.safetensors` at each milestone. You can fork from
 that file after Etude rotates the rolling save. Alongside the inherited tensors,
-the file holds the parent's policy record (`world_binding`, `writer_catalog`, and
-for v11 `input_columns`, `input_readings`, fact kinds and lookup buffers).
+the file holds the parent's policy record, including its world binding and
+writer catalog. v11 milestones also carry column readings, fact kinds and
+lookup buffers.
 Evaluation, Academy and kickstart teachers use the sibling raw or EMA policy.
 
 Set `checkpoint_learner=False` on `SelfPlay` to save disk. Budget about 260 MB
@@ -1006,19 +1007,16 @@ drift under `record_vocabulary="hashed"`. Belief-input models
 For a learner milestone written before policy records, start from the sibling
 `NNNNNNNN-raw.safetensors` with `warmup_updates`.
 
-A Scene fork accepts either a Scene learner milestone or a published Scene raw
-or EMA checkpoint on `SelfPlay.pretrained` (while `SelfPlay.teacher` remains
-rejected for Scene). A Scene learner fork requires matching `SceneConfig`,
-`ObservationConfig`, `SceneColumns` and architecture receipt, and refuses v11
-milestones (just as v11 runs refuse Scene milestones). When cards or words are
-added to the catalog, matched word rows keep their raw weights, EMA weights and
-Adam moments, while new words start at zero across all four tensors. Deck
-changes follow the parent's `world_binding`: a parent trained from `deck_source`
-forks onto any admitted decks, while a parent trained on a fixed `match` binds
-`setups` and refuses other decks.
+Scene accepts learner milestones and published raw or EMA policies from the
+same family on `SelfPlay.pretrained`. Scene learner forks require matching
+`SceneConfig`, `ObservationConfig`, node columns and architecture receipt.
+Retained words keep their raw weights, EMA weights and Adam moments. New words
+start at zero in all four tables. A parent trained with `deck_source` can fork
+onto any admitted decks. A fixed-`match` parent binds the fork to its saved
+setups. Kickstart teachers require v11.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
-For a shipped Etude run (v11 or Scene), declare the same input on each arm's
+For a shipped Etude run, declare the same input on each arm's
 training job and use `run.input("start")` inside its training function.
 
 ```python
