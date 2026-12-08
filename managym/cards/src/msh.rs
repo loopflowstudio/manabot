@@ -2271,7 +2271,7 @@ fn super_adaptoid() -> CardDefinition {
     };
     let copy = |keyword: Keyword| Effect::If {
         condition: Condition::AllOf(vec![
-            Condition::TargetMatches(CardPredicate::keyword(keyword)),
+            Condition::target_matches(CardPredicate::keyword(keyword)),
             Condition::Not(Box::new(Condition::SourceMatches(CardPredicate::keyword(
                 keyword,
             )))),
@@ -3181,10 +3181,11 @@ fn wakandan_royal_guard() -> CardDefinition {
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
                     effects: vec![Effect::If {
-                        condition: Condition::AllOf(vec![
-                            Condition::TargetMatches(hero()),
-                            Condition::not(Condition::TargetIsSource),
-                        ]),
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: true,
+                            predicate: hero(),
+                        },
                         then: vec![Effect::put_counters(
                             ObjectSelector::Target(target.clone()),
                             CounterKind::PlusOnePlusOne,
@@ -6221,7 +6222,7 @@ fn avengers_assemble() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
                 intervening_if: Some(Condition::AnyOf(vec![
-                    Condition::AttackedWithThisTurn(hero()),
+                    Condition::AttackedThisTurn(hero()),
                     Condition::PermanentEnteredThisTurn(hero()),
                 ])),
                 program: vec![Effect::draw_cards(1.into())].into(),

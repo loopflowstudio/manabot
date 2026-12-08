@@ -1870,7 +1870,7 @@ fn boomerang_basics() -> CardDefinition {
                     CardPredicate::nonland(),
                 ))),
                 Effect::if_you_do(vec![Effect::If {
-                    condition: Condition::TargetControlledByYou,
+                    condition: Condition::target_controlled_by(Actor::You),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 }]),
@@ -2368,7 +2368,7 @@ fn cruel_administrator() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 count: 1.into(),
-                condition: Some(Condition::AttackedThisTurn),
+                condition: Some(Condition::attacked_this_turn()),
                 kind: CounterKind::PlusOnePlusOne,
             }],
             abilities: vec![Ability::Triggered {
@@ -3021,7 +3021,7 @@ fn earth_rumble_wrestlers() -> CardDefinition {
                 .count(),
                 1,
             ),
-            Condition::LandEnteredThisTurn,
+            Condition::PermanentEnteredThisTurn(CardPredicate::land()),
         ]))
     };
 
@@ -3647,7 +3647,7 @@ fn fire_nation_engineer() -> CardDefinition {
             // condition still holds as the ability resolves (CR 603.4).
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(TargetSpec::permanent_you_control(
                         creature_or_vehicle.clone(),
@@ -3689,7 +3689,7 @@ fn fire_nation_raider() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::create_tokens("token.clue", 1)].into(),
             }],
             text_box: text_box.into(),
@@ -8069,7 +8069,7 @@ fn sold_out() -> CardDefinition {
             spell_effects: vec![
                 Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         dealt_damage_this_turn: true,
                         ..Default::default()
                     }),
@@ -10732,7 +10732,7 @@ fn yip_yip() -> CardDefinition {
                     Modification::pump(2, 2),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate {
+                    condition: Condition::target_matches(CardPredicate {
                         subtype: Some("Ally".into()),
                         ..Default::default()
                     }),

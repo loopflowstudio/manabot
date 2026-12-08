@@ -146,6 +146,9 @@
       "card": "Glider Kids"
     },
     {
+      "kind": "pay"
+    },
+    {
       "kind": "attack",
       "card": "Glider Kids"
     }

@@ -3489,6 +3489,13 @@ pub(super) struct VisibleCard {
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
+        let arrival = if zone == ZoneType::Graveyard {
+            game.state
+                .live(object_id)
+                .and_then(|object| game.state.turn.graveyard_arrival_from_battlefield(object))
+        } else {
+            None
+        };
         Self {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
@@ -3506,16 +3513,8 @@ impl VisibleCard {
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
-            from_battlefield_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_from_battlefield(object)),
-            put_into_graveyard_this_turn: zone == ZoneType::Graveyard
-                && game
-                    .state
-                    .live(object_id)
-                    .is_some_and(|object| game.state.turn.in_graveyard_this_turn(object)),
+            from_battlefield_this_turn: arrival == Some(true),
+            put_into_graveyard_this_turn: arrival.is_some(),
             counters: game
                 .state
                 .object_counters

@@ -6609,7 +6609,7 @@ fn venat_heart_of_hydaelyn() -> CardDefinition {
                             duration: EffectDuration::UntilYourNextTurn,
                         },
                         Effect::If {
-                            condition: Condition::TargetMatches(CardPredicate::supertype(
+                            condition: Condition::target_matches(CardPredicate::supertype(
                                 "legendary",
                             )),
                             then: vec![Effect::draw_cards(1.into())],
@@ -9257,7 +9257,7 @@ fn sleep_magic() -> CardDefinition {
 
 fn the_masamune() -> CardDefinition {
     let attacking = || {
-        Condition::AttachedMatches(CardPredicate {
+        Condition::attached_matches(CardPredicate {
             attacking: true,
             ..Default::default()
         })
