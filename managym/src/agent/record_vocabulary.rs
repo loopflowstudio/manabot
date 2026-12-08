@@ -444,7 +444,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);
-    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld);
+    witnesses!(out, How; Tapped, Sacrificed, Exiled, Discarded, Returned, Beheld, Blighted);
     witnesses!(out, Toward;
         Printed, Waterbend, Crew, Alternative, Convoke, Improvise, Delve, Bargain,
         Forage, Saddle, Station, GraveyardExile, Teamwork, WebSlinging,
@@ -645,6 +645,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AnyOf(vec![vec![CostComponent::Life(1)]]),
         Exile { what: this.clone() },
         Behold(creature()),
+        Blight(1),
         Reveal(predicate()),
         DiscardMatching(predicate()),
         Sacrifice(sacrifice(), toward),
@@ -690,6 +691,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
         Behold(creature()),
+        Blight(1),
         Object { what: this, how: How::Tapped },
         Tap(tap(), toward),
         TapPower { power: 4, toward },
@@ -983,6 +985,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Discarded",
                 "Returned",
                 "Beheld",
+                "Blighted",
             ][..],
         ),
         (

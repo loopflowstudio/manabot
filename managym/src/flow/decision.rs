@@ -2923,7 +2923,8 @@ impl Game {
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
-                        | CostComponent::Behold(_),
+                        | CostComponent::Behold(_)
+                        | CostComponent::Blight(_),
                     ) => Some((
                         ActionSpaceKind::LookAndSelect,
                         payment.entry.map(entry_focus).unwrap_or_else(source_focus),
@@ -3905,6 +3906,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
                         | CostComponent::Behold(_)
+                        | CostComponent::Blight(_)
                 )
             ) =>
             {

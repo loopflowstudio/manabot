@@ -416,6 +416,7 @@ impl Game {
                     }
                     CostComponent::Reveal(_) => Some(format!("Reveal {name} to pay")),
                     CostComponent::Behold(_) => Some(self.behold_label(*object_id)),
+                    CostComponent::Blight(_) => Some(format!("Blight {name}")),
                     CostComponent::AnyOf(_) => None,
                     CostComponent::TapPower {
                         toward: Toward::Saddle,
@@ -496,6 +497,7 @@ impl Game {
                             | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
+                        Some(CostComponent::Blight(_)) => Some(format!("Blight {name}")),
                         _ => None,
                     }
                 } else if let Some(suspended) = &self.state.suspended_decision {
@@ -1562,6 +1564,7 @@ impl Game {
                 ..
             }
             | CostComponent::Behold(_)
+            | CostComponent::Blight(_)
             | CostComponent::Reveal(_)) => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.announced_cost_objects(player, payment, component)),

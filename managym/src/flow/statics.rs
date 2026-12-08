@@ -2624,6 +2624,11 @@ impl Game {
             }
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
+            Condition::DuringMainPhase => matches!(
+                self.state.turn.current_phase_kind(),
+                crate::flow::turn::PhaseKind::PrecombatMain
+                    | crate::flow::turn::PhaseKind::PostcombatMain
+            ),
             Condition::PutCounterOnSourceThisTurn { kind } => source
                 .is_some_and(|object| self.state.turn.put_counter_on(controller, object, *kind)),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,

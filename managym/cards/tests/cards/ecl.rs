@@ -1,12 +1,18 @@
 //! Tests for cards filed in `src/ecl.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
+    game::{
+        clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+        force_new_card_in_hand, Scenario,
+    },
     inspect::{
-        assert_choice_contract, can_cast, card_of, has_action, object_public_id, offer_labels,
+        assert_choice_contract, can_cast, card_of, counters_of, has_action, object_public_id, offer_labels,
         tap_pays_choice, tapped, top_spell,
     },
-    play::{cast_card, choose, fork_choosing, pass_until, pay_rest, settle, tap_for_mana},
+    play::{
+        activate, cast_card, choose, fork_choosing, pass_until, pay_rest, resolve_everything, select_card,
+        settle, spend_colorless, tap_for_mana,
+    },
 };
 use managym::{
     agent::{
@@ -15,6 +21,7 @@ use managym::{
     },
     state::{
         game_object::{PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         mana::Color,
         payment::{How, Toward},
         player::ManaPayment,
@@ -313,4 +320,92 @@ fn appeal_to_eirdu_convokes_with_a_land_that_became_a_creature() {
     cast_appeal(&mut s, ogre);
     assert!(convokes(&s, forest));
     assert!(convokes(&s, ogre));
+}
+
+/// Cinder Strike's optional blight is paid with the spell: the chosen creature
+/// takes the -1/-1 counter and the strike deals 4 instead of 2 (CR 701.68a).
+#[test]
+fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Cinder Strike", "Hill Giant", "Gray Ogre", "Savannah Lions"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        assert!(s.choose_target(Target::Permanent(victim)));
+        if blight {
+            let ogre_card = card_of(&s, ogre);
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), i32::from(blight));
+        assert_eq!(counters_of(&s, lions, CounterKind::MinusOneMinusOne), 0);
+        assert_eq!(s.game().state.permanents[victim].is_none(), blight, "4 kills a 3/3, 2 does not");
+    }
+}
+
+/// Bogslither's Embrace owes "blight 1 or pay {3}": with no creature to blight
+/// only the mana branch exists (CR 701.68b).
+#[test]
+fn bogslithers_embrace_offers_only_the_mana_branch_without_a_creature() {
+    let mut s = five_color_setup(&["Bogslither's Embrace", "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let embrace = force_new_card_in_hand(&mut s, 0, "Bogslither's Embrace");
+    cast_card(&mut s, embrace);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[victim].is_none(), "exiled");
+}
+
+/// Chaos Spewer's "if you don't, blight 2" puts both counters on one creature.
+#[test]
+fn chaos_spewer_blights_two_onto_one_creature_when_the_price_is_declined() {
+    let mut s = five_color_setup(&["Chaos Spewer", "Hill Giant", "Savannah Lions"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let spewer = force_new_card_in_hand(&mut s, 0, "Chaos Spewer");
+    cast_card(&mut s, spewer);
+    // The hybrid {B/R} is spent as black.
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    spend_colorless(&mut s);
+    // The spell resolves, then its entry trigger.
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+    assert_eq!(counters_of(&s, lions, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// Sting-Slinger's blight is an activation cost chosen as the ability is
+/// announced; the two damage goes to each opponent.
+#[test]
+fn sting_slinger_blights_to_activate_and_hits_each_opponent() {
+    let mut s = five_color_setup(&["Sting-Slinger", "Hill Giant"]);
+    let slinger = s.force_permanent_on_battlefield(0, "Sting-Slinger");
+    clear_summoning_sickness(&mut s, slinger);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    activate(&mut s, slinger, 0);
+    let giant_card = card_of(&s, giant);
+    select_card(&mut s, giant_card);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+    s.assert_life(1, 18);
 }

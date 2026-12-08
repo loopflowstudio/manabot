@@ -1062,6 +1062,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -2694,6 +2695,7 @@ fn payment_description(cost: &PaymentCost) -> String {
         PaymentCost::Behold(predicate) => {
             format!("behold {}", predicate_description(predicate, "a card"))
         }
+        PaymentCost::Blight(count) => format!("blight {count}"),
         PaymentCost::Tap(cost, _) => format!("{} tapped permanents", cost.count),
         PaymentCost::TapPower { power, .. } => format!("tapped creatures with power {power}"),
         PaymentCost::AddCounters { kind, count } => {
@@ -2715,6 +2717,7 @@ pub(crate) fn paid_object_verb(how: How) -> &'static str {
         How::Discarded => "Discard",
         How::Returned => "Return to hand",
         How::Beheld => "Behold",
+        How::Blighted => "Blight",
     }
 }
 

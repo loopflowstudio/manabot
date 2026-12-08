@@ -739,6 +739,14 @@ impl Game {
                     "additional_cost",
                     "Choose a permanent you control or reveal an eligible card from your hand.",
                 ),
+                CostComponent::Blight(count) => (
+                    "additional_cost",
+                    if *count == 1 {
+                        "Choose a creature you control to put a -1/-1 counter on as a cost."
+                    } else {
+                        "Choose a creature you control to put all the -1/-1 counters on as a cost."
+                    },
+                ),
                 CostComponent::Exile { .. } => {
                     ("additional_cost", "Choose a card to exile as a cost.")
                 }

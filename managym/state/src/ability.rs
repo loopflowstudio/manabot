@@ -848,6 +848,8 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
+    /// It is the precombat or postcombat main phase (CR 505.1).
+    DuringMainPhase,
     DuringCombat,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
@@ -1407,6 +1409,7 @@ impl Condition {
                 source: predicate, ..
             } => Needs::predicate(predicate),
             Self::YourTurn
+            | Self::DuringMainPhase
             | Self::HasEnduringStory
             | Self::Always
             | Self::DayNight(_)
@@ -2301,6 +2304,8 @@ pub enum PaymentCost {
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
+    /// Blight N (CR 701.68a): put N -1/-1 counters on a creature you control.
+    Blight(u16),
     /// Pay with one named object rather than a choice (CR 602.2b, 118.3):
     /// tap ({T}, CR 107.5), sacrifice, exile, return to hand or discard the
     /// source (`This`), or exile or tap the permanent that granted the
@@ -2463,6 +2468,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
+            | Self::Blight(_)
             | Self::Object { .. }
             | Self::Tap(..)
             | Self::TapPower { .. }

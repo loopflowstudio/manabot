@@ -1151,6 +1151,7 @@ impl Game {
                         self.project_payment_cost(&mut frame, *player, payment.mana().0);
                     }
                     CostComponent::Behold(_) => frame.decision = obligation::BEHOLD,
+                    CostComponent::Blight(_) => {}
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
