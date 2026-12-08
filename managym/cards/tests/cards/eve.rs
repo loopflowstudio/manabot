@@ -218,6 +218,31 @@ fn waves_of_aggression_retraces_only_by_discarding_a_land() {
 }
 
 #[test]
+fn waves_of_aggression_retrace_stacks_with_thalia_cost_increase() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Waves of Aggression", "Thalia, Guardian of Thraben"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.set_player_mana_pool(0, "3RR");
+    assert!(castable(&mut s, waves), "five mana pays untaxed retrace");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(!castable(&mut s, waves), "Thalia adds one generic mana");
+
+    s.set_player_mana_pool(0, "4RR");
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+#[test]
 fn waves_of_aggression_retrace_card_returns_to_graveyard_and_can_be_cast_again() {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
