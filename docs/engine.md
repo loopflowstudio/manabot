@@ -3592,16 +3592,18 @@ All runtime programs and standing `Answers` edges follow three rules:
 - **Unconditional current state and ability usage:**
   - *Player nodes* carry floating mana classes, player counters, enduring story
     status, previous-turn ownership (`WasActiveLastTurn`), and scheduled extra
-    turns, additional combats (one program per distinct scheduled turn or
-    combat with its count and restriction or attacker tail), and additional end
-    steps.
+    turns, additional combats, and additional end steps. Scheduled turns and
+    combats appear in play order on their player node. Consecutive entries with
+    the same instructions or attacker restriction share a program with a count.
   - *Permanent nodes* carry counters, transform count, first-strike
-    participation, loyalty activation this turn, spent graveyard play types (on
-    the granting permanent), an `EntryController` `Answers` edge when current
-    control differs from entry control, and per-ability usage named by the
-    ability's text rather than by index (`UsedAbility` for exhausted activated
-    abilities, `AbilityResolved` for resolutions this turn, and
-    `AbilityTriggered` for once-each-turn trigger counts).
+    participation, loyalty activation this turn, and spent graveyard play types
+    on the granting permanent. A false boolean marks a type spent by the other
+    player. An `EntryController` `Answers` edge records when current control
+    differs from entry control. Ability usage carries the ability's
+    text. `UsedAbility` marks activated abilities at their limit,
+    `AbilityResolved` counts resolutions this turn, and `AbilityTriggered`
+    counts once-each-turn triggers. Usage of acquired triggers follows the
+    effective ability for as long as its grant remains active.
 
 [`managym/src/scene/coverage.rs`](../managym/src/scene/coverage.rs) tracks every
 field of `TurnData`, `PlayerData`, `PermanentData`, and `CharacteristicsData`

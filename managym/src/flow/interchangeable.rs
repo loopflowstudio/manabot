@@ -2666,7 +2666,7 @@ impl Game {
         self.same_combat_role(left_id, right_id)
     }
 
-    fn history_reads(&self) -> HistoryReads {
+    pub(crate) fn history_reads(&self) -> HistoryReads {
         if self.state.disclosure.is_open() {
             self.pool_history_reads.for_pool()
         } else {

@@ -1,40 +1,146 @@
-//! Per-object history that can affect rules in this match.
+//! Turn history that can affect rules in this match.
 
 use std::sync::LazyLock;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
     cards::content_pack::default_content_pack,
     flow::statics::Characteristics,
-    state::{card::CardDefId, predicate::CardPredicate},
+    state::{
+        ability::{HistoryTurn, TurnCount},
+        card::CardDefId,
+        predicate::CardPredicate,
+    },
 };
 
+#[derive(Clone, Copy)]
+pub(crate) enum PlayerHistoryFact {
+    Attacked,
+    PermanentsSacrificed,
+    LandEntered,
+    CardsDrawn,
+    Bent,
+    LifeLost,
+    LifeGains,
+    ManaSpentCasting,
+    LifeGained,
+    CreaturesDied,
+    PermanentsLeft,
+    NonlandPermanentsLeft,
+    Warped,
+    LoyaltyActivations,
+    ExhaustActivations,
+    CardsDiscarded,
+    CardsFromLibraryToGraveyard,
+    Scried,
+    Surveilled,
+    SearchedLibrary,
+    NoncombatDamageTaken,
+    Proliferated,
+    PlusOneCountersPutOnCreatures,
+    CombatDamageTaken,
+    EquipActivations,
+    MaxAttackBatchPower,
+    CombatPhases,
+    EndSteps,
+    FlippedCoin,
+    SpellsCast,
+}
+
+impl PlayerHistoryFact {
+    const COUNT: u32 = Self::SpellsCast as u32 + 1;
+
+    const fn offset(turn: HistoryTurn) -> u32 {
+        match turn {
+            HistoryTurn::ThisTurn => 16,
+            HistoryTurn::LastTurn => 16 + Self::COUNT,
+        }
+    }
+
+    const fn bit(self, turn: HistoryTurn) -> u128 {
+        1 << (Self::offset(turn) + self as u32)
+    }
+
+    fn count_reads(count: &Value, turn: HistoryTurn) -> u128 {
+        (match TurnCount::deserialize(count) {
+            Ok(TurnCount::PermanentsSacrificed) => Self::PermanentsSacrificed,
+            Ok(TurnCount::CardsDrawn) => Self::CardsDrawn,
+            Ok(TurnCount::LifeLost) => Self::LifeLost,
+            Ok(TurnCount::LifeGained) => Self::LifeGained,
+            Ok(TurnCount::CreaturesDied) => Self::CreaturesDied,
+            Ok(TurnCount::LoyaltyActivations) => Self::LoyaltyActivations,
+            Ok(TurnCount::CardsDiscarded) => Self::CardsDiscarded,
+            Ok(TurnCount::CardsFromLibraryToGraveyard) => Self::CardsFromLibraryToGraveyard,
+            Ok(TurnCount::NoncombatDamageTaken) => Self::NoncombatDamageTaken,
+            Ok(TurnCount::PlusOneCountersPutOnCreatures) => Self::PlusOneCountersPutOnCreatures,
+            Ok(TurnCount::CombatDamageTaken) => Self::CombatDamageTaken,
+            Ok(TurnCount::EquipActivations) => Self::EquipActivations,
+            Ok(TurnCount::SpellsCast) => Self::SpellsCast,
+            Ok(TurnCount::DamageTaken) => {
+                return Self::CombatDamageTaken.bit(turn) | Self::NoncombatDamageTaken.bit(turn)
+            }
+            Err(_) => return 0,
+        })
+        .bit(turn)
+    }
+
+    fn performed_reads(actions: &Value) -> u128 {
+        actions
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|action| {
+                Some(match action.as_str()? {
+                    "Scry" => Self::Scried,
+                    "Surveil" => Self::Surveilled,
+                    "Search" => Self::SearchedLibrary,
+                    "Proliferate" => Self::Proliferated,
+                    "Discard" => Self::CardsDiscarded,
+                    "Waterbend" | "Earthbend" | "Firebend" | "Airbend" => Self::Bent,
+                    _ => return None,
+                })
+            })
+            .fold(0, |mask, fact| mask | fact.bit(HistoryTurn::ThisTurn))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct HistoryReads(u16);
+pub(crate) struct HistoryReads(u128);
 
 impl HistoryReads {
-    pub(super) const FIRST_TAP: u16 = 1 << 0;
-    pub(super) const DAMAGE_TAKEN: u16 = 1 << 1;
-    pub(super) const DAMAGE_DEALT: u16 = 1 << 2;
-    pub(super) const COUNTERS_PUT: u16 = 1 << 3;
-    pub(super) const ATTACKS: u16 = 1 << 4;
-    pub(super) const ENTRY: u16 = 1 << 5;
-    pub(super) const DAMAGE_PAIRS: u16 = 1 << 6;
-    pub(super) const COMBAT_HITS: u16 = 1 << 7;
-    pub(super) const CREWED: u16 = 1 << 8;
-    pub(super) const GRAVEYARD_ARRIVAL: u16 = 1 << 9;
-    pub(super) const SOURCE_COMBAT_DAMAGE: u16 = 1 << 10;
-    pub(super) const SOURCE_COUNTERS_PUT: u16 = 1 << 11;
-    pub(super) const ENTERED_PERMANENTS: u16 = 1 << 12;
-    pub(super) const DISCARDED: u16 = 1 << 13;
-    pub(super) const ALL: Self = Self(u16::MAX);
-    const SOURCE_FACTS: u16 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
+    pub(super) const FIRST_TAP: u128 = 1 << 0;
+    pub(crate) const DAMAGE_TAKEN: u128 = 1 << 1;
+    pub(super) const DAMAGE_DEALT: u128 = 1 << 2;
+    pub(super) const COUNTERS_PUT: u128 = 1 << 3;
+    pub(crate) const ATTACKS: u128 = 1 << 4;
+    pub(super) const ENTRY: u128 = 1 << 5;
+    pub(crate) const DAMAGE_PAIRS: u128 = 1 << 6;
+    pub(crate) const COMBAT_HITS: u128 = 1 << 7;
+    pub(crate) const CREWED: u128 = 1 << 8;
+    pub(super) const GRAVEYARD_ARRIVAL: u128 = 1 << 9;
+    pub(crate) const SOURCE_COMBAT_DAMAGE: u128 = 1 << 10;
+    pub(super) const SOURCE_COUNTERS_PUT: u128 = 1 << 11;
+    pub(super) const ENTERED_PERMANENTS: u128 = 1 << 12;
+    pub(super) const DISCARDED: u128 = 1 << 13;
+    pub(super) const ALL: Self = Self(u128::MAX);
+    const SOURCE_FACTS: u128 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
     #[inline]
-    pub(super) fn reads(self, facts: u16) -> bool {
+    pub(crate) fn reads(self, facts: u128) -> bool {
         self.0 & facts != 0
+    }
+
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn reads_player_history(self, turn: HistoryTurn) -> bool {
+        let mask = (1 << PlayerHistoryFact::COUNT) - 1;
+        self.reads(mask << PlayerHistoryFact::offset(turn))
+    }
+
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn reads_player(self, fact: PlayerHistoryFact, turn: HistoryTurn) -> bool {
+        self.reads(fact.bit(turn))
     }
 
     pub(super) fn include(&mut self, reads: Self) {
@@ -98,6 +204,9 @@ impl HistoryReads {
         static LAND_PREDICATE: LazyLock<Value> =
             LazyLock::new(|| serde_json::to_value(CardPredicate::land()).unwrap());
 
+        use HistoryTurn::{LastTurn, ThisTurn};
+        use PlayerHistoryFact as Player;
+
         match value {
             Value::Object(fields) => {
                 for (field, value) in fields {
@@ -105,21 +214,66 @@ impl HistoryReads {
                         ("BecomesTapped", body) if body["first_this_turn"] == true => {
                             Self::FIRST_TAP
                         }
-                        ("Attacks", body) if !body["nth"].is_null() => Self::ATTACKS,
+                        ("Attacks", body) if !body["nth"].is_null() => {
+                            if body["attackers"].get("TotalPowerAtLeast").is_some() {
+                                Self::ATTACKS | Player::MaxAttackBatchPower.bit(ThisTurn)
+                            } else {
+                                Self::ATTACKS
+                            }
+                        }
+                        ("TurnHistory", body) => {
+                            let turn = if body["turn"] == "LastTurn" {
+                                LastTurn
+                            } else {
+                                ThisTurn
+                            };
+                            Player::count_reads(&body["count"], turn)
+                        }
+                        ("Draws", body) if !body["nth"].is_null() => {
+                            Player::CardsDrawn.bit(ThisTurn)
+                        }
+                        ("Casts", body) if !body["nth"].is_null() => {
+                            Player::SpellsCast.bit(ThisTurn)
+                        }
+                        ("GainsLife", body) if !body["nth"].is_null() => {
+                            Player::LifeGains.bit(ThisTurn)
+                        }
+                        ("Expend", _) => Player::ManaSpentCasting.bit(ThisTurn),
+                        ("CastThisTurn", _) => Player::SpellsCast.bit(ThisTurn),
+                        ("WarpedThisTurn", _) => Player::Warped.bit(ThisTurn),
+                        ("PermanentLeftThisTurn", body) => if body["nonland"] == true {
+                            Player::NonlandPermanentsLeft
+                        } else {
+                            Player::PermanentsLeft
+                        }
+                        .bit(ThisTurn),
+                        ("PerformedThisTurn", body) => Player::performed_reads(&body["any_of"]),
+                        ("FirstOfTurn", Value::String(occurrence)) => match occurrence.as_str() {
+                            "CombatPhase" => Player::CombatPhases.bit(ThisTurn),
+                            "EndStep" => Player::EndSteps.bit(ThisTurn),
+                            _ => 0,
+                        },
+                        ("SetDayNight", _) => Player::SpellsCast.bit(LastTurn),
                         ("dealt_damage_this_turn", Value::Bool(true)) => Self::DAMAGE_TAKEN,
                         ("has_dealt_damage_this_turn", Value::Bool(true)) => Self::DAMAGE_DEALT,
                         ("counter_put_by_you_this_turn", value) if !value.is_null() => {
                             Self::COUNTERS_PUT
                         }
                         ("attacked_this_turn", Value::Bool(true)) => Self::ATTACKS,
-                        ("AttackedThisTurn", predicate) if *predicate != *ANY_PREDICATE => {
-                            Self::ATTACKS
+                        ("AttackedThisTurn", predicate) => {
+                            if *predicate == *ANY_PREDICATE {
+                                Player::Attacked.bit(ThisTurn)
+                            } else {
+                                Self::ATTACKS
+                            }
                         }
                         ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
-                        ("PermanentEnteredThisTurn", predicate)
-                            if *predicate != *LAND_PREDICATE =>
-                        {
-                            Self::ENTERED_PERMANENTS
+                        ("PermanentEnteredThisTurn", predicate) => {
+                            if *predicate == *LAND_PREDICATE {
+                                Player::LandEntered.bit(ThisTurn)
+                            } else {
+                                Self::ENTERED_PERMANENTS
+                            }
                         }
                         (
                             "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
@@ -156,6 +310,10 @@ impl HistoryReads {
                     "DamagedBySourceInCombat" => Self::COMBAT_HITS,
                     "CreaturesAttackedThisTurn" => Self::ATTACKS,
                     "SourceDealtCombatDamage" => Self::SOURCE_COMBAT_DAMAGE,
+                    "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
+                    "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
+                    "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
+                    "Daybound" | "Nightbound" => Player::SpellsCast.bit(LastTurn),
                     _ => 0,
                 };
             }

@@ -38,6 +38,10 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 fn priority_fixture(names: &[&str]) -> Game {
+    priority_fixture_with_decklists(names, DecklistMode::Closed)
+}
+
+fn priority_fixture_with_decklists(names: &[&str], decklists: DecklistMode) -> Game {
     let mut deck = BTreeMap::from([("Island".to_owned(), 40)]);
     for &name in names {
         *deck.entry(name.to_owned()).or_default() += 1;
@@ -46,7 +50,7 @@ fn priority_fixture(names: &[&str]) -> Game {
         PlayerConfig::new("active", deck.clone()),
         PlayerConfig::new("opponent", deck),
     ]);
-    setup.decklists = DecklistMode::Closed;
+    setup.decklists = decklists;
     setup.mana_payment = [ManaPayment::Auto; 2];
     let mut game = Game::new(setup, 161, false);
     game.keep_opening_hands();
@@ -1047,15 +1051,13 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         ("Pop Quiz".into(), 20),
         ("Scavenger Regent".into(), 20),
     ]);
-    let mut root = Game::new(
-        vec![
-            PlayerConfig::new("owner", deck.clone()),
-            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)]))
-                .with_sideboard(BTreeMap::from([("Combustion Technique".into(), 1)])),
-        ],
-        609,
-        false,
-    );
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("owner", deck.clone()),
+        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)]))
+            .with_sideboard(BTreeMap::from([("Combustion Technique".into(), 1)])),
+    ]);
+    setup.decklists = DecklistMode::Closed;
+    let mut root = Game::new(setup, 609, false);
     root.keep_opening_hands();
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
@@ -1073,6 +1075,11 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         let manifest = game.manifest(object, owner);
         let permanent = game.state.permanent_of(manifest).unwrap();
         game.change_counters(permanent, CounterKind::PlusOnePlusOne, 1);
+        let hit = crate::flow::turn::CombatHitSource {
+            player: viewer,
+            source: game.snapshot_current_permanent(manifest).unwrap(),
+        };
+        game.state.record_combat_hit_source(hit);
         game.publish_action_space(game.priority_action_space(viewer));
         let scene = project(&game).unwrap().admit().unwrap();
         let [face] = scene
@@ -1083,6 +1090,8 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         else {
             panic!("expected one face-down permanent");
         };
+        let hit = answers(&scene, "dealt_combat_damage_to").next().unwrap();
+        assert!(scene.nodes[hit.target].programs.iter().any(|entry| entry.first() == Some(&TextTerm::CombatDamageSource.word())));
         assert_eq!(face.definition, None);
         let NodeData::Object(data) = &face.data else {
             unreachable!()
@@ -2674,4 +2683,318 @@ fn scene_links_a_stacked_sneak_spell_to_the_planeswalker_it_will_attack() {
         })
         .collect();
     assert_eq!(attacks, [(Some(ogre_definition), Some(walker_definition))]);
+}
+
+#[test]
+fn scene_folds_attack_history_when_the_roster_cannot_read_it() {
+    let player = PlayerId(0);
+    for (names, reads_attacks) in [
+        (vec!["Gray Ogre", "Gray Ogre"], false),
+        (
+            vec!["Gray Ogre", "Gray Ogre", "Varragoth, Bloodsky Sire"],
+            true,
+        ),
+    ] {
+        let mut game = priority_fixture_with_decklists(&names, DecklistMode::Open);
+        let ogre = game
+            .scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state.turn.record_attack(object);
+        game.scenario_refresh_priority().unwrap();
+        for card_frames in [false, true] {
+            let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let definition = default_content_pack().definition_id("Gray Ogre").unwrap();
+            let ogres: Vec<_> = scene.nodes.iter().filter(|node| {
+                node.definition == Some(definition.0)
+                    && matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Battlefield as i32 + 1)
+            }).collect();
+            assert_eq!(ogres.len(), if reads_attacks { 2 } else { 1 });
+            assert_eq!(ogres.iter().map(|node| node.count).sum::<f32>(), 2.);
+            assert_eq!(
+                ogres
+                    .iter()
+                    .filter(|node| node
+                        .programs
+                        .contains(&vec![TextTerm::AttackedThisTurn.word()]))
+                    .count(),
+                usize::from(reads_attacks),
+            );
+        }
+    }
+}
+
+#[test]
+fn scene_player_history_uses_only_the_turn_and_count_read_by_the_roster() {
+    use crate::flow::turn::{CompletedTurn, PlayerTurnHistory};
+    use std::sync::Arc;
+
+    let mut game = priority_fixture_with_decklists(&["Command the Stage"], DecklistMode::Open);
+    let seat = game.active_player();
+    game.state.turn.history[seat.0].noncombat_damage_taken = 5;
+    game.state.turn.history[seat.0].cards_drawn = 7;
+    let mut last_history = [PlayerTurnHistory::default(); 2];
+    last_history[seat.0].noncombat_damage_taken = 3;
+    Arc::make_mut(&mut game.state.turn.casts).previous = Some(Arc::new(CompletedTurn {
+        active_player: seat,
+        casts: Default::default(),
+        unidentified: [0; 2],
+        history: last_history,
+    }));
+    game.scenario_refresh_priority().unwrap();
+    let reading = project(&game).unwrap().admit().unwrap();
+    let node = reading
+        .nodes
+        .iter()
+        .find(|node| matches!(&node.data, NodeData::Player(player) if player.active > 0))
+        .unwrap();
+    assert!(node.programs.contains(&vec![
+        variant("TurnCount::NoncombatDamageTaken"),
+        variant("HistoryTurn::LastTurn"),
+        (TokenKind::Integer as u16, 3),
+    ]));
+    assert!(node
+        .programs
+        .contains(&vec![TextTerm::WasActiveLastTurn.word()]));
+    assert!(!node.programs.iter().any(|entry| {
+        entry
+            == &vec![
+                variant("TurnCount::NoncombatDamageTaken"),
+                (TokenKind::Integer as u16, 5),
+            ]
+            || entry.first() == Some(&variant("TurnCount::CardsDrawn"))
+    }));
+    game.pool_history_reads = Default::default();
+    let unread = project(&game).unwrap().admit().unwrap();
+    assert!(!unread
+        .nodes
+        .iter()
+        .flat_map(|node| &node.programs)
+        .any(|entry| { entry.first() == Some(&variant("TurnCount::NoncombatDamageTaken")) }));
+}
+
+#[test]
+fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
+    use crate::{
+        flow::{
+            combat::CombatState,
+            turn::{AdditionalCombat, ExtraTurn},
+        },
+        state::{
+            ability::AbilityKey,
+            card::{ActivatedAbilityDefinition, CardType},
+            predicate::CardPredicate,
+        },
+    };
+    let (player, opponent) = (PlayerId(0), PlayerId(1));
+    let mut game = priority_fixture(&["Gray Ogre", "Qutrub Forayer"]);
+    let ogre = game
+        .scenario_force_battlefield(opponent, "Gray Ogre", true)
+        .unwrap();
+    let creature = game.permanent_object(ogre).unwrap();
+    gain_control_until_end_of_turn(&mut game, player, creature);
+    assert_eq!(
+        game.state.permanents[ogre].as_ref().unwrap().controller,
+        player
+    );
+    let reader = game
+        .scenario_force_battlefield(opponent, "Qutrub Forayer", true)
+        .unwrap();
+    let recipient = game.permanent_object(reader).unwrap();
+    let row = game.state.permanents[ogre].as_mut().unwrap();
+    row.transforms = 2;
+    row.loyalty_activated_this_turn = true;
+    let permanent_id = row.id;
+    game.state.players[player.0]
+        .counters
+        .change(CounterKind::Poison, 2);
+    game.state.players[player.0].enduring_story = true;
+    game.state
+        .turn
+        .extra_turns
+        .extend([ExtraTurn::plain(player), ExtraTurn::plain(player)]);
+    let combat = AdditionalCombat {
+        attackers: Some(CardPredicate::land()),
+    };
+    game.state.turn.additional_combats.extend([
+        AdditionalCombat { attackers: None },
+        combat.clone(),
+        AdditionalCombat { attackers: None },
+    ]);
+    game.state.turn.additional_end_steps = 1;
+    game.state.combat = Some(Box::new(CombatState {
+        first_strikers: vec![ogre],
+        ..Default::default()
+    }));
+    game.state.cast_permissions.spent_types.push((
+        opponent,
+        PlayRoute::Static {
+            source: creature,
+            permanent_id,
+            slot: 0,
+            kind: Some(CardType::Land),
+        },
+    ));
+    game.state.record_combat_damage_dealt(ogre);
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_taken();
+    game.state.turn.damage_pairs.record(creature, recipient);
+    game.state.turn.record_crew(creature, recipient);
+    game.state.turn.record_attack(creature);
+    let hit = crate::flow::turn::CombatHitSource {
+        player: opponent,
+        source: game.snapshot_current_permanent(creature).unwrap(),
+    };
+    game.state
+        .turn
+        .combat_hit_sources
+        .extend([hit.clone(), hit]);
+
+    let left = ActivatedAbilityDefinition {
+        effects: vec![Effect::tap(ObjectSelector::This)],
+        ..Default::default()
+    };
+    let mut right = left.clone();
+    right.effects = vec![Effect::untap(ObjectSelector::This)];
+    for mut ability in [left, right] {
+        ability.restrictions.once_each_turn = true;
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(creature)],
+            Modification::GrantActivated(Box::new(ability)),
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let view = game.characteristics(ogre);
+    assert_eq!(view.activated_abilities.len(), 2);
+    let definition = game.state[recipient].definition_id;
+    let key = AbilityKey::printed(recipient, definition, 0);
+    game.state.turn.ability_resolutions_this_turn.insert(key, 2);
+    game.state.turn.ability_triggers_this_turn.insert(key, 1);
+    let trigger = &default_content_pack()
+        .definition(definition)
+        .unwrap()
+        .printed
+        .abilities[0];
+
+    for (index, active) in view.activated_abilities.iter().enumerate() {
+        let mut activated = game.clone();
+        activated.state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .record_activation(index, active);
+        activated.scenario_refresh_priority().unwrap();
+        for card_frames in [false, true] {
+            let scene = project_with_offer_limit(&activated, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let entry = answers(&scene, "entry_controller").next().unwrap();
+            let source = entry.source;
+            assert!(
+                matches!(&scene.nodes[entry.target].data, NodeData::Player(player) if player.is_viewer == 0)
+            );
+            let programs = &scene.nodes[source].programs;
+            for term in [
+                TextTerm::Transforms,
+                TextTerm::FirstStrikeParticipant,
+                TextTerm::LoyaltyActivatedThisTurn,
+                TextTerm::DealtCombatDamage,
+                TextTerm::DealtDamageThisTurn,
+                TextTerm::AttackedThisTurn,
+            ] {
+                assert!(
+                    programs
+                        .iter()
+                        .any(|entry| entry.first() == Some(&term.word())),
+                    "{term:?}"
+                );
+            }
+            let mut spent = fact(
+                TextTerm::SpentGraveyardType,
+                program(&CardType::Land).unwrap(),
+            );
+            spent.extend(program(&false).unwrap());
+            assert!(programs.contains(&spent));
+            let used: Vec<_> = programs
+                .iter()
+                .filter(|entry| entry.first() == Some(&TextTerm::UsedAbility.word()))
+                .collect();
+            let mut expected = fact(TextTerm::UsedAbility, number(1));
+            expected.extend(program(&crate::cards::tokens::public_activation(active)).unwrap());
+            assert_eq!(used, vec![&expected]);
+            for edge_label in ["damaged", "crewed", "dealt_combat_damage_to"] {
+                let edges: Vec<_> = answers(&scene, edge_label).collect();
+                assert_eq!(edges.len(), 1, "{edge_label}");
+                assert_eq!(edges[0].source, source, "{edge_label}");
+            }
+            let damaged = answers(&scene, "damaged").next().unwrap();
+            for (term, count) in [
+                (TextTerm::AbilityResolved, 2),
+                (TextTerm::AbilityTriggered, 1),
+            ] {
+                let mut expected = fact(term, number(count));
+                expected.extend(program(trigger).unwrap());
+                assert!(scene.nodes[damaged.target].programs.contains(&expected));
+            }
+            let hit = answers(&scene, "dealt_combat_damage_to").next().unwrap();
+            assert!(matches!(&scene.nodes[hit.target].data, NodeData::Player(_)));
+            assert_eq!(
+                scene.nodes[hit.target]
+                    .programs
+                    .iter()
+                    .filter(|entry| entry.first() == Some(&TextTerm::CombatDamageSource.word()))
+                    .count(),
+                1,
+            );
+            let player = scene
+                .nodes
+                .iter()
+                .find(|node| matches!(&node.data, NodeData::Player(player) if player.is_viewer > 0))
+                .unwrap();
+            assert!(player
+                .programs
+                .contains(&fact(TextTerm::ExtraTurn, number(2))));
+            assert!(player
+                .programs
+                .contains(&fact(TextTerm::AdditionalEndSteps, number(1))));
+            assert!(player
+                .programs
+                .contains(&vec![TextTerm::EnduringStory.word()]));
+            assert!(player
+                .programs
+                .contains(&program(&(CounterKind::Poison, 2)).unwrap()));
+            let mut expected = fact(TextTerm::AdditionalCombat, number(1));
+            expected.extend(program(&combat).unwrap());
+            let plain = fact(TextTerm::AdditionalCombat, number(1));
+            let scheduled: Vec<_> = player
+                .programs
+                .iter()
+                .filter(|entry| entry.first() == Some(&TextTerm::AdditionalCombat.word()))
+                .collect();
+            assert_eq!(scheduled, vec![&plain, &expected, &plain]);
+        }
+    }
+    game.move_object(creature, ZoneType::Exile);
+    game.scenario_refresh_priority().unwrap();
+    let departed = project(&game).unwrap().admit().unwrap();
+    assert_eq!(answers(&departed, "dealt_combat_damage_to").count(), 0);
+    assert_eq!(answers(&departed, "damaged").count(), 0);
+    assert_eq!(answers(&departed, "crewed").count(), 0);
+    assert!(departed.nodes.iter().any(|node| {
+        matches!(node.data, NodeData::Player(_))
+            && node
+                .programs
+                .iter()
+                .any(|entry| entry.first() == Some(&TextTerm::CombatDamageSource.word()))
+    }));
 }

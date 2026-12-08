@@ -176,7 +176,7 @@ pub struct Characteristics {
     pub exempt_sbas: crate::state::card::StateBasedActions,
     pub power: i32,
     pub toughness: i32,
-    pub(super) source_history_reads: HistoryReads,
+    pub(crate) source_history_reads: HistoryReads,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 

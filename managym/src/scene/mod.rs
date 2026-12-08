@@ -12,6 +12,7 @@ mod objects;
 pub(crate) mod packed;
 pub(crate) mod prepare;
 mod replacements;
+mod runtime_facts;
 pub(crate) mod slabs;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -507,6 +508,7 @@ impl Projection<'_> {
         };
         let opening = game.state.opening();
         let active = game.active_player();
+        let reads = game.history_reads();
         for seat in seats {
             let player = &game.state.players[seat.0];
             let node = self.node(
@@ -529,7 +531,10 @@ impl Projection<'_> {
                 program(player.mana_pool.mana())?,
             );
             self.targets.insert(Target::Player(seat), node);
+            runtime_facts::player_programs(game, seat, reads, &mut self.nodes[node].programs)?;
         }
+        let spent_types = runtime_facts::spent_graveyard_types(game);
+        let activation_limits = std::array::from_fn(|_| std::cell::OnceCell::new());
         let combat = game.state.combat.as_ref();
         let blocked: HashSet<_> = combat
             .into_iter()
@@ -615,6 +620,15 @@ impl Projection<'_> {
                 .filter(|_| !object.is_face_down())
                 .and_then(|id| default_content_pack().definition(id))
                 .map(|row| row.printed.as_ref());
+            runtime_facts::permanent_programs(
+                game,
+                id,
+                &view,
+                reads,
+                spent_types.get(&perm.id).map_or(&[], Vec::as_slice),
+                &activation_limits,
+                &mut self.nodes[node].programs,
+            )?;
             self.effective_characteristics(node, id, &view, shown_face)?;
             let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
             characteristics.extend(program(&(&view.types.types, view.keywords))?);
@@ -626,7 +640,8 @@ impl Projection<'_> {
             self.cards.insert(perm.object, node);
         }
         self.combat_relations();
-        self.standing_edges();
+        self.standing_edges(reads);
+        self.combat_history_edges(reads);
         self.zone_cards(seats)?;
         // Allocate all occurrences first: a target may itself be a stack node.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
@@ -857,23 +872,39 @@ impl Projection<'_> {
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
-    fn standing_edges(&mut self) {
+    fn standing_edges(&mut self, reads: crate::flow::history_reads::HistoryReads) {
+        use crate::flow::history_reads::HistoryReads;
         let game = self.game;
+        let turn = &game.state.turn;
         for seat in [self.viewer, game.next_player(self.viewer)] {
             for id in game.iter_battlefield_including_phased_out(seat) {
                 let permanent = game.state.permanents[id].as_ref().unwrap();
+                let source = self.cards[&permanent.object];
+                if permanent.control_differs_from_entry {
+                    let target = self.targets[&Target::Player(permanent.entry_controller())];
+                    self.edge(source, target, answer(AnswerLabel::EntryController));
+                }
+                if reads.reads(HistoryReads::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
+                    self.permanent_history_edges(
+                        source,
+                        turn.damage_pairs.recipients(permanent.object),
+                        AnswerLabel::Damaged,
+                    );
+                }
+                if reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
+                    self.permanent_history_edges(
+                        source,
+                        turn.crewed_vehicles(permanent.object),
+                        AnswerLabel::Crewed,
+                    );
+                }
                 if let Some(host) = permanent
                     .attached_to
                     .and_then(|host| self.attachment_node(host))
                 {
-                    self.edge(
-                        self.cards[&permanent.object],
-                        host,
-                        (EdgeKind::Attached, None),
-                    );
+                    self.edge(source, host, (EdgeKind::Attached, None));
                 }
                 if let Some(EntryChoice::Objects(chosen)) = permanent.chosen.as_deref() {
-                    let source = self.cards[&permanent.object];
                     let mut targets: Vec<_> = chosen
                         .iter()
                         .filter_map(|&object| {

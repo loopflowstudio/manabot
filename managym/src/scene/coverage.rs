@@ -15,7 +15,6 @@ enum Coverage {
     Definition,
     Derived(&'static str),
     Omitted(&'static str),
-    Gap(&'static str),
 }
 
 use Coverage::*;
@@ -28,14 +27,14 @@ macro_rules! coverage {
 }
 
 coverage!(TURN, TurnData {
-    creature_died_this_turn => Gap("creature death history this turn"),
+    creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),
     day_night => Program,
     turn_number => Column("turn"),
     phase => Column("phase"),
     step => Column("step"),
     active_player_id => Derived("Player.active"),
     agent_player_id => Derived("Player.is_viewer"),
-    last_turn_player_id => Gap("previous turn owner"),
+    last_turn_player_id => Term(TextTerm::WasActiveLastTurn),
 });
 
 coverage!(PLAYER, PlayerData {
@@ -44,7 +43,7 @@ coverage!(PLAYER, PlayerData {
     is_agent => Column("is_viewer"),
     is_active => Column("active"),
     life => Column("life"),
-    counters => Gap("player counters"),
+    counters => Program,
     zone_counts => Derived("zone nodes and Player hand_count and library_count"),
     graveyard_lessons => Derived("graveyard definitions"),
     combat_mana => Program,
@@ -53,10 +52,10 @@ coverage!(PLAYER, PlayerData {
     restricted_mana => Program,
     pooled_mana_classes => Program,
     hand_only_until => EffectNode,
-    spent_graveyard_types => Gap("spent graveyard play by type"),
-    combat_damage_sources => Gap("combat damage history"),
+    spent_graveyard_types => Term(TextTerm::SpentGraveyardType),
+    combat_damage_sources => Term(TextTerm::CombatDamageSource),
     no_maximum_hand_size => EffectNode,
-    enduring_story => Gap("enduring story designation"),
+    enduring_story => Term(TextTerm::EnduringStory),
     hexproof => Derived("effect nodes and player static rules in definitions"),
     known_hand => Node,
     known_library => Node,
@@ -65,13 +64,13 @@ coverage!(PLAYER, PlayerData {
     sideboard_counts => Omitted("only remaining sideboard cards can still be accessed"),
     remaining_sideboard_counts => Node,
     keeps_red_mana => EffectNode,
-    turn_history => Gap("per-player turn history"),
-    noncombat_damage_taken_last_turn => Gap("previous turn's noncombat damage"),
-    spells_cast => Gap("spell count this turn"),
-    spells_cast_last_turn => Gap("spell count last turn"),
-    extra_turns => Gap("scheduled extra turns"),
-    additional_combats => Gap("scheduled extra combat phases"),
-    additional_end_steps => Gap("scheduled extra end steps"),
+    turn_history => Program,
+    noncombat_damage_taken_last_turn => Derived("previous-turn NoncombatDamageTaken count"),
+    spells_cast => Derived("current SpellsCast count"),
+    spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
+    extra_turns => Term(TextTerm::ExtraTurn),
+    additional_combats => Term(TextTerm::AdditionalCombat),
+    additional_end_steps => Term(TextTerm::AdditionalEndSteps),
     effects => EffectNode,
 });
 
@@ -85,7 +84,7 @@ coverage!(PERMANENT, PermanentData {
     is_token => Column("is_token"),
     colors => Term(TextTerm::EffectiveColors),
     keyword_counter_timestamps => Omitted("layered characteristics already resolve timestamp order"),
-    transforms => Gap("transform count"),
+    transforms => Term(TextTerm::Transforms),
     id => Node,
     registry_key => Definition,
     controller_id => Column("viewer_controls"),
@@ -99,13 +98,13 @@ coverage!(PERMANENT, PermanentData {
     exile_if_dies_this_turn => EffectNode,
     attacking => Column("attacking"),
     blocked => Column("blocked"),
-    entry_controller_id => Gap("entry controller"),
-    first_strike_participant => Gap("first-strike participation"),
-    dealt_combat_damage => Gap("combat damage dealt this turn"),
+    entry_controller_id => Edge(EdgeKind::Answers),
+    first_strike_participant => Term(TextTerm::FirstStrikeParticipant),
+    dealt_combat_damage => Term(TextTerm::DealtCombatDamage),
     exhausted_abilities => Column("exhausted_abilities"),
     power_up_activations => Term(TextTerm::PowerUpActivations),
-    once_each_turn_used => Gap("once-each-turn activations and triggers"),
-    loyalty_activated_this_turn => Gap("loyalty ability use this turn"),
+    once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
+    loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
     granted_firebending => Term(TextTerm::GrantedFirebending),
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
@@ -120,15 +119,15 @@ coverage!(PERMANENT, PermanentData {
     hexproof_from => Program,
     protection_from => Program,
     face_down => Column("face_down"),
-    used_abilities => Gap("which abilities have reached their limit"),
-    combat_damage_to_players => Gap("players dealt combat damage this turn"),
-    damaged_permanents => Gap("permanents dealt damage this turn"),
-    crewed_vehicles => Gap("vehicles crewed this turn"),
+    used_abilities => Term(TextTerm::UsedAbility),
+    combat_damage_to_players => Edge(EdgeKind::Answers),
+    damaged_permanents => Edge(EdgeKind::Answers),
+    crewed_vehicles => Edge(EdgeKind::Answers),
     chosen_permanents => Edge(EdgeKind::Answers),
-    ability_resolutions => Gap("ability resolution counts"),
-    dealt_damage_this_turn => Gap("damage taken this turn after damage is removed"),
+    ability_resolutions => Term(TextTerm::AbilityResolved),
+    dealt_damage_this_turn => Term(TextTerm::DealtDamageThisTurn),
     entered_this_turn => Term(TextTerm::EnteredThisTurn),
-    attacked_this_turn => Gap("attack history beyond the current combat"),
+    attacked_this_turn => Term(TextTerm::AttackedThisTurn),
     kicked => Column("kicked"),
     effects => EffectNode,
     timestamp => Omitted("layered characteristics already resolve timestamp order"),
@@ -166,7 +165,6 @@ fn scene_coverage_columns_and_gap_count() {
     let columns: std::collections::HashMap<_, _> =
         super::nodes::columns(true).into_iter().collect();
     let words = super::vocabulary_words();
-    let mut gaps = Vec::new();
     let mut omissions = Vec::new();
     for (record, kind, fields) in [
         ("TurnData", NodeKind::Turn, TURN),
@@ -187,11 +185,9 @@ fn scene_coverage_columns_and_gap_count() {
                     assert!(!reason.is_empty(), "{record}.{field}");
                     omissions.push((record, field));
                 }
-                Gap(reason) => gaps.push(format!("{record}.{field}: {reason}")),
                 Program | EffectNode | Node | Definition => {}
             }
         }
     }
-    assert_eq!(gaps.len(), 26, "Scene gaps:\n{}", gaps.join("\n"));
     assert_eq!(omissions.len(), 4, "Scene omissions: {omissions:?}");
 }
