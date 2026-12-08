@@ -7031,6 +7031,45 @@ fn lady_octopus_counts_early_draws_and_casts_cheap_artifacts_free() {
     assert!(!offered(&mut s, lotus), "MV 5 exceeds two counters");
 }
 
+/// Lady Octopus casts the chosen card as the ability resolves, or declines;
+/// a declined card is not castable later.
+#[test]
+fn lady_octopus_casts_as_the_ability_resolves_or_declines() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::now,
+        play::{activate_named, cast, choose, resolve_top, settle},
+    };
+    use managym::agent::action::Action;
+    for decline in [false, true] {
+        let mut s =
+            five_color_setup(&["Lady Octopus, Inspired Inventor", "Divination", "Sol Ring"]);
+        let octopus = s.force_permanent_on_battlefield(0, "Lady Octopus, Inspired Inventor");
+        clear_summoning_sickness(&mut s, octopus);
+        let [ring, _, _] = pin_top(&mut s, &["Sol Ring", "Sol Ring", "Sol Ring"])
+            .try_into()
+            .unwrap();
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Divination");
+        resolve_top(&mut s);
+        settle(&mut s);
+        activate_named(&mut s, "Lady Octopus, Inspired Inventor", 0);
+        resolve_top(&mut s);
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            let object = now(&s, ring);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+            );
+        }
+        settle(&mut s);
+        let on_battlefield = !s.battlefield_permanents_named(0, "Sol Ring").is_empty();
+        assert_eq!(on_battlefield, !decline, "decline={decline}");
+    }
+}
+
 /// Hydro-Man grows only from blue spells while a creature, then at the end
 /// step untaps and is a noncreature land that taps for {U}.
 #[test]
