@@ -2562,7 +2562,7 @@ fn amazing_acrobatics() -> CardDefinition {
                             min: 1,
                             ..TargetRequirement::up_to(2, creatures())
                         },
-                        effects: vec![Effect::tap(ObjectSelector::Target(creatures()))],
+                        effects: vec![Effect::tap(ObjectSelector::Targets(creatures()))],
                     }],
                 ],
                 ..Default::default()

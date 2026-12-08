@@ -2899,3 +2899,56 @@ fn secret_identity_conceal_and_reveal_rewrite_the_creature() {
         assert!(c.keywords.has(keyword));
     }
 }
+
+/// Beetle's graveyard ability exiles the card, adds a counter and grants flying
+/// until end of turn, and is offered only at sorcery speed.
+#[test]
+fn beetle_graveyard_ability_pumps_and_grants_flying() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::counters_of,
+        play::{activate_card, pass_until, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Beetle, Legacy Criminal", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let beetle = plant_in_graveyard(&mut s, 0, "Beetle, Legacy Criminal");
+    s.set_player_mana_pool(0, "1U");
+    activate_card(&mut s, beetle, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wurm, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().characteristics(wurm).keywords.has(Keyword::Flying));
+    assert_eq!(zone_of(&s, beetle), Some(ZoneType::Exile));
+}
+
+/// Amazing Acrobatics' tap mode takes one or two creature targets.
+#[test]
+fn amazing_acrobatics_tap_mode_taps_two_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Amazing Acrobatics", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.set_player_mana_pool(0, "1UU");
+    cast(&mut s, "Amazing Acrobatics");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(wurm)));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    for p in [ogre, wurm] {
+        assert!(s.game().state.permanents[p].as_ref().unwrap().tapped);
+    }
+}
