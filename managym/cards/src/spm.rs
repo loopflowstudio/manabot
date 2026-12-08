@@ -1494,7 +1494,10 @@ fn norman_osborn() -> CardDefinition {
             subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
             power: Some(1),
             toughness: Some(1),
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::This,

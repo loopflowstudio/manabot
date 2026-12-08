@@ -207,6 +207,12 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
+    /// The affected player can't gain life.
+    CantGainLife,
+    /// The affected player can cast spells only from their hand.
+    CastOnlyFromHand,
+    /// The affected player can't cast spells or activate nonmana abilities.
+    CantCastOrActivateNonmana,
 }
 
 impl<N> Modification<N> {
@@ -307,6 +313,9 @@ impl<N> Modification<N> {
             Self::LifeTotalCantChange => Modification::LifeTotalCantChange,
             Self::CantActivatePowerUp => Modification::CantActivatePowerUp,
             Self::CantCast(spells) => Modification::CantCast(spells.clone()),
+            Self::CantGainLife => Modification::CantGainLife,
+            Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::Hexproof => Modification::Hexproof,
             Self::ProtectionFromEverything => Modification::ProtectionFromEverything,
             Self::ProtectionFromOpponents => Modification::ProtectionFromOpponents,

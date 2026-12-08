@@ -1271,7 +1271,11 @@ fn avatar_s_wrath() -> CardDefinition {
                         },
                     }],
                 },
-                Effect::OpponentsCastOnlyFromHand,
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    modification: Modification::CastOnlyFromHand,
+                    duration: EffectDuration::UntilYourNextTurn,
+                },
                 Effect::exile(ObjectSelector::This),
             ],
             targeting: vec![TargetRequirement {
@@ -5467,9 +5471,15 @@ fn june_bounty_hunter() -> CardDefinition {
             subtypes: vec!["Human".into(), "Mercenary".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CantBeBlockedIf(
-                Condition::this_turn_at_least(PlayerSelector::You, TurnCount::CardsDrawn, 2),
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::CardsDrawn,
+                    2,
+                ))),
+            })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
                     count: 1,
@@ -7861,7 +7871,10 @@ fn secret_tunnel() -> CardDefinition {
             name: "Secret Tunnel".into(),
             types: CardTypes::new([CardType::Land]),
             subtypes: vec!["Cave".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             mana_abilities: vec![ManaAbility {
                 mana: Mana::parse("1"),
             }],
@@ -9460,13 +9473,19 @@ fn tiger_dillo() -> CardDefinition {
             subtypes: vec!["Cat".into(), "Armadillo".into()],
             power: Some(4),
             toughness: Some(3),
-            statics: vec![StaticAbility::CantAttackOrBlockUnlessYouControlAnother(
-                CardPredicate {
-                    min_power: Some(4),
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-            )],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate {
+                        min_power: Some(4),
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })
+                    .count(),
+                    1,
+                )),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },

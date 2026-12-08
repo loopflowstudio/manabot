@@ -2070,18 +2070,18 @@ impl Game {
     }
 
     /// The players and battlefield permanents a selector names, fixed now
-    /// (CR 611.2c): `You` the resolving player, a `Target` selector the
-    /// chosen player when the clause targets one, else the objects
-    /// [`Game::select`] names that are on the battlefield.
+    /// (CR 611.2c), including player targets in the active clause.
     fn resolve_affected(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<Affected> {
-        if *what == ObjectSelector::You {
-            return vec![Affected::Player(frame.controller)];
-        }
-        if *what == ObjectSelector::TriggeringPlayer {
-            return frame
-                .triggering_player
+        let players = match what {
+            ObjectSelector::Players(who) => Some(who),
+            ObjectSelector::You => Some(&PlayerSelector::You),
+            ObjectSelector::TriggeringPlayer => Some(&PlayerSelector::TriggeringPlayer),
+            _ => None,
+        };
+        if let Some(who) = players {
+            return self
+                .selected_players(who, frame)
                 .map(Affected::Player)
-                .into_iter()
                 .collect();
         }
         // "When you next cast a creature spell ... it gains haste": the
@@ -3352,10 +3352,6 @@ impl Game {
                     };
                     self.state.cast_permissions.grant(grant);
                 }
-                None
-            }
-            Effect::OpponentsCastOnlyFromHand => {
-                self.restrict_opponent_to_hand(frame.controller);
                 None
             }
             Effect::ExileLinked {
@@ -5224,9 +5220,10 @@ impl Game {
                     .filter_map(|card| self.state.live(self.state.object_of(card)))
                     .collect()
             }
-            ObjectSelector::You | ObjectSelector::NextSpellYouCast | ObjectSelector::Affected => {
-                Vec::new()
-            }
+            ObjectSelector::You
+            | ObjectSelector::Players(_)
+            | ObjectSelector::NextSpellYouCast
+            | ObjectSelector::Affected => Vec::new(),
             ObjectSelector::Chosen { .. } => {
                 debug_assert!(frame.chosen.is_some(), "a Chosen selector is chosen first");
                 frame

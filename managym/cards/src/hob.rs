@@ -645,7 +645,7 @@ fn bilbo_luckwearer() -> CardDefinition {
         (1, 1),
         PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(StaticScope::This, Restriction::CantBeBlocked)],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
                     subject: TriggerSubject::This,

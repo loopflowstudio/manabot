@@ -212,7 +212,11 @@ fn drannith_magistrate() -> CardDefinition {
             subtypes: vec!["Human".into(), "Wizard".into()],
             power: Some(1),
             toughness: Some(3),
-            statics: vec![StaticAbility::OpponentsCastOnlyFromHand],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::Opponent,
+                modification: Box::new(Modification::CastOnlyFromHand),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

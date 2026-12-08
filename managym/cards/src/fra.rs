@@ -22,9 +22,9 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, CombatRule, DamageRecipient, DamageSource,
         DamageTransform, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
-        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
-        Restriction, SacrificeCost, StateBasedAction, StaticAbility, StaticContinuous,
-        StaticKeywordGrant, StaticRestriction, StaticScope,
+        LoyaltyCost, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -3852,6 +3852,13 @@ fn geist_of_saint_thalia() -> CardDefinition {
 }
 
 fn proft_sinister_mastermind() -> CardDefinition {
+    let other_graveyard_cards = ObjectSelector::Each {
+        clause: ObjectClause::graveyard_card_by(Actor::You, CardPredicate::default()),
+        controller: None,
+        except: Some(Except::This),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
     CardDefinition {
         key: "fra.proft_sinister_mastermind",
         scryfall_id: "d36b0e06-cb82-4c48-bf35-e76f109116f6",
@@ -3864,24 +3871,10 @@ fn proft_sinister_mastermind() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Menace]),
-            statics: vec![StaticAbility::Prohibit {
-                who: Actor::You,
-                what: ProhibitedAction::CastSource,
-                condition: Condition::not(Condition::at_least(
-                    ObjectSelector::Each {
-                        clause: ObjectClause::graveyard_card_by(
-                            Actor::You,
-                            CardPredicate::default(),
-                        ),
-                        controller: None,
-                        except: Some(Except::This),
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                    }
-                    .count(),
-                    7,
-                )),
-            }],
+            statics: vec![StaticAbility::CastOnlyIf(Condition::at_least(
+                other_graveyard_cards.count(),
+                7,
+            ))],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
@@ -3938,10 +3931,10 @@ fn yuriko_blade_of_the_mighty() -> CardDefinition {
             subtypes: vec!["Human".into(), "Samurai".into()],
             power: Some(2),
             toughness: Some(3),
-            statics: vec![StaticAbility::Prohibit {
+            statics: vec![StaticAbility::PlayerHas {
                 who: Actor::AnyPlayer,
-                what: ProhibitedAction::CastOrActivateNonmana,
-                condition: Condition::DuringCombat,
+                modification: Box::new(Modification::CantCastOrActivateNonmana),
+                condition: Some(Condition::DuringCombat),
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Attacks {
