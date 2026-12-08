@@ -189,6 +189,15 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
                 "2.50",
             ),
             (
+                "random-clean-search-forge-recovery",
+                "random-pools",
+                30,
+                False,
+                ("search",),
+                2.5,
+                "2.50",
+            ),
+            (
                 "random-clean-control",
                 "random-pools",
                 30,
