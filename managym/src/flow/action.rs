@@ -1386,7 +1386,7 @@ impl Game {
                 return Some(cost.mana_value);
             }
         }
-        (self.web_slinging_offered(player, object, cast, permission)
+        (self.web_slinging_offered(object, cast, permission)
             && self.can_pay_cast(
                 player,
                 object,

@@ -2297,6 +2297,393 @@ fn web_slinging_keeps_other_mana_sources_offered_while_awaiting_the_return() {
 }
 
 #[test]
+fn web_slinging_reserves_mana_for_the_creatures_tap_fee() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::can_cast,
+        play::pay_rest,
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::ActivatedAbilityDefinition,
+        mana::ManaCost,
+        payment::How,
+        player::ManaPayment,
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[spider, "Gray Ogre", "Suburban Sanctuary"]);
+        s.game_mut().mana_payment[0] = mode;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        s.game_mut().state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{G}"),
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![Effect::add_mana(Mana::parse("W"))],
+            ..Default::default()
+        }];
+        let spell = force_new_card_in_hand(&mut s, 0, spider);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_cast(&s, spell),
+            "white mana cannot pay the Ogre's green fee"
+        );
+
+        let sanctuary = s.force_permanent_on_battlefield(0, "Suburban Sanctuary");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, spell), "Sanctuary can fund the tap");
+        let before = s.snapshot();
+        let (_, cast) = command(
+            &mut s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+        );
+        let after = s.snapshot();
+        s.restore(&before);
+        s.game_mut().execute_semantic_command(&cast).unwrap();
+        assert_eq!(s.snapshot().state_digest(), after.state_digest());
+        command(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == sanctuary),
+        );
+        let outputs: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        if mode == ManaPayment::Manual {
+            assert_eq!(outputs, vec![0], "only green funds the tap");
+            command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        }
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+        command(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ogre),
+        );
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 1);
+        assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn web_slinging_reserves_life_for_the_creatures_tap_fee() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::can_cast,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::{ActivatedAbilityDefinition, AdditionalCost},
+        mana::ManaCost,
+        payment::How,
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    let krrik = "K'rrik, Son of Yawgmoth";
+    let mut s = five_color_unfunded_setup(&[spider, krrik, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, krrik);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let state = &mut s.game_mut().state;
+    state.players[0].life = 3;
+    state[ogre_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Life(2)],
+        effects: vec![Effect::add_mana(Mana::parse("C"))],
+        ..Default::default()
+    }];
+    let spell = force_new_card_in_hand(&mut s, 0, spider);
+    s.game_mut().state[spell].additional_costs =
+        vec![AdditionalCost::WebSlinging(ManaCost::parse("{B}"))];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, spell),
+        "the spell and mana ability compete for life"
+    );
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::ChooseMode { .. })));
+    command(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ogre),
+    );
+    pay_rest(&mut s);
+    assert_eq!(s.life(0), 1);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
+
+#[test]
+fn web_slinging_reserves_the_return_against_mana_sacrifices() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::can_cast,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::{ActivatedAbilityDefinition, SacrificeCost},
+        predicate::CardPredicate,
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    let mut s =
+        five_color_unfunded_setup(&[spider, "Soul-Guide Lantern", "Gray Ogre", "Savannah Lions"]);
+    let altar = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
+    let altar_object = s.game().state.permanents[altar].as_ref().unwrap().object;
+    s.game_mut().state[altar_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+        })],
+        effects: vec![Effect::add_mana(Mana::parse("W"))],
+        ..Default::default()
+    }];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let spell = force_new_card_in_hand(&mut s, 0, spider);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, spell), "the Ogre cannot pay both costs");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions_object = s.game().state.permanents[lions].as_ref().unwrap().object;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    command(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == altar),
+    );
+    assert_eq!(
+        s.action_space().actions,
+        vec![Action::SelectCard {
+            player: PlayerId(0),
+            object: lions_object
+        }]
+    );
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, lions_object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn web_slinging_reserves_the_return_against_spell_sacrifices() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::can_cast,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::{
+        ability::PaymentCost,
+        card::{AdditionalCost, CardType, SacrificeCost},
+        predicate::CardPredicate,
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    for cost in [
+        AdditionalCost::Bargain,
+        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::card_type(CardType::Artifact),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+        })),
+    ] {
+        let optional = cost == AdditionalCost::Bargain;
+        let mut s = five_color_unfunded_setup(&[spider, "Soul-Guide Lantern", "Scarecrow Guide"]);
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        grant_white_web_slinging(&mut s, plains);
+        let guide = s.force_permanent_on_battlefield(0, "Scarecrow Guide");
+        s.game_mut().state.permanents[guide]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let guide_object = s.game().state.permanents[guide].as_ref().unwrap().object;
+        let spell = force_new_card_in_hand(&mut s, 0, spider);
+        s.game_mut().state[spell].additional_costs = vec![cost];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, spell), optional);
+        if optional {
+            let mut without_food = s.clone();
+            cast_card(&mut without_food, spell);
+            assert!(!without_food
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. })));
+            pay_rest(&mut without_food);
+            assert!(!top_spell(&without_food).kicked);
+        }
+        let lantern = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
+        let lantern_object = s.game().state.permanents[lantern].as_ref().unwrap().object;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        if optional {
+            accept_web_slinging_if_asked(&mut s);
+            command(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        }
+        assert_eq!(
+            s.action_space().actions,
+            vec![Action::SelectCard {
+                player: PlayerId(0),
+                object: lantern_object
+            }]
+        );
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, lantern_object), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, guide_object), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn web_slinging_taps_a_non_mana_creature_by_convoke_or_waterbend() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::can_cast,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::{
+        ability::PaymentCost, card::AdditionalCost, mana::ManaCost, player::ManaPayment,
+    };
+    let spider = "Spider-Man, Web-Slinger";
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        for (help, mana) in [
+            (AdditionalCost::Convoke, "{1}{W}"),
+            (
+                AdditionalCost::Pay(PaymentCost::Waterbend { generic: 1, x: 0 }),
+                "{W}",
+            ),
+        ] {
+            let mut s = five_color_unfunded_setup(&[
+                spider,
+                "Gray Ogre",
+                "Suburban Sanctuary",
+                "Soul-Guide Lantern",
+            ]);
+            s.game_mut().mana_payment[0] = mode;
+            let sanctuary = s.force_permanent_on_battlefield(0, "Suburban Sanctuary");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+            let lantern = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
+            let spell = force_new_card_in_hand(&mut s, 0, spider);
+            s.game_mut().state[spell].additional_costs =
+                vec![AdditionalCost::WebSlinging(ManaCost::parse(mana)), help];
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can_cast(&s, spell));
+            cast_card(&mut s, spell);
+            command(
+                &mut s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == sanctuary),
+            );
+            if mode == ManaPayment::Manual {
+                assert_eq!(
+                    s.action_space().actions,
+                    vec![Action::ChooseMode {
+                        player: PlayerId(0),
+                        mode: 1
+                    }]
+                );
+                command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+            }
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("W"));
+            assert!(!s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == lantern)
+            }));
+            command(
+                &mut s,
+                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
+            );
+            pay_rest(&mut s);
+            assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+        }
+    }
+}
+
+#[test]
+fn web_slinging_filters_teamwork_taps_against_convoke() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::{card::AdditionalCost, player::ManaPayment};
+    let spider = "Spider-Man, Web-Slinger";
+    for mode in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[spider, "Gray Ogre", "Savannah Lions"]);
+        s.game_mut().mana_payment[0] = mode;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        grant_white_web_slinging(&mut s, ogre);
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let spell = force_new_card_in_hand(&mut s, 0, spider);
+        s.game_mut().state[spell].additional_costs =
+            vec![AdditionalCost::Convoke, AdditionalCost::Teamwork(2)];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        accept_web_slinging_if_asked(&mut s);
+        command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert_eq!(
+            s.action_space().actions,
+            vec![Action::SelectCard {
+                player: PlayerId(0),
+                object: ogre_object
+            }]
+        );
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+        );
+        command(
+            &mut s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == lions),
+        );
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre_object),
+        );
+        pay_rest(&mut s);
+        assert!(top_spell(&s).kicked);
+        assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+    }
+}
+
+fn accept_web_slinging_if_asked(s: &mut Scenario) {
+    if s.game()
+        .decision_context(PlayerId(0))
+        .is_some_and(|context| {
+            context
+                .instruction
+                .starts_with("Choose whether to web-sling")
+        })
+    {
+        command(s, |action| matches!(action, Action::PayCost { .. }));
+    }
+}
+
+fn grant_white_web_slinging(s: &mut Scenario, granter: PermanentId) {
+    use managym::state::{
+        card::{AdditionalCost, StaticAbility},
+        mana::ManaCost,
+        predicate::CardPredicate,
+    };
+    let object = s.game().state.permanents[granter].as_ref().unwrap().object;
+    s.game_mut().state[object]
+        .statics
+        .push(StaticAbility::SpellsHave {
+            predicate: CardPredicate::default(),
+            cost: AdditionalCost::WebSlinging(ManaCost::parse("{W}")),
+        });
+}
+
+#[test]
 fn web_slinging_keeps_the_creature_tap_after_paying_life_for_mana() {
     use crate::support::{
         game::{clear_summoning_sickness, force_new_card_in_hand},

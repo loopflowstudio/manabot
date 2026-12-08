@@ -27,8 +27,9 @@ use crate::{
         knowledge::Announcement,
         modes::ModeSelection,
         payment::{
-            bargain_cost, forage_food_cost, CostComponent, CostPermissionContext, GraveyardExile,
-            Help, Operation, Payment, FORAGE_CARDS,
+            bargain_cost, forage_food_cost, web_slinging_return, CostComponent,
+            CostPermissionContext, GraveyardExile, Help, Operation, Payment, TappedReturn,
+            FORAGE_CARDS,
         },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         statics::{Asker, CastProhibition, PlayerPlayRules},
@@ -888,16 +889,20 @@ impl Game {
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
         let kicker = spell.kicker_payment().filter(|_| cast.kicked);
-        let mut costs = spell
+        let costs = spell
             .payment_costs()
             .chain(kicker)
             .chain(extra)
-            .chain(life.as_ref())
+            .chain(life.as_ref());
+        let mut components = (cast.web_slinging == Some(true))
+            .then(web_slinging_return)
+            .into_iter()
+            .chain(costs.flat_map(CostComponent::resolving))
             .peekable();
-        if costs.peek().is_none() {
+        if components.peek().is_none() {
             return Vec::new();
         }
-        CostComponent::alternatives(costs.flat_map(CostComponent::resolving).collect())
+        CostComponent::alternatives(components.collect())
     }
 
     pub(crate) fn spell_extra_costs(
@@ -1489,6 +1494,7 @@ impl Game {
     ) -> bool {
         let help = self.spell_help(player, object, cast, cost);
         let pool = self.pooled_mana(player);
+        let tapped_return = TappedReturn::owed(extra, Some(object));
         let graveyard = extra.iter().find_map(|component| match component {
             CostComponent::ExileFromGraveyard {
                 predicate,
@@ -1518,6 +1524,7 @@ impl Game {
                 graveyard
                     .clone()
                     .filter(|cost| !game.graveyard_holds(player, cost)),
+                tapped_return.clone(),
             )
         };
         let discards = extra
@@ -1942,19 +1949,16 @@ impl Game {
         })
     }
 
-    /// Whether `player` may choose to web-sling `object` now: it has a
-    /// web-slinging cost, no free or alternative-cost permission supplies
-    /// the price, and a creature can be returned.
+    /// Whether the spell has a web-slinging cost it may use as its alternative.
+    /// Payment feasibility checks the creature return together with the mana.
     pub(super) fn web_slinging_offered(
         &self,
-        player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
         permits_alternative_cost(cast, permission, cast.spell(&self.state[object]))
             && self.web_slinging_cost(object, cast).is_some()
-            && self.has_tapped_creature(player)
     }
 
     /// Decide web-slinging when only one answer is possible, else leave the
@@ -1973,7 +1977,7 @@ impl Game {
             ..cast
         };
         let permission = self.cast_play_permission(object, cast);
-        if !self.web_slinging_offered(player, object, cast, permission.as_ref()) {
+        if !self.web_slinging_offered(object, cast, permission.as_ref()) {
             return Some(with(false));
         }
         let possible = |cast| {
@@ -2038,7 +2042,7 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        self.web_slinging_offered(player, object, cast, permission)
+        self.web_slinging_offered(object, cast, permission)
             || self.other_alternative_available(player, object, cast, permission)
     }
 
