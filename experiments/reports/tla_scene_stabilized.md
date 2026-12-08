@@ -164,6 +164,14 @@ launching tournaments. The extension supplies the recorded card catalog digest.
 Recover that checkout with `etude source <eval-run-address> <directory>` for
 follow-up tournaments that need the same scoring environment.
 
+For the completed probe's scoring environment, recover
+`tla_scene_stabilized/evals-d8901ef8c9fa`. The recovered declaration selects
+seed 40902 for both cohorts. Apply the experiment-file diff from `cdead2857f`
+to select seed 40903 for the replacement screen. Keep the recovered Managym
+build and verify that the scorer and card catalog digests still match the
+probe. Commit the declaration in the recovered checkout and run the evaluation
+commands from there with `--revision HEAD`.
+
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
   --stage parity --job cuda-collection-parity --rent rp-pro6000-s8 --quote
@@ -195,8 +203,11 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
    `--screen-backbone rmsnorm_swiglu`, `--separate-critic-clip`, or
    `--wide-learning-rate-max 0.0000667` if the probe supports that change.
    The v11 control takes the standing recipe in every case.
-4. After the screen stops, use `--stage evaluate --rent rp-l40s-s6` to quote
-   and launch scoring. TLA compares all arms at the shared saved update and
+4. After the screen stops, quote scoring from the recovered checkout with
+   `uv run --no-sync python -m etude launch experiments/tla_scene_stabilized.py
+   --revision HEAD --stage evaluate --rent rp-l40s-s6 --quote`. Check that
+   both panels have checkpoints for all six arms before launching. TLA
+   compares all arms at the shared saved update and
    at comparable active time against native-v4, plus each Scene arm directly
    against the new v11 control.
    After reviewing the TLA results, set `MANABOT_SCENE_FINALISTS` to three
