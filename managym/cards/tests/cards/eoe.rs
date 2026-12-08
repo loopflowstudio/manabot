@@ -924,6 +924,77 @@ fn timeline_culler_warps_from_graveyard_for_mana_and_life() {
     assert!(!spell.spent.was_cast_with(PlayKeyword::Warp));
 }
 
+// XMage's TannukSteadfastSecondTest uses Clive for the transforming cases
+// and Toralf for the modal case. Gwen supplies the modal front in our catalog.
+#[test]
+fn tannuk_granted_warp_tracks_double_faced_casts_and_exact_returns() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, permanent_of, top_spell},
+        play::{cast_card, command, pay_rest},
+    };
+    use managym::{flow::cast_permission::PlayRoute, state::permission::PlayKeyword};
+
+    for (front, transform, normal_mana) in [
+        ("Clive, Ifrit's Dominant", false, "4RR"),
+        ("Clive, Ifrit's Dominant", true, "4RR"),
+        ("Afflicted Deserter", false, "3R"),
+        ("Gwen Stacy", false, "1R"),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Tannuk, Steadfast Second", front]);
+        s.force_permanent_on_battlefield(0, "Tannuk, Steadfast Second");
+        let hand = force_new_card_in_hand(&mut s, 0, front);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        command(&mut s, |action| {
+            matches!(action, Action::CastSpell {
+                object, profile, route: Some(PlayRoute::Static { .. }), ..
+            } if *object == hand && profile.is_front())
+        });
+        let spell = top_spell(&s);
+        assert!(spell.profile.is_front());
+        assert!(spell.spent.was_cast_with(PlayKeyword::Warp));
+        let stacked = spell.object;
+        settle(&mut s);
+        let entered = s.game().state.zones.successor(stacked).unwrap();
+        assert_eq!(s.game().state[entered].name, front);
+
+        if transform {
+            s.set_player_mana_pool(0, "4RR");
+            let permanent = permanent_of(&s, entered).unwrap();
+            activate(&mut s, permanent, 0);
+            pay_rest(&mut s);
+            settle(&mut s);
+            let returned = now(&s, entered);
+            assert_ne!(returned, entered);
+            assert_eq!(s.game().state[returned].name, "Ifrit, Warden of Inferno");
+            s.advance_to_step(StepKind::End);
+            settle(&mut s);
+            assert_eq!(
+                s.game().state.zones.zone_of(returned),
+                Some(ZoneType::Battlefield)
+            );
+        } else {
+            s.advance_to_step(StepKind::End);
+            settle(&mut s);
+            let exiled = s.game().state.zones.successor(entered).unwrap();
+            assert_eq!(s.game().state.zones.zone_of(exiled), Some(ZoneType::Exile));
+            s.advance_to_active_step(0, StepKind::Main);
+            s.set_player_mana_pool(0, normal_mana);
+            cast_card(&mut s, exiled);
+            let spell = top_spell(&s);
+            assert!(spell.profile.is_front());
+            assert!(!spell.spent.was_cast_with(PlayKeyword::Warp));
+            let recast = spell.object;
+            settle(&mut s);
+            let returned = s.game().state.zones.successor(recast).unwrap();
+            assert!(permanent_of(&s, returned).is_some());
+            assert_eq!(s.game().state[returned].name, front);
+        }
+    }
+}
+
 #[test]
 fn tannuk_steadfast_second_grants_one_offer_without_replacing_printed_warp() {
     use crate::support::{

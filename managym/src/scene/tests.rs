@@ -435,9 +435,12 @@ fn scene_offers_warp_exile_recast_only_on_a_later_turn() {
         .add(&Mana::parse("9"), None);
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
-    let offer = offers(&scene)
-        .find(|offer| cast(&game.action_space().unwrap().actions[offer.offered.unwrap()]))
-        .expect("later Scene offer for the exiled Colossus");
+    let matching: Vec<_> = offers(&scene)
+        .filter(|offer| cast(&game.action_space().unwrap().actions[offer.offered.unwrap()]))
+        .collect();
+    let [offer] = matching[..] else {
+        panic!("expected exactly one later Scene offer for the exiled Colossus");
+    };
     let warp = program(&PlayKeyword::Warp).unwrap();
     assert!(!offer.literal.windows(warp.len()).any(|part| part == warp));
     let price = literal(
