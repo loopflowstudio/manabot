@@ -2030,7 +2030,11 @@ fn robot_1_1_flying() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             ..creature(
-                face([CardType::Artifact, CardType::Creature], &["Robot"], "Flying"),
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Robot"],
+                    "Flying",
+                ),
                 1,
                 1,
                 [],

@@ -869,10 +869,7 @@ fn peer_review() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Sorcery]),
         text_box: "Create a 2/2 colorless Wizard Soldier creature token named Cadet. Surveil 1."
             .into(),
-        spell_effects: vec![
-            Effect::create_tokens("token.cadet", 1),
-            Effect::surveil(1),
-        ],
+        spell_effects: vec![Effect::create_tokens("token.cadet", 1), Effect::surveil(1)],
         ..Default::default()
     }
 }

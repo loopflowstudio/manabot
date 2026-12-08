@@ -3,16 +3,16 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, AttackSize, Modes, TriggerProgram, Actor, Aggregate, CompareOp, CopyTargets, Condition, DamageKind,
-        DamageRecipientFilter, TargetsTogether, Effect, EffectValue, EntryCounters,
-        LibraryEnd, BoundController, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
-        StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Ability, AbilityTarget, Actor, Aggregate, AttackSize, BoundController, CompareOp,
+        Condition, CopyTargets, DamageKind, DamageRecipientFilter, Effect, EffectValue,
+        EntryCounters, LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, StackAbilityKind, TargetRequirement, TargetSpec,
+        TargetsTogether, TriggerCondition, TriggerProgram, TriggerSubject, TurnStep,
     },
     card::{
-        DamageRecipient, DamageSource, DamageTransform,
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, CardDefinition,
-        CardType, CardTypes, EntryCopyScope, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
+        EntryCopyScope, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
@@ -1919,12 +1919,14 @@ fn anti_venom_horrifying_healer() -> CardDefinition {
 }
 
 fn with_great_power() -> CardDefinition {
-    let attached = ObjectSelector::AttachedTo(Box::new(ObjectSelector::Attached)).matching(
-        CardPredicate {
-            any_of: vec![CardPredicate::subtype("Aura"), CardPredicate::subtype("Equipment")],
+    let attached =
+        ObjectSelector::AttachedTo(Box::new(ObjectSelector::Attached)).matching(CardPredicate {
+            any_of: vec![
+                CardPredicate::subtype("Aura"),
+                CardPredicate::subtype("Equipment"),
+            ],
             ..Default::default()
-        },
-    );
+        });
     CardDefinition {
         key: "spm.with_great_power",
         scryfall_id: "f717c096-e161-426e-a8d7-c93b117e16b9",
@@ -1971,12 +1973,10 @@ fn behold_the_sinister_six() -> CardDefinition {
                     together: Some(TargetsTogether::DistinctNames),
                     ..TargetRequirement::one(target.clone())
                 },
-                effects: vec![Effect::ForEachTarget {
-                    effects: vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(target),
-                        false,
-                    )],
-                }],
+                effects: vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Targets(target),
+                    false,
+                )],
             }],
             text_box: "Return up to six target creature cards with different names from your graveyard to the battlefield.".into(),
             ..Default::default()
@@ -2584,7 +2584,9 @@ fn amazing_acrobatics() -> CardDefinition {
                 ],
                 ..Default::default()
             })],
-            text_box: "Choose one or both —\n• Counter target spell.\n• Tap one or two target creatures.".into(),
+            text_box:
+                "Choose one or both —\n• Counter target spell.\n• Tap one or two target creatures."
+                    .into(),
             ..Default::default()
         },
         ..Default::default()
@@ -2841,7 +2843,6 @@ fn friendly_neighborhood() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(land.clone())],
             spell_effects: vec![Effect::enchant(land)],
             abilities: vec![Ability::enters(vec![Effect::create_tokens(
                 "token.human_citizen_1_1_gw",
@@ -2895,15 +2896,13 @@ fn hide_on_the_ceiling() -> CardDefinition {
                 max_x: true,
                 ..TargetRequirement::one(spec())
             }],
-            spell_effects: vec![Effect::ForEachTarget {
-                effects: vec![
-                    Effect::exile(ObjectSelector::Target(spec())),
-                    Effect::at_next_end_step(
-                        ObjectSelector::Moved,
-                        vec![Effect::return_to_owner(ObjectSelector::Remembered, false, None)],
-                    ),
-                ],
-            }],
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::Targets(spec())),
+                Effect::at_next_end_step(
+                    ObjectSelector::Moved,
+                    vec![Effect::return_to_owner(ObjectSelector::Remembered, false, None)],
+                ),
+            ],
             text_box: "Exile X target artifacts and/or creatures. Return the exiled cards to the battlefield under their owners' control at the beginning of the next end step.".into(),
             ..Default::default()
         },
@@ -2928,7 +2927,11 @@ fn named_creature(
             name: name.into(),
             mana_cost: Some(ManaCost::parse(cost)),
             types: CardTypes::new([CardType::Creature]),
-            supertypes: if legendary { vec!["Legendary".into()] } else { vec![] },
+            supertypes: if legendary {
+                vec!["Legendary".into()]
+            } else {
+                vec![]
+            },
             subtypes: subtypes.iter().map(|s| s.to_string()).collect(),
             power: Some(pt.0),
             toughness: Some(pt.1),
@@ -3339,7 +3342,10 @@ fn heroes_hangout() -> CardDefinition {
                     ),
                 ],
                 vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(2, creatures()),
+                    requirement: TargetRequirement {
+                        min: 1,
+                        ..TargetRequirement::up_to(2, creatures())
+                    },
                     effects: vec![
                         Effect::until_end_of_turn(
                             ObjectSelector::Targets(creatures()),

@@ -2232,10 +2232,7 @@ fn textbook_tabulator() -> CardDefinition {
             power: Some(0),
             toughness: Some(3),
             text_box: text.into(),
-            abilities: vec![
-                increment(),
-                Ability::enters(vec![Effect::surveil(2)]),
-            ],
+            abilities: vec![increment(), Ability::enters(vec![Effect::surveil(2)])],
             ..Default::default()
         },
         ..Default::default()

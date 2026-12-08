@@ -2935,10 +2935,7 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
             )))),
         },
     };
-    let mut child = EffectFrame::new(
-        player,
-        vec![Effect::sacrifice_this(), Effect::surveil(2)],
-    );
+    let mut child = EffectFrame::new(player, vec![Effect::sacrifice_this(), Effect::surveil(2)]);
     child.bind_source(Some(object), Some(source_ref));
     // A rules-level child choice isolates completion ownership. Entry
     // replacement suspension is a separate event-batch integration witness.

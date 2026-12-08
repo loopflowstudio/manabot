@@ -876,7 +876,7 @@ pub(crate) struct PendingEvent {
     /// Damage prevented by `DamageTransform::PreventAndAddCounters`: the
     /// counters it puts on the damaged permanent as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) counter_gain: Option<(CounterKind, i32)>,
+    pub(crate) counter_gain: Option<(CounterKind, i32, Option<PlayerId>)>,
     /// The permanent healed by this replacement, even if a later replacement
     /// redirects the damage to a different recipient.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1895,15 +1895,21 @@ impl Game {
                 }
             }
             if let (
-                Some((kind, amount)),
+                Some((kind, amount, by)),
                 ProposedEvent::Damage {
                     target: ProposedDamageTarget::Object(object),
                     ..
                 },
             ) = (pending.counter_gain, event)
             {
-                if let Ok(permanent_id) = self.lookup_current_permanent(*object) {
-                    self.change_counters(permanent_id, kind, amount);
+                if self.lookup_current_permanent(*object).is_ok() {
+                    followups.push(ProposedEvent::CounterChange {
+                        provenance: CounterProvenance::new(EventCause::Effect),
+                        target: *object,
+                        kind,
+                        delta: amount,
+                        by,
+                    });
                 }
             }
             if pending.prevented {
@@ -3838,7 +3844,10 @@ impl Game {
                 }
                 DamageTransform::PreventAndAddCounters { kind } => {
                     if *amount > 0 {
-                        pending.counter_gain = Some((*kind, std::mem::take(amount)));
+                        let by = candidate
+                            .effect_controller
+                            .or_else(|| self.source_controller(candidate.identity.source));
+                        pending.counter_gain = Some((*kind, std::mem::take(amount), by));
                     }
                 }
                 DamageTransform::PreventAll => *amount = 0,
@@ -4147,12 +4156,12 @@ impl Game {
 
     /// The live permanent an Aura or Equipment is attached to (CR 303.4).
     fn attached_host(&self, attachment: ObjectId) -> Option<ObjectId> {
-        let host = self
-            .state
-            .permanent_of(attachment)
-            .and_then(|id| self.state.permanents[id].as_ref())?
+        let attached = self.state.permanent_of(attachment)?;
+        let host = self.state.permanents[attached]
+            .as_ref()?
             .attached_object()?;
-        self.state.permanent_of(host).map(|_| host)
+        let host_id = self.state.permanent_of(host)?;
+        (!self.is_phased_out(attached) && !self.is_phased_out(host_id)).then_some(host)
     }
 
     /// Remove up to `amount` `kind` counters from a current permanent and
