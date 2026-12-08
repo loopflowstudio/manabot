@@ -3094,6 +3094,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                         source: TriggerSubject::any(CardPredicate::default()),
                         to: DamageRecipientFilter::Player(Actor::Opponent),
                         per: managym_state::ability::Per::Object,
+                        min_amount: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::put_counters(
@@ -4441,7 +4442,7 @@ fn hexhaven_invigorator() -> CardDefinition {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Any,
                     source: TriggerSubject::any(CardPredicate::default()),
-                    to: DamageRecipientFilter::This, per: managym_state::ability::Per::Object, },
+                    to: DamageRecipientFilter::This, per: managym_state::ability::Per::Object,     min_amount: None, },
                 intervening_if: None,
                 program: vec![Effect::Modal(Modes {
                     modes: vec![vec![Effect::search_library(
@@ -6706,6 +6707,7 @@ fn master_of_barbs() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::default()),
                     to: DamageRecipientFilter::Player(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(

@@ -773,6 +773,9 @@ pub enum TriggerCondition {
         to: DamageRecipientFilter,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// "deals 4 or more damage": the event's amount must reach this.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min_amount: Option<u32>,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -1618,6 +1621,9 @@ pub enum AttackSize {
     AloneAtDefender,
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
+    /// At least this many declared attackers match the trigger's subject
+    /// ("whenever you attack with two or more Spiders").
+    MatchingAtLeast(u8),
     /// Another declared attacker has greater power than the matching one
     /// as attackers are declared (training, CR 702.149a).
     WithGreaterPower,

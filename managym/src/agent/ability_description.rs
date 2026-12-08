@@ -393,6 +393,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
+                AttackSize::MatchingAtLeast(n) => {
+                    format!("{prefix} {attack} with at least {n} matching attackers")
+                }
                 AttackSize::WithGreaterPower => {
                     format!("{prefix} {attack} with another creature with greater power")
                 }
@@ -674,7 +677,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 ),
             }
         }
-        TriggerCondition::DealsDamage { kind, source, to, per } => {
+        TriggerCondition::DealsDamage { kind, source, to, per, min_amount } => {
             let kind = match kind {
                 DamageKind::Any => "",
                 DamageKind::Combat => "combat ",
@@ -688,6 +691,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 DamageRecipientFilter::Permanent(recipient) => {
                     subject_description(recipient, attached)
                 }
+            };
+            let kind = match min_amount {
+                Some(n) => format!("{n} or more {kind}"),
+                None => kind.to_string(),
             };
             match per {
                 Per::Object => format!(

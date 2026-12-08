@@ -4869,6 +4869,7 @@ mod tests {
                             },
                             to: DamageRecipientFilter::Player(Actor::Opponent),
                             per: Per::Object,
+                            min_amount: None,
                         },
                         intervening_if: None,
                         program: vec![Effect::gain_life(1)].into(),

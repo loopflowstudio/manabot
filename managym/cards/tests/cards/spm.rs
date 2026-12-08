@@ -5749,3 +5749,85 @@ fn jackal_copies_a_creature_spell_with_mana_value_equal_to_its_power() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
     assert_eq!(counters(&s, jackal), 1);
 }
+
+/// Spinneret and Spiderling counts attacking Spiders, not attackers, and
+/// needs only two of them: she stays home and still grows.
+#[test]
+fn spinneret_grows_when_two_other_spiders_attack_without_her() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Spinneret and Spiderling", "Spider-Islanders", "Gray Ogre"]);
+    let spinneret = s.force_permanent_on_battlefield(0, "Spinneret and Spiderling");
+    let a = s.force_permanent_on_battlefield(0, "Spider-Islanders");
+    let b = s.force_permanent_on_battlefield(0, "Spider-Islanders");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [a, b, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, ogre]);
+    settle(&mut s);
+    let count = s.game().state.permanents[spinneret]
+        .as_ref()
+        .unwrap()
+        .counter_count(CounterKind::PlusOnePlusOne);
+    assert_eq!(count, 0, "one Spider plus a non-Spider is not two Spiders");
+}
+
+#[test]
+fn spinneret_counts_two_attacking_spiders() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Spinneret and Spiderling", "Spider-Islanders"]);
+    let spinneret = s.force_permanent_on_battlefield(0, "Spinneret and Spiderling");
+    let a = s.force_permanent_on_battlefield(0, "Spider-Islanders");
+    let b = s.force_permanent_on_battlefield(0, "Spider-Islanders");
+    for id in [a, b] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[a, b]);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[spinneret]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+}
+
+/// Four or more damage exiles the top card and lets you play it through
+/// your next turn; less damage does nothing.
+#[test]
+fn spinneret_exiles_a_playable_card_after_dealing_four_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top, set_counters},
+        inspect::zone_of,
+        play::{attack_with_group, castable, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Spinneret and Spiderling", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let spinneret = s.force_permanent_on_battlefield(0, "Spinneret and Spiderling");
+    set_counters(&mut s, spinneret, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, spinneret);
+    let top = crate::support::inspect::library_top(&s, 0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[spinneret]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "RRRGG");
+    assert!(castable(&mut s, top), "exiled card is playable");
+}

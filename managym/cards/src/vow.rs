@@ -2976,6 +2976,7 @@ fn vampire_slayer() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -5930,6 +5931,7 @@ fn curse_of_hospitality() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::EnchantedPlayer,
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![

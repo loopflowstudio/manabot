@@ -10272,6 +10272,7 @@ fn lightning_army_of_one() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
@@ -10360,6 +10361,7 @@ fn combat_damage_to_player(effects: Vec<Effect>) -> Ability {
             source: TriggerSubject::This,
             to: DamageRecipientFilter::Player(Actor::AnyPlayer),
             per: Per::Object,
+            min_amount: None,
         },
         intervening_if: None,
         program: effects.into(),

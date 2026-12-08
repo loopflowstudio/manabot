@@ -4200,6 +4200,7 @@ fn the_thing_ben_grimm() -> CardDefinition {
                     source: TriggerSubject::you_control(hero()),
                     to: managym_state::ability::DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Batch,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(

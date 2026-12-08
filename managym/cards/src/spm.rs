@@ -100,6 +100,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         gwenom_remorseless(),
         black_cat_cunning_thief(),
         jackal_genius_geneticist(),
+        spinneret_and_spiderling(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -2210,6 +2211,7 @@ fn spider_slayer_hatred_honed() -> CardDefinition {
                         CardPredicate::subtype("Spider"),
                     ))),
                     per: Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -4359,6 +4361,66 @@ fn jackal_genius_geneticist() -> CardDefinition {
                 .into(),
             }],
             text_box: "Trample\nWhenever you cast a creature spell with mana value equal to Jackal's power, copy that spell, except the copy isn't legendary. Then put a +1/+1 counter on Jackal. (The copy becomes a token.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spinneret_and_spiderling() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spinneret_and_spiderling",
+        scryfall_id: "a27834b7-e763-48ac-845e-ed49f2fa6c6d",
+        printed: PrintedCharacteristics {
+            name: "Spinneret and Spiderling".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Attacks {
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Spider")),
+                        per: Per::Batch,
+                        attackers: AttackSize::MatchingAtLeast(2),
+                        attacked: Actor::AnyPlayer,
+                        attacked_kind: Default::default(),
+                        nth: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsDamage {
+                        kind: DamageKind::Any,
+                        source: TriggerSubject::This,
+                        to: DamageRecipientFilter::Any,
+                        per: Per::Object,
+                        min_amount: Some(4),
+                    },
+                    intervening_if: None,
+                    program: vec![
+                        Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)))),
+                        Effect::GrantPlay {
+                            what: ObjectSelector::Moved,
+                            until: PlayDuration::ThroughYourNextTurn,
+                            terms: Box::new(PlayTerms {
+                                play_lands: true,
+                                ..PlayTerms::default()
+                            }),
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: "Whenever you attack with two or more Spiders, put a +1/+1 counter on Spinneret and Spiderling.\nWhenever Spinneret and Spiderling deals 4 or more damage, exile the top card of your library. Until the end of your next turn, you may play that card.".into(),
             ..Default::default()
         },
         ..Default::default()

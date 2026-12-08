@@ -1651,12 +1651,20 @@ impl Game {
                         .find_map(|&(source, target)| (source == id).then_some(target))
                         .unwrap_or(AttackTarget::Player(defender))
                 };
+                let matching_attackers = match *size {
+                    AttackSize::MatchingAtLeast(_) => attackers
+                        .iter()
+                        .filter(|&&id| matches_subject(subject, id))
+                        .count(),
+                    _ => 0,
+                };
                 let matching = candidates.iter().copied().filter(|&id| {
                     let target = destination(id);
                     let size_matches = match *size {
                         AttackSize::Any => true,
                         AttackSize::Alone => attackers.len() == 1,
                         AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+                        AttackSize::MatchingAtLeast(n) => matching_attackers >= usize::from(n),
                         AttackSize::Exact(n) => attackers.len() == usize::from(n),
                         AttackSize::AloneAtDefender => !attackers
                             .iter()
@@ -3741,16 +3749,22 @@ impl Game {
             }
             (
                 TriggerCondition::DealsDamage {
-                    kind, source, to, ..
+                    kind,
+                    source,
+                    to,
+                    min_amount,
+                    ..
                 },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
                     target,
                     combat,
+                    amount,
                     ..
                 },
             ) => {
                 kind.includes(*combat)
+                    && min_amount.is_none_or(|min| *amount as u32 >= min)
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
