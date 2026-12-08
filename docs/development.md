@@ -1099,8 +1099,8 @@ keep independent additions through `merge=union`. Keep existing entries in
 order so combined workload digests stay comparable. Every registered state is
 automatically discovered by the nightly runner via `bench_states --list-json`
 and checked under the default ceilings without editing the workflow. Before
-merging a new state, check it against the ceilings locally with
-`uv run --no-project python scripts/stress_states.py --states <name>`, or
+merging a new state, check it against the ceilings on a release build with
+`uv run --no-project --python 3.13 python scripts/stress_states.py --states <name>`, or
 dispatch `stress-states-nightly.yml` on the branch
 (`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`).
 If the state legitimately measures above a default ceiling, add a `known_heavy`
@@ -1120,32 +1120,30 @@ CI. The same stdlib-only runner works locally against a built release binary
 ```bash
 CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
   --manifest-path managym/Cargo.toml --example bench_states
-uv run --no-project python scripts/stress_states.py \
+uv run --no-project --python 3.13 python scripts/stress_states.py \
   --states teamwork-elves,diverse-mana
 ```
 
-```text
-Stress States (2 states across 2 suites, 0 failed)
-  core   1/1 ok   max_ms=14.2   max calls=28481 (diverse-mana[8]/cast-choice/search)
-  msh    1/1 ok   max_ms=1.2    max boards=117 (teamwork-elves[16]/teamwork-taps/search)
-```
+The runner prints the pass count, slowest cell and peak work counts for each
+suite.
 
 Pass `--artifact <dir>` to write `summary.md`, `summary.json`, `rows.jsonl`
-and (on any failure) `failures.json`; in CI the workflow appends `summary.md`
-to the job summary and uploads the directory as the `stress-states` artifact.
+and, on failure, `failures.json`. In CI the workflow appends `summary.md` to
+the job summary and retains the `stress-states` artifact for 30 days, including
+when the sweep fails.
 Each state runs in its own bounded subprocess so one panic or timeout cannot
 hide the remaining states.
 
-The nightly is a cliff alarm, not a budget: it fails only on a panic, a
-per-state timeout (`timeout_s: 30.0`), or a deterministic work count crossing
-its ceiling in `managym/perf/stress_states.json` (`ceilings` defaults plus
-`known_heavy` overrides, where stale unknown state names fail unfiltered runs).
-Wall time (`ms`) is reported for triage and never asserted, because hosted
-runner CPU speed varies; on macOS the runner also records hardware retired
-instructions via `/usr/bin/time -l`, while hosted Linux leaves
-`instructions_retired` as `null` and relies on deterministic work counts as
-the cross-machine measure. PR-time attribution is unchanged: run the affected
-states before and after on one machine and put both tables in the PR.
+The sweep fails on benchmark errors, per-state timeouts (`timeout_s: 30.0`),
+and deterministic work counts above the ceilings in
+`managym/perf/stress_states.json`. The default ceilings and `known_heavy`
+overrides allow routine variation and flag large increases. Unfiltered runs
+also reject `known_heavy` entries for states that no longer exist.
+Hosted CPU speed varies, so the runner reports wall time for triage and uses
+work counts for cross-machine comparisons. On macOS it also records hardware
+retired instructions via `/usr/bin/time -l`. On hosted Linux,
+`instructions_retired` is `null`. For PR attribution, run the affected states
+before and after on one machine and put both tables in the PR.
 `bench_payment boards` (its source mixes) and `bench_layers` remain for
 attributing one layer in detail once a state has pointed at it.
 

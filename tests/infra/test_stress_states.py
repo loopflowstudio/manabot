@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import subprocess
 import sys
 
 import pytest
+import yaml
 
 from scripts import stress_states
 
@@ -263,3 +266,93 @@ def test_macos_time_output():
     assert (
         stress_states.mac_time_counter("PMU disabled\n", "instructions retired") is None
     )
+
+
+def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
+    workflow = yaml.load(
+        (
+            stress_states.ROOT / ".github/workflows/stress-states-nightly.yml"
+        ).read_text(),
+        Loader=yaml.BaseLoader,
+    )
+    events = workflow["on"]
+    assert set(events) == {"schedule", "workflow_dispatch"}
+    assert events["schedule"] == [{"cron": "11 9 * * *"}]
+    inputs = events["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"states", "suites", "sizes", "layers"}
+    assert all(
+        value["type"] == "string" and "required" not in value
+        for value in inputs.values()
+    )
+
+    job = workflow["jobs"]["stress-states"]
+    assert job["timeout-minutes"] == "30"
+    steps = {step["name"]: step for step in job["steps"] if "name" in step}
+    build = shlex.split(steps["Build bench_states"]["run"])
+    assert "--release" in build and "--locked" in build
+    assert build[build.index("--features") + 1] == "benchmark"
+    assert build[build.index("--example") + 1] == "bench_states"
+
+    sweep = steps["Run stress states"]
+    publish = steps["Publish the stress states summary"]
+    upload = steps["Upload the stress states report"]
+    assert publish["if"] == upload["if"] == "always()"
+    assert upload["with"]["path"] == "${{ env.STRESS_ARTIFACT }}"
+    assert "${{" not in sweep["run"]
+    assert sweep["env"] == {
+        f"STRESS_{name.upper()}": "${{ inputs." + name + " || '' }}" for name in inputs
+    }
+
+    ceilings = config(known_heavy={})
+    binary = benchmark(
+        [("skip", "core"), ("crowded board", "vow")],
+        {
+            "crowded board": {
+                "options": ["--sizes", "4", "--layers", "search"],
+                "rows": [row("crowded board", ceilings)],
+                "panic": True,
+            },
+        },
+    )
+    examples = tmp_path / "managym/target/release/examples"
+    examples.mkdir(parents=True)
+    (examples / "bench_states").symlink_to(binary)
+    (tmp_path / "managym/perf").mkdir()
+    (tmp_path / "managym/perf/stress_states.json").write_bytes(
+        stress_states.CONFIG.read_bytes()
+    )
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/stress_states.py").write_bytes(
+        (stress_states.ROOT / "scripts/stress_states.py").read_bytes()
+    )
+    step_summary = tmp_path / "job-summary.md"
+    env = {
+        **os.environ,
+        **job["env"],
+        "STRESS_STATES": "crowded board",
+        "STRESS_SUITES": "vow",
+        "STRESS_SIZES": "4",
+        "STRESS_LAYERS": "search",
+        "GITHUB_STEP_SUMMARY": str(step_summary),
+    }
+    shell = [job["defaults"]["run"]["shell"], "-eo", "pipefail", "-c"]
+    failed = subprocess.run(
+        [*shell, sweep["run"]],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert failed.returncode == 1, failed.stderr
+    artifact = tmp_path / env["STRESS_ARTIFACT"]
+    failures = json.loads((artifact / "failures.json").read_text())
+    assert [(failure["state"], failure["kind"]) for failure in failures] == [
+        ("crowded board", "exit")
+    ]
+    assert "panicked at an authored checkpoint" in failures[0]["stderr"]
+    subprocess.run(
+        [*shell, publish["run"]], cwd=tmp_path, env=env, check=True, timeout=5
+    )
+    assert step_summary.read_text() == (artifact / "summary.md").read_text()
+    assert "| vow | crowded board | exit |" in step_summary.read_text()
