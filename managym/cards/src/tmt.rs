@@ -5,6 +5,7 @@ use managym_state::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Whose,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -561,7 +562,11 @@ fn shredders_technique() -> CardDefinition {
                 Effect::If {
                     condition: Condition::AllOf(vec![
                         Condition::Moved,
-                        Condition::TargetMatches(CardPredicate::card_type(CardType::Enchantment)),
+                        Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: false,
+                            predicate: CardPredicate::card_type(CardType::Enchantment),
+                        },
                     ]),
                     then: vec![Effect::LoseLife {
                         player: PlayerSelector::You,
