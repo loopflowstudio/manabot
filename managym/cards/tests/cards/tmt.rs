@@ -12,7 +12,7 @@ use crate::support::{
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
         enter_and_settle, enter_until_target, fork_choosing, pass_until, settle, spend_colorless,
-        target_opponent,
+        target_opponent, tap_for_mana,
     },
 };
 use managym::{
@@ -3281,4 +3281,59 @@ fn tenderize_deals_no_damage_when_either_target_is_illegal() {
         let p = s.game().state.permanents[survivor].as_ref().unwrap();
         assert_eq!(p.damage, 0, "remove_mine {remove_mine}");
     }
+}
+
+/// Bot Bashing Time's exile replaces death from any cause (not only its own
+/// damage): a creature that survives the 6 damage and later dies to -1/-1
+/// counters is exiled.
+#[test]
+fn bot_bashing_time_exiles_a_creature_that_dies_later_for_another_reason() {
+    let mut s = five_color_setup(&["Bot Bashing Time", "Grounded for Life", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 6);
+    cast(&mut s, "Bot Bashing Time");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "survived 6");
+    s.set_player_mana_pool(0, "4W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Grounded for Life");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
+/// Raphael's enrage still triggers on lethal damage, adding that much {R}.
+#[test]
+fn raphael_enrage_triggers_on_lethal_damage() {
+    let mut s = five_color_setup(&["Raphael, Ninja Destroyer", "Lightning Bolt"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Ninja Destroyer");
+    set_counters(&mut s, raphael, CounterKind::MinusOneMinusOne, 2);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == raphael),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[raphael].is_none(), "died");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+/// Mona Lisa's mana ability uses no stack: the mana is in the pool at once.
+#[test]
+fn mona_lisa_mana_ability_does_not_use_the_stack() {
+    let mut s = five_color_setup(&["Mona Lisa, Science Geek"]);
+    let mona = s.force_permanent_on_battlefield(0, "Mona Lisa, Science Geek");
+    clear_summoning_sickness(&mut s, mona);
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.game().state.players[0].mana_pool.total();
+    tap_for_mana(&mut s, mona);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.total(), before + 1);
 }
