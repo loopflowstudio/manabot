@@ -2436,7 +2436,7 @@ impl Game {
     ) -> bool {
         let granted_flash = self
             .cast_play_permission(object, cast)
-            .is_some_and(|permission| permission.terms.flash);
+            .is_some_and(|permission| permission.terms().flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash)
     }
 

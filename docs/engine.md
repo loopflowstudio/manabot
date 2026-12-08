@@ -2148,6 +2148,7 @@ StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::LibraryTop { owner: Actor::You },
     who: Actor::You,
     limit: PlayLimit::OnceEachTurn,
+    keyword: None,
     terms: PlayTerms {
         predicate: CardPredicate::default()
             .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
@@ -2215,12 +2216,20 @@ Effect::GrantPlay {
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
-- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
-  disturb expand to a static permission. Foretell is a hand special action
-  that grants a later cast from exile. Use
+- **Printed keywords.** Use `StaticAbility::flashback(mana)`,
+  `flashback_with_extra(mana, costs)`, `disturb(mana)`, or `mayhem(cost)`.
+  Use `mayhem(Some(mana))` for spells and `mayhem(None)` for lands. Each
+  constructor stores the keyword and its complete graveyard play terms in
+  the card definition. This exposes conditions such as `discarded_this_turn`
+  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/src/fra.rs) ·
+  [Drogskol Infantry](../managym/cards/src/vow.rs) ·
+  [Spider-Islanders and Oscorp Industries](../managym/cards/src/spm.rs)
+- **Granted flashback.** Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
   records exile on leaving the stack.
+- **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
+  a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
