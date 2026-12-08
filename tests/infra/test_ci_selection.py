@@ -58,6 +58,7 @@ def selected(
         ("manabot/RESEARCH.md", {"python_unit"}),
         ("scripts/audit_rules.py", {"python_unit"}),
         ("scripts/external_census.py", {"python_unit"}),
+        ("scripts/judge_qa_census.py", {"python_unit"}),
         ("scripts/rulings_census.py", {"python_unit"}),
         ("managym/cards/src/printings/msh.tsv", {"rust", "integration"}),
         ("managym/cards/src/printings/sources.rs", {"rust", "integration"}),
@@ -69,6 +70,7 @@ def selected(
         ("scripts/cards/refresh_printings.py", {"python_unit"}),
         ("managym/cards/tests/cards/check_scryfall.py", {"python_unit"}),
         ("managym/tests/fixtures/scryfall_exceptions.json", {"python_unit"}),
+        ("managym/tests/fixtures/judge_qa_index.json", {"python_unit"}),
         ("scripts/refresh_card_fixture.py", {"python_unit"}),
         (
             "managym/tests/fixtures/scryfall_cards/msh.jsonl",
