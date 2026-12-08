@@ -197,8 +197,9 @@ def report() -> Report:
     return Report(
         title="Does search help the champion against Forge?",
         summary=(
-            "End-of-turn search scored 65% against Forge on Foundations trophy "
-            "decks, a gain of 12 percentage points over raw-open u1868."
+            "End-of-turn search scored 65% on Foundations and 60% on Avatar "
+            "trophy decks against Forge. The gains over raw-open u1868 were "
+            "12 and 7 percentage points, with a controller fix in Avatar search."
         ),
         tier="experiment",
         verdict="kept",

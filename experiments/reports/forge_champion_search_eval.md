@@ -5,8 +5,11 @@ Foundations trophy decks. The paired gain was **12 percentage points**
 across 50 deals [95% interval 2 to 22 pp]. The same search gained 11 pp
 against live native-v4 and 4 pp when choosing from rebuilt positions.
 In Forge, search played 1.49 games per minute versus 9.16 for raw open.
+On Avatar trophy decks, search scored 60% against Forge versus 53% for
+raw open, a gain of 7 pp [−2, +16] on matched openings. That comparison
+also includes the controller fix used by the recovered search run.
 Keep end-of-turn search as the strength arm for Forge comparisons and
-raw open as its baseline. The TLA search results are pending.
+raw open as its baseline. The TLA native search control is pending.
 
 ## Trophy deck results
 
@@ -24,7 +27,7 @@ finish and their opening digests agree across arms.
 | TLA | Native-v4 | 44% [34.7, 53.8] | 48% [38.5, 57.7] | 37% [28.2, 46.8] |
 | TLA | u1868 raw, closed | 55% [45.2, 64.4] | 72% [62.5, 79.9] | 59% [49.2, 68.1] |
 | TLA | u1868 raw, open | 53% [43.3, 62.5] | 60% [50.2, 69.1] | 53% [43.3, 62.5] |
-| TLA | u1868 end-of-turn, open | Pending | Pending | Pending |
+| TLA | u1868 end-of-turn, open | 60% [50.2, 69.1] | Pending | Pending |
 
 Against Forge on FDN, end-of-turn search gained **12 pp [2, 22]** over
 matched raw open. Both seat legs reproduced their pre-mulligan openings
@@ -33,6 +36,12 @@ Against native-v4, search gained **11 pp [4, 19]** live and **4 pp [−3, 12]**
 rebuilt, each on 50 matched deals. Rebuilding cost 9 pp [3, 15] with search
 and 2 pp [−2, 6] with raw open. The paired change in the rebuilt-minus-live
 gap was −7 pp [−14, 0]. All 200 native search games finished within the clock.
+
+Against Forge on TLA, all 100 search games finished within the clock and
+matched the pre-mulligan openings of the raw-open control. The paired
+**+7 pp [−2, +16]** compares search with controller-correct battlefield
+indexing against raw open from before the fix. Pairing accounts for the
+opening deal. The revision difference limits attribution to search alone.
 
 All 1,800 baseline games finished within the clock. One FDN raw-closed game
 against Forge ended in a draw. Against Forge, opening decklists moved raw
@@ -56,6 +65,7 @@ are unpaired because the native digest includes the disclosure setting.
 | TLA | Native-v4 | 397/10,876 (3.65%) | 164 | 545/793 (68.73%) | 270/10,589 (2.55%) | 20.13 |
 | TLA | u1868 raw, closed | 659/9,926 (6.64%) | 1,216 | 500/707 (70.72%) | 242/9,579 (2.53%) | 7.45 |
 | TLA | u1868 raw, open | 576/9,496 (6.07%) | 1,047 | 489/699 (69.96%) | 240/9,152 (2.62%) | 8.31 |
+| TLA | u1868 end-of-turn, open | 568/8,497 (6.68%) | 1,134 | 424/616 (68.83%) | 226/8,164 (2.77%) | 1.35 |
 
 Unmatched priority offers were the largest FDN fallback category on the
 raw-open baseline (60/238), followed by combat damage assignment (37),
@@ -66,13 +76,18 @@ hands can change these prompt counts.
 TLA raw open had more bridge loss than FDN raw open. In TLA, 217 of 576
 fallbacks were on unsupported prompts and 196 were unmatched priority
 offers. Another 63 followed position rejection and 58 followed unmatched
-pending triggers.
+pending triggers. For TLA search, the same categories accounted for
+216, 162, 63 and 50 of 568 fallbacks, respectively.
 
 Search ran at 3,050 of 10,863 recorded decision steps against Forge on FDN.
 The prior floor accounted for 7,019 skips, the mana-payment gate for 581,
 opaque stacks for 45, and truncated continuations for 168. The two
 reconstruction-loss reasons account for about 2% of decision steps. Search
 played about one-sixth as many games per minute as the raw-open control.
+On TLA, search ran at 3,103 of 10,363 decisions. The prior floor accounted
+for 6,063 skips, the mana-payment gate for 835, opaque stacks for 233 and
+truncated continuations for 129. Position loss accounted for 3.5% of TLA
+decision steps.
 
 The native control checks each resolved ability against the live stack.
 Combined throughput includes the live decisions used to check action
@@ -190,8 +205,8 @@ The native baselines delivered in
 `fdn-search-control.json` with SHA-256
 `92415a623eccd28ffeb5c21d1aa080bdd6e3608d48a61c65ea5b000c053772c0`.
 Etude confirmed deletion of `rp-l4-s2-58843d558fb4` at 01:53:51 UTC
-on December 8. The shared rental recorded about $1.30 across those four
-jobs. Cumulative launcher spend including the earlier pilot was $2.64.
+on December 8. Etude recorded $1.4751 billed for the shared rental across
+those four jobs, bringing cumulative spend including the pilot to $2.82.
 
 On December 8 UTC, `tla-clean-search-forge@60401` failed before delivery
 when a rollout offered the activation of Watery Grasp to its owner while
@@ -199,4 +214,6 @@ another player controlled it. The rebuilt permanent's battlefield entry now
 follows its controller. The focused fixture checks priority on both sides
 and steps the controller's offered activation. The Forge recovery at
 `03e4921b19f1` backports this fix to the scoring revision and replays the
-same 50 search pairs. The native control started on the original revision.
+same 50 search pairs. It delivered `tla-search-forge.json` with SHA-256
+`85e1077b0f06f5d616f75f84101ba42229908eb179f5820b8e2051229c2eecc0`.
+The native control started on the original revision.
