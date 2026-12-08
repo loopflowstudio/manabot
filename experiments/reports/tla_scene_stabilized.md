@@ -43,6 +43,30 @@ the corresponding times were 13.50 and 13.67 seconds. The w384 SwiGLU arm
 had lower value loss than w256 SwiGLU in both windows, so the screen keeps
 the standing learning rate at w384.
 
+Both probe tournaments scored every deal against native-v4 at u200, with
+128 games per arm per format. TLA uses held-out deals and FDN tests
+zero-shot transfer. Deltas are paired against w256 init on the same deals.
+The brackets give 95% bootstrap intervals across the 32 four-game deals
+in each format.
+
+| Arm | TLA score | TLA delta (pp) | FDN score | FDN delta (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| w256 init | 38.28% | | 31.25% | |
+| w256 separate clip | 32.03% | −6.25 [−13.28, +0.78] | 28.12% | −3.12 [−11.72, +6.25] |
+| w256 SwiGLU | 39.06% | +0.78 [−6.25, +7.81] | 33.59% | +2.34 [−4.69, +9.38] |
+| w384 SwiGLU | 38.28% | 0.00 [−7.81, +7.03] | 38.28% | +7.03 [−0.78, +14.84] |
+
+Separate clipping scored lower in both formats. The wide SwiGLU arm
+had the highest FDN score and took 20% more active training time than the
+init arm to reach u200. All paired intervals include zero. The screen
+keeps the settings selected from the training diagnostics.
+The two tournaments shared an L40S rental quoted at USD 2.50. Both used
+scoring revision `1c160a46d7` and its Managym build.
+[TLA probe](https://server.etude.gg/runs/d72397cfc8654f0896c13415288f77e9)
+· [FDN probe](https://server.etude.gg/runs/f0c63b9efd6b4aaf9edfce1fd3c79201)
+
+## Architecture screen
+
 After the probe rental closed on December 8 UTC, the study had committed
 USD 3.49. Etude re-quoted the selected six-arm screen at USD 23.40 for a
 single 8.70-hour RTX PRO 6000 rental and placed the six jobs together on
@@ -56,14 +80,9 @@ initialization on seed 40903. Packed setup now waits up to 20 minutes for
 uv cache locks. The first screen yielded no matched checkpoint. Etude placed
 the replacement on `rp-pro6000-s8-f70cbe036377` at the same USD 23.40 quote.
 It retains the parity-verified training revision and leaves USD 5.25 of the
-study cap for screen scoring at admission.
+study cap for screen scoring at admission. All six replacement arms
+delivered their first training update by 02:19 UTC on December 8.
 [Replacement screen anchor](https://server.etude.gg/runs/79ecc887e0c0463f8670e69e4b2441df)
-
-The two 32-deal probe tournaments were submitted together on L40S at a
-USD 2.50 quote from scoring revision `1c160a46d7`, with Managym rebuilt from
-that checkout. Probe scores are pending.
-[FDN probe](https://server.etude.gg/runs/f0c63b9efd6b4aaf9edfce1fd3c79201)
-· [TLA probe](https://server.etude.gg/runs/d72397cfc8654f0896c13415288f77e9)
 
 ## Hosted runs
 
