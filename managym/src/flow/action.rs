@@ -146,6 +146,7 @@ impl Game {
                         let permission = self.resolve_play_permission(*object, route)?;
                         match (route, permission.scope, permission.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
+                            (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
                             (_, _, Some(PlayKeyword::Mayhem)) => match &permission.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with mayhem for {}", cost_description(cost))

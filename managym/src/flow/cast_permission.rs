@@ -886,7 +886,7 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak),
+                            None | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,

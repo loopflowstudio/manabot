@@ -107,10 +107,13 @@ pub enum PlayKeyword {
     Mayhem,
     /// Sneak granted to a card without it (CR 702.190a).
     Sneak,
+    /// Escape granted to a card without it (CR 702.138a): its mana cost plus
+    /// exiling other cards from the graveyard.
+    Escape,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -118,6 +121,7 @@ impl PlayKeyword {
         Self::Prepared,
         Self::Mayhem,
         Self::Sneak,
+        Self::Escape,
     ];
 }
 

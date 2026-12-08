@@ -411,3 +411,54 @@ fn shadowspear_removes_indestructible_from_opponent_permanents_at_resolution() {
         "later entrants are unaffected"
     );
 }
+
+/// CR 702.138a: Underworld Breach gives each nonland graveyard card escape,
+/// its mana cost plus exiling three other graveyard cards; a card with no
+/// mana cost can't pay it, and Breach is sacrificed at the end step.
+#[test]
+fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, card_of, now, top_spell, zone_of};
+    use crate::support::play::{cast_card, pay_rest, select_card, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Underworld Breach",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Hill Giant",
+        "Forest",
+    ]);
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let breach = s.force_permanent_on_battlefield(0, "Underworld Breach");
+    let breach_card = card_of(&s, breach);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, bolt), "only two other cards to exile");
+
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let land = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    assert!(!can_cast(&s, land), "escape is granted to nonland cards");
+
+    cast_card(&mut s, bolt);
+    crate::support::play::target_opponent(&mut s);
+    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    for card in [ogre, wurm, giant] {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    for card in [ogre, wurm, giant] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, breach_card), Some(ZoneType::Graveyard));
+}

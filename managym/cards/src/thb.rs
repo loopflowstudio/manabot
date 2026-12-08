@@ -1,4 +1,6 @@
 //! Theros Beyond Death.
+use std::sync::Arc;
+
 use managym_state::ability::{
     Ability, ObjectClause, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
@@ -10,6 +12,7 @@ use managym_state::card::{
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay};
 use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
@@ -21,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         terror_of_mount_velus(),
         soul_guide_lantern(),
         nyxbloom_ancient(),
+        underworld_breach(),
     ]
 }
 
@@ -193,6 +197,45 @@ fn shadowspear() -> CardDefinition {
                 },
                 ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn underworld_breach() -> CardDefinition {
+    let text_box = "Each nonland card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard. (You may cast cards from your graveyard for their escape cost.)\nAt the beginning of the end step, sacrifice this enchantment.";
+    CardDefinition {
+        key: "thb.underworld_breach",
+        scryfall_id: "0e51d796-7279-4c06-87f0-37adbdaa41df",
+        printed: PrintedCharacteristics {
+            name: "Underworld Breach".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                keyword: Some(PlayKeyword::Escape),
+                ..StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::nonland(),
+                        cost: PlayCost::OwnManaCost,
+                        additional_costs: vec![PaymentCost::ExileFromGraveyard {
+                            predicate: CardPredicate::default(),
+                            count: 3,
+                        }],
+                        ..PlayTerms::default()
+                    },
+                )
+            }))],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                program: vec![Effect::sacrifice_this()].into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
