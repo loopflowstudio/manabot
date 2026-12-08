@@ -789,6 +789,15 @@ impl ReplacementCandidate {
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::RedirectToSource => "Redirect the damage to this".into(),
+                DamageTransform::RedirectToAttached => {
+                    "Redirect the damage to the enchanted creature".into()
+                }
+                DamageTransform::PreventAndAddCounters { kind } => {
+                    format!(
+                        "Prevent the damage and put {} counters on this",
+                        kind.name()
+                    )
+                }
                 DamageTransform::HealPriorDamage => "Heal the permanent first".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
                 DamageTransform::PreventAndRemoveCounters { kind, .. } => {
@@ -864,6 +873,10 @@ pub(crate) struct PendingEvent {
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) counter_removal: Option<PreventedCounterRemoval>,
+    /// Damage prevented by `DamageTransform::PreventAndAddCounters`: the
+    /// counters it puts on the damaged permanent as the batch commits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) counter_gain: Option<(CounterKind, i32)>,
     /// The permanent healed by this replacement, even if a later replacement
     /// redirects the damage to a different recipient.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1455,6 +1468,7 @@ impl Game {
             entry_payment: None,
             prevented: shield_removal.is_some(),
             counter_removal: shield_removal,
+            counter_gain: None,
             heal_prior: None,
             instead: None,
             reflexive: None,
@@ -1878,6 +1892,18 @@ impl Game {
                         Some((.., total)) => *total += removed,
                         None => removed_this_way.push((removal, controller, removed)),
                     }
+                }
+            }
+            if let (
+                Some((kind, amount)),
+                ProposedEvent::Damage {
+                    target: ProposedDamageTarget::Object(object),
+                    ..
+                },
+            ) = (pending.counter_gain, event)
+            {
+                if let Ok(permanent_id) = self.lookup_current_permanent(*object) {
+                    self.change_counters(permanent_id, kind, amount);
                 }
             }
             if pending.prevented {
@@ -3404,6 +3430,12 @@ impl Game {
             DamageTransform::RedirectToSource => {
                 return self.state.permanent_of(replacement_source).is_some();
             }
+            DamageTransform::RedirectToAttached => {
+                return self.attached_host(replacement_source).is_some();
+            }
+            DamageTransform::PreventAndAddCounters { .. } => {
+                return matches!(target, ProposedDamageTarget::Object(_));
+            }
             _ => return true,
         };
         let ProposedDamageTarget::Object(object) = target else {
@@ -3799,6 +3831,16 @@ impl Game {
                 DamageTransform::RedirectToSource => {
                     *target = ProposedDamageTarget::Object(candidate.identity.source);
                 }
+                DamageTransform::RedirectToAttached => {
+                    if let Some(host) = self.attached_host(candidate.identity.source) {
+                        *target = ProposedDamageTarget::Object(host);
+                    }
+                }
+                DamageTransform::PreventAndAddCounters { kind } => {
+                    if *amount > 0 {
+                        pending.counter_gain = Some((*kind, std::mem::take(amount)));
+                    }
+                }
                 DamageTransform::PreventAll => *amount = 0,
                 DamageTransform::Prevent(prevented) => {
                     *amount = amount.saturating_sub_unsigned(*prevented).max(0);
@@ -4101,6 +4143,16 @@ impl Game {
             by,
             trained: training && kind == CounterKind::PlusOnePlusOne,
         });
+    }
+
+    /// The live permanent an Aura or Equipment is attached to (CR 303.4).
+    fn attached_host(&self, attachment: ObjectId) -> Option<ObjectId> {
+        let host = self
+            .state
+            .permanent_of(attachment)
+            .and_then(|id| self.state.permanents[id].as_ref())?
+            .attached_object()?;
+        self.state.permanent_of(host).map(|_| host)
     }
 
     /// Remove up to `amount` `kind` counters from a current permanent and

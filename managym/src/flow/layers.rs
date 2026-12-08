@@ -2609,10 +2609,17 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .into_iter()
                     .for_each(|id| visit(eval.input.permanent(id).object, Some(id)));
             }
-            ObjectSelector::AttachedTo(of) if matches!(**of, ObjectSelector::This) => {
-                // "Each Equipment attached to this": the permanents whose
-                // host is the source, whoever controls them.
-                let host = self.source.and_then(|source| source.permanent);
+            ObjectSelector::AttachedTo(of)
+                if matches!(**of, ObjectSelector::This | ObjectSelector::Attached) =>
+            {
+                // "Each Equipment attached to this" or "to enchanted
+                // creature": the permanents whose host is that object,
+                // whoever controls them.
+                let source = self.source.and_then(|source| source.permanent);
+                let host = match **of {
+                    ObjectSelector::Attached => source.and_then(|id| eval.input.attached(id)),
+                    _ => source,
+                };
                 for &id in eval.live {
                     if host.is_some() && eval.input.attached(id) == host && eval.input.phased_in(id)
                     {

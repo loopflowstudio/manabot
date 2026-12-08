@@ -9,6 +9,7 @@ use managym_state::{
         TurnStep,
     },
     card::{
+        DamageRecipient, DamageSource, DamageTransform,
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
@@ -27,6 +28,8 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         supportive_parents(),
+        anti_venom_horrifying_healer(),
+        with_great_power(),
         web_up(),
         spider_man_web_slinger(),
         spider_sense(),
@@ -1822,6 +1825,88 @@ fn web_up() -> CardDefinition {
                 1,
             )])],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn anti_venom_horrifying_healer() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "spm.anti_venom_horrifying_healer",
+        scryfall_id: "560384fe-7be0-4b93-a515-2fe687ab2492",
+        printed: PrintedCharacteristics {
+            name: "Anti-Venom, Horrifying Healer".into(),
+            mana_cost: Some(ManaCost::parse("{W}{W}{W}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Symbiote".into(), "Hero".into()],
+            power: Some(5),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::WasCast {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target.clone()),
+                    effects: vec![Effect::put_onto_battlefield(
+                        ObjectSelector::Target(target),
+                        false,
+                    )],
+                }]
+                .into(),
+            }],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::This,
+                combat: None,
+                transform: DamageTransform::PreventAndAddCounters {
+                    kind: CounterKind::PlusOnePlusOne,
+                },
+            }],
+            text_box: "When Anti-Venom enters, if he was cast, return target creature card from your graveyard to the battlefield.\nIf damage would be dealt to Anti-Venom, prevent that damage and put that many +1/+1 counters on him.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn with_great_power() -> CardDefinition {
+    let attached = ObjectSelector::AttachedTo(Box::new(ObjectSelector::Attached)).matching(
+        CardPredicate {
+            any_of: vec![CardPredicate::subtype("Aura"), CardPredicate::subtype("Equipment")],
+            ..Default::default()
+        },
+    );
+    CardDefinition {
+        key: "spm.with_great_power",
+        scryfall_id: "f717c096-e161-426e-a8d7-c93b117e16b9",
+        printed: PrintedCharacteristics {
+            name: "With Great Power . . .".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature_you_control())],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::ModifyPt {
+                    power: attached.clone().count().times(2),
+                    toughness: attached.count().times(2),
+                }],
+            )],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient: DamageRecipient::player(Actor::You),
+                combat: None,
+                transform: DamageTransform::RedirectToAttached,
+            }],
+            text_box: "Enchant creature you control\nEnchanted creature gets +2/+2 for each Aura and Equipment attached to it.\nAll damage that would be dealt to you is dealt to enchanted creature instead.".into(),
             ..Default::default()
         },
         ..Default::default()

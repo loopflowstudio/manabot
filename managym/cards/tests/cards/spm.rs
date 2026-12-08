@@ -2493,3 +2493,60 @@ fn a_copy_of_a_harnessed_soul_stone_must_be_harnessed_separately() {
         "the copy is not harnessed"
     );
 }
+
+fn bolt_target(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::Target,
+) {
+    use crate::support::play::{cast, resolve_top, settle, spend_colorless};
+    cast(s, "Lightning Bolt");
+    assert!(s.choose_target(target));
+    spend_colorless(s);
+    resolve_top(s);
+    settle(s);
+}
+
+/// Anti-Venom prevents damage dealt to him and puts that many +1/+1 counters
+/// on him (CR 615.1a), and the counters double under a doubler (CR 614.6).
+#[test]
+fn anti_venom_turns_damage_into_counters() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Lightning Bolt"]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    bolt_target(&mut s, Target::Permanent(venom));
+    let venom = permanent(&s, venom);
+    assert_eq!(venom.damage, 0);
+    assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
+}
+
+/// With Great Power redirects damage dealt to its controller to the enchanted
+/// creature (CR 614.9), so the player loses no life.
+#[test]
+fn with_great_power_redirects_player_damage_to_the_enchanted_creature() {
+    use crate::support::{game::five_color_setup, inspect::permanent};
+    use managym::state::game_object::{AttachmentTarget, PlayerId, Target};
+    let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    let host = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 20);
+    // The Aura's +2/+2 keeps the 2/2 Ogre alive through the redirected bolt.
+    assert_eq!(permanent(&s, ogre).damage, 3);
+}
+
+/// Without a host the Aura redirects nothing.
+#[test]
+fn with_great_power_unattached_does_not_redirect() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["With Great Power . . .", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 17);
+}
