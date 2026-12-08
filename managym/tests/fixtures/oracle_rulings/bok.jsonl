@@ -1,0 +1,2 @@
+{"card":"bok.umezawas_jitte","published_at":"2005-02-01","ruling_hash":"793e846cc5ea","status":"tested","test":"cards::bok::umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode","summary":"The -1/-1 mode announces its target on activation."}
+{"card":"bok.umezawas_jitte","published_at":"2005-02-01","ruling_hash":"f0374b15ce33","status":"tested","test":"cards::bok::umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode","summary":"The Jitte's mode is chosen on activation."}
