@@ -349,6 +349,10 @@ impl CardPredicate {
         }
     }
 
+    pub fn land() -> Self {
+        Self::card_type(CardType::Land)
+    }
+
     /// Chainable: also requires this graveyard appearance was discarded this turn.
     pub fn discarded_this_turn(mut self) -> Self {
         self.discarded_this_turn = true;
@@ -356,7 +360,7 @@ impl CardPredicate {
     }
 
     pub fn nonland() -> Self {
-        Self::excluding(Self::card_type(CardType::Land))
+        Self::excluding(Self::land())
     }
 
     pub fn creature() -> Self {

@@ -242,7 +242,7 @@ pub(crate) fn catalog_join_misses(
 
 /// The live board supplies static reads. Spell pricing binds the selected
 /// face, and resolution binds the frame and its instruction results.
-struct GameValueEnv<'a> {
+pub(super) struct GameValueEnv<'a> {
     game: &'a Game,
     controller: PlayerId,
     source: Option<ObjectId>,
@@ -256,7 +256,7 @@ struct GameValueEnv<'a> {
 }
 
 impl<'a> GameValueEnv<'a> {
-    fn bound(
+    pub(super) fn bound(
         game: &'a Game,
         controller: PlayerId,
         source: Option<ObjectId>,
@@ -276,7 +276,7 @@ impl<'a> GameValueEnv<'a> {
         }
     }
 
-    fn resolving(game: &'a Game, frame: &'a EffectFrame) -> Self {
+    pub(super) fn resolving(game: &'a Game, frame: &'a EffectFrame) -> Self {
         Self {
             game,
             controller: frame.controller,
@@ -370,7 +370,7 @@ impl<'a> GameValueEnv<'a> {
         Some(())
     }
 
-    fn for_each_object(
+    pub(super) fn for_each_object(
         &self,
         of: &ObjectSelector,
         mut visit: impl FnMut(ObjectId, Option<(PermanentId, &super::statics::Characteristics)>),

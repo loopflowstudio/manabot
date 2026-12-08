@@ -12,6 +12,7 @@ use crate::{
         combat::AttackTarget,
         decision::EffectFrame,
         game::{Game, Revisions},
+        history_reads::HistoryReads,
         layers::{
             evaluate_board, matches_view, EnteringPermanent, EntryLayers, EntryMoment,
             GraveyardReads, SourceSeed, StateReads,
@@ -175,6 +176,7 @@ pub struct Characteristics {
     pub exempt_sbas: crate::state::card::StateBasedActions,
     pub power: i32,
     pub toughness: i32,
+    pub(super) source_history_reads: HistoryReads,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -192,6 +194,7 @@ impl Default for Characteristics {
             exempt_sbas: Default::default(),
             power: 0,
             toughness: 0,
+            source_history_reads: HistoryReads::default(),
             details: empty_details(),
         }
     }
@@ -288,6 +291,7 @@ impl Characteristics {
             exempt_sbas: _,
             power: _,
             toughness: _,
+            source_history_reads: _,
             details,
         } = self;
         let CharacteristicDetails {
@@ -1782,9 +1786,10 @@ impl Game {
         reads_arrival: bool,
     ) -> GraveyardArrival {
         if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
+            let arrival = self.state.turn.graveyard_arrival_from_battlefield(object);
             GraveyardArrival {
-                from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
-                put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
+                from_battlefield_this_turn: arrival == Some(true),
+                put_into_graveyard_this_turn: arrival.is_some(),
                 discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
             }
         } else {
@@ -2584,11 +2589,17 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
-            Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
+            Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
+                self.state.turn.history[controller.0].attacked
+            }
             Condition::CastThisTurn(predicate) => self.state.turn.casts.this_turn[controller.0]
                 .iter()
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
-            Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
+            Condition::PermanentEnteredThisTurn(predicate)
+                if *predicate == CardPredicate::land() =>
+            {
+                self.state.turn.history[controller.0].land_entered
+            }
             Condition::PermanentEnteredThisTurn(predicate) => self
                 .state
                 .turn
@@ -2598,7 +2609,7 @@ impl Game {
                     entered_under == controller
                         && self.recorded_object_matches_predicate(object, predicate, asker)
                 }),
-            Condition::AttackedWithThisTurn(predicate) => {
+            Condition::AttackedThisTurn(predicate) => {
                 self.state.turn.active_player == controller
                     && self
                         .state
@@ -2633,13 +2644,6 @@ impl Game {
                     .turn
                     .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
                         any_of.iter().any(|action| history.performed(*action))
-                    })
-            }
-            Condition::DealtNoncombatDamage { who, turn } => {
-                self.state
-                    .turn
-                    .any_history(*who, controller, *turn, |history| {
-                        history.noncombat_damage_taken > 0
                     })
             }
             Condition::DealtCombatDamageBy {
@@ -2712,46 +2716,38 @@ impl Game {
             Condition::AllTargetsLegal => frame.is_some_and(|frame| {
                 !frame.targets.is_empty() && frame.targets.iter().all(|slot| slot.legal)
             }),
-            Condition::TargetMatches(predicate) => frame
+            Condition::TargetMatches {
+                whose,
+                another,
+                predicate,
+            } => frame
                 .and_then(EffectFrame::primary_target)
                 .is_some_and(|target| match target {
-                    Target::Permanent(id) => self
-                        .with_permanent_or_lki(
+                    Target::Permanent(id) => {
+                        let allows = |object, target_controller, owner| {
+                            (!another || source != Some(object))
+                                && whose.matches(controller, target_controller, || Some(owner))
+                        };
+                        self.with_permanent_or_lki(
                             id,
-                            |_| self.permanent_matches_predicate(id, predicate, asker),
-                            |lki| self.lki_matches_predicate(lki, predicate, asker),
+                            |permanent| {
+                                allows(
+                                    permanent.object,
+                                    permanent.controller,
+                                    self.state[permanent.object].owner,
+                                ) && (predicate.is_default()
+                                    || self.permanent_matches_predicate(id, predicate, asker))
+                            },
+                            |lki| {
+                                allows(lki.object, lki.controller, lki.owner)
+                                    && (predicate.is_default()
+                                        || self.lki_matches_predicate(lki, predicate, asker))
+                            },
                         )
-                        .unwrap_or(false),
+                        .unwrap_or(false)
+                    }
                     _ => false,
                 }),
-            Condition::TargetIsSource => {
-                frame
-                    .and_then(EffectFrame::primary_target)
-                    .is_some_and(|target| match (target, source) {
-                        (Target::Permanent(id), Some(source)) => self.state.permanents[id]
-                            .as_ref()
-                            .is_some_and(|permanent| permanent.object == source),
-                        _ => false,
-                    })
-            }
-            Condition::AttachedMatches(predicate) => source_id()
-                .and_then(|id| self.attached_permanent(id))
-                .is_some_and(|id| self.permanent_matches_predicate(id, predicate, asker)),
-            Condition::AttachedToYours { attachment, host } => {
-                let attachments: Vec<PermanentId> = [PlayerId(0), PlayerId(1)]
-                    .into_iter()
-                    .flat_map(|player| self.iter_battlefield_permanents(player))
-                    .filter(|&id| self.permanent_matches_predicate(id, attachment, asker))
-                    .collect();
-                attachments.into_iter().any(|id| {
-                    self.attached_permanent(id).is_some_and(|attached| {
-                        self.state.permanents[attached]
-                            .as_ref()
-                            .is_some_and(|p| p.controller == controller)
-                            && self.permanent_matches_predicate(attached, host, asker)
-                    })
-                })
-            }
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
                 self.recorded_object_matches_predicate(object, predicate, asker)
             }),
@@ -2796,14 +2792,6 @@ impl Game {
             Condition::Moved => frame.is_some_and(|frame| !frame.moved.is_empty()),
             Condition::WonFlip => frame.is_some_and(|frame| frame.won_flip),
             Condition::CountersPut => frame.is_some_and(|frame| frame.counters_put),
-            Condition::TargetControlledByYou => {
-                let Some(Target::Permanent(permanent_id)) =
-                    frame.and_then(EffectFrame::primary_target)
-                else {
-                    return false;
-                };
-                self.last_known_controller(permanent_id) == Some(controller)
-            }
             Condition::CardsThisWayMatch(predicate) => frame.is_some_and(|frame| {
                 frame
                     .this_way
@@ -2814,21 +2802,28 @@ impl Game {
                 attachment,
                 host,
                 predicate,
-            } => frame.is_some_and(|frame| {
-                let selected = self.select(attachment, frame);
-                !selected.is_empty()
-                    && selected.into_iter().all(|object| {
-                        self.state
-                            .permanent_of(object)
-                            .and_then(|permanent| self.attached_permanent(permanent))
+            } => {
+                use super::resolution::GameValueEnv;
+                let env = frame.map_or_else(
+                    || GameValueEnv::bound(self, controller, source, triggering),
+                    |frame| GameValueEnv::resolving(self, frame),
+                );
+                let mut attached = false;
+                env.for_each_object(attachment, |object, _| {
+                    attached |= !attached
+                        && self
+                            .lookup_current_permanent(object)
+                            .ok()
+                            .and_then(|id| self.attached_permanent(id))
                             .is_some_and(|id| {
-                                let attached = self.state.permanents[id].as_ref().unwrap();
-                                host.matches(controller, attached.controller, || {
-                                    Some(self.state[attached.object].owner)
+                                let permanent = self.live_permanent(id);
+                                host.matches(controller, permanent.controller, || {
+                                    Some(self.state[permanent.object].owner)
                                 }) && self.permanent_matches_predicate(id, predicate, asker)
-                            })
-                    })
-            }),
+                            });
+                });
+                attached
+            }
             Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
                 // Multiple target clauses can name the same object.
                 let mut first = [None; Color::COLORS.len()];
