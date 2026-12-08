@@ -1222,7 +1222,7 @@ fn effect_witnesses() -> Vec<Effect> {
             look: 5,
             public: false,
         },
-        Effect::Surveil { count: 1 },
+        Effect::surveil(1),
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
@@ -3391,7 +3391,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()
@@ -3410,7 +3410,7 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             cant_be_copied: true,
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()

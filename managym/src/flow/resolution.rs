@@ -964,6 +964,11 @@ impl Game {
                     .as_ref()
                     .map_or(0, |permanent| permanent.counter_count(kind)),
             ),
+            ObjectProperty::TotalCounters => PropertyValue::Number(
+                self.state.permanents[id]
+                    .as_ref()
+                    .map_or(0, |permanent| permanent.counters.total()),
+            ),
         }
     }
 
@@ -994,6 +999,7 @@ impl Game {
                 lki.creature_types.is_all(),
             ),
             ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
+            ObjectProperty::TotalCounters => PropertyValue::Number(lki.counters.total()),
         }
     }
 
@@ -1041,7 +1047,7 @@ impl Game {
             }
             ObjectProperty::Power => PropertyValue::Number(pt().0),
             ObjectProperty::Toughness => PropertyValue::Number(pt().1),
-            ObjectProperty::Counters(_) => PropertyValue::Number(0),
+            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters => PropertyValue::Number(0),
         }
     }
 
@@ -1709,6 +1715,13 @@ impl Game {
                 }
                 true
             }
+            TargetsTogether::DistinctNames => {
+                let mut seen = std::collections::HashSet::new();
+                targets
+                    .filter_map(|target| self.last_known_name(target))
+                    .filter(|name| !name.is_empty())
+                    .all(|name| seen.insert(name))
+            }
             TargetsTogether::SameGraveyard => {
                 let mut owners = targets.map(|target| match target {
                     Target::GraveyardCard(id) => {
@@ -1733,6 +1746,22 @@ impl Game {
             |_| self.layer_view(id).creature_types.clone(),
             |lki| lki.creature_types.clone(),
         )
+    }
+
+    /// A target's name: a permanent's current one, else as it last existed on
+    /// the battlefield (CR 608.2h); a card's own name elsewhere.
+    fn last_known_name(&self, target: Target) -> Option<String> {
+        match target {
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| self.layer_view(id).name.clone(),
+                |lki| lki.battlefield.name.clone(),
+            ),
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                self.state.object(object).ok().map(|card| card.name.clone())
+            }
+            _ => None,
+        }
     }
 
     /// A target's card types as a [`card_type_bit`] mask: a permanent's
@@ -4618,6 +4647,8 @@ impl Game {
             }
             Effect::Surveil { count } => {
                 frame.this_way.clear();
+                let count = self.effect_value(count, frame).max(0) as usize;
+                let count = &count;
                 if *count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {
                         player: frame.controller,

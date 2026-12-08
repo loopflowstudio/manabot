@@ -5432,7 +5432,7 @@ fn joo_dee_one_of_many() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::create_token_copies(ObjectSelector::This, 1),
                     Effect::Sacrifice {
                         who: PlayerSelector::You,

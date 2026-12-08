@@ -64,6 +64,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_villain_2_2(),
+        robot_1_1_flying(),
         robot_warrior_3_3_u(),
         horror_2_2_b(),
         doombot(),
@@ -396,7 +397,7 @@ fn jace() -> TokenDefinition {
             loyalty: Some(0),
             color_override: Some(Colors::from_iter([Color::Blue])),
             activated_abilities: vec![
-                loyalty(-1, vec![Effect::Surveil { count: 1 }]),
+                loyalty(-1, vec![Effect::surveil(1)]),
                 loyalty(-3, vec![Effect::draw_cards(1.into())]),
             ],
             ..face([CardType::Planeswalker], &["Jace"], text_box)
@@ -1325,7 +1326,7 @@ fn redwing() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             ..creature(base, 1, 1, [Color::Blue])
         },
@@ -2019,6 +2020,22 @@ fn robot_villain_2_2() -> TokenDefinition {
             2,
             [],
         ),
+    )
+}
+
+fn robot_1_1_flying() -> TokenDefinition {
+    token(
+        "token.robot_1_1_flying",
+        "15796c4b-6041-4e0a-bc4f-0518d165549e",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(
+                face([CardType::Artifact, CardType::Creature], &["Robot"], "Flying"),
+                1,
+                1,
+                [],
+            )
+        },
     )
 }
 

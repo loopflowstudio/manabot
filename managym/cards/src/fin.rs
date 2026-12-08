@@ -1302,7 +1302,7 @@ fn esper_origins() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::Surveil { count: 2 },
+                Effect::surveil(2),
                 Effect::gain_life(2),
                 Effect::If {
                     condition: Condition::CastFrom {
@@ -3367,7 +3367,7 @@ fn swallowed_by_leviathan() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::Surveil { count: 2 },
+                Effect::surveil(2),
                 Effect::CounterUnlessPays {
                     cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                     x: Some(Box::new(
@@ -3838,7 +3838,7 @@ fn il_mheg_pixie() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![attack_trigger(vec![Effect::Surveil { count: 1 }])],
+            abilities: vec![attack_trigger(vec![Effect::surveil(1)])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3985,7 +3985,7 @@ fn namazu_trader() -> CardDefinition {
                         },
                         true,
                     ),
-                    Effect::if_you_do(vec![Effect::Surveil { count: 2 }]),
+                    Effect::if_you_do(vec![Effect::surveil(2)]),
                 ]),
             ],
             text_box: text_box.into(),
@@ -4713,7 +4713,7 @@ fn lunatic_pandora() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
+                    effects: vec![Effect::surveil(1)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -5873,7 +5873,7 @@ fn summon_gf_cerberus() -> CardDefinition {
         (3, 3),
         &[],
         [
-            (&[1], vec![Effect::Surveil { count: 1 }]),
+            (&[1], vec![Effect::surveil(1)]),
             (&[2], copies(1)),
             (&[3], copies(2)),
         ],
@@ -6151,7 +6151,7 @@ fn garland_knight_of_cornelia() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}{B}{R}{R}"),
@@ -6822,7 +6822,7 @@ fn ultimecia_time_sorceress() -> CardDefinition {
                 Ability::Triggered {
                     condition: enters_or_attacks(),
                     intervening_if: None,
-                    program: vec![Effect::Surveil { count: 2 }].into(),
+                    program: vec![Effect::surveil(2)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -8724,7 +8724,7 @@ fn golbez_crystal_collector() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(
                     TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
-                    vec![Effect::Surveil { count: 1 }],
+                    vec![Effect::surveil(1)],
                 ),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -11027,7 +11027,7 @@ fn dreams_of_laguna() -> CardDefinition {
             name: "Dreams of Laguna".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             spell_effects: vec![
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             statics: vec![StaticAbility::Flashback {
@@ -11137,7 +11137,7 @@ fn valkyrie_aerial_unit() -> CardDefinition {
                     .count(),
             )
             .into()],
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
             text_box: "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             ..Default::default()
         },

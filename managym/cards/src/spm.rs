@@ -3,14 +3,15 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, EntryCounters,
+        Ability, AbilityTarget, AttackSize, Actor, Aggregate, CompareOp, CopyTargets, Condition, DamageKind,
+        DamageRecipientFilter, TargetsTogether, Effect, EffectValue, EntryCounters,
         LibraryEnd, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector,
         StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
         TurnStep,
     },
     card::{
         DamageRecipient, DamageSource, DamageTransform,
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
@@ -30,6 +31,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         supportive_parents(),
         anti_venom_horrifying_healer(),
         with_great_power(),
+        behold_the_sinister_six(),
+        spider_man_noir(),
+        electro_assaulting_battery(),
+        peter_parkers_camera(),
+        robotics_mastery(),
+        spider_slayer_hatred_honed(),
         web_up(),
         spider_man_web_slinger(),
         spider_sense(),
@@ -681,7 +688,7 @@ fn surveil_land(
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{4}"),
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
+                    effects: vec![Effect::surveil(1)],
                     ..Default::default()
                 },
             ],
@@ -1907,6 +1914,257 @@ fn with_great_power() -> CardDefinition {
                 transform: DamageTransform::RedirectToAttached,
             }],
             text_box: "Enchant creature you control\nEnchanted creature gets +2/+2 for each Aura and Equipment attached to it.\nAll damage that would be dealt to you is dealt to enchanted creature instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn behold_the_sinister_six() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    CardDefinition {
+        key: "spm.behold_the_sinister_six",
+        scryfall_id: "1919bfec-1906-4178-ad32-d4589842e563",
+        printed: PrintedCharacteristics {
+            name: "Behold the Sinister Six!".into(),
+            mana_cost: Some(ManaCost::parse("{6}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    min: 0,
+                    max: 6,
+                    together: Some(TargetsTogether::DistinctNames),
+                    ..TargetRequirement::one(target.clone())
+                },
+                effects: vec![Effect::ForEachTarget {
+                    effects: vec![Effect::put_onto_battlefield(
+                        ObjectSelector::Target(target),
+                        false,
+                    )],
+                }],
+            }],
+            text_box: "Return up to six target creature cards with different names from your graveyard to the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_man_noir() -> CardDefinition {
+    let attacker = ObjectSelector::Triggering;
+    CardDefinition {
+        key: "spm.spider_man_noir",
+        scryfall_id: "bc64366c-2691-48cd-bb4b-a4b088c6f16b",
+        printed: PrintedCharacteristics {
+            name: "Spider-Man Noir".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Object,
+                    attackers: AttackSize::Alone,
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: Default::default(),
+                    nth: None,
+                },
+                intervening_if: None,
+                program: vec![
+                    Effect::put_counters(attacker.clone(), CounterKind::PlusOnePlusOne, 1),
+                    Effect::Surveil {
+                        count: attacker.property(ObjectProperty::TotalCounters, Aggregate::Sum),
+                    },
+                ]
+                .into(),
+            }],
+            text_box: "Menace\nWhenever a creature you control attacks alone, put a +1/+1 counter on it. Then surveil X, where X is the number of counters on it. (Look at the top X cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn electro_assaulting_battery() -> CardDefinition {
+    CardDefinition {
+        key: "spm.electro_assaulting_battery",
+        scryfall_id: "d672cfad-e656-47f8-bf93-64f262aff33e",
+        printed: PrintedCharacteristics {
+            name: "Electro, Assaulting Battery".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::controller_has(Modification::KeepUnspentMana(
+                Color::Red,
+            ))],
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate::instant_or_sorcery(),
+                    ),
+                    intervening_if: None,
+                    program: vec![Effect::AddMana {
+                        mana: Mana::parse("R"),
+                        amount: EffectValue::Fixed(1),
+                        until_end_of_combat: false,
+                    }]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::LeavesTheBattlefield {
+                        subject: TriggerSubject::This,
+                        to: None,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::OptionalManaPaymentX {
+                        min: 0,
+                        max: None,
+                        if_paid: vec![Effect::WhenYouDo {
+                            x: None,
+                            program: vec![Effect::TargetClause {
+                                requirement: TargetRequirement::one(TargetSpec::player()),
+                                effects: vec![Effect::DealDamageToPlayer {
+                                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                                    amount: EffectValue::X,
+                                    by: None,
+                                }],
+                            }]
+                            .into(),
+                        }],
+                    }]
+                    .into(),
+                },
+            ],
+            text_box: "Flying\nYou don't lose unspent red mana as steps and phases end.\nWhenever you cast an instant or sorcery spell, add {R}.\nWhen Electro leaves the battlefield, you may pay {X}. When you do, he deals X damage to target player.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn peter_parkers_camera() -> CardDefinition {
+    let ability = TargetSpec {
+        abilities: Some(AbilityTarget {
+            controller: Actor::You,
+            kind: None,
+            ..AbilityTarget::default()
+        }),
+        ..TargetSpec::default()
+    };
+    CardDefinition {
+        key: "spm.peter_parkers_camera",
+        scryfall_id: "47875dff-c046-4cb0-b1e3-f926cbe25b59",
+        printed: PrintedCharacteristics {
+            name: "Peter Parker's Camera".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Film,
+                count: 3.into(),
+                condition: None,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::remove_counters(CounterKind::Film, 1),
+                ],
+                effects: vec![Effect::CopySpell {
+                    what: ObjectSelector::Target(ability),
+                    exceptions: Vec::new(),
+                    targets: CopyTargets::MayChooseNew,
+                }],
+                ..Default::default()
+            }],
+            text_box: "This artifact enters with three film counters on it.\n{2}, {T}, Remove a film counter from this artifact: Copy target activated or triggered ability you control. You may choose new targets for the copy.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn robotics_mastery() -> CardDefinition {
+    CardDefinition {
+        key: "spm.robotics_mastery",
+        scryfall_id: "d0e92939-6d86-44b4-8a43-1963e97a2bb3",
+        printed: PrintedCharacteristics {
+            name: "Robotics Mastery".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            keywords: Keywords::of(&[Keyword::Flash]),
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::ModifyPt {
+                    power: 2.into(),
+                    toughness: 2.into(),
+                }],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.robot_1_1_flying", 2)].into(),
+            }],
+            text_box: "Flash\nEnchant creature\nWhen this Aura enters, create two 1/1 colorless Robot artifact creature tokens with flying.\nEnchanted creature gets +2/+2.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_slayer_hatred_honed() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_slayer_hatred_honed",
+        scryfall_id: "ac37ca6f-a6ee-4dfb-949f-2562f98d09d0",
+        printed: PrintedCharacteristics {
+            name: "Spider-Slayer, Hatred Honed".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Human".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::This,
+                    to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(
+                        CardPredicate::subtype("Spider"),
+                    ))),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{6}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::CreateToken {
+                    token: "token.robot_1_1_flying".into(),
+                    count: 2.into(),
+                    tapped_and_attacking: false,
+                    tapped: true,
+                    base_pt: None,
+                }],
+                ..Default::default()
+            }],
+            text_box: "Whenever Spider-Slayer deals damage to a Spider, destroy that creature.\n{6}, Exile this card from your graveyard: Create two tapped 1/1 colorless Robot artifact creature tokens with flying.".into(),
             ..Default::default()
         },
         ..Default::default()

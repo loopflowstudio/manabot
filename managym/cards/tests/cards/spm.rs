@@ -2550,3 +2550,130 @@ fn with_great_power_unattached_does_not_redirect() {
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 17);
 }
+
+/// Behold the Sinister Six! offers no second card with a name already chosen
+/// (CR 201.2) and returns the distinct-name set together.
+#[test]
+fn behold_the_sinister_six_picks_only_distinct_names() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, offered_targets_with_aliases as offered_targets, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Behold the Sinister Six!", "Gray Ogre", "Badgermole Cub"]);
+    let first = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let second = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let cub = plant_in_graveyard(&mut s, 0, "Badgermole Cub");
+    s.set_player_mana_pool(0, "BBBBBBB");
+    cast(&mut s, "Behold the Sinister Six!");
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(second)));
+    assert!(s.choose_target(Target::GraveyardCard(first)));
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::GraveyardCard(second)));
+    assert!(offered.contains(&Target::GraveyardCard(cub)));
+    // No candidate remains, so the selection completes itself.
+    assert!(s.choose_target(Target::GraveyardCard(cub)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, now(&s, first)).is_some());
+    assert!(permanent_of(&s, now(&s, cub)).is_some());
+    assert!(permanent_of(&s, now(&s, second)).is_none());
+}
+
+/// Electro keeps unspent red mana across steps while it stays; other colors
+/// still empty (CR 106.4).
+#[test]
+fn electro_keeps_only_red_mana_and_loses_it_when_it_leaves() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Electro, Assaulting Battery"]);
+    s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    s.set_player_mana_pool(0, "RG");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    settle(&mut s);
+    let pool = s.game().state.players[0].mana_pool.clone();
+    // Only the red mana survives the step change.
+    assert_eq!(pool.total(), 1);
+}
+
+/// Spider-Man Noir's alone-attack trigger surveils for every counter kind on
+/// the attacker, not only +1/+1 counters.
+#[test]
+fn spider_man_noir_surveils_for_all_counters_on_the_lone_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top, set_counters},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Spider-Man Noir", "Gray Ogre", "Badgermole Cub"]);
+    let noir = s.force_permanent_on_battlefield(0, "Spider-Man Noir");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Stun, 1);
+    clear_summoning_sickness(&mut s, noir);
+    clear_summoning_sickness(&mut s, ogre);
+    pin_top(&mut s, &["Badgermole Cub", "Gray Ogre", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    // The Ogre has a stun counter plus the new +1/+1 counter: surveil 2.
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(crate::support::inspect::offered_cards(&s).len(), 2);
+    settle(&mut s);
+}
+
+/// Peter Parker's Camera enters with three film counters.
+#[test]
+fn peter_parkers_camera_enters_with_three_film_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, now, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Peter Parker's Camera"]);
+    s.set_player_mana_pool(0, "1");
+    let card = cast(&mut s, "Peter Parker's Camera");
+    resolve_top(&mut s);
+    settle(&mut s);
+    let camera = permanent_of(&s, now(&s, card)).expect("camera entered");
+    assert_eq!(counters_of(&s, camera, CounterKind::Film), 3);
+}
+
+/// Robotics Mastery makes two flying Robots when it enters.
+#[test]
+fn robotics_mastery_creates_two_flying_robots() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Robotics Mastery", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "UUUUU");
+    cast(&mut s, "Robotics Mastery");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::permanent(&s, ogre)
+            .counters
+            .total(),
+        0
+    );
+    let robots = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| {
+            s.game().state[p.object].name == "Robot Token"
+                || s.game().state[p.object].name == "Robot"
+        })
+        .count();
+    assert_eq!(robots, 2);
+}

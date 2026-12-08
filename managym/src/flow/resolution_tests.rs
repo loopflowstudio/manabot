@@ -2783,7 +2783,7 @@ fn surveil_kept_order_retains_private_choices_forks_and_suffix() {
             Entry::Spell,
             player,
             vec![
-                Effect::Surveil { count: 4 },
+                Effect::surveil(4),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             vec![],
@@ -2937,7 +2937,7 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
     };
     let mut child = EffectFrame::new(
         player,
-        vec![Effect::sacrifice_this(), Effect::Surveil { count: 2 }],
+        vec![Effect::sacrifice_this(), Effect::surveil(2)],
     );
     child.bind_source(Some(object), Some(source_ref));
     // A rules-level child choice isolates completion ownership. Entry
@@ -3010,7 +3010,7 @@ fn own_ordered_library_top_survives_hidden_world_sampling() {
             &mut game,
             Entry::Spell,
             player,
-            vec![Effect::Surveil { count: 4 }],
+            vec![Effect::surveil(4)],
             vec![],
             vec![],
         );
@@ -3823,7 +3823,7 @@ fn surveil_commits_the_partition_once_and_announces_only_after_kept_order() {
             &mut game,
             Entry::Spell,
             player,
-            vec![Effect::Surveil { count: 4 }, Effect::gain_life(3)],
+            vec![Effect::surveil(4), Effect::gain_life(3)],
             vec![],
             vec![],
         );
@@ -3899,7 +3899,7 @@ fn library_keyword_completion_handles_empty_libraries_and_zero_counts() {
                 vec![if scry {
                     Effect::Scry { count }
                 } else {
-                    Effect::Surveil { count }
+                    Effect::surveil(count as i32)
                 }],
                 vec![],
                 vec![],
@@ -4152,7 +4152,7 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         &mut game,
         Entry::Triggered,
         player,
-        vec![Effect::Surveil { count: 1 }, Effect::sacrifice_this()],
+        vec![Effect::surveil(1), Effect::sacrifice_this()],
         vec![],
         vec![],
     );
@@ -5607,7 +5607,7 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
     };
     for effect in [
         Effect::Scry { count: 3 },
-        Effect::Surveil { count: 3 },
+        Effect::surveil(3),
         Effect::look_at_top(
             3,
             CardPredicate::default(),
@@ -6312,7 +6312,7 @@ fn hidden_knowledge_public_prefix_survives_a_pending_inspection() {
                     LibraryEnd::Bottom,
                 )
             } else {
-                Effect::Surveil { count: 3 }
+                Effect::surveil(3)
             }],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());

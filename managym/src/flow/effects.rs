@@ -340,8 +340,7 @@ impl Game {
 
     /// Whether `player` keeps unspent mana of `color` as steps and phases end.
     pub fn keeps_unspent_mana(&self, player: PlayerId, color: Color) -> bool {
-        self.player_effects(player)
-            .any(|effect| effect.modification == Modification::KeepUnspentMana(color))
+        self.player_has(player, &Modification::KeepUnspentMana(color))
     }
 
     /// Whether a resolved effect grants `player` an unlimited hand size.

@@ -26,11 +26,11 @@ fn wary_thespian() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             abilities: vec![
-                Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 1 }]),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::surveil(1)]),
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    program: vec![Effect::Surveil { count: 1 }].into(),
+                    program: vec![Effect::surveil(1)].into(),
                 },
             ],
             text_box: text_box.into(),

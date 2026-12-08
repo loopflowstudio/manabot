@@ -1017,12 +1017,16 @@ impl ReadSet {
             ObjectProperty::CardTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
+            | ObjectProperty::TotalCounters
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };
-        self.state.counters |= matches!(property, ObjectProperty::Counters(_));
+        self.state.counters |= matches!(
+            property,
+            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters
+        );
         self.fields |= fields;
         if changes_on_delve {
             self.state.graveyard.fields |= fields | OBJECT_KIND;
@@ -2746,6 +2750,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         }
                         ObjectProperty::Counters(kind) => {
                             PropertyValue::Number(eval.input.permanent(id).counter_count(kind))
+                        }
+                        ObjectProperty::TotalCounters => {
+                            PropertyValue::Number(eval.input.permanent(id).counters.total())
                         }
                         ObjectProperty::Keywords(listed) => PropertyValue::keywords(
                             eval.view(id).keyword_abilities(
