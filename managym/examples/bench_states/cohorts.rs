@@ -14,4 +14,5 @@ cohorts! {
     sos => "sos.rs",
     msh_final => "msh_final.rs",
     tmt => "tmt.rs",
+    spm => "spm.rs",
 }

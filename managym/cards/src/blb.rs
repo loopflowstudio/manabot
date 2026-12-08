@@ -128,7 +128,7 @@ fn diresight() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::Surveil { count: 2 },
+                Effect::surveil(2),
                 Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::LoseLife {
                     player: PlayerSelector::You,

@@ -189,13 +189,9 @@ impl Game {
         let mates = others()
             .filter(|(other, _)| *other == clause)
             .map(|(_, target)| target);
-        self.can_add_clause_target(
-            requirement,
-            stacked.controller(),
-            stacked.x(),
-            mates,
-            target,
-        ) && self.relation_admits(requirement, clause, target, others())
+        let can_replace =
+            self.clause_target_filter(requirement, stacked.controller(), stacked.x(), mates);
+        can_replace(target) && self.relation_admits(requirement, clause, target, others())
     }
 
     /// Whether `slot` of `assignment` is acceptable: a change obeys every
