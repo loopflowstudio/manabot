@@ -38,6 +38,15 @@ from main. The parity job now allows two attempts under a cumulative
 $6.20 cap so the same run can resume on the synced source.
 [Etude run record](https://server.etude.gg/runs/5880dc8aa4b142498f49e10bd135766a)
 
+On December 8 UTC, parity passed on the RTX PRO 6000 with CUDA 13.2 and
+Torch 2.15.0 from `ab0b961fa1`. The four cases compared both backbones at
+w256 and w384 before and after fused Adam. Across 48 comparisons, the
+maximum absolute legal log-probability and critic errors were
+`2.54e-5` and `1.14e-5` on full batches, and `1.65e-4` and `1.31e-5`
+after regrouping. The probe was submitted from the same revision after
+parity completed. Etude placed all four arms on one RTX PRO 6000 and
+quoted $7.18 for the cohort. [Probe anchor run](https://server.etude.gg/runs/8d8746fa776b4df3944a30e3c69eb9f0)
+
 ## Run the study
 
 Use the same published revision for the CUDA parity run, probe and screen.
@@ -51,8 +60,10 @@ uv run --no-sync etude check experiments/tla_scene_stabilized.py --stage screen
 
 Check hosted `etude limits` and quote each stage before launching. Use
 `doppler run -p manabot -c prd -- doppler run -p etude -c prd --` for hosted
-commands. Keep at most six training processes on a 64 GiB host and use one
-host for each matched cohort. Let `--rent` select the delivery store.
+commands. Add `doppler run -p loopflow -c prd --` as the innermost wrapper
+for credentials to the hosted rental's delivery account. Keep at most six
+training processes on a 64 GiB host and use one host for each matched cohort.
+Let `--rent` select the delivery store.
 
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
