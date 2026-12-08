@@ -1497,9 +1497,11 @@ CPU, MPS, float32 forwards (including float32 critic roundoff checks),
 standalone `policy.scene_inference()` evaluation, `eager_forward()`,
 `Learner(..., compile_forward=False)`, and `MANABOT_TORCH_COMPILE=0` run both
 eagerly. Program encoding traces single-program dense attention and
-multi-program jagged attention. The learner uses up to two program graphs.
-Collection can use up to four because freshly transferred card rules and
-runtime programs from the packed scene buffer have different storage offsets.
+multi-program jagged attention. The replay gate allows two program graphs
+in learning and four in collection, where freshly transferred card rules
+and packed runtime programs have different storage offsets. The fixed CUDA
+inputs traced one learner and two collection program graphs, with no new
+graphs on later row counts.
 Compiled callables live outside the module tree, leaving `state_dict()`,
 checkpoints, EMA, and optimizer parameter identities unchanged.
 Portable MegaCache artifacts (`~/.cache/manabot/torch-compile/` or

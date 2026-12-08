@@ -590,10 +590,10 @@ host preparer in every Scene arm.
 Compiling both paths cut active milliseconds per training row by **29–60%**
 versus board-only compilation in all eight matched pairs. Compiling only
 collection improved its model time in every pair, but total active time
-regressed in two. The learner is the useful addition. Keep the combined path
-as the candidate, but hold default promotion until the cache fix is checked
-on CUDA. The faster updates are repeatable within this probe, but the
-original zero-miss startup check failed.
+regressed in two. The learner is the useful addition. Enable both paths by
+default for CUDA BF16 Scene Transformer training. The original zero-miss
+startup check failed, and the fixed-input Blackwell follow-up verified the
+exit-only MegaCache writer before promotion.
 
 This exploratory probe used one exclusive RTX PRO 6000 Blackwell and one
 exclusive L40S, CUDA BF16, the same seed, 16 streams, and 16 collection and
@@ -649,16 +649,25 @@ serialization in the same process. Torch 2.15 appended chunks on each save
 but restored only the last chunk for each artifact type. With one snapshot
 at normal process exit, a second process with empty Inductor and Triton
 directories hit both board shapes and both program paths, including learner
-backward, with zero FX misses. This verifies the writer fix on CPU. A
-fixed-input CUDA check is still needed before promotion, without repeating
-the throughput comparison.
+backward, with zero FX misses.
+
+The fixed-input CUDA follow-up on Blackwell replayed all six FX lookups from
+MegaCache alone with fresh Inductor and Triton cache directories. Collection
+had four hits and no misses or bypasses, going from 31.79 to 8.40 seconds.
+Learner forward and backward had two hits and no misses or bypasses, going
+from 11.15 to 1.12 seconds. The first pass traced two program graphs in
+collection and one in learning, with no graph breaks. The next pass used
+unseen row counts and compiled no new graphs on either path. Compiled CUDA
+BF16 stack expansion preserved legal log-probabilities, critic values, and
+gradients within the fixture tolerances. These startup figures and graph
+counts describe the fixed inputs, not the full self-play probe, which was
+not rerun.
 
 On each GPU, the setup selection passed 4 model and 42 training tests,
 including eager-vs-compiled CUDA BF16 program outputs and gradients and
 collection-to-learner agreement before and after fused Adam. Both receipts
-recorded zero nonfinite and rejected steps. CUDA multiplicity, the Scene
-program graph count and post-u1 recompiles were not measured by these runs.
-SwiGLU was covered for parity but not timing. These timings do not establish
+recorded zero nonfinite and rejected steps. SwiGLU was covered for parity
+and the CUDA multiplicity check, but not timing. These timings do not establish
 performance for larger batches, packed rentals, or playing strength.
 
 <details>
@@ -671,5 +680,11 @@ launcher reported approximately $2.47 for Blackwell and $0.74 for L40S.
 | --- | --- | --- |
 | Blackwell | [`program-compile@61002`](https://server.etude.gg/runs/104f6e6f139b496297d197a7e8fab920) | `ed95b0a50dab9d349a747ef3ba07d153c612f223b081661eed6468e18c8b89a3` |
 | L40S | [`program-compile-l40s@61002`](https://server.etude.gg/runs/fe5f874ab1204f26bdea9cc3299a8943) | `b50e514268533778f554a480273bd50312e2b077fbecc426226f5f2b1403e341` |
+
+The Blackwell follow-up [`replay-blackwell@61003`](https://server.etude.gg/runs/0e89636783684a54b48b92bfbef4a0a5)
+passed both CUDA tests on source `3aa330e2caac` and settled at approximately
+$0.53. The worker fetched and verified the pinned Git commit after Etude
+timed out accepting the source archive. The SHA-256 of `scene_compile_checks.txt`
+is `3da00dbbdfd5631fa54bd3d4877c1584aea0e47a76302f9cef7f0872787a0ade`.
 
 </details>
