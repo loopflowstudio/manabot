@@ -1,0 +1,3 @@
+ecl.bile_vial_boggart
+ecl.blight_rot
+ecl.darkness_descends

@@ -1042,3 +1042,64 @@ fn clachan_festival_makes_two_tokens_then_one_per_activation() {
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 3);
 }
+
+/// The creature chosen for blight need not survive its counters (CR 701.68a):
+/// blighting 2 onto a lone 2/2 kills it.
+#[test]
+fn blight_may_choose_a_creature_the_counters_will_kill() {
+    let mut s = five_color_setup(&["Chaos Spewer", "Savannah Lions"]);
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let spewer = force_new_card_in_hand(&mut s, 0, "Chaos Spewer");
+    cast_card(&mut s, spewer);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+    spend_colorless(&mut s);
+    for _ in 0..4 {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let lions_card = card_of(&s, lions);
+    select_card(&mut s, lions_card);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[lions].is_none(), "2/2 with two -1/-1 dies");
+}
+
+/// CR 704.5q: +1/+1 and -1/-1 counters on one permanent cancel in pairs,
+/// leaving only the surplus kind.
+#[test]
+fn plus_and_minus_counters_cancel_in_pairs() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 0);
+}
+
+/// A persist creature whose -1/-1 counters were cancelled by +1/+1 counters
+/// died with none, so persist returns it (the ruling on state-based removal).
+#[test]
+fn persist_returns_a_creature_whose_minus_counters_were_cancelled() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Hill Giant", "Lightning Bolt"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, giant, CounterKind::MinusOneMinusOne, 1);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let again = s.battlefield_permanents_named(0, "Hill Giant");
+    assert_eq!(again.len(), 1, "persist returns it");
+    assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+}
