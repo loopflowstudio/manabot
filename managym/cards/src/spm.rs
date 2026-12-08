@@ -5,7 +5,7 @@ use managym_state::{
     ability::{
         Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, BoundController, CompareOp,
         CastFrom, CastManaValue, CastWindow, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
-        DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, Modes, ObjectClause,
+        DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, LinkedExile, Modes, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
         StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
         TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
@@ -161,6 +161,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kraven_proud_predator(),
         miles_morales(),
         symbiote_spider_man(),
+        the_spot_living_portal(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4259,6 +4260,58 @@ fn kraven_proud_predator() -> CardDefinition {
     );
     card.printed.power = None;
     card
+}
+
+fn the_spot_living_portal() -> CardDefinition {
+    let permanent = TargetSpec::permanent(CardPredicate::nonland());
+    let card = TargetSpec::graveyard_card(CardPredicate::nonland());
+    CardDefinition {
+        key: "spm.the_spot_living_portal",
+        scryfall_id: "09081740-1180-48ea-b50b-e016d9c3828a",
+        printed: PrintedCharacteristics {
+            name: "The Spot, Living Portal".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Scientist".into(), "Villain".into()],
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, permanent.clone()),
+                        effects: vec![Effect::exile_linked(
+                            ObjectSelector::Target(permanent),
+                            LinkedExile::WithSource,
+                        )],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, card.clone()),
+                        effects: vec![Effect::exile_linked(
+                            ObjectSelector::Target(card),
+                            LinkedExile::WithSource,
+                        )],
+                    },
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::put_in_library(ObjectSelector::This, LibraryEnd::Bottom),
+                        Effect::If {
+                            condition: Condition::Moved,
+                            then: vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
+                            otherwise: vec![],
+                        },
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: "When The Spot enters, exile up to one target nonland permanent and up to one target nonland permanent card from a graveyard.\nWhen The Spot dies, put him on the bottom of his owner's library. If you do, return the exiled cards to their owners' hands.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn symbiote_spider_man() -> CardDefinition {

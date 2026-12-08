@@ -7233,3 +7233,32 @@ fn symbiote_spider_man_digs_for_the_damage_dealt() {
     assert_eq!(hand(&s, 0).len(), hand0 + 1);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy0 + 1);
 }
+
+/// The Spot exiles a nonland permanent on entry; when it dies it goes to the
+/// bottom of its owner's library and the exiled card returns to its owner's hand.
+#[test]
+fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_named, zone_of},
+        play::{bolt, enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["The Spot, Living Portal", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    enter_until_target(&mut s, "The Spot, Living Portal");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Exile));
+    let spot = permanent_named(&s, "The Spot, Living Portal");
+    let library = s.zone_size(0, ZoneType::Library);
+    bolt(&mut s, spot);
+    settle(&mut s);
+    bolt(&mut s, spot);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1, "two Bolts drawn from the library, Spot added to it");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "only the Bolts");
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
