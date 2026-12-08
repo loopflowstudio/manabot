@@ -6833,3 +6833,82 @@ fn venom_lethal_protector_sacrifices_draws_and_drops_a_permanent_of_that_value()
         "angel is too costly"
     );
 }
+
+/// Rhino draws on attack only when a spell with mana value 4 or greater was
+/// cast this turn.
+#[test]
+fn rhino_barreling_brute_draws_only_after_a_big_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with_group, cast, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for big in [false, true] {
+        let mut s = five_color_setup(&["Rhino, Barreling Brute", "Serra Angel", "Llanowar Elves"]);
+        let rhino = s.force_permanent_on_battlefield(0, "Rhino, Barreling Brute");
+        clear_summoning_sickness(&mut s, rhino);
+        s.force_card_in_hand(0, if big { "Serra Angel" } else { "Llanowar Elves" });
+        s.set_player_mana_pool(0, if big { "3WW" } else { "G" });
+        cast(&mut s, if big { "Serra Angel" } else { "Llanowar Elves" });
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let before = hand(&s, 0).len();
+        attack_with_group(&mut s, &[rhino]);
+        if big {
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(big), "big={big}");
+    }
+}
+
+/// Green Goblin discards on attack, then draws a card for each card discarded
+/// this turn, counting the one it just discarded.
+#[test]
+fn green_goblin_revenant_discards_then_draws_per_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::{hand},
+        play::{attack_with_group, resolve_top, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Green Goblin, Revenant", "Gray Ogre"]);
+    let goblin = s.force_permanent_on_battlefield(0, "Green Goblin, Revenant");
+    clear_summoning_sickness(&mut s, goblin);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = hand(&s, 0).len();
+    attack_with_group(&mut s, &[goblin]);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard), "ogre discarded");
+    assert_eq!(hand(&s, 0).len(), before, "one discarded, one drawn");
+}
+
+/// Morbius's graveyard ability exiles it and puts one of the top three cards
+/// into hand; the other two go to the bottom of the library.
+#[test]
+fn morbius_graveyard_ability_takes_one_of_the_top_three() {
+    use crate::support::{
+        game::{five_color_setup, pin_top, plant_in_graveyard},
+        inspect::{hand, library, now},
+        play::{activate_card, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Morbius the Living Vampire", "Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
+    let morbius = plant_in_graveyard(&mut s, 0, "Morbius the Living Vampire");
+    let top = pin_top(&mut s, &["Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
+    s.set_player_mana_pool(0, "UB");
+    let before = hand(&s, 0).len();
+    activate_card(&mut s, morbius, 0);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, morbius), Some(ZoneType::Exile));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(hand(&s, 0).contains(&now(&s, top[1])));
+    let lib = library(&s, 0);
+    assert!(lib[..2].contains(&now(&s, top[0])) && lib[..2].contains(&now(&s, top[2])));
+}

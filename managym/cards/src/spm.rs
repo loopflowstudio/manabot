@@ -149,6 +149,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         pumpkin_bombardment(),
         impostor_syndrome(),
         web_of_life_and_destiny(),
+        rhino_barreling_brute(),
+        green_goblin_revenant(),
+        morbius_the_living_vampire(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -3911,6 +3914,91 @@ fn lizard_connors_curse() -> CardDefinition {
                 .collect(),
             }])],
             text_box: "Trample\nLizard Formula — When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rhino_barreling_brute() -> CardDefinition {
+    named_creature(
+        "spm.rhino_barreling_brute",
+        "4b8ac400-1e98-49fc-94be-00386d15f2ae",
+        "Rhino, Barreling Brute",
+        "{3}{R}{R}{G}{G}",
+        true,
+        &["Human", "Villain"],
+        (6, 7),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Trample, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: Some(Condition::CastThisTurn(CardPredicate {
+                    min_mana_value: Some(4),
+                    ..CardPredicate::default()
+                })),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: "Vigilance, trample, haste\nWhenever Rhino attacks, if you've cast a spell with mana value 4 or greater this turn, draw a card.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn green_goblin_revenant() -> CardDefinition {
+    named_creature(
+        "spm.green_goblin_revenant",
+        "218ef931-46f5-4a4d-9f26-898a1ff8f70f",
+        "Green Goblin, Revenant",
+        "{3}{B}{R}",
+        true,
+        &["Goblin", "Human", "Villain"],
+        (3, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![
+                    Effect::discard(),
+                    Effect::draw_cards(EffectValue::this_turn_count(
+                        PlayerSelector::You,
+                        TurnCount::CardsDiscarded,
+                    )),
+                ]
+                .into(),
+            }],
+            text_box: "Flying, deathtouch\nWhenever Green Goblin attacks, discard a card. Then draw a card for each card you've discarded this turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn morbius_the_living_vampire() -> CardDefinition {
+    named_creature(
+        "spm.morbius_the_living_vampire",
+        "b978d0e2-f5a7-4ade-befc-11b406e84477",
+        "Morbius the Living Vampire",
+        "{2}{U}{B}",
+        true,
+        &["Vampire", "Scientist", "Villain"],
+        (3, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance, Keyword::Lifelink]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{U}{B}"),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![Effect::look_at_top(
+                    3,
+                    CardPredicate::default(),
+                    1,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::Bottom,
+                )],
+                ..Default::default()
+            }],
+            text_box: "Flying, vigilance, lifelink\n{U}{B}, Exile this card from your graveyard: Look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.".into(),
             ..Default::default()
         },
     )
