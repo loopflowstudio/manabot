@@ -708,7 +708,7 @@ fn surveil_land_ability_bins_or_keeps_the_top_card() {
         pin_top(&mut s, &["Gray Ogre"]);
         s.set_player_mana_pool(0, "4");
         let gy = s.zone_size(0, ZoneType::Graveyard);
-        activate(&mut s, land, 1);
+        activate(&mut s, land, 0);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         if bin {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -4160,4 +4160,92 @@ fn terrific_team_up_ignores_x_on_a_battlefield_permanent() {
     assert!(!castable(&mut s, spell), "X counts as 0 so no discount");
     s.force_permanent_on_battlefield(0, "Craw Wurm");
     assert!(castable(&mut s, spell), "a real MV 4 permanent discounts it");
+}
+
+/// A transformed double-faced card exiled by Hide on the Ceiling returns with
+/// its front face up.
+#[test]
+fn hide_on_the_ceiling_returns_a_double_faced_card_front_face_up() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Hide on the Ceiling", "Afflicted Deserter", "Craw Wurm"]);
+    let deserter = s.force_permanent_on_battlefield(1, "Afflicted Deserter");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.game_mut()
+        .transform_permanent(deserter, managym::flow::zones::TransformCause::Instruction);
+    let card = crate::support::inspect::card_of(&s, deserter);
+    assert_eq!(s.game().state[card].name, "Werewolf Ransacker");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Hide on the Ceiling");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(deserter)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(1, "Afflicted Deserter");
+    assert_eq!(back.len(), 1, "returned front face up");
+    assert!(s.battlefield_permanents_named(1, "Werewolf Ransacker").is_empty());
+}
+
+/// Friendly Neighborhood counts your creatures as its ability resolves, not
+/// when it is activated.
+#[test]
+fn friendly_neighborhood_counts_creatures_on_resolution() {
+    use crate::support::play::{activate, cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Friendly Neighborhood", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Friendly Neighborhood");
+    assert!(s.choose_target(Target::Permanent(land)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let citizen = s.battlefield_permanents_named(0, "Human Citizen Token")[0];
+    s.set_player_mana_pool(0, "G");
+    activate(&mut s, land, 0);
+    assert!(s.choose_target(Target::Permanent(citizen)));
+    // Two more creatures arrive while the ability is on the stack.
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(citizen);
+    assert_eq!((c.power, c.toughness), (6, 6));
+}
+
+/// With no Mountain, Molten Man dies before his enters trigger resolves. The
+/// controller can order the leaves trigger to resolve first, sacrificing the
+/// Forest before the search puts the Mountain onto the battlefield.
+#[test]
+fn molten_man_leaving_before_his_enter_trigger_sacrifices_before_searching() {
+    use crate::support::play::{cast, resolve_top, select_card, settle};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Molten Man, Inferno Incarnate", "Mountain"]);
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Molten Man, Inferno Incarnate");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    // Trigger 0 goes on the stack first, so trigger 1 (the leaves trigger)
+    // resolves first.
+    s.step_action(0);
+    while s.action_space().kind != ActionSpaceKind::LookAndSelect {
+        s.pass_priority();
+    }
+    let forest = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, forest);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    while s.action_space().kind != ActionSpaceKind::LookAndSelect {
+        s.pass_priority();
+    }
+    let mountain = crate::support::inspect::offered_cards(&s)[0];
+    select_card(&mut s, mountain);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
 }
