@@ -6,8 +6,9 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, StaticAbility, StaticScope,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, EntryScope,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
+        StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -40,6 +41,15 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         karai_future_of_the_foot(),
         donatello_gadget_master(),
         dark_leo_and_shredder(),
+        foot_mystic(),
+        insectoid_exterminator(),
+        lord_dregg_insect_invader(),
+        west_wind_avatar(),
+        putrid_pals(),
+        crustacean_commando(),
+        slithering_cryptid(),
+        zoo_escapees(),
+        genghis_frog(),
     ]
 }
 
@@ -701,4 +711,262 @@ fn dark_leo_and_shredder() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+/// A creature card with `rules` as its text box.
+fn creature_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    subtypes: &[&str],
+    pt: (i32, i32),
+    rules: &str,
+    mut printed: PrintedCharacteristics,
+) -> CardDefinition {
+    printed.name = name.into();
+    printed.mana_cost = Some(ManaCost::parse(cost));
+    printed.types = CardTypes::new([CardType::Creature]);
+    printed.subtypes = subtypes.iter().map(|s| s.to_string()).collect();
+    printed.power = Some(pt.0);
+    printed.toughness = Some(pt.1);
+    printed.text_box = rules.into();
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed,
+        ..Default::default()
+    }
+}
+
+/// Disappear (an ability word): "if a permanent left the battlefield under
+/// your control this turn", checked on trigger and on resolution (CR 603.4).
+fn disappear() -> Condition {
+    Condition::PermanentLeftThisTurn {
+        who: Actor::You,
+        nonland: false,
+    }
+}
+
+fn disappear_end_step(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+        intervening_if: Some(disappear()),
+        program: effects.into(),
+    }
+}
+
+fn foot_mystic() -> CardDefinition {
+    creature_card(
+        "tmt.foot_mystic",
+        "61e40a18-6cc8-436d-826b-1cf8cd037df3",
+        "Foot Mystic",
+        "{3}{B}",
+        &["Human", "Ninja", "Warlock"],
+        (2, 4),
+        "Lifelink\nDisappear — When this creature enters, if a permanent left the battlefield under your control this turn, create a 1/1 black Ninja creature token.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(disappear()),
+                program: vec![Effect::create_tokens("token.ninja_1_1_b", 1)].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn insectoid_exterminator() -> CardDefinition {
+    creature_card(
+        "tmt.insectoid_exterminator",
+        "ff26f7ff-7f70-4204-9b48-de9e21dc89ec",
+        "Insectoid Exterminator",
+        "{2}{B}",
+        &["Insect", "Mutant"],
+        (2, 2),
+        "Flying\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, scry 1.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![disappear_end_step(vec![Effect::Scry { count: 1 }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn lord_dregg_insect_invader() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.lord_dregg_insect_invader",
+        "8d1a9c8a-d0b6-4d83-a168-8078de4b14c7",
+        "Lord Dregg, Insect Invader",
+        "{3}{B}",
+        &["Insect", "Warrior"],
+        (3, 2),
+        "Flying\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, create a 1/1 black Insect Warrior creature token with flying.\n{3}{G}, Sacrifice a token: Draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![disappear_end_step(vec![Effect::create_tokens(
+                "token.insect_warrior_1_1_b_flying",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{G}"),
+                costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+                    count: 1,
+                    predicate: CardPredicate::token(),
+                    another: false,
+                    attached_to_source: false,
+                })],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn west_wind_avatar() -> CardDefinition {
+    let token_or_land = CardPredicate {
+        any_of: vec![CardPredicate::token(), CardPredicate::card_type(CardType::Land)],
+        ..Default::default()
+    };
+    let may_sacrifice_for_life = vec![
+        Effect::may_sacrifice(token_or_land, false),
+        Effect::if_you_do(vec![Effect::gain_life(3)]),
+    ];
+    creature_card(
+        "tmt.west_wind_avatar",
+        "f4b8f7e6-9bff-430b-b2f5-4308d57d1194",
+        "West Wind Avatar",
+        "{5}{G}{G}",
+        &["Cat", "Spirit", "Avatar"],
+        (7, 7),
+        "Trample\nWhenever this creature enters or attacks, you may sacrifice a token or a land. If you do, you gain 3 life.\nDisappear — At the beginning of your end step, if a permanent left the battlefield under your control this turn, draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::EntersTheBattlefield {
+                            subject: TriggerSubject::This,
+                            per: Per::Object,
+                        },
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    ]),
+                    intervening_if: None,
+                    program: may_sacrifice_for_life.into(),
+                },
+                disappear_end_step(vec![Effect::draw_cards(1.into())]),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn putrid_pals() -> CardDefinition {
+    creature_card(
+        "tmt.putrid_pals",
+        "42cdb88d-675a-43bb-b85c-51c4cc526315",
+        "Putrid Pals",
+        "{2}{B/G}{B/G}",
+        &["Human", "Ooze", "Mutant"],
+        (3, 3),
+        "Deathtouch\nDisappear — This creature enters with two +1/+1 counters on it if a permanent left the battlefield under your control this turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 2.into(),
+                condition: Some(disappear()),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn create_mutagen() -> Effect {
+    Effect::create_tokens("token.mutagen", 1)
+}
+
+fn crustacean_commando() -> CardDefinition {
+    creature_card(
+        "tmt.crustacean_commando",
+        "9528cc07-df4b-417f-ad65-c2fae6fc2d49",
+        "Crustacean Commando",
+        "{1}{U}",
+        &["Crab", "Mutant", "Soldier"],
+        (0, 3),
+        "When this creature enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            ..Default::default()
+        },
+    )
+}
+
+fn slithering_cryptid() -> CardDefinition {
+    creature_card(
+        "tmt.slithering_cryptid",
+        "6d35cb39-8832-4cf1-be73-8de49fbea529",
+        "Slithering Cryptid",
+        "{2}{G/U}",
+        &["Fish", "Mutant"],
+        (2, 3),
+        "When this creature enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            ..Default::default()
+        },
+    )
+}
+
+fn zoo_escapees() -> CardDefinition {
+    creature_card(
+        "tmt.zoo_escapees",
+        "f57ba8ff-2f8c-4ca1-9b13-42a7cc213e99",
+        "Zoo Escapees",
+        "{1}{G}",
+        &["Boar", "Rhino"],
+        (2, 2),
+        "When this creature leaves the battlefield, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![create_mutagen()].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn genghis_frog() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.genghis_frog",
+        "7df26085-eedb-4bdd-a60a-aabfbe9c3157",
+        "Genghis Frog",
+        "{G}{U}",
+        &["Frog", "Mutant", "Rogue"],
+        (1, 3),
+        "Trample\nWhenever Genghis Frog or another Mutant you control enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::subtype("Mutant")),
+                vec![create_mutagen()],
+            )],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
 }

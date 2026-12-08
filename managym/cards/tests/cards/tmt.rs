@@ -8,7 +8,11 @@ use crate::support::{
     inspect::{counters, tapped},
     play::{attack_with, cast_card, castable, choose, settle},
 };
-use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+use managym::{
+    agent::action::Action,
+    flow::turn::StepKind,
+    state::{target::Target, zone::ZoneType},
+};
 
 /// Michelangelo's disappear trigger counts any permanent, a land included,
 /// that left the battlefield under its controller's control this turn; an
@@ -199,4 +203,62 @@ fn shredders_technique_loses_life_only_for_an_enchantment() {
         );
         assert_eq!(s.life(0), 20 - if loses { 2 } else { 0 }, "{target}");
     }
+}
+
+/// Disappear on enter: Putrid Pals gets its counters and Foot Mystic its Ninja
+/// only when one of your permanents left the battlefield earlier this turn.
+#[test]
+fn disappear_entry_effects_need_a_departure_this_turn() {
+    for (card, mana) in [("Putrid Pals", "2BB"), ("Foot Mystic", "3B")] {
+        for left in [false, true] {
+            let mut s = five_color_setup(&[card, "Gray Ogre"]);
+            if left {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                let ogre = s.game().state.permanents[ogre].as_ref().unwrap().object;
+                move_card(&mut s, ogre, ZoneType::Graveyard);
+            }
+            let spell = force_new_card_in_hand(&mut s, 0, card);
+            s.set_player_mana_pool(0, mana);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, spell);
+            settle(&mut s);
+            let creature = s.battlefield_permanents_named(0, card)[0];
+            let ninjas = s.battlefield_permanents_named(0, "Ninja Token").len();
+            match card {
+                "Putrid Pals" => assert_eq!(counters(&s, creature), if left { 2 } else { 0 }),
+                _ => assert_eq!(ninjas, usize::from(left), "{card} left {left}"),
+            }
+        }
+    }
+}
+
+/// Zoo Escapees makes a Mutagen on any departure; Genghis Frog on each Mutant
+/// entering, itself included.
+#[test]
+fn zoo_escapees_and_genghis_frog_create_mutagens() {
+    let mut s = five_color_setup(&[
+        "Zoo Escapees",
+        "Genghis Frog",
+        "Slithering Cryptid",
+        "Lightning Bolt",
+    ]);
+    let zoo = s.force_permanent_on_battlefield(0, "Zoo Escapees");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == zoo)
+    });
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+
+    s.force_permanent_on_battlefield(0, "Genghis Frog");
+    let cryptid = force_new_card_in_hand(&mut s, 0, "Slithering Cryptid");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, cryptid);
+    settle(&mut s);
+    // Cryptid's own trigger plus Frog's trigger for the entering Mutant.
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 3);
 }
