@@ -1391,6 +1391,7 @@ class Permanent:
     crewed_vehicles: list[int]
     chosen_permanents: list[int]
     ability_resolutions: list[tuple[int, int]]
+    activation_resolutions: list[tuple[int, int]]
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool

@@ -468,7 +468,7 @@ fn gristle_glutton() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped), PaymentCost::Blight(1)],
                 effects: vec![
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 1.into(),
                     },
                     Effect::If {

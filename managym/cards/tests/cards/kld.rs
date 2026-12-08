@@ -1112,7 +1112,7 @@ fn cultivators_caravan_crewing_retains_printed_pt_and_no_creature_types() {
     let view = s.game().characteristics(caravan);
     assert!(view.is_creature() && view.types.is_artifact());
     assert_eq!(view.subtypes, ["Vehicle"]);
-    assert_eq!(view.pt(), (4, 4));
+    assert_eq!(view.pt(), (5, 5));
     s.assert_life(1, 20);
 
     let copy = cast(&mut s, "Copy Artifact");

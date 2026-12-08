@@ -1472,6 +1472,27 @@
             ]
           }
         },
+        "activation_resolutions": {
+          "description": "Resolutions this turn of counted activated abilities, by activated-ability index.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              }
+            ]
+          }
+        },
         "attached_to": {
           "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [

@@ -1401,6 +1401,10 @@ class _Renderer:
             parts.append(
                 f"ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
             )
+        for index, count in permanent.activation_resolutions:
+            parts.append(
+                f"activated ability {index + 1} resolved {count} time{'s' if count != 1 else ''} this turn"
+            )
         if permanent.used_abilities:
             used = ", ".join(str(index + 1) for index in permanent.used_abilities)
             parts.append(f"used-up abilities {used}")
