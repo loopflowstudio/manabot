@@ -53,7 +53,11 @@ Five of the first six screen jobs hit uv's 300-second timeout waiting for
 the shared cuDNN download lock. The remaining arm reached u1 before the
 rental was stopped. The replacement starts all six arms together from
 initialization on seed 40903. Packed setup now waits up to 20 minutes for
-uv cache locks. The first screen yielded no matched checkpoint.
+uv cache locks. The first screen yielded no matched checkpoint. Etude placed
+the replacement on `rp-pro6000-s8-f70cbe036377` at the same USD 23.40 quote.
+It retains the parity-verified training revision and leaves USD 5.25 of the
+study cap for screen scoring at admission.
+[Replacement screen anchor](https://server.etude.gg/runs/79ecc887e0c0463f8670e69e4b2441df)
 
 The two 32-deal probe tournaments were submitted together on L40S at a
 USD 2.50 quote from scoring revision `1c160a46d7`, with Managym rebuilt from
