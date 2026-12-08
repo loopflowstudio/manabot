@@ -521,7 +521,11 @@ impl StaticSources {
 /// none exists. Conditions are still read when one does.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
-    pub(super) combat_rules: bool,
+    /// A combat rule scoped to its own source ("this creature ..."), so a
+    /// reader checks only the creature in question.
+    pub(super) self_combat_rules: bool,
+    /// A combat rule that may reach other permanents.
+    pub(super) shared_combat_rules: bool,
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
@@ -536,7 +540,11 @@ pub(super) struct StaticKinds {
 impl StaticKinds {
     fn note(&mut self, ability: &StaticAbility) {
         match ability {
-            StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                ..
+            } => self.self_combat_rules = true,
+            StaticAbility::CombatRule { .. } => self.shared_combat_rules = true,
             StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,

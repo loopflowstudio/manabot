@@ -9,6 +9,7 @@ use crate::{
         event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{CombatDamagePass, Game},
         proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
+        functioning_abilities::StaticSource,
         statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
     },
@@ -69,10 +70,9 @@ impl Game {
         controller: PlayerId,
         mut visit: impl FnMut(CombatRule) -> std::ops::ControlFlow<()>,
     ) -> std::ops::ControlFlow<()> {
-        if !self.layer_board().static_kinds.combat_rules {
-            return std::ops::ControlFlow::Continue(());
-        }
-        self.try_for_each_functioning_static(None, |source, ability| {
+        let board = self.layer_board();
+        let kinds = &board.static_kinds;
+        let mut visit_rule = |source: StaticSource, ability: &StaticAbility| {
             if let StaticAbility::CombatRule {
                 scope,
                 rule,
@@ -101,7 +101,31 @@ impl Game {
                 }
             }
             std::ops::ControlFlow::Continue(())
-        })
+        };
+        if kinds.shared_combat_rules {
+            return self.try_for_each_functioning_static(None, visit_rule);
+        }
+        if !kinds.self_combat_rules {
+            return std::ops::ControlFlow::Continue(());
+        }
+        // Only "this creature" rules function, and those reach only their
+        // own source: read `id`'s statics instead of every source's.
+        let (Some(permanent), Some(own)) = (self.state.permanents[id].as_ref(), board.get(id))
+        else {
+            return std::ops::ControlFlow::Continue(());
+        };
+        for (index, ability) in
+            self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+        {
+            let source = StaticSource {
+                object: permanent.object,
+                permanent: Some(id),
+                controller: permanent.controller,
+                index,
+            };
+            visit_rule(source, ability)?;
+        }
+        std::ops::ControlFlow::Continue(())
     }
 
     /// What tapping `id` contributes to a crew or saddle cost (CR 702.122a,
