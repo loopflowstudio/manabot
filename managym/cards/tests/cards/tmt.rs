@@ -2414,6 +2414,28 @@ fn dimensional_exile_exiles_until_the_aura_leaves() {
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
 
+/// Dimensional Exile's trigger does nothing when the Aura has already left
+/// the battlefield (ruling a8e03fb749c0): the creature is never exiled.
+#[test]
+fn dimensional_exile_leaving_before_its_trigger_resolves_exiles_nothing() {
+    let mut s = five_color_setup(&["Dimensional Exile", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "1W");
+    let aura = cast(&mut s, "Dimensional Exile");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let aura_permanent = crate::support::inspect::permanent_of(&s, aura).expect("aura entered");
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+    let object = s.game().permanent_object(aura_permanent).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_some(), "never exiled");
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
 /// Retro-Mutation: base 0/1 Turtle with no abilities; counters still apply
 /// (CR 613.4c) and it cannot attack.
 #[test]
@@ -2573,6 +2595,27 @@ fn quintessential_katana_untaps_and_gains_life_on_combat_damage() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(0, 22);
     assert!(!tapped(&s, ogre), "untapped by its own trigger");
+}
+
+/// Discarding Action News Crew is a cost (ruling 76734c841631): it is in the
+/// graveyard while the ability waits on the stack, and the ability still
+/// resolves with no way to respond by returning the card.
+#[test]
+fn action_news_crew_channel_discards_as_a_cost() {
+    let mut s = five_color_unfunded_setup(&["Action News Crew", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let crew = force_new_card_in_hand(&mut s, 0, "Action News Crew");
+    s.set_player_mana_pool(0, "6");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == crew),
+    );
+    assert_eq!(zone_of(&s, crew), Some(ZoneType::Graveyard), "paid as a cost");
+    assert_eq!(s.game().state.stack_objects.len(), 1, "ability waits");
+    assert_eq!(counters(&s, ogre), 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
 }
 
 /// Action News Crew's Channel discards it from hand as a cost, then puts a
@@ -2735,6 +2778,30 @@ fn krang_has_affinity_scales_and_draws_to_four() {
         "two other artifacts"
     );
     assert_eq!(s.zone_size(0, ZoneType::Hand), 4, "drew 4 - 0 cards");
+}
+
+/// CR 603.4: Krang's intervening "if" is rechecked on resolution, so a hand
+/// refilled to four in response means the draw never happens.
+#[test]
+fn krang_draws_nothing_when_the_hand_fills_before_the_trigger_resolves() {
+    let mut s = five_color_unfunded_setup(&["Krang, Master Mind", "Skateboard"]);
+    let krang = force_new_card_in_hand(&mut s, 0, "Krang, Master Mind");
+    s.set_player_mana_pool(0, "6UU");
+    cast_card(&mut s, krang);
+    for _ in 0..8 {
+        if s.battlefield_permanents_named(0, "Krang, Master Mind").len() == 1
+            && !s.game().state.stack_objects.is_empty()
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+    for _ in 0..4 {
+        force_new_card_in_hand(&mut s, 0, "Skateboard");
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 4, "no draw");
 }
 
 /// Triceraton Commander: X=2 costs {4}{W}{W} and makes two Dinosaurs; its
