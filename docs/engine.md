@@ -1791,6 +1791,34 @@ dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
+### Player selectors in object slots
+
+Use `ObjectSelector::Players(who)` for non-targeted players in
+`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`.
+`ObjectSelector::you()` selects the resolving player. Lightning, Army of One
+uses `Players(TriggeringPlayer)` to apply its damage replacement to the
+player it hit. An empty player selection affects nobody. Object-only verbs
+ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
+
+For targeted players, use `ObjectSelector::Target(spec)` or
+`ObjectSelector::ClauseTarget(i)` so divided damage reads the amount from
+each target slot. A union can include both objects and players, and affects
+each recipient once.
+
+```rust
+Effect::deal_damage(
+    2,
+    ObjectSelector::Union(vec![
+        ObjectSelector::each(ObjectClause::creature()),
+        ObjectSelector::Players(PlayerSelector::EachPlayer),
+    ]),
+)
+```
+
+Historical checkpoints map `ObjectSelector::You` and
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
+[Token renames](../managym/src/cards/token_renames.rs)
+
 ### Conditions
 
 | Condition | Rules meaning |
@@ -2133,7 +2161,7 @@ by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) ·
 | --- | --- | --- |
 | Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
@@ -2337,7 +2365,7 @@ ActivatedAbilityDefinition {
 
   ```rust
   Effect::until_end_of_turn(
-      ObjectSelector::You,
+      ObjectSelector::you(),
       Modification::SpellCost(Arc::new(CostModification::reduce(
           CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
           1,

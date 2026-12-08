@@ -2170,6 +2170,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             if let Some(walk) = walk {
                 out.objects("chosen by earlier players", &walk.chosen);
                 out.field("players still to choose", &walk.waiting);
+                if walk.discard_in_place {
+                    out.field("bind result", &EventBinding::ThisWay);
+                }
                 if let Some(limit) = walk.max_total_power {
                     out.field("maximum total power", &limit);
                 }

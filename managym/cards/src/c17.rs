@@ -21,7 +21,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
 fn teferis_protection() -> CardDefinition {
     let text_box = "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile Teferi's Protection.";
     let until_your_next_turn = |modification| Effect::ApplyContinuous {
-        affected: ObjectSelector::You,
+        affected: ObjectSelector::you(),
         modification,
         duration: EffectDuration::UntilYourNextTurn,
     };

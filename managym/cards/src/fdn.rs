@@ -196,7 +196,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
                 Ability::enters(vec![
                     Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ]),
@@ -3707,9 +3707,9 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
-                effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                effects: vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }],
                 ..Default::default()
             }],
@@ -4753,12 +4753,9 @@ fn arbiter_of_woe() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![
-                    Effect::ForPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        effects: vec![Effect::Discard {
-                            what: ObjectSelector::You,
-                            count: 1.into(),
-                        }],
+                    Effect::Discard {
+                        what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        count: 1.into(),
                     },
                     Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,

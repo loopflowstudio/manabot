@@ -8,6 +8,17 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Prefer the common "you" row when a writer predates Players.
+    (
+        Variant,
+        "ObjectSelector::You",
+        Some("ObjectSelector::Players"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::TriggeringPlayer",
+        Some("ObjectSelector::Players"),
+    ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
     (Variant, "Modification::CantBeBlocked", None),
@@ -1645,6 +1656,24 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn folded_player_selectors_retire_to_players_in_preference_order() {
+        let successor = "ObjectSelector::Players";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::You"),
+                (Variant, "ObjectSelector::TriggeringPlayer"),
+            ],
+        );
+        for (kind, name) in predecessors {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
         }
     }
 

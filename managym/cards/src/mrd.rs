@@ -45,7 +45,7 @@ fn thirst_for_knowledge() -> CardDefinition {
                     })),
                     if_paid: vec![],
                     if_declined: vec![Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     }],
                 },

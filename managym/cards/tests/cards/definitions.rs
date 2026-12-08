@@ -326,7 +326,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
 fn rejects_source_relation_in_stored_loyalty_permission() {
     let definition = PrintedCharacteristics {
         spell_effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::You,
+            ObjectSelector::you(),
             Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::namesake())),
         )],
         ..Default::default()
@@ -915,6 +915,11 @@ impl TargetAudit {
                         continue;
                     }
                     let path = format!("{path}/{tag}");
+                    if tag == "Players"
+                        && (body.get("Target").is_some() || body.get("TargetClause").is_some())
+                    {
+                        self.reject(&path, "targeted players must use Target or ClauseTarget");
+                    }
                     if tag == "TargetClause" && !body.is_number() {
                         self.reject(&path, "TargetClause must be at placement");
                     } else if matches!(tag.as_str(), "ClauseTarget" | "TargetClause") {
@@ -975,6 +980,49 @@ fn authored_target_reads_have_a_placement_authority() {
         audit.definition(&meld.printed, &meld.printed.name);
     }
     assert!(audit.0.is_empty(), "{}", audit.0.join("\n"));
+}
+
+#[test]
+fn targeted_players_in_object_slots_use_the_object_target() {
+    use managym::state::ability::{PlayerSelector, TargetSpec};
+
+    let spec = TargetSpec::player();
+    let clause = TargetRequirement::one(spec.clone());
+    let message = "targeted players must use Target or ClauseTarget";
+    for (what, requirements, rejected) in [
+        (
+            ObjectSelector::Players(PlayerSelector::Target(Box::new(spec.clone()))),
+            vec![],
+            true,
+        ),
+        (
+            ObjectSelector::Players(PlayerSelector::TargetClause(0)),
+            vec![clause.clone()],
+            true,
+        ),
+        (ObjectSelector::Target(spec), vec![], false),
+        (ObjectSelector::ClauseTarget(0), vec![clause], false),
+    ] {
+        if rejected {
+            assert!(what.target_spec().is_none());
+        }
+        let mut audit = TargetAudit::default();
+        audit.program(
+            &[Effect::deal_damage(EffectValue::TargetDivision, what)],
+            &requirements,
+            Placement::Spell,
+            "/divided_damage",
+        );
+        if rejected {
+            assert!(
+                audit.0.iter().any(|finding| finding.ends_with(message)),
+                "{:?}",
+                audit.0
+            );
+        } else {
+            assert!(audit.0.is_empty(), "{:?}", audit.0);
+        }
+    }
 }
 
 #[test]
