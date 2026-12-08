@@ -1395,25 +1395,16 @@ their raw embeddings. Both encoders require positive `width` and `heads`, with
 `width` divisible by `heads`. Transformer head width must be even for rotary
 positions. CUDA BF16 training requires a head width divisible by eight.
 
-Three orthogonal `SceneConfig` fields control the depth, feed-forward width,
-and block backbone:
+Set `mlp_mult` to change the board feed-forward multiplier (default: `heads`).
+The default backbone uses LayerNorm and ReLU. The experimental
+`backbone="rmsnorm_swiglu"` uses RMSNorm in the trunk, 64-aligned SwiGLU
+layers in both stacks and SiLU in the readouts. The TLA probe found no clear
+strength gain and kept LayerNorm/ReLU for the screen.
+[Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
 
-- `program_depth`: positive integer number of program Transformer layers (default `2`).
-- `mlp_mult`: positive integer board feed-forward multiplier, or `None` (default)
-  to keep the historical `heads` multiplier on either backbone.
-- `backbone`: `"layernorm_relu"` (default) or `"rmsnorm_swiglu"`. Switching to
-  `"rmsnorm_swiglu"` replaces block and trunk `LayerNorm` with
-  `RMSNorm(..., eps=1e-5)`, replaces board and program ReLU MLPs with
-  parameter-matched `SwiGLU` (rounded to a multiple of 64), and uses `SiLU` in
-  the actor and critic hidden layers. Input stream norms (`printed_norm`,
-  `text_norm`, `column_norm`, `edge_norm`) stay `LayerNorm`, and the critic
-  keeps its FP32 `[pooled, viewer_player, turn]` count-weighted mean readout.
-
-Fresh `ScenePolicy` construction scales residual output projections by
-`1 / sqrt(2 * num_layers)` (`depth` for board blocks, `program_depth` for
-program blocks), keeps edge-message output projections zero-initialized, and
-initializes the final critic projection (`value[-1]`) with `gain=0.01` to match
-`score[-1]`.
+Fresh policies scale each stack's residual output projections by
+`1 / sqrt(2 * num_layers)`. Edge-message outputs start at zero, and the
+final actor and critic projections both use `gain=0.01`.
 
 The default 20-column object layout
 reads power and toughness on the battlefield. Set `card_frames=True` to read
@@ -1425,19 +1416,8 @@ attention token. Both layouts include viewer-disclosed sideboard inventory.
 ```python
 from manabot.backends.torch.scene_policy import ScenePolicy
 
-print(ScenePolicy().config)
-# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False, program_depth=2, mlp_mult=None, backbone='layernorm_relu')
-
-stabilized = ScenePolicy(
-    256,
-    4,
-    depth=8,
-    program_depth=4,
-    mlp_mult=4,
-    backbone="rmsnorm_swiglu",
-)
-print(stabilized.config.feedforward_dim, stabilized.config.program_feedforward_dim)
-# 704 320
+# The anchor from the TLA architecture screen.
+policy = ScenePolicy(256, 4, depth=8, program_depth=4, mlp_mult=4)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.

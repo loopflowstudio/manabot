@@ -1,23 +1,17 @@
 # Stabilized ScenePolicy on TLA and FDN
 
-Can a stabilized Scene policy beat the standing w384l8 v11 policy on held-out
-TLA both per update and per hour, while also improving zero-shot play on FDN?
-The probe measures whether depth-scaled residuals, a small critic readout,
-independent critic clipping, and RMSNorm with SwiGLU restore healthy training
-updates. The screen varies program depth, board depth, or width around
-w256l8-p4. All arms within each cohort use the same TLA training population
-and seed. The probe uses seed 40902 and the replacement screen uses 40903.
-The study caps hosted training, parity, and scoring at USD 35. One training
-seed per arm leaves seed variance unmeasured, and shared GPU contention can
-affect elapsed training time.
+The study supports keeping the standing v11 recipe. At matched updates and
+active training time, all direct 95% intervals on held-out TLA and zero-shot
+FDN included 50%. W384l8-p4 led the two-panel TLA ranking at 53.32%.
+W256l8-p4 led at u500 on FDN with 53.91%, reached u500 13% sooner than v11,
+and finished ahead on three of four direct point estimates. It is the Scene
+candidate to repeat at a second training seed.
 
-Each Scene finalist gave up its lead over v11 in at least one direct panel.
-W384l8-p4 led the two-panel TLA ranking at 53.32%, and w256l8-p4 led at
-u500 on FDN with 53.91%. The direct intervals all reach or cross 50%.
-W256l8-p4 is the candidate for a repeat at a second seed. It reached u500
-13% sooner than v11 in active training time and finished ahead on three of
-four direct point estimates. The study supports keeping the standing v11
-recipe, with LayerNorm/ReLU and global clipping for Scene.
+The probe compared independent critic clipping, RMSNorm with SwiGLU, and
+model width at seed 40902. The architecture screen varied program depth,
+board depth, or width around w256l8-p4 at seed 40903. All arms within a
+cohort used the same TLA population. One seed per arm leaves training-seed
+variance unmeasured, and contention on the shared GPU affects elapsed time.
 
 ## Probe at update 200
 
@@ -38,8 +32,9 @@ The screen uses LayerNorm/ReLU, global clipping, and the standing learning
 rate at both widths. The init arm missed the 0.3–0.6 gradient norm target.
 Its program encoder norm before clipping rose from 0.111 to 0.131 compared
 with the historical MTG-785 u200 anchor, and the PPO clip fraction reached
-8.68%. The historical comparison combines different revisions and uses one
-optimizer sample per run.
+8.68%. Every Scene arm used depth scaling and the smaller critic gain. The study
+had no matched old-initialization control, so the single gradient sample
+from each revision cannot isolate the effect of those changes.
 
 The init critic took 15% of the squared pre-clip norm at u200, below the
 25% threshold for carrying separate clipping forward. The separate clip
@@ -75,22 +70,11 @@ scoring revision `1c160a46d7` and its Managym build.
 
 ## Architecture screen
 
-After the probe rental closed on December 8 UTC, the study had committed
-USD 3.49. Etude re-quoted the selected six-arm screen at USD 23.40 for a
-single 8.70-hour RTX PRO 6000 rental and placed the six jobs together on
-`rp-pro6000-s8-bcb2aa94fa86`.
-[Screen anchor run](https://server.etude.gg/runs/9035dbf000ed4fb591f59121b863fb89)
-
-Five of the first six screen jobs hit uv's 300-second timeout waiting for
-the shared cuDNN download lock. The remaining arm reached u1 before the
-rental was stopped. The replacement starts all six arms together from
-initialization on seed 40903. Packed setup now waits up to 20 minutes for
-uv cache locks. The first screen yielded no matched checkpoint. Etude placed
-the replacement on `rp-pro6000-s8-f70cbe036377` at the same USD 23.40 quote.
-It retains the parity-verified training revision and leaves USD 5.25 of the
-study cap for screen scoring at admission. All six replacement arms
-delivered their first training update by 02:19 UTC on December 8.
-[Replacement screen anchor](https://server.etude.gg/runs/79ecc887e0c0463f8670e69e4b2441df)
+On December 8, five of the first six screen jobs timed out waiting for
+the shared cuDNN download lock. The sixth reached u1. The replacement
+started all six arms together at seed 40903 on one RTX PRO 6000, with a
+20-minute uv cache lock timeout and the parity-verified training revision.
+[First screen](https://server.etude.gg/runs/9035dbf000ed4fb591f59121b863fb89) · [Replacement screen](https://server.etude.gg/runs/79ecc887e0c0463f8670e69e4b2441df)
 
 The replacement finished all six runs at u500 on one Blackwell for about
 $9.6 in settled rental spend. All six terminal policy checkpoints were
@@ -117,25 +101,11 @@ for p2 and 1.76 for p4 at the same width and board depth. Program depth
 didn't order the gradient norms at this endpoint. The sample is one
 optimizer step per arm, so it cannot establish persistent differences.
 
-The first scoring submission exceeded Etude's 4 MiB worker-reply limit.
-The native-v4 comparison fit as a separate 704-deal tournament. The first
-640-deal head-to-head placement joined that pod during shutdown and played no
-deals. Its retry on a fresh rental still exceeded the reply limit. The final
-screen sends the 384 program-depth and 256 board-shape head-to-head deals in
-separate jobs, each with an exclusive rental. The schedule retains all
-match keys, and both checkpoint panels use the probe's scorer and card
-catalog. Submit one scoring job after the preceding rental settles.
-
-The first 384-deal program-depth pod lost its Etude join response before play.
-Etude returned HTTP 502 on two L40S resubmissions. On December 8 at 07:22 UTC
-Etude held the rebuilt program-depth schedule in the Blackwell queue and
-the board-shape schedule in the L40S queue. Both were waiting for rentals.
-Etude's last completed provisioner pass was at 07:12 UTC. After the
-provisioner restarted, both jobs reached their RunPod workers shortly after
-12:20 UTC. The program-depth job finished all 384 deals on an RTX PRO
-6000 Blackwell, and the board-shape job finished all 256 deals on an L40S.
-[Program-depth head-to-head](https://server.etude.gg/runs/0bcc06964a524999ad290e3d4495cdb4)
-· [Board-shape head-to-head](https://server.etude.gg/runs/bd7bf54eaf864f12b08bcf9e17b13389)
+Etude's 4 MiB worker reply limit required three separate TLA scoring jobs.
+The native-v4 comparison fit in one job. After a provisioner restart on
+December 8, the program-depth head-to-head completed on Blackwell and the
+board-shape head-to-head on L40S. All used the probe's scorer and card catalog.
+[Program-depth tournament](https://server.etude.gg/runs/0bcc06964a524999ad290e3d4495cdb4) · [Board-shape tournament](https://server.etude.gg/runs/bd7bf54eaf864f12b08bcf9e17b13389)
 
 ### Held-out TLA against native-v4
 
@@ -239,66 +209,26 @@ on L40S. [FDN head-to-head tournament](https://server.etude.gg/runs/964961b651da
 
 ## Hosted runs
 
-Parity and both training cohorts use the RTX PRO 6000. On December 7,
-2026, the live offer omitted GPU memory, so Etude priced training as
-exclusive rentals. Setting the supply's usable GPU memory to 80 GiB let
-Etude quote each full cohort on one host.
+The December 7 parity rental lost its guardian before startup. On December 8,
+parity passed on the RTX PRO 6000 with CUDA 13.2 and Torch 2.15.0 from
+`ab0b961fa1`. The four cases compared both backbones at w256 and w384 before
+and after fused Adam. Across 48 comparisons, the maximum absolute legal
+log-probability and critic errors were `2.54e-5` and `1.14e-5` on full
+batches, and `1.65e-4` and `1.31e-5` after regrouping. The full-batch
+limit was 0.002 for both outputs and the regrouped critic limit was 0.01.
+[Parity run and receipt](https://server.etude.gg/runs/5880dc8aa4b142498f49e10bd135766a)
 
-| Initial window | RunPod supply | Requested job hours | Window cap | Hosted quote |
-| --- | --- | ---: | ---: | ---: |
-| CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 |
-| Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 | $7.18 |
-| Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 | $23.38 |
-| Scoring | `rp-l40s-s6` | Set by dollar cap | $2.50 per stage | $1.09/hour |
+The first probe stopped at u5 when the v11 combat diagnostic tried to read
+Scene observations. The corrected probe disabled that diagnostic, kept
+seed 40902 and started fresh under the `probe-no-combat-` names. Dollar-only
+caps gave each packed job the full shared rental window. Etude quoted $7.20
+for the four-arm probe and $23.40 for the six-arm screen.
+[First probe](https://server.etude.gg/runs/8d8746fa776b4df3944a30e3c69eb9f0) · [Corrected probe](https://server.etude.gg/runs/7dc46c2970a0422c89e5cc3e77805563)
 
-At the reference six-slot v11 pace of 48.5 seconds/update, u500 takes
-about 6.74 active hours. At $2.69/hour, the $23.40 screen cap covers about
-8.70 rental hours, with room for roughly 60 seconds per update after setup.
-Use the settled spend after each stage to check the balance for the next.
-
-The December 7 parity attempt from `a55b10057a` lost its machine before
-startup. Etude deleted the pod after the rental guardian failed to start.
-The CUDA check produced no receipt. After the guardian fix deployed, the
-study synced the Rust Scene batch preparer and quiet state-based checks
-from main. The parity job now allows two attempts under a cumulative
-$6.20 cap so the same run can resume on the synced source.
-[Etude run record](https://server.etude.gg/runs/5880dc8aa4b142498f49e10bd135766a)
-
-On December 8 UTC, parity passed on the RTX PRO 6000 with CUDA 13.2 and
-Torch 2.15.0 from `ab0b961fa1`. The four cases compared both backbones at
-w256 and w384 before and after fused Adam. Across 48 comparisons, the
-maximum absolute legal log-probability and critic errors were
-`2.54e-5` and `1.14e-5` on full batches, and `1.65e-4` and `1.31e-5`
-after regrouping. The probe was submitted from the same revision after
-parity completed. Etude placed all four arms on one RTX PRO 6000 and
-quoted $7.18 for the cohort. [Probe anchor run](https://server.etude.gg/runs/8d8746fa776b4df3944a30e3c69eb9f0)
-
-All four probe arms logged five updates and failed on their first
-combat diagnostic. That diagnostic reads v11 observation columns and Scene
-has no such layout. The corrected Scene jobs disable the diagnostic. The
-v11 control keeps the standing recipe's diagnostic cadence. Etude requires
-identical configs on resume, so the corrected probe starts from initialization
-under the `probe-no-combat-` job names, with the same source and seed.
-
-The first probe also exposed a gap between quote and placement. Etude
-quoted a shared rental, then gave each timed attempt the hours its share
-could buy at the full machine rate. The resulting training deadline was
-about 25 minutes after allocation. The corrected cohorts use only their
-dollar caps and update targets. Etude's placement code priced four probe
-arms at $7.20 for about 2.68 hours and six screen arms at $23.40 for about
-8.70 hours, inclusive of startup, at the observed $2.69/hour rate.
-Scoring windows also use their dollar caps so the two tournaments in a
-window share its full rental time.
-
-Etude placed the corrected probe on one RTX PRO 6000 with the full
-2.68-hour rental window and the $7.20 cap.
-[Corrected probe anchor run](https://server.etude.gg/runs/7dc46c2970a0422c89e5cc3e77805563)
-
-On December 8, L40S capacity was unavailable at the native-v4 FDN and TLA
-finalist quotes. Each switched to an RTX PRO 6000 at a $1.25 cap. The FDN
-head-to-head ran on L40S between those windows. All three used the pinned
-scorer revision `dfdcda383148` and BF16 inference. Etude reported $16.68 of
-the $35 study ceiling committed after all scoring rentals closed.
+The finalist tournaments used the pinned scorer revision `dfdcda383148`
+and BF16 inference. The TLA finalist and FDN native-v4 jobs ran on Blackwell
+when L40S capacity was unavailable. The FDN head-to-head ran on L40S.
+Etude reported $16.68 of the $35 ceiling committed after all rentals closed.
 
 ## Run the study
 
@@ -341,52 +271,27 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
   --stage screen --rent rp-pro6000-s8 --quote
 ```
 
-1. Launch with `--stage parity --job cuda-collection-parity`. To resume the
-   December 7 run from the synced revision, add `--resume`. Wait for a successful
-   `cuda-collection-parity` run before launching training. The stored
-   `collection-parity.txt` shows legal log-probability and critic agreement
-   before and after fused Adam at w256l8-p4 and w384l8-p4 with both backbones.
-   The full-batch bound is 0.002 for both outputs, and the regrouped critic
-   bound is 0.01.
-2. Launch with `--stage probe`. The four `probe-no-combat-` arms target u200 with depth
-   residual scaling and the small critic initialization. Compare global
-   vs independent clipping, LayerNorm/ReLU vs RMSNorm/SwiGLU, and w256 vs
-   w384 under fixed learning rate. Use pre-clip critic and transformer norms,
-   clip fraction, value loss, warm update time, and errors to choose the
-   screen settings. After the probe stops, quote and run both 32-deal
-   native-v4 scores together with `--stage evaluate --rent rp-l40s-s6`.
-   They provide a coarse check for regressions when there is capacity and
-   enough budget for the screen quote as well. With no scoring capacity,
-   use the training diagnostics to choose the screen settings.
-3. Launch with `--stage screen`. The defaults use LayerNorm/ReLU, global
-   clipping, and the standing learning rate. Pass
-   `--screen-backbone rmsnorm_swiglu`, `--separate-critic-clip`, or
-   `--wide-learning-rate-max 0.0000667` if the probe supports that change.
-   The v11 control takes the standing recipe in every case.
-4. After the screen stops, quote scoring from the recovered checkout with
-   `uv run --no-sync python -m etude launch experiments/tla_scene_stabilized.py
-   --revision HEAD --stage evaluate --rent rp-l40s-s6 --quote`. Check that
-   both panels have checkpoints for all six arms before launching. TLA
-   compares all arms at the shared saved update and
-   at comparable active time against native-v4, plus each Scene arm directly
-   against the new v11 control. The native-v4 tournament, program-depth
-   head-to-head, and board-shape head-to-head take separate L40S windows.
-   Their combined cap is $2.50. A full schedule can exceed the quote endpoint's 1 MiB
-   request limit. For this study, the pricing request omitted the executable
-   config and preserved each job's resources, inputs, and dollar cap. The
-   launch submitted the full executable schedules.
-   After reviewing the TLA results, set `MANABOT_SCENE_FINALISTS` to three
-   comma-separated Scene screen job names in the same order on each scoring
-   invocation. Quote and launch the TLA finalist duels, FDN native-v4
-   tournament, and FDN v11 head-to-head in separate windows. FDN also
-   includes the v11 vs native-v4 anchor.
+Launch each quoted stage in order. Wait for `collection-parity.txt` before
+training. After the probe, score both 32-deal native-v4 panels with
+`--stage evaluate`. The published screen used the default LayerNorm/ReLU,
+global clipping, and standing learning rate.
 
-For each cohort, use the latest update saved by every arm, up to u200 for the
-probe and u500 for the screen. Record both reached updates with the scores.
-Each screen matchup uses the same 64 deals within its format and plays all
-four deck and seat assignments. The active-time budget is the fastest arm's
-active training time to the shared update. Each arm uses its last checkpoint
-within that budget and at most 15% below it. The readout uses paired-deal
-intervals on complete deals. A claim about reproducible
-improvement also needs an independent training seed for the leading Scene
-arm and v11.
+For screen scoring, run the quote from the recovered checkout:
+
+```sh
+uv run --no-sync python -m etude launch experiments/tla_scene_stabilized.py \
+  --revision HEAD --stage evaluate --rent rp-l40s-s6 --quote
+```
+
+Check that all six arms have both pins. The update panel uses the latest
+update every arm saved through u500. The time panel uses each arm's last
+checkpoint within 15% of the fastest arm's active time to that endpoint,
+without exceeding it. Each matchup plays the same 64 four-game deals
+within its format. Submit each screen scoring job in its own rental window.
+For a schedule above the 1 MiB quote limit, the study priced the job with
+its resources, inputs and cap, then submitted the full executable at launch.
+
+After the three TLA screen jobs, set `MANABOT_SCENE_FINALISTS` to the three
+Scene job names in rank order, separated by commas. This study used
+`scene-w384l8-p4,scene-w256l8-p4,scene-w256l12-p4` for the TLA finalist
+duels and both zero-shot FDN tournaments.

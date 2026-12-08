@@ -610,28 +610,13 @@ independent forward pass on its stored observation, with no backpropagation
 through game time. The game's result reaches the weights only as those numbers.
 
 Both losses train one shared encoder. The gradient norm is clipped to 0.267
-before each Adam step. Set `separate_critic_clip=True` on
-`DampedPolicyLearning` to keep a spiking critic readout from shrinking actor
-and trunk updates:
+before each Adam step. The Scene probe also tested `separate_critic_clip=True`,
+which gives the critic readout and the remaining parameters independent
+`max_grad_norm` limits. The shared encoder and `value_token` belong to the
+second group. When both groups reach the limit, the global post-clip norm is
+`sqrt(2) * max_grad_norm`. The probe found no strength advantage and kept
+global clipping for the screen. [Probe results](../experiments/reports/tla_scene_stabilized.md#probe-at-update-200)
 
-```python
-from manabot.training.learning import DampedPolicyLearning
-
-learning = DampedPolicyLearning(
-    gradient="damped_policy",
-    separate_critic_clip=True,
-)
-learning.separate_critic_clip  # True
-```
-
-With `separate_critic_clip=True`, the step still checks finiteness across all
-gradients before clipping. On sampled steps it logs the global pre-clip norm
-(`gradient_norm_before`). It clips the critic-readout parameters (`value_head.*`
-and `value_readout.*` on v11, `value.*` and `value_node.*` on Scene) and the
-remaining parameters independently to `max_grad_norm`. The
-`gradient_norm_critic_readout` metric covers the readout group, and the shared
-`value_token` stays with the remaining parameters. The global post-clip norm can reach
-`sqrt(2) * max_grad_norm` when both groups reach the limit.
 Step sizes depend on the absolute iteration $i$:
 
 $$\text{lr}_i = \mathrm{clip}(0.5\,/\,i^{1.1},\ 5\times10^{-6},\ 10^{-4}) \qquad \tau_i = 0.05\,/\,i^{0.3}$$
@@ -801,8 +786,7 @@ separate value-target lambda for snapshot trajectories;
 `selection_lambda_clock` + `selection_lambda` decouple filter ranking from the
 policy trace; `filter_stratify="action_type"` filters within each
 `(source, action_type)` subgroup; `advantage_scale` scales only the clipped
-policy surrogate; `separate_critic_clip=True` clips critic-readout parameters
-and the remaining trunk/actor parameters independently to `max_grad_norm`;
+policy surrogate;
 `behavior="ema-self"` collects and bootstraps with averaged weights
 ([protocol](../experiments/reports/ataraxos-omitted-controls.md)). EMA evaluation
 outputs are selected explicitly at arena registration.
@@ -821,7 +805,7 @@ outputs are selected explicitly at arena registration.
 | Outcome estimator, eq. (5) | Vector lambda=.8, terminal one-hot, paused-tail bootstrap | Loss/draw/win storage order is a permutation |
 | Value representation, S3.4 | Categorical head with CE | Scalar MSE is an explicit ablation |
 | Filtering, S3.4/Table S7 | Inclusive .75 quantile and .01 minimum; ties included | Torch linear quantile; source interpolation unspecified |
-| Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified); optional `separate_critic_clip` clips critic-readout parameters separately from the rest |
+| Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution; optional LR warmup for trained weights |
 | Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
 | EMA, S3.4 | .999 per iteration including empty filter; parameters averaged, buffers copied | Initialized from learner; evaluation output by default, `behavior="ema-self"` opts in |

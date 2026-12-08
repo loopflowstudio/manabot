@@ -783,20 +783,15 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
     assert parity.job.max_attempts == 2
     assert parity.job.max_usd == Decimal("6.20")
     probe_jobs = read_training_jobs(file, ("--stage", "probe"))
-    probe = {request.job.name: request.job.config for request in probe_jobs}
+    probe = {
+        request.job.name: stabilized.Config.model_validate_json(request.job.config)
+        for request in probe_jobs
+    }
     assert len(probe) == 4
-    init = stabilized.Config.model_validate_json(
-        probe["probe-no-combat-w256l8-p4-init"]
-    )
-    clip = stabilized.Config.model_validate_json(
-        probe["probe-no-combat-w256l8-p4-clip"]
-    )
-    swiglu = stabilized.Config.model_validate_json(
-        probe["probe-no-combat-w256l8-p4-swiglu"]
-    )
-    wide = stabilized.Config.model_validate_json(
-        probe["probe-no-combat-w384l8-p4-swiglu"]
-    )
+    init = probe["probe-no-combat-w256l8-p4-init"]
+    clip = probe["probe-no-combat-w256l8-p4-clip"]
+    swiglu = probe["probe-no-combat-w256l8-p4-swiglu"]
+    wide = probe["probe-no-combat-w384l8-p4-swiglu"]
     assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
     assert init.run_settings.combat_probe_every == 0
     assert clip == init.model_copy(update={"separate_critic_clip": True})
@@ -872,54 +867,46 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
             job=name,
             seed=40903,
         )
+        seconds = {475: 95, 500: 100 if name == stabilized.CONTROL else 110}
+        checkpoints = Checkpoints(
+            record.model_copy(
+                update={
+                    "at": record.at
+                    | {"training_seconds": seconds[record.at["updates"]]}
+                }
+            )
+            for record in run.checkpoints
+        )
         runs.append(
             replace(
                 run,
                 state="failed" if stopped_early else run.state,
-                checkpoints=Checkpoints(
-                    record.model_copy(
-                        update={
-                            "at": record.at
-                            | {
-                                "training_seconds": 95
-                                if record.at["updates"] == 475
-                                else 100
-                                if name == stabilized.CONTROL
-                                else 110,
-                            }
-                        }
-                    )
-                    for record in run.checkpoints
-                ),
+                checkpoints=checkpoints,
             )
         )
     prior = replace(runs[0], line=f"{finalists[0]}@40902", seed=40902, state="failed")
     state = ExperimentState(experiment="tla_scene_stabilized", runs=(prior, *runs))
-    tla, program_head_to_head, board_head_to_head = asked(stabilized.eval_jobs, state)
-    assert tla.tournament.name == "scene-stabilized-tla-screen-agents-v1"
-    assert (
-        program_head_to_head.tournament.name
-        == "scene-stabilized-tla-screen-head-to-head-agents-v1"
-    )
-    assert (
-        board_head_to_head.tournament.name
-        == "scene-stabilized-tla-screen-board-head-to-head-agents-v1"
-    )
-    assert (
-        tla.tournament.environment
-        == program_head_to_head.tournament.environment
-        == board_head_to_head.tournament.environment
+    screen = asked(stabilized.eval_jobs, state)
+    assert [job.tournament.name for job in screen] == [
+        "scene-stabilized-tla-screen-agents-v1",
+        "scene-stabilized-tla-screen-head-to-head-agents-v1",
+        "scene-stabilized-tla-screen-board-head-to-head-agents-v1",
+    ]
+    assert all(
+        job.tournament.environment == screen[0].tournament.environment for job in screen
     )
     monkeypatch.setenv(stabilized.FINALISTS, ",".join(finalists))
-    _, _, _, duels, fdn, fdn_head_to_head = asked(stabilized.eval_jobs, state)
-
-    for job, population, pairs_per_panel, shared_pairs in (
-        (tla, "tla", 6, 1),
-        (program_head_to_head, "tla", 3, 0),
-        (board_head_to_head, "tla", 2, 0),
-        (duels, "tla", 3, 0),
-        (fdn, "fdn", 4, 1),
-        (fdn_head_to_head, "fdn", 3, 0),
+    jobs = asked(stabilized.eval_jobs, state)
+    specs = (
+        ("tla", "native-v4", 6, 1),
+        ("tla", stabilized.CONTROL, 3, 0),
+        ("tla", stabilized.CONTROL, 2, 0),
+        ("tla", "scene-duel", 3, 0),
+        ("fdn", "native-v4", 4, 1),
+        ("fdn", stabilized.CONTROL, 3, 0),
+    )
+    for job, (population, family, pairs_per_panel, shared_pairs) in zip(
+        jobs, specs, strict=True
     ):
         assert job.resources.exclusive and job.resources.vcpus == 12
         seats = job.tournament.seatings
@@ -927,11 +914,7 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
             shared_pairs = pairs_per_panel
         assert len(seats) == (2 * pairs_per_panel - shared_pairs) * 64
         for panel in ("updates", "time"):
-            tagged = [
-                s
-                for s in seats
-                if any(tag.startswith(f"{population}-{panel}-") for tag in s.tags)
-            ]
+            tagged = [s for s in seats if f"{population}-{panel}-{family}" in s.tags]
             assert len(tagged) == pairs_per_panel * 64
             if endpoint == 475:
                 assert {
@@ -940,6 +923,13 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
                     for player in seating.players
                     if isinstance(player, CheckpointPlayer)
                 } == {475}
+            if family == stabilized.CONTROL:
+                for seating in tagged:
+                    candidate, control = seating.players
+                    assert candidate.checkpoint.at["updates"] == (
+                        endpoint if panel == "updates" else 475
+                    )
+                    assert control.checkpoint.at["updates"] == endpoint
         assert {seating.config.population for seating in seats} == {population}
         assert {seating.config.precision for seating in seats} == {"bf16"}
         assert {seating.config.seed for seating in seats} == {
@@ -952,29 +942,10 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
             isinstance(record, CheckpointRecord)
             for record in checkpoint_inputs(matches, state).values()
         )
-        final = [
-            s for s in seats if f"{population}-updates-{stabilized.CONTROL}" in s.tags
-        ]
-        time = [s for s in seats if f"{population}-time-{stabilized.CONTROL}" in s.tags]
-        for group, update in ((final, endpoint), (time, 475)):
-            for seating in group:
-                candidate, control = seating.players
-                assert candidate.checkpoint.at["updates"] == update
-                assert control.checkpoint.at["updates"] == endpoint
-    assert (
-        len(
-            [
-                s
-                for s in fdn_head_to_head.tournament.seatings
-                if "fdn-updates-v11-w384l8-control" in s.tags
-            ]
-        )
-        == 3 * 64
-    )
-    assert all(job.max_hours is None for job in asked(stabilized.eval_jobs, state))
-    assert duels.environment != fdn.environment
-    assert tla.max_usd + program_head_to_head.max_usd + board_head_to_head.max_usd == Decimal("2.50")
-    assert duels.max_usd + fdn.max_usd + fdn_head_to_head.max_usd == Decimal("2.50")
+    assert all(job.max_hours is None for job in jobs)
+    assert len({job.environment[0].value for job in jobs}) == len(jobs)
+    assert sum(job.max_usd for job in jobs[:3]) == Decimal("2.50")
+    assert sum(job.max_usd for job in jobs[3:]) == Decimal("2.50")
 
 
 def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) -> None:

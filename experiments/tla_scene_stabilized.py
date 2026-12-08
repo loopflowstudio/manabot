@@ -1,5 +1,6 @@
 """Test Scene stabilization on the TLA trophy recipe and on unseen FDN deals."""
 
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from itertools import combinations
@@ -136,7 +137,6 @@ def check_parity(config: ParityConfig) -> None:
             ],
             capture_output=True,
             text=True,
-            check=False,
         )
         receipt = (
             f"{hardware}, CUDA {torch.version.cuda}, Torch {torch.__version__}\n"
@@ -176,45 +176,43 @@ def training_jobs(
         ]
     if stage == "evaluate":
         return []
+    preset = PROBE if stage == "probe" else SCREEN
+
+    def job(
+        name: str, scene: SceneConfig | None, **overrides: object
+    ) -> TrainingJob[Config]:
+        if scene is not None:
+            validate_training_head_width(scene.width, scene.heads)
+            # Combat edits require the v11 observation columns.
+            overrides["combat_probe_every"] = 0
+        return tla_trophy.training_job(
+            name,
+            preset=preset,
+            train=train,
+            config=tla_trophy.preset_config(preset, Config, scene=scene, **overrides),
+            smoke=tla_trophy.smoke_config(Config, scene=scene, **overrides),
+            revision=revision,
+        )
+
     if stage == "probe":
-        preset = PROBE
-        arms = {
-            name: Config(scene=scene, separate_critic_clip=name.endswith("-clip"))
+        return [
+            job(name, scene, separate_critic_clip=name.endswith("-clip"))
             for name, scene in PROBE_ARMS.items()
-        }
-    else:
-        preset = SCREEN
-        arms = {
-            name: Config(
-                scene=replace(scene, backbone=screen_backbone),
+        ]
+    return [
+        *(
+            job(
+                name,
+                replace(scene, backbone=screen_backbone),
                 separate_critic_clip=separate_critic_clip,
                 learning_rate_max=wide_learning_rate_max
                 if scene.width == 384
                 else None,
             )
             for name, scene in SCREEN_ARMS.items()
-        }
-        arms[CONTROL] = Config()
-    jobs: list[TrainingJob[Config] | TrainingJob[ParityConfig]] = []
-    for name, arm in arms.items():
-        overrides = arm.model_dump(
-            include={"scene", "separate_critic_clip", "learning_rate_max"}
-        )
-        if arm.scene is not None:
-            validate_training_head_width(arm.scene.width, arm.scene.heads)
-            # Combat edits require the v11 observation columns.
-            overrides["combat_probe_every"] = 0
-        jobs.append(
-            tla_trophy.training_job(
-                name,
-                preset=preset,
-                train=train,
-                config=tla_trophy.preset_config(preset, Config, **overrides),
-                smoke=tla_trophy.smoke_config(Config, **overrides),
-                revision=revision,
-            )
-        )
-    return jobs
+        ),
+        job(CONTROL, None),
+    ]
 
 
 def policy_checkpoints(state: ExperimentState, arm: str, seed: int) -> Checkpoints:
@@ -252,30 +250,33 @@ def timed_checkpoints(
     policies: dict[str, Checkpoints], end: dict[str, CheckpointRecord]
 ) -> dict[str, CheckpointRecord]:
     """Use the fastest endpoint's active-time budget for the entire screen."""
-    if not end:
-        return {}
-    budget = min(record.at.get("training_seconds", 0) for record in end.values())
-    if budget <= 0:
-        return {}
-    return {
-        arm: max(eligible, key=lambda c: (c.at["training_seconds"], c.at["updates"]))
-        for arm, checkpoints in policies.items()
-        if (
-            eligible := [
-                c
-                for c in checkpoints
-                if 0 < c.at.get("updates", 0) <= end[arm].at["updates"]
-                and 0 < c.at.get("training_seconds", 0) <= budget
-                and comparable_time(c.at["training_seconds"], budget)
-            ]
-        )
-    }
+    budget = min(
+        (record.at.get("training_seconds", 0) for record in end.values()), default=0
+    )
+    timed = {}
+    for arm, endpoint in end.items():
+        eligible = [
+            c
+            for c in policies[arm]
+            if 0 < c.at.get("updates", 0) <= endpoint.at["updates"]
+            and 0 < c.at.get("training_seconds", 0) <= budget
+            and comparable_time(c.at["training_seconds"], budget)
+        ]
+        if eligible:
+            timed[arm] = max(
+                eligible, key=lambda c: (c.at["training_seconds"], c.at["updates"])
+            )
+    return timed
+
+
+def against(arms: Iterable[str], opponent: str) -> list[tuple[str, str]]:
+    return [(arm, opponent) for arm in arms]
 
 
 def score_panels(
     population: held_out.Population,
     panels: dict[str, dict[str, CheckpointRecord]],
-    pairs: list[tuple[str, str]],
+    pairs: Sequence[tuple[str, str]],
     *,
     deals: int,
 ) -> tuple[Seating[held_out.Deal], ...]:
@@ -302,9 +303,10 @@ def score_panels(
                 f"{population}-{panel}-{family}",
                 f"{population}-{panel}-{first}-vs-{second}",
             )
+            player_keys = candidate.key, opponent.key
             for i, config in enumerate(configs, start=1):
                 name = f"{first}-vs-{second}-deal-{i}"
-                key = name, candidate.key, opponent.key
+                key = (name, *player_keys)
                 if key in scheduled:
                     earlier = scheduled[key]
                     scheduled[key] = earlier.model_copy(
@@ -373,82 +375,75 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     end = endpoints(screen, SCREEN.updates)
     if not probe and not end:
         return []
-    panels = {"updates": end, "time": timed_checkpoints(screen, end)}
     files = source_bundle_sha256(
         [*scoring_sources(), Path(held_out.__file__).resolve()]
     )
     jobs = []
-    for population in held_out.POPULATIONS:
-        seats = score_panels(
-            population,
-            {"probe": probe},
-            [(arm, NATIVE) for arm in PROBE_ARMS],
-            deals=32,
-        )
-        if seats:
-            jobs.append(evaluation(f"{population}-probe", population, seats, files))
-    program_arms = [
-        name
-        for name, config in SCREEN_ARMS.items()
-        if (config.width, config.depth) == (PROBE_ANCHOR.width, PROBE_ANCHOR.depth)
-    ]
-    # The worker reply repeats both checkpoint references in neural head-to-heads.
-    for name, pairs, max_usd in (
-        ("tla-screen", [(arm, NATIVE) for arm in screen], SCORING_USD_PER_STAGE / 2),
-        (
-            "tla-screen-head-to-head",
-            [(arm, CONTROL) for arm in program_arms],
-            SCORING_USD_PER_STAGE / 4,
-        ),
-        (
-            "tla-screen-board-head-to-head",
-            [(arm, CONTROL) for arm in SCREEN_ARMS if arm not in program_arms],
-            SCORING_USD_PER_STAGE / 4,
-        ),
-    ):
-        seats = score_panels("tla", panels, pairs, deals=64)
-        if seats:
-            jobs.append(
-                evaluation(
-                    name,
-                    "tla",
-                    seats,
-                    files,
-                    resources=SCREEN_EVAL_RESOURCES,
-                    max_usd=max_usd,
-                )
+    if probe:
+        for population in held_out.POPULATIONS:
+            seats = score_panels(
+                population,
+                {"probe": probe},
+                against(probe, NATIVE),
+                deals=32,
             )
+            jobs.append(evaluation(f"{population}-probe", population, seats, files))
 
-    selected = os.environ.get(FINALISTS, "")
-    if selected:
-        top = tuple(arm.strip() for arm in selected.split(","))
-        if len(top) != 3 or len(set(top)) != 3 or not set(top) <= SCREEN_ARMS.keys():
-            raise ValueError(f"{FINALISTS} must name three distinct Scene screen arms")
-        if not end:
+    selected = os.environ.get(FINALISTS)
+    top = tuple(arm.strip() for arm in selected.split(",")) if selected else ()
+    if top and (
+        len(top) != 3 or len(set(top)) != 3 or not set(top) <= SCREEN_ARMS.keys()
+    ):
+        raise ValueError(f"{FINALISTS} must name three distinct Scene screen arms")
+    if not end:
+        if top:
             raise ValueError(
                 f"{FINALISTS} requires a shared saved update for the entire screen"
             )
-        seats = score_panels("tla", panels, list(combinations(top, 2)), deals=64)
-        jobs.append(
-            evaluation(
-                "tla-finalists", "tla", seats, files, resources=SCREEN_EVAL_RESOURCES
-            )
+        return jobs
+
+    panels = {"updates": end, "time": timed_checkpoints(screen, end)}
+
+    def screen_job(
+        population: held_out.Population,
+        name: str,
+        pairs: Sequence[tuple[str, str]],
+        cap: Decimal,
+    ) -> EvalJob:
+        seats = score_panels(population, panels, pairs, deals=64)
+        return evaluation(
+            f"{population}-{name}",
+            population,
+            seats,
+            files,
+            resources=SCREEN_EVAL_RESOURCES,
+            max_usd=cap,
         )
-        for name, pairs in (
-            ("fdn-screen", [(arm, NATIVE) for arm in (*top, CONTROL)]),
-            ("fdn-screen-head-to-head", [(arm, CONTROL) for arm in top]),
-        ):
-            seats = score_panels("fdn", panels, pairs, deals=64)
-            jobs.append(
-                evaluation(
-                    name,
-                    "fdn",
-                    seats,
-                    files,
-                    resources=SCREEN_EVAL_RESOURCES,
-                    max_usd=SCORING_USD_PER_STAGE / 4,
-                )
-            )
+
+    program_arms = [
+        name
+        for name, scene in SCREEN_ARMS.items()
+        if (scene.width, scene.depth) == (PROBE_ANCHOR.width, PROBE_ANCHOR.depth)
+    ]
+    half = SCORING_USD_PER_STAGE / 2
+    quarter = SCORING_USD_PER_STAGE / 4
+    # The worker reply repeats both checkpoint references in neural head-to-heads.
+    board_arms = [arm for arm in SCREEN_ARMS if arm not in program_arms]
+    jobs += [
+        screen_job("tla", "screen", against(screen, NATIVE), half),
+        screen_job(
+            "tla", "screen-head-to-head", against(program_arms, CONTROL), quarter
+        ),
+        screen_job(
+            "tla", "screen-board-head-to-head", against(board_arms, CONTROL), quarter
+        ),
+    ]
+    if top:
+        jobs += [
+            screen_job("tla", "finalists", list(combinations(top, 2)), half),
+            screen_job("fdn", "screen", against((*top, CONTROL), NATIVE), quarter),
+            screen_job("fdn", "screen-head-to-head", against(top, CONTROL), quarter),
+        ]
     return jobs
 
 
