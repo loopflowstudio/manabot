@@ -1410,6 +1410,29 @@ fn station_elevator_keeps_colorless_and_opens_all_five_colors_at_twenty() {
 }
 
 #[test]
+fn station_elevator_automatically_funds_a_colored_spell_until_charge_loss() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{can_cast, top_spell},
+        play::cast_card,
+    };
+
+    let mut s = five_color_unfunded_setup(&["The Eternity Elevator", "Serra Angel"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let elevator = s.force_permanent_on_battlefield(0, "The Eternity Elevator");
+    let spell = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+
+    for (charge, castable) in [(19, false), (20, true), (19, false), (20, true)] {
+        set_counters(&mut s, elevator, CounterKind::Charge, charge);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, spell), castable, "charge={charge}");
+    }
+    cast_card(&mut s, spell);
+    assert!(tapped(&s, elevator));
+    assert_eq!(top_spell(&s).spent.total(), 5);
+}
+
+#[test]
 fn station_uthros_requires_other_blue_and_counts_only_controlled_artifacts() {
     use crate::support::play::{pay_rest, play_land, tap_for_mana};
     use managym::state::mana::Mana;

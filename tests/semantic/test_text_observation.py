@@ -24,6 +24,7 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ObservationConfig
 from manabot.policy.spans import batch_layout
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.semantic.text_observation import (
     _OBLIGATIONS,
     _STAGES,
@@ -49,6 +50,7 @@ from manabot.verify.text_observation import (
     target_payment_branches,
 )
 import managym
+from managym._managym import _scene
 from managym.academy.attempts import AttemptStore
 from managym.academy.server import GameSession
 from managym.academy.trace import GameConfig
@@ -3687,6 +3689,46 @@ def test_pending_station_amount_reaches_policy_text_and_academy() -> None:
         (entry,) = decision_surface_view(env, viewer)["stack_objects"]
         assert "paid its cost: 3" in entry["label"]
     assert "paid its cost: 3" in capture_text_decision(env, history_capacity=0).text
+
+
+def test_station_charge_loss_removes_colored_funding_from_live_offers() -> None:
+    env = priority_root(
+        ("Serra Angel",), ("The Eternity Elevator",), mana_floats="usable"
+    )
+    viewer = env.current_agent_index()
+    (elevator,) = env.decision_observation().agent_permanents
+    for charge in (19, 20, 19):
+        env.edit_game_state(
+            [managym.GameStateEdit.set_counters(elevator.id, "charge", charge)]
+        )
+        funded = charge == 20
+        obs = env.decision_observation()
+        (permanent,) = obs.agent_permanents
+        assert permanent.counters["charge"] == charge
+        assert (
+            any(
+                a["description"].startswith("Cast Serra Angel")
+                for a in describe_actions(obs)
+            )
+            == funded
+        )
+        text = capture_text_decision(env)
+        assert any("Cast " in a.description for a in text.actions) == funded
+        assert any("for 20 mana" in a.description for a in text.actions) == funded
+        board = decision_surface_view(env, viewer)
+        (projected,) = board["agent"]["battlefield"]
+        assert projected["counters"]["charge"] == charge
+        cast = (
+            TOKEN_KINDS["variant"],
+            managym.catalog_token_value("Action::CastSpell"),
+        )
+        assert (
+            any(
+                edge.offered is not None and cast in edge.literal
+                for edge in _scene(env).edges
+            )
+            == funded
+        )
 
 
 def test_bakersbane_duo_spell_spend_is_public_to_both_viewers() -> None:
