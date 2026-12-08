@@ -5,7 +5,7 @@ use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, Effect, EffectValue,
-        LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        LibraryEnd, LinkedExile, Modes, ObjectClause, TargetRelation, TriggerProgram, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
     },
@@ -23,7 +23,7 @@ use managym_state::{
     permanent::CounterKind,
     permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::{CardPredicate, SourceRelation},
-    zone::ZoneType,
+    zone::{ZoneSet, ZoneType},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -182,6 +182,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         old_hob_alleycat_blues(),
         don_and_leo_problem_solvers(),
         broadcast_takeover(),
+        lita_little_orphan_amphibian(),
+        northampton_farm(),
+        turtles_in_time(),
+        kitsune_dragons_daughter(),
+        koya_death_from_above(),
+        chrome_dome(),
     ]
 }
 
@@ -4949,4 +4955,262 @@ fn broadcast_takeover() -> CardDefinition {
             ),
         ],
     )
+}
+
+fn lita_little_orphan_amphibian() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.lita_little_orphan_amphibian",
+        "9fbaabb5-e981-4cbf-888c-46449412711f",
+        "Lita, Little Orphan Amphibian",
+        "{1}{W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 1),
+        "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on Lita.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n• Scry 1.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                TriggerProgram::Modes(Modes {
+                    unchosen_this_turn: true,
+                    modes: vec![
+                        vec![Effect::put_counters(
+                            ObjectSelector::This,
+                            CounterKind::PlusOnePlusOne,
+                            1,
+                        )],
+                        vec![Effect::create_tokens("token.food", 1)],
+                        vec![Effect::Scry { count: 1 }],
+                    ],
+                    ..Default::default()
+                }),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn northampton_farm() -> CardDefinition {
+    let mine = TargetSpec::permanent_you_own(CardPredicate::creature());
+    let mut card = spell_card(
+        "tmt.northampton_farm",
+        "dbca168e-095f-4fbc-88f8-3048d83caf94",
+        "Northampton Farm",
+        "{0}",
+        CardType::Land,
+        "{T}: Add {C}.\n{1}, {T}: Exile target creature you own.\n{2}, {T}, Sacrifice this land: Return a creature card exiled with this land to the battlefield under your control. Return each other card exiled with this land to its owner's hand.",
+        Vec::new(),
+    );
+    card.printed.mana_cost = None;
+    card.printed.mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("C"),
+    }];
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{1}"),
+            costs: tap_cost(),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(mine.clone()),
+                effects: vec![Effect::exile_linked(
+                    ObjectSelector::Target(mine),
+                    LinkedExile::WithSource,
+                )],
+            }],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{2}"),
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
+            effects: vec![
+                Effect::select_cards(
+                    ObjectSelector::ExiledWithSource,
+                    CardPredicate::creature(),
+                    1,
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                    Vec::new(),
+                ),
+                Effect::return_to_hand(ObjectSelector::ExiledWithSource),
+            ],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn turtles_in_time() -> CardDefinition {
+    let hand_and_graveyard = || {
+        ObjectSelector::each(ObjectClause {
+            whose: Whose::owned_by(Actor::You),
+            ..ObjectClause::new(
+                ZoneSet::of(&[ZoneType::Hand, ZoneType::Graveyard]),
+                CardPredicate::default(),
+            )
+        })
+    };
+    spell_card(
+        "tmt.turtles_in_time",
+        "bdb3efe7-7b12-4503-83e9-7977eb099db5",
+        "Turtles in Time",
+        "{5}{U}{U}",
+        CardType::Sorcery,
+        "Return all creatures to their owners' hands. Each player may shuffle their hand and graveyard into their library, then each player who does draws seven cards.\nExile Turtles in Time.",
+        vec![
+            Effect::return_to_hand(ObjectSelector::each(ObjectClause::creature())),
+            Effect::EachPlayerMay {
+                effects: vec![
+                    Effect::ForPlayer {
+                        player: PlayerSelector::Accepting,
+                        effects: vec![Effect::ShuffleIntoLibrary {
+                            player: PlayerSelector::You,
+                            what: hand_and_graveyard(),
+                        }],
+                    },
+                    Effect::DrawCards {
+                        who: PlayerSelector::Accepting,
+                        count: 7.into(),
+                    },
+                ],
+            },
+            Effect::exile(ObjectSelector::This),
+        ],
+    )
+}
+
+fn kitsune_dragons_daughter() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let exchange = || {
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::another(creature.clone()),
+                effects: vec![],
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    relation: Some(TargetRelation::DifferentControllerFrom(0)),
+                    ..TargetRequirement::one(creature.clone())
+                },
+                // "You may": the catalog's zero-cost optional payment.
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![Effect::ExchangeControl {
+                        what: ObjectSelector::Targets(creature.clone()),
+                    }],
+                    if_declined: vec![],
+                }],
+            },
+        ]
+    };
+    legendary(creature_card(
+        "tmt.kitsune_dragons_daughter",
+        "a87a9257-4535-4286-8b59-a842ac45d05e",
+        "Kitsune, Dragon's Daughter",
+        "{4}{U}{U}",
+        &["Fox", "Warlock", "Avatar"],
+        (6, 6),
+        "Vigilance\nWhenever Kitsune enters or deals combat damage to a player, you may exchange control of two other target creatures controlled by different players.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![
+                Ability::enters(exchange()),
+                combat_damage_to_player(exchange()),
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn koya_death_from_above() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.koya_death_from_above",
+        "7a4f1ccc-2225-4cd0-abef-0eb7a8eae9cf",
+        "Koya, Death from Above",
+        "{2}{W}",
+        &["Mutant", "Ninja", "Bird"],
+        (2, 1),
+        "Flying\nWhen Koya enters, exile up to one other target creature. At the beginning of the next end step, you may pay {3}{B}. If you don't, return that card to the battlefield under its owner's control.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    another: true,
+                    ..TargetRequirement::up_to(1, spec.clone())
+                },
+                effects: vec![
+                    Effect::exile(ObjectSelector::Target(spec)),
+                    Effect::when_next(
+                        DelayedEvent::EndStep { your_turn: false },
+                        ObjectSelector::Moved,
+                        vec![Effect::OptionalPayment {
+                            cost: PaymentCost::Mana(ManaCost::parse("{3}{B}")),
+                            if_paid: vec![],
+                            if_declined: vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        }],
+                    ),
+                ],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn chrome_dome() -> CardDefinition {
+    let artifact = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let mut card = creature_card(
+        "tmt.chrome_dome",
+        "994a01eb-2689-49e7-be23-0713da9da9a8",
+        "Chrome Dome",
+        "{2}",
+        &["Robot", "Ninja"],
+        (1, 3),
+        "Other artifact creatures you control get +1/+0.\n{5}: Create a token that's a copy of another target artifact you control. That token gains haste. Sacrifice it at the beginning of the next end step.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::other_you_control(artifact_creature_predicate()),
+                None,
+                vec![Modification::pump(1, 0)],
+            )],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{5}"),
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::another(artifact.clone()),
+            effects: vec![
+                Effect::CreateTokenCopy {
+                    count: 1.into(),
+                    of: ObjectSelector::Target(artifact),
+                    exceptions: vec![],
+                    tapped: false,
+                    tapped_and_attacking: false,
+                },
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::CreatedThisWay,
+                    modification: Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    duration: managym_state::effect::EffectDuration::Indefinite,
+                },
+                Effect::when_next(
+                    DelayedEvent::EndStep { your_turn: false },
+                    ObjectSelector::CreatedThisWay,
+                    vec![Effect::Sacrifice {
+                        who: PlayerSelector::You,
+                        what: ObjectSelector::Remembered,
+                        optional: false,
+                        exploit: false,
+                    }],
+                ),
+            ],
+        }],
+        ..Default::default()
+    }];
+    card
 }

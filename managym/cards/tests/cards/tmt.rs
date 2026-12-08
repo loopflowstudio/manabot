@@ -4870,3 +4870,16 @@ fn old_hob_creates_a_mutant_each_combat_that_dies_at_end_step() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Mutant Token").is_empty());
 }
+
+/// Lita's Alliance picks a mode not yet chosen this turn: two creatures
+/// entering take two different modes, so no mode repeats.
+#[test]
+fn lita_takes_each_mode_at_most_once_per_turn() {
+    let mut s = five_color_setup(&["Lita, Little Orphan Amphibian", "Gray Ogre"]);
+    let lita = s.force_permanent_on_battlefield(0, "Lita, Little Orphan Amphibian");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, lita), 1, "first mode: a +1/+1 counter");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, lita), 1, "the counter mode is spent this turn");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
