@@ -136,13 +136,7 @@ fn arithmetic(op: ArithmeticOp, left: i32, right: i32) -> i32 {
         ArithmeticOp::Min => left.min(right),
         ArithmeticOp::Max => left.max(right),
         ArithmeticOp::Pow if right < 0 => 0,
-        ArithmeticOp::Pow => left.checked_pow(right as u32).unwrap_or_else(|| {
-            if left < 0 && right % 2 != 0 {
-                i64::MIN
-            } else {
-                i64::MAX
-            }
-        }),
+        ArithmeticOp::Pow => left.saturating_pow(right as u32),
     };
     amount.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
