@@ -2319,7 +2319,7 @@ fn daily_bugle_reporters() -> CardDefinition {
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(2, two.clone()),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(two),
+                            ObjectSelector::Targets(two),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
