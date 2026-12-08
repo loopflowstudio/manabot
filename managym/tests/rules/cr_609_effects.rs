@@ -5,7 +5,7 @@ use crate::support::{
         five_color_setup, force_new_card_in_hand, move_card, move_from_library, move_to_hand,
         Scenario,
     },
-    inspect::{card_of, counters, hand, library, zone_of},
+    inspect::{card_of, counters, counters_of, hand, library, zone_of},
     play::{cast_card, resolve_top, select_card, settle, spend_colorless},
 };
 use managym::{
@@ -13,7 +13,7 @@ use managym::{
     cards::tokens::{name_value, TokenKind},
     state::{
         ability::{
-            Ability, Actor, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
+            Ability, Actor, Condition, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
             PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::ReplacementEffect,
@@ -90,6 +90,92 @@ fn players_selector_union_damages_each_permanent_and_player_once() {
     );
     assert_eq!((s.life(0), s.life(1)), (19, 19));
     assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn player_counter_placements_bind_results_and_skip_empty_instructions() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    let gain_if_counters_put = |amount| Effect::If {
+        condition: Condition::CountersPut,
+        then: vec![Effect::gain_life(amount)],
+        otherwise: vec![],
+    };
+    let mut effects = vec![];
+    for (who, amount) in [
+        (PlayerSelector::EachOpponent, 0),
+        (PlayerSelector::EachOpponent, -1),
+        (PlayerSelector::TriggeringPlayer, 1),
+    ] {
+        // Seed a successful result before each no-op. It must not leak.
+        effects.extend([
+            Effect::put_counters(ObjectSelector::you(), CounterKind::Poison, 1),
+            gain_if_counters_put(1),
+            Effect::put_counters(ObjectSelector::Players(who), CounterKind::Poison, amount),
+            gain_if_counters_put(10),
+        ]);
+    }
+    resolve_spell_with(&mut s, spell, effects);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        3
+    );
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        0
+    );
+}
+
+#[test]
+fn counter_instructions_apply_once_to_each_player_and_permanent_in_a_union() {
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    let creature = ObjectSelector::each(ObjectClause::creature());
+    let players = ObjectSelector::Players(PlayerSelector::EachPlayer);
+    let mixed = ObjectSelector::Union(vec![
+        creature.clone(),
+        players.clone(),
+        creature,
+        ObjectSelector::you(),
+    ]);
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![
+            Effect::put_counters(mixed.clone(), CounterKind::Charge, 2),
+            Effect::AddCounterOfEachKind { what: mixed },
+            Effect::AddCounterOfEachKind { what: players },
+        ],
+    );
+    assert_eq!(counters_of(&s, ogre, CounterKind::Charge), 3);
+    for player in &s.game().state.players {
+        assert_eq!(player.counters.get(CounterKind::Charge), 4);
+    }
+}
+
+#[test]
+fn put_counters_targets_a_player() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::put_counters(
+        ObjectSelector::Target(TargetSpec::player()),
+        CounterKind::Poison,
+        2,
+    )];
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Poison),
+        0
+    );
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        2
+    );
 }
 
 #[test]

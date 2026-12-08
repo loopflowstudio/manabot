@@ -2639,11 +2639,7 @@ fn billowing_shriekmass() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::MillCards {
-                    count: 3.into(),
-                    target: None,
-                    player: None,
-                }],
+                vec![Effect::mill(3)],
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
@@ -4657,11 +4653,7 @@ fn inspiration_from_beyond() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{U}{U}"))],
             spell_effects: vec![
-                Effect::MillCards {
-                    count: 3.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(3),
                 Effect::select_cards(
                     ObjectSelector::Zone(ZoneType::Graveyard),
                     CardPredicate::instant_or_sorcery(),

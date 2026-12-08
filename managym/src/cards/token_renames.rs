@@ -29,6 +29,16 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Effect::DealDamageToPlayer",
         Some("/Effect::DealDamage"),
     ),
+    (
+        Variant,
+        "Effect::GivePlayerCounters",
+        Some("Effect::PutCounters"),
+    ),
+    (
+        Structure,
+        "/Effect::GivePlayerCounters",
+        Some("/Effect::PutCounters"),
+    ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
     (Variant, "Modification::CantBeBlocked", None),
@@ -1670,13 +1680,19 @@ mod tests {
     }
 
     #[test]
-    fn player_damage_tokens_fold_into_the_live_damage_verb() {
+    fn player_effect_tokens_fold_into_the_live_mixed_recipient_verbs() {
         for (kind, old, new) in [
             (Variant, "Effect::DealDamageToPlayer", "Effect::DealDamage"),
             (
                 Structure,
                 "/Effect::DealDamageToPlayer",
                 "/Effect::DealDamage",
+            ),
+            (Variant, "Effect::GivePlayerCounters", "Effect::PutCounters"),
+            (
+                Structure,
+                "/Effect::GivePlayerCounters",
+                "/Effect::PutCounters",
             ),
         ] {
             assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));

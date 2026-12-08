@@ -41,7 +41,7 @@ use crate::{
             Actor, Condition, Effect, LibraryEnd, LinkedAbilitySource, ObjectClause, ObjectSelector,
         },
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
-        effect::CopyException,
+        effect::{Affected, CopyException},
         game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
@@ -5481,18 +5481,18 @@ impl Game {
         self.run_frame(frame);
     }
 
-    /// Put one more counter of each existing kind on the targets in one batch.
+    /// Put one more counter of each existing kind on the recipients in one batch.
     pub(super) fn one_more_of_each_counter_kind(
         &self,
-        targets: impl IntoIterator<Item = Target>,
+        recipients: impl IntoIterator<Item = Affected>,
         by: PlayerId,
     ) -> EventBatch {
         use super::proposed_event::{CounterProvenance, EventCause};
 
         let mut events = Vec::new();
-        for target in targets {
-            match target {
-                Target::Player(seat) => {
+        for recipient in recipients {
+            match recipient {
+                Affected::Player(seat) => {
                     events.extend(self.state.players[seat.0].counters.iter().map(|(kind, _)| {
                         ProposedEvent::PlayerCounterChange {
                             player: seat,
@@ -5502,20 +5502,25 @@ impl Game {
                         }
                     }));
                 }
-                Target::Permanent(id) => {
-                    if let Some(permanent) = &self.state.permanents[id] {
-                        events.extend(permanent.counters.iter().map(|(kind, _)| {
-                            ProposedEvent::CounterChange {
-                                target: permanent.object,
-                                provenance: CounterProvenance::new(EventCause::Effect),
-                                kind,
-                                delta: 1,
-                                by: Some(by),
-                            }
-                        }));
-                    }
+                Affected::Object(object) => {
+                    let Some(permanent) = self
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                    else {
+                        continue;
+                    };
+                    events.extend(permanent.counters.iter().map(|(kind, _)| {
+                        ProposedEvent::CounterChange {
+                            target: object,
+                            provenance: CounterProvenance::new(EventCause::Effect),
+                            kind,
+                            delta: 1,
+                            by: Some(by),
+                        }
+                    }));
                 }
-                _ => unreachable!("only players and permanents hold counters"),
+                Affected::NextSpell(_) => {}
             }
         }
         self.event_batch(EventBinding::None, events)
@@ -5525,7 +5530,10 @@ impl Game {
         let Decision::Proliferate { player, chosen, .. } = suspended.decision else {
             unreachable!("proliferate decision")
         };
-        suspended.frame.batch = Some(self.one_more_of_each_counter_kind(chosen, player));
+        let recipients = chosen
+            .into_iter()
+            .filter_map(|target| self.affected_target(target));
+        suspended.frame.batch = Some(self.one_more_of_each_counter_kind(recipients, player));
         self.run_frame(suspended.frame);
     }
 

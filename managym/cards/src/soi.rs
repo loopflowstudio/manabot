@@ -151,23 +151,11 @@ fn crow_of_dark_tidings() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![
-                Ability::when_enters(
-                    TriggerSubject::This,
-                    vec![Effect::MillCards {
-                        count: EffectValue::Fixed(2),
-                        target: None,
-                        player: None,
-                    }],
-                ),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::mill(2)]),
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::dies(TriggerSubject::This),
-                    program: vec![Effect::MillCards {
-                        count: EffectValue::Fixed(2),
-                        target: None,
-                        player: None,
-                    }]
-                    .into(),
+                    program: vec![Effect::mill(2)].into(),
                 },
             ],
             text_box: text_box.into(),

@@ -951,7 +951,6 @@ effect_variants! {
     Untap,
     Unattach,
     RemoveAllCounters,
-    GivePlayerCounters,
     GainLife,
     Repeat,
     OnNthResolutionThisTurn,
@@ -1040,11 +1039,6 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::until_end_of_turn(ObjectSelector::This, Modification::pump(1, 1)),
         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
-        Effect::GivePlayerCounters {
-            player: PlayerSelector::EachOpponent,
-            kind: CounterKind::Poison,
-            count: 2,
-        },
         Effect::PutCountersFrom {
             from: ObjectSelector::Triggering,
             on: ObjectSelector::This,
@@ -1105,11 +1099,7 @@ fn effect_witnesses() -> Vec<Effect> {
             if_paid: draw(),
             if_declined: vec![Effect::discard()],
         },
-        Effect::MillCards {
-            count: EffectValue::Fixed(2),
-            target: None,
-            player: None,
-        },
+        Effect::mill(2),
         Effect::MillUntil {
             player: PlayerSelector::EachOpponent,
             predicate: CardPredicate {
