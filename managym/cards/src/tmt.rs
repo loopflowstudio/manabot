@@ -29,6 +29,15 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
+        turtle_blimp(),
+        april_reporter_of_the_weird(),
+        super_shredder(),
+        savanti_romero_times_exile(),
+        mikey_and_leo_chaos_and_order(),
+        raph_and_mikey_troublemakers(),
+        raph_and_leo_sibling_rivals(),
+        venus_torn_between_worlds(),
+        splinter_radical_rat(),
         the_neutrinos(),
         wingnut_bat_on_the_belfry(),
         renet_temporal_apprentice(),
@@ -5333,4 +5342,300 @@ fn renet_temporal_apprentice() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::crew(power)],
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::BecomeCreature,
+        )],
+        ..Default::default()
+    }
+}
+
+fn turtle_blimp() -> CardDefinition {
+    noncreature_card(
+        "tmt.turtle_blimp",
+        "6e118fc5-b0ae-4592-8292-d611856ae203",
+        "Turtle Blimp",
+        "{5}",
+        &[CardType::Artifact],
+        &["Vehicle"],
+        "Flying\nWhen this Vehicle enters, create a 2/2 red Mutant creature token.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+        PrintedCharacteristics {
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)])],
+            activated_abilities: vec![crew_ability(2)],
+            ..Default::default()
+        },
+    )
+}
+
+fn april_reporter_of_the_weird() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.april_reporter_of_the_weird",
+        "31aa943f-c9db-43dc-8a72-7ef56f9f5c8b",
+        "April, Reporter of the Weird",
+        "{2}{U}",
+        &["Human", "Detective"],
+        (2, 2),
+        "Whenever April deals combat damage to a player, draw that many cards, then discard a card.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::draw_cards(EffectValue::TriggeringAmount),
+                Effect::discard(),
+            ])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn super_shredder() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.super_shredder",
+        "37a497b8-e908-4ddc-996e-a8470df72afb",
+        "Super Shredder",
+        "{1}{B}",
+        &["Mutant", "Ninja", "Human"],
+        (1, 1),
+        "Menace\nWhenever another permanent leaves the battlefield, put a +1/+1 counter on Super Shredder.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::another(CardPredicate::default()),
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn savanti_romero_times_exile() -> CardDefinition {
+    let counters = || {
+        ObjectSelector::This.property(ObjectProperty::TotalCounters, Aggregate::Sum)
+    };
+    legendary(creature_card(
+        "tmt.savanti_romero_times_exile",
+        "01cb8ded-7f77-4b75-b799-23e9f5efb513",
+        "Savanti Romero, Time's Exile",
+        "{3}{B}{B}",
+        &["Demon", "Wizard"],
+        (4, 4),
+        "Trample\nAt the beginning of combat on your turn, put a +1/+1 counter on Savanti Romero. Then you draw X cards and lose X life, where X is the number of counters on Savanti Romero.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    Effect::draw_cards(counters()),
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: counters(),
+                    },
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mikey_and_leo_chaos_and_order() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mikey_and_leo_chaos_and_order",
+        "9cfeb2b4-937c-4bcc-bb03-467cc0effba2",
+        "Mikey & Leo, Chaos & Order",
+        "{G/W}{G/W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 2),
+        "Whenever you put a counter on a creature you control, draw a card. This ability triggers only once each turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::PutsCountersOn {
+                        who: Actor::You,
+                        kind: None,
+                        subject: TriggerSubject::you_control(CardPredicate::creature()),
+                        per: Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn raph_and_mikey_troublemakers() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.raph_and_mikey_troublemakers",
+        "8795fba4-0ff3-4c04-a81c-60408608a00c",
+        "Raph & Mikey, Troublemakers",
+        "{5}{R/G}{R/G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (7, 7),
+        "Trample, haste\nWhenever Raph & Mikey attack, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield tapped and attacking and the rest on the bottom of your library in a random order.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::RevealUntil {
+                    predicate: CardPredicate::creature(),
+                    effects: vec![
+                        Effect::Move {
+                            unrevealed: false,
+                            face_down: false,
+                            library_end: None,
+                            what: ObjectSelector::Selected,
+                            to: ZoneType::Battlefield,
+                            tapped: true,
+                            transformed: false,
+                            attacking: true,
+                            under: None,
+                            with_counter: None,
+                            entry_modifications: Vec::new(),
+                            linked: None,
+                            attacking_player: None,
+                            attach_to: None,
+                        },
+                        Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+                    ],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn raph_and_leo_sibling_rivals() -> CardDefinition {
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    legendary(creature_card(
+        "tmt.raph_and_leo_sibling_rivals",
+        "49293f77-5d7b-4106-b485-db6ce0ed37e6",
+        "Raph & Leo, Sibling Rivals",
+        "{1}{R/W}{R/W}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 4),
+        "Whenever Raph & Leo attack, if it's the first combat phase of the turn, untap one or two target attacking creatures. After this phase, there is an additional combat phase.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: Some(Condition::FirstOfTurn(managym_state::ability::TurnOccurrence::CombatPhase)),
+                program: vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(2, attacker.clone()),
+                        effects: vec![Effect::untap(ObjectSelector::Target(attacker))],
+                    },
+                    Effect::AdditionalCombatPhase { attackers: None },
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn venus_torn_between_worlds() -> CardDefinition {
+    let with_counter = CardPredicate {
+        none_of: vec![CardPredicate {
+            no_counters: true,
+            ..Default::default()
+        }],
+        ..CardPredicate::creature()
+    };
+    legendary(creature_card(
+        "tmt.venus_torn_between_worlds",
+        "fcb59b16-3d76-478e-9306-969dd2cb1b5a",
+        "Venus, Torn Between Worlds",
+        "{4}{G}",
+        &["Mutant", "Frog", "Turtle"],
+        (5, 5),
+        "Whenever Venus is dealt damage, put that many +1/+1 counters on her. (She must survive the damage to get the counters.)\nWhenever a creature you control with a counter on it deals combat damage to a player, you may pay {U}. If you do, draw a card.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::IsDealtDamage {
+                        subject: TriggerSubject::This,
+                        kind: DamageKind::Any,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        EffectValue::TriggeringAmount,
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::you_control(with_counter),
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Object,
+                    },
+                    intervening_if: None,
+                    program: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::parse("{U}")),
+                        if_paid: vec![Effect::draw_cards(1.into())],
+                        if_declined: vec![],
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn splinter_radical_rat() -> CardDefinition {
+    let ninja = TargetSpec::permanent(CardPredicate::subtype("Ninja"));
+    let mut card = legendary(creature_card(
+        "tmt.splinter_radical_rat",
+        "f0797466-c527-4d35-86bc-e0e90fd04073",
+        "Splinter, Radical Rat",
+        "{1}{W/B}{W/B}",
+        &["Mutant", "Ninja", "Rat"],
+        (2, 4),
+        "If a triggered ability of a Ninja creature you control triggers, that ability triggers an additional time.\n{1}{U}: Target Ninja can't be blocked this turn.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::TriggersAdditionalTime(
+                managym_state::card::AdditionalTriggers::of(StaticScope::you_control(
+                    CardPredicate::subtype("Ninja"),
+                )),
+            )],
+            ..Default::default()
+        },
+    ));
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{U}"),
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(ninja.clone()),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(ninja),
+                Modification::Restriction(Restriction::CantBeBlocked),
+            )],
+        }],
+        ..Default::default()
+    }];
+    card
 }

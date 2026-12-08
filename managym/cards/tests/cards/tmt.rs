@@ -4913,3 +4913,28 @@ fn turtles_in_time_draws_seven_only_for_accepters() {
     );
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
+
+/// Super Shredder grows when any other permanent leaves, an opponent's
+/// included; Splinter, Radical Rat makes that Ninja trigger happen twice.
+#[test]
+fn super_shredder_grows_per_departure_and_splinter_doubles_it() {
+    for (splinter, expected) in [(false, 1), (true, 2)] {
+        let mut s = five_color_setup(&[
+            "Super Shredder",
+            "Splinter, Radical Rat",
+            "Gray Ogre",
+            "Tainted Treats",
+        ]);
+        let shredder = s.force_permanent_on_battlefield(0, "Super Shredder");
+        if splinter {
+            s.force_permanent_on_battlefield(0, "Splinter, Radical Rat");
+        }
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let treats = force_new_card_in_hand(&mut s, 0, "Tainted Treats");
+        cast_card(&mut s, treats);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[victim].is_none());
+        assert_eq!(counters(&s, shredder), expected, "splinter: {splinter}");
+    }
+}
