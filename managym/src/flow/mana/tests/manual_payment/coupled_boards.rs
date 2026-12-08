@@ -301,11 +301,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
-            Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: EffectValue::Fixed(1),
-            },
+            Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
         ],
         ..Default::default()
     }];
