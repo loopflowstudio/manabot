@@ -3641,7 +3641,7 @@ fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
     use crate::support::{
         game::pin_top,
         inspect::{offered_cards, zone_of},
-        play::{cast, choose_mode, resolve_top, select_card, settle},
+        play::{cast, castable, choose_mode, resolve_top, select_card, settle},
     };
     let mut s = five_color_unfunded_setup(&["Heroes' Hangout", "Gray Ogre", "Badgermole Cub"]);
     pin_top(&mut s, &["Gray Ogre", "Badgermole Cub"]);
@@ -3656,4 +3656,7 @@ fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
     assert!(offered
         .iter()
         .all(|&o| zone_of(&s, o) == Some(ZoneType::Exile)));
+    s.set_player_mana_pool(0, "RRRGG");
+    assert!(castable(&mut s, offered[0]), "chosen card is playable");
+    assert!(!castable(&mut s, offered[1]), "other card stays exiled");
 }
