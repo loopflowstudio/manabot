@@ -328,13 +328,14 @@ Replay pins the deal seed, both players' setups and every chosen action, and
 every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
-The state digest (`GameState::deterministic_hash()` for mutable match state,
-and `Env.state_digest()` / `GameSnapshot.state_digest` /
-`VectorEnv.state_digests()` for the match state together with legal actions,
-pending choice, and trivial-skipping settings) is a versioned BLAKE3 digest
-(`MATCH_STATE_HASH_VERSION = 52`) of canonical JSON that serializes stable card
-keys and binds only the definitions referenced by the state (including
-runtime-created tokens), rather than the whole catalog digest. Version 26
+`GameState::deterministic_hash()` hashes the mutable match state as canonical
+JSON with BLAKE3. `Env.state_digest()` also includes legal actions, the pending
+choice and trivial-skipping settings. `GameSnapshot.state_digest` and
+`VectorEnv.state_digests()` return that same digest for each position. Both
+hashes use `MATCH_STATE_HASH_VERSION`, stable card keys and the definitions
+referenced by the state, including runtime tokens.
+
+Version 26
 records each life gain's ordinal when it happens.
 Printed ability counts serialize in
 `ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
@@ -1288,29 +1289,19 @@ with each other or with a card. For model inputs, `managym.catalog_tokens()`
 returns tokenized rules text in `CardDefId` order alongside `keys` and
 `registry_names`.
 
-To bind a position, fixture, or admission index to only the definitions it
-references instead of the whole-world `world_identity()["card_digest"]`, call
-`managym.definitions_digest(names)`:
+Use `managym.definitions_digest(names)` to bind a position to the definitions
+it references. Pass any iterable of card names (either face or a meld result),
+stable keys, or token and emblem display names.
 
 ```python
-import managym
-
 digest = managym.definitions_digest(["Mountain", "Gray Ogre", "token.treasure"])
-assert len(digest) == 64
-assert digest == managym.definitions_digest(["token.treasure", "Gray Ogre", "Mountain"])
-
-managym.definitions_digest(["Not A Real Card"])
-# ValueError: unknown card definition: Not A Real Card
 ```
 
-`managym.definitions_digest` accepts any iterable of card names (front face,
-back face, or meld result), stable keys, or token/emblem keys or display names,
-and returns an order-independent 64-character lowercase hex BLAKE3 digest.
-Double-faced cards automatically include their paired face, and a display name
-shared by multiple tokens (such as `"Food Token"`) includes every matching row.
-An empty iterable returns the BLAKE3 hex digest of empty bytes; any unknown
-reference raises `ValueError`. Adding unrelated cards to the catalog leaves the
-digest unchanged.
+The result is a 64-character lowercase BLAKE3 hex digest. Order, duplicates
+and unrelated catalog additions leave it unchanged. Either face binds both
+faces of a double-faced card. A shared token display name binds every matching
+token. Empty input hashes empty bytes, and an unknown reference raises
+`ValueError` naming the reference.
 
 ### Program-token vocabulary
 

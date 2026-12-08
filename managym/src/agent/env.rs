@@ -35,7 +35,6 @@ use crate::{
     state::{
         deck::Deck,
         game_object::PlayerId,
-        hash::state_digest,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
         zone::ZoneType,
     },
@@ -1625,13 +1624,7 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.state_digest called before reset".to_string()))?;
-        Ok(state_digest(
-            &game.state,
-            game.action_space(),
-            game.pending_choice.as_ref(),
-            game.skip_trivial,
-            game.skip_trivial_count,
-        ))
+        Ok(game.state_digest_over(default_content_pack()))
     }
 
     pub fn info(&self) -> InfoDict {

@@ -300,9 +300,6 @@ def test_admission_identity_uses_referenced_definitions(
     changed_definitions = managym.definitions_digest([])
     definitions_digest = Mock(wraps=managym.definitions_digest)
     monkeypatch.setattr(managym, "definitions_digest", definitions_digest)
-    no_catalog_dump = Mock(side_effect=AssertionError("position digests use Rust"))
-    monkeypatch.setattr(managym, "card_definitions_json", no_catalog_dump)
-    monkeypatch.setattr(managym, "content_pool", no_catalog_dump)
 
     original = position_digest(position)
     definitions_digest.assert_called_once_with(

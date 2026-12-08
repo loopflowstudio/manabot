@@ -16,7 +16,7 @@ use crate::{
     cards::content_pack::{default_content_pack, ContentPack},
     flow::{
         combat::CombatState,
-        game::{GameState, PendingChoice},
+        game::{Game, GameState, PendingChoice},
         turn::TurnState,
     },
     state::{
@@ -478,25 +478,21 @@ impl GameState {
     }
 }
 
-/// Stable-key identity for a match and its current decision surface.
-pub(crate) fn state_digest(
-    state: &GameState,
-    actions: Option<&ActionSpace>,
-    pending: Option<&PendingChoice>,
-    skip_trivial: bool,
-    skipped: usize,
-) -> String {
-    state_digest_over(
-        state,
-        default_content_pack(),
-        actions,
-        pending,
-        skip_trivial,
-        skipped,
-    )
+impl Game {
+    pub(crate) fn state_digest_over(&self, content: &ContentPack) -> String {
+        state_digest(
+            &self.state,
+            content,
+            self.action_space(),
+            self.pending_choice.as_ref(),
+            self.skip_trivial,
+            self.skip_trivial_count,
+        )
+    }
 }
 
-pub(crate) fn state_digest_over(
+/// Stable-key identity for a match and its current decision surface.
+pub(crate) fn state_digest(
     state: &GameState,
     content: &ContentPack,
     actions: Option<&ActionSpace>,

@@ -344,26 +344,20 @@ stopped early these describe the replayed prefix, never the original unknown
 outcome. Reproducing a failed or pending call prints the full native summary
 instead, with seed, stream and generation.
 
-A record that retains step digests (`GameInputs.digests` or `GameEnd.digest`)
-opens across unrelated card additions: `Env.state_digest()` uses stable card
-keys (`MATCH_STATE_HASH_VERSION = 52`) and binds only the definitions
-referenced by each state (decks, sideboards, and runtime-created tokens). If a
-deck card was removed from the catalog, or if a record retains no digests (for
-example, a failed opening, a snapshot projection, or an older Academy played
-game) and the catalog differs, opening refuses and names both builds so you
-know which one to install:
+A record with decision digests (`GameInputs.digests`) or a final digest
+(`GameEnd.digest`) can replay across unrelated card additions. The digest
+binds the definitions in each verified state, including sideboards and tokens
+created during play. A missing deck card prevents replay. A record without
+digests requires the original catalog. The refusal names both builds.
 
 ```text
 record cards differ: recorded managym 0.3.2 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
 ```
 
-When a digest-bearing record opens on another engine build (including one with
-added cards), it sets `build_differs = True` and verifies decision by decision. If every step
-digest and the final digest match, it ends as `complete`; if a referenced card,
-runtime token, rules behavior, or state-hash version changed, it stops as
-`diverged` at the first differing decision with both builds (leading with
-`record cards differ` when `card_digest` differs). To keep a game readable
-across incompatible rules changes, write its
+On a different build, the walker sets `build_differs = True` and checks the
+retained digests as it plays. At the first mismatch it stops as `diverged` and
+names both builds. A verified walk reports the game's recorded ending. To keep
+a game readable across incompatible rules changes, write its
 [Arena-style log](#export-an-arena-style-log).
 
 A record holds the seed and both decks, so it holds both hands. Files use mode

@@ -105,7 +105,7 @@ pub fn default_content_pack() -> &'static ContentPack {
 #[cfg(test)]
 #[test]
 fn state_digest_binds_a_token_when_it_enters_the_game() {
-    use crate::{state::hash, PlayerConfig};
+    use crate::PlayerConfig;
 
     let players = ["hero", "villain"]
         .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 60)])))
@@ -117,20 +117,16 @@ fn state_digest_binds_a_token_when_it_enters_the_game() {
         .activated_abilities
         .clear();
     revised.definition_digests[token].take();
-    let digest = |game: &crate::Game, pack| {
-        hash::state_digest_over(
-            &game.state,
-            pack,
-            game.action_space(),
-            game.pending_choice.as_ref(),
-            game.skip_trivial,
-            game.skip_trivial_count,
-        )
-    };
     let original = default_content_pack();
-    assert_eq!(digest(&game, original), digest(&game, &revised));
+    assert_eq!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
     game.create_token("token.treasure", PlayerId(0)).unwrap();
-    assert_ne!(digest(&game, original), digest(&game, &revised));
+    assert_ne!(
+        game.state_digest_over(original),
+        game.state_digest_over(&revised)
+    );
 }
 
 /// A catalog program that can request cards from outside the game.
@@ -308,34 +304,31 @@ impl ContentPack {
         references: impl IntoIterator<Item = &'a str>,
     ) -> Result<String, &'a str> {
         let mut ids = BTreeSet::new();
+        let mut include = |id| {
+            let front = self.card_of_face(id);
+            ids.insert(front);
+            if let Some((back, _)) = self.back_face_row(front) {
+                ids.insert(back);
+            }
+        };
         for reference in references {
             if let Some(id) = self
                 .definition_id(reference)
                 .or_else(|| self.token_id(reference))
                 .or_else(|| self.emblem_id(reference))
             {
-                ids.insert(id);
+                include(id);
                 continue;
             }
-            let mut matches = self.rows().filter_map(|(id, row)| {
-                let definition = &row.definition;
+            let mut matches = self.definition_entries().filter_map(|(id, definition)| {
                 ((!definition.key.is_empty() && definition.key == reference)
                     || definition.registry_name() == reference)
                     .then_some(id)
             });
-            ids.insert(matches.next().ok_or(reference)?);
-            ids.extend(matches);
+            include(matches.next().ok_or(reference)?);
+            matches.for_each(&mut include);
         }
-        let faces = ids
-            .into_iter()
-            .flat_map(|id| {
-                let front = self.card_of_face(id);
-                [Some(front), self.back_face_row(front).map(|(back, _)| back)]
-                    .into_iter()
-                    .flatten()
-            })
-            .collect();
-        Ok(self.definitions_digest(&faces))
+        Ok(self.definitions_digest(&ids))
     }
 
     /// Fingerprint just these definitions, in key order across catalog builds.

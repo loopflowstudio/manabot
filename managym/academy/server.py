@@ -781,6 +781,10 @@ class RecordDiverged(Exception):
         self.step = step
 
 
+def _digest_matches(env: managym.Env, retained: str | None) -> bool:
+    return retained is None or env.state_digest() == retained
+
+
 def replay_stored_steps(
     env: managym.Env,
     obs: managym.Observation,
@@ -804,9 +808,8 @@ def replay_stored_steps(
     final_bot_seat = 1 - (human_seat ^ (len(seat_swaps) & 1))
     for index, event in enumerate(events):
         step_human_seat = human_seat ^ (sum(1 for s in seat_swaps if s <= index) & 1)
-        digest = event.get("digest")
-        if not step_matches(obs, event, step_human_seat) or (
-            digest is not None and env.state_digest() != digest
+        if not step_matches(obs, event, step_human_seat) or not _digest_matches(
+            env, event.get("digest")
         ):
             raise RecordDiverged(index)
         try:
@@ -1191,8 +1194,7 @@ class GameSession:
                 projectors,
                 seat_swaps=seat_swaps,
             )
-            final_digest = source.get("final_digest")
-            if final_digest is not None and env.state_digest() != final_digest:
+            if not _digest_matches(env, source.get("final_digest")):
                 raise RecordDiverged(len(source["events"]))
             if any(
                 bool(event.get("decision")) == bool(event.get("auto"))
@@ -1347,12 +1349,11 @@ class GameSession:
         def recorded(actor: str) -> int:
             index = len(self.trace.events)
             event = events[index] if index < upto else None
-            digest = event.get("digest") if event is not None else None
             if (
                 event is None
                 or event["actor"] != actor
                 or not step_matches(self.obs, event, self.human_seat)
-                or (digest is not None and self.env.state_digest() != digest)
+                or not _digest_matches(self.env, event.get("digest"))
             ):
                 raise ValueError(
                     f"played_from_diverged: Step {index + 1} no longer plays as recorded."
@@ -1396,8 +1397,7 @@ class GameSession:
         self.published_prompt = None
         if len(self.trace.events) != upto or self._publish_current_prompt() is None:
             raise ValueError("played_from_diverged: The decision was not reached.")
-        digest = events[upto].get("digest")
-        if digest is not None and self.env.state_digest() != digest:
+        if not _digest_matches(self.env, events[upto].get("digest")):
             raise ValueError(
                 f"played_from_diverged: Step {upto + 1} no longer plays as recorded."
             )

@@ -193,14 +193,9 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
     ending = trace["end_reason"]
     setup = config.to_rust()
     events = trace["events"]
-    digests = [
-        digest for event in events if (digest := event.get("digest")) is not None
-    ]
-    final_digest = trace.get("final_digest")
-    if len(digests) != len(events):
-        # A resumed older game can have a prefix without digests.
-        digests = []
-        final_digest = None
+    # A resumed legacy prefix leaves gaps that GameInputs.digests cannot represent.
+    has_step_digests = all(event.get("digest") is not None for event in events)
+    final_digest = trace.get("final_digest") if has_step_digests else None
     return GameRecord(
         mode="scalar",
         operation="step",
@@ -214,7 +209,9 @@ def record_of(attempt: RetainedAttempt) -> GameRecord:
                     )
                 ],
                 actions=[event["action"] for event in events],
-                digests=digests,
+                digests=[event["digest"] for event in events]
+                if has_step_digests
+                else [],
                 end=GameEnd(
                     status="complete", winner=trace["winner"], digest=final_digest
                 )
@@ -331,25 +328,21 @@ class ReplayedViews:
         """Verify and keep one more position; False once the walk has stopped."""
         if self.stop is not None:
             return False
-        index = len(self.person)
-        env = self._walker.env
         try:
-            if index == len(self.events):
-                if next(self._decisions, None) is not None or self._walker.stop is None:
-                    return self._diverge("the game continues past its stored track")
-                if self._walker.stop.status == "diverged":
-                    return self._diverge(self._walker.stop.reason or "diverged")
-                seat = self._seat_at(None)
-                final = decision_surface_view(env, seat)
-                if not self._walker.cards_differ and final != self.final:
-                    return self._diverge("the final board differs")
-                self._keep(final, None, env, seat, index)
-                self.stop = self._walker.stop
-                return False
-            if next(self._decisions, None) is None:
-                stop = self._walker.stop
-                return self._diverge(stop.reason if stop and stop.reason else "stopped")
-            return True
+            if next(self._decisions, None) is not None:
+                return True
+            stop = self._walker.stop
+            assert stop is not None
+            if stop.status == "diverged":
+                return self._diverge(stop.reason or "diverged")
+            seat = self._seat_at(None)
+            env = self._walker.env
+            final = decision_surface_view(env, seat)
+            if not self._walker.cards_differ and final != self.final:
+                return self._diverge("the final board differs")
+            self._keep(final, None, env, seat, len(self.events))
+            self.stop = stop
+            return False
         except REEXECUTION_ERRORS as error:
             # Native errors may name private cards: keep only the kind.
             return self._diverge(type(error).__name__)

@@ -12,7 +12,7 @@ use crate::{
         game::{GameState, PendingChoice, TrackedState},
         turn::PhaseKind,
     },
-    state::{card::CardDefId, game_object::ObjectId},
+    state::{card::CardDefId, game_object::ObjectId, hash::state_digest},
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
@@ -313,6 +313,7 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
+                default_content_pack(),
                 self.action_space(),
                 self.pending_choice.as_ref(),
                 self.skip_trivial,

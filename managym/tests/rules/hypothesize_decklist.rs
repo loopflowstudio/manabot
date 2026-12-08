@@ -8,7 +8,7 @@ use crate::{
     cards::setups::authored_setup,
     decision::{Command, SemanticError},
     known_decklist::HypothesisError,
-    state::{hash, player::DecklistDisclosure},
+    state::player::DecklistDisclosure,
 };
 use rand::RngCore;
 
@@ -86,18 +86,9 @@ fn alternate_truth(env: &Env, known: &KnownDecklist) -> Env {
     alternate
 }
 
-fn state_digest(game: &Game) -> String {
-    hash::state_digest(
-        &game.state,
-        game.action_space(),
-        game.pending_choice.as_ref(),
-        game.skip_trivial,
-        game.skip_trivial_count,
-    )
-}
-
 fn assert_same_game(left: &Game, right: &Game) {
-    assert_eq!(state_digest(left), state_digest(right));
+    let pack = default_content_pack();
+    assert_eq!(left.state_digest_over(pack), right.state_digest_over(pack));
     assert_eq!(format!("{:?}", left.state), format!("{:?}", right.state));
     assert_eq!(left.decision_memory, right.decision_memory);
     assert_eq!(
@@ -220,7 +211,11 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
                 .unwrap()
                 .hypothesis_sorted_by_old_printing(&known, &deck, seed)
                 .unwrap();
-            assert_ne!(state_digest(&wrong), state_digest(&wrong_other));
+            let pack = default_content_pack();
+            assert_ne!(
+                wrong.state_digest_over(pack),
+                wrong_other.state_digest_over(pack)
+            );
 
             assert!(source.flat_mc_scores(1, 1, 3, 10).is_err());
             assert!(source.flat_mc_scores_fixed_world(1, 3, 10).is_err());
