@@ -1845,3 +1845,46 @@ fn glister_bairn_pumps_another_creature_at_beginning_of_combat() {
     assert_eq!(s.game().characteristics(giant).power, 3 + colors);
     assert_eq!(s.game().characteristics(giant).toughness, 3 + colors);
 }
+
+/// Prismatic Undercurrents fetches up to X basics (X = colors among permanents) and
+/// gives its controller a second land play.
+#[test]
+fn prismatic_undercurrents_searches_for_color_count_basics_and_grants_a_land_play() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{hand, has_action, offered_cards},
+        play::play_land,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Prismatic Undercurrents", "Hill Giant", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let pinned = pin_top(
+        &mut s,
+        &["Prismatic Undercurrents", "Forest", "Forest", "Forest"],
+    );
+    let before = hand(&s, 0).len();
+    let spell = pinned[0];
+    crate::support::game::move_card(&mut s, spell, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if offered_cards(&s).is_empty() {
+            s.pass_priority();
+        }
+    }
+    for _ in 0..4 {
+        match offered_cards(&s).first().copied() {
+            Some(c) => select_card(&mut s, c),
+            None => break,
+        }
+    }
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    play_land(&mut s, "Forest");
+    move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        has_action(&s, |a| matches!(a, Action::PlayLand { .. })),
+        "second land play"
+    );
+}
