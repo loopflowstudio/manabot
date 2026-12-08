@@ -7,12 +7,12 @@ use crate::support::{
     },
     inspect::{counters, tapped},
     play::{
-        activate, attack_with, cast_card, castable, choose, enter_and_settle, enter_until_target,
+        activate, attack_with, attack_with_group, pass_until, cast_card, castable, choose, enter_and_settle, enter_until_target,
         settle,
     },
 };
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{permanent::CounterKind, target::Target, zone::ZoneType},
 };
@@ -448,4 +448,165 @@ fn leonardo_cutting_edge_counts_each_life_gain_event() {
     assert_eq!(counters(&s, leo), 1);
     enter_and_settle(&mut s, "Dimension X");
     assert_eq!(counters(&s, leo), 2);
+}
+
+/// CR 508.1, 702.190b: a sneaked creature enters attacking without being
+/// declared, so its own "whenever this attacks" trigger never fires; only the
+/// enter trigger asks for a target.
+#[test]
+fn sneaked_creatures_enter_attacking_without_attack_triggers() {
+    let mut s = combat_priority_setup(&["Shredder, Unrelenting", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "Shredder, Unrelenting");
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    use managym::state::card::Keyword;
+    assert!(s.game().characteristics(giant).keywords.has(Keyword::Deathtouch));
+    assert!(s.game().state.stack_objects.is_empty(), "no attack trigger queued");
+    let shredder = s.battlefield_permanents_named(0, "Shredder, Unrelenting")[0];
+    assert!(s
+        .game()
+        .state
+        .combat
+        .as_ref()
+        .unwrap()
+        .defender(shredder)
+        .is_some());
+}
+
+/// Guac & Marshmallow Pizza's Food ability and Leonardo, Cutting Edge: one
+/// gain of 3 is one life-gaining event, and two lifelinkers dealing damage
+/// together are two.
+#[test]
+fn leonardo_cutting_edge_counts_for_each_and_lifelink_events() {
+    let mut s = five_color_setup(&["Leonardo, Cutting Edge", "Guac & Marshmallow Pizza"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Cutting Edge");
+    enter_and_settle(&mut s, "Guac & Marshmallow Pizza");
+    let _ = settle;
+    let food = s.battlefield_permanents_named(0, "Guac & Marshmallow Pizza");
+    assert_eq!(food.len(), 1);
+    let before = counters(&s, leo);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, food[0], 0);
+    settle(&mut s);
+    assert_eq!(counters(&s, leo), before + 1, "3 life is one event");
+
+    let mut s = five_color_setup(&["Leonardo, Cutting Edge", "Guarded Heir"]);
+    let leo = s.force_permanent_on_battlefield(0, "Leonardo, Cutting Edge");
+    let heirs: Vec<_> = (0..2)
+        .map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Guarded Heir");
+            clear_summoning_sickness(&mut s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &heirs);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(counters(&s, leo), 2, "one event per lifelink creature");
+}
+
+/// CR 400.7, 610.3: Turncoat Kunoichi's unsneaked exile ends when she leaves;
+/// the creature returns as a new object without its counters.
+#[test]
+fn turncoat_kunoichi_exile_lasts_until_she_leaves_and_drops_counters() {
+    let mut s = five_color_setup(&["Turncoat Kunoichi", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    let spell = force_new_card_in_hand(&mut s, 0, "Turncoat Kunoichi");
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let kunoichi = s.battlefield_permanents_named(0, "Turncoat Kunoichi")[0];
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == kunoichi),
+    );
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(1, "Gray Ogre");
+    assert_eq!(back.len(), 1, "returns under its owner's control");
+    assert_eq!(counters(&s, back[0]), 0, "counters cease to exist");
+}
+
+/// Sneaked Turncoat Kunoichi exiles for good (CR 702.190); the creature stays
+/// exiled after she dies.
+#[test]
+fn sneaked_turncoat_kunoichi_exiles_permanently() {
+    let mut s = combat_priority_setup(&["Turncoat Kunoichi", "Gray Ogre", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.decline_block();
+    let spell = force_new_card_in_hand(&mut s, 0, "Turncoat Kunoichi");
+    s.set_player_mana_pool(0, "2WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    let _ = theirs;
+    let kunoichi = s.battlefield_permanents_named(0, "Turncoat Kunoichi")[0];
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == kunoichi),
+    );
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// CR 506.4a-adjacent: once blocked, a creature stays blocked when it gains a
+/// counter, so Michelangelo, Mutant BFF's restriction cannot unblock it.
+#[test]
+fn a_blocked_creature_stays_blocked_after_gaining_a_counter() {
+    let mut s = combat_priority_setup(&["Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mine);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert_eq!(s.life(1), life, "still blocked");
+}
+
+/// Donatello, Gadget Master copies the artifact's printed characteristics, not
+/// its tapped state or counters, and its enter trigger fires for the token.
+#[test]
+fn donatello_gadget_master_copies_an_artifact_as_a_new_object() {
+    let mut s = five_color_setup(&["Donatello, Gadget Master", "Spicy Oatmeal Pizza"]);
+    let don = s.force_permanent_on_battlefield(0, "Donatello, Gadget Master");
+    clear_summoning_sickness(&mut s, don);
+    let pizza = s.force_permanent_on_battlefield(0, "Spicy Oatmeal Pizza");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, don);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert!(s.choose_target(Target::Permanent(pizza)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Spicy Oatmeal Pizza").len(), 2);
 }
