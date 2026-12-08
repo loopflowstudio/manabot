@@ -2503,8 +2503,22 @@ fn don_and_raph_grant_is_visible_and_skips_creature_spells() {
     s.set_player_mana_pool(0, "1G");
     assert!(castable(&mut s, preserver));
     s.set_player_mana_pool(0, "U");
-    assert!(castable(&mut s, spell), "one artifact discounts Think Twice");
+    assert!(
+        castable(&mut s, spell),
+        "one artifact discounts Think Twice"
+    );
     assert_eq!(don_and_raph_grant_descriptions(&s).len(), 1);
+
+    // Casting the creature leaves the grant while Wildborn Preserver's mode
+    // is pending. (Answering it runs the turn out under trivial skipping, so
+    // the later clearing by Think Twice is not observable here.)
+    s.set_player_mana_pool(0, "1GU");
+    cast_card(&mut s, preserver);
+    assert_eq!(
+        don_and_raph_grant_descriptions(&s).len(),
+        1,
+        "a creature cast keeps it"
+    );
 }
 
 /// Ruling 2026-01-27: cost increases apply before reductions. With three

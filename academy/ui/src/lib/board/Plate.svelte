@@ -70,9 +70,16 @@
   const statuses = $derived(Object.entries(effectStatuses)
     .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
     .map(([, status]) => status));
-  const grantStatuses = $derived((player.effects ?? [])
-    .filter(effect => effect.modification === 'NextSpellCost')
-    .map(effect => effect.description ?? 'Next spell costs less'));
+  /** Stacked grants (two Don & Raph triggers) share one line with a count. */
+  const grantStatuses = $derived.by(() => {
+    const counts = new Map<string, number>();
+    for (const effect of player.effects ?? []) {
+      if (effect.modification !== 'NextSpellCost') continue;
+      const status = effect.description ?? 'Next spell costs less';
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    return [...counts].map(([status, count]) => (count > 1 ? `${status} ×${count}` : status));
+  });
   const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', counters, ...statuses, ...grantStatuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>

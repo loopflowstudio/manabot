@@ -1287,6 +1287,8 @@ impl<'game> Projection<'game> {
                     effects,
                     if_declined,
                     distinct_names,
+                    max_total_mana_value,
+                    slots,
                     ..
                 } => {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
@@ -1307,13 +1309,28 @@ impl<'game> Projection<'game> {
                     };
                     // A look at the library's top asks with its captured
                     // predicate, as a search asks with its zone's.
-                    self.ask_text = program(&(
+                    let ask = (
                         from.as_ref()
                             .map(SelectionDomain::selection)
                             .map(|from| (from.zone, &from.predicate)),
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
-                    ))?;
+                    );
+                    // The remaining total mana value and the slot predicates
+                    // join the ask only when the selection has them, so other
+                    // selections keep their encoding.
+                    self.ask_text = if max_total_mana_value.is_none() && slots.is_none() {
+                        program(&ask)?
+                    } else {
+                        let budget = max_total_mana_value.map(|limit| {
+                            let spent: i32 = selected
+                                .iter()
+                                .map(|&object| game.selection_mana_value(object))
+                                .sum();
+                            (i32::from(limit) - spent).max(0)
+                        });
+                        program(&(ask, budget, slots.as_deref()))?
+                    };
                     if let Some(from) = whole_zone {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {

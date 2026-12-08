@@ -1783,7 +1783,7 @@ impl Game {
 
     /// The power a total-power limit counts for `object` (zero off the battlefield).
     /// Off-stack mana value, so `{X}` counts as 0 (CR 202.3e).
-    fn selection_mana_value(&self, object: ObjectId) -> i32 {
+    pub(crate) fn selection_mana_value(&self, object: ObjectId) -> i32 {
         i32::from(self.object_mana_value(object))
     }
 

@@ -2984,7 +2984,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         SelectCards { from, predicate, max, random: true, effects, if_declined, .. } => format!("Choose {} {} at random from {}: {}. If none: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined)),
         SelectCards { from, predicate, max_mana_value, max_total_mana_value, slots, min, max, distinct_names, effects, if_declined, .. } => {
-            let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "cards")).collect::<Vec<_>>().join(" and/or ") };
+            let predicate_text = if slots.is_empty() { predicate_description(predicate, "cards") } else { slots.iter().map(|slot| predicate_description(slot, "card")).collect::<Vec<_>>().join(" and/or ") };
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
             let mv = format!("{mv}{}", max_total_mana_value.as_ref().map(|v| format!(" with total mana value {} or less", value_description(triggering, v))).unwrap_or_default());
             let names = if *distinct_names { " with different names" } else { "" };
@@ -3647,14 +3647,15 @@ fn continuous_description_in(
                 crate::state::cost_modification::CostChange::Reduce {
                     amount: crate::state::cost_modification::ManaAmount::Generic(amount),
                     ..
-                } => format!("costs {{1}} less for each of {}", describe_value(amount)),
+                } => match amount {
+                    EffectValue::Fixed(n) => format!("costs {{{n}}} less"),
+                    amount => format!("costs {{X}} less, where X is {}", describe_value(amount)),
+                },
                 crate::state::cost_modification::CostChange::Reduce {
                     amount: crate::state::cost_modification::ManaAmount::Mana(cost),
                     ..
                 } => format!("costs {} less", cost_description(cost)),
-                crate::state::cost_modification::CostChange::Increase(_) => {
-                    "costs more".to_owned()
-                }
+                crate::state::cost_modification::CostChange::Increase(_) => "costs more".to_owned(),
                 _ => "costs a different amount".to_owned(),
             };
             format!("the next {spells} {subject} cast {change}{until}")

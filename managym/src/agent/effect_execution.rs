@@ -278,6 +278,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "spending option",
     "cost sacrifice",
     "maximum total mana value",
+    "remaining total mana value",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
@@ -2129,9 +2130,14 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
         } => {
             if let Some(limit) = max_total_mana_value {
                 out.field("maximum total mana value", limit);
+                let spent: i32 = selected
+                    .iter()
+                    .map(|&object| game.selection_mana_value(object))
+                    .sum();
+                out.field("remaining total mana value", &(i32::from(*limit) - spent));
             }
             if let Some(slots) = slots {
-                out.field("one card per slot, slots", &slots.len());
+                out.field("one card per slot, slots", &slots.as_ref());
             }
             if decision.library_look().is_some() {
                 out.object_ids("inspected", pool);

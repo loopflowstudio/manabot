@@ -5763,6 +5763,60 @@ fn hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix() {
     panic!("sampled prefixes cover both a creature and none");
 }
 
+/// A slotted choice from a hidden hand keeps its slots in every sampled
+/// world: the opponent's resampled hand offers exactly the cards that fill
+/// some slot, and a total mana value budget excludes the cards over it.
+#[test]
+fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
+    use crate::flow::decision::{Decision, EffectFrame};
+    let player = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut root, _, _) = fixture(player);
+    let slots = vec![CardPredicate::creature(), CardPredicate::land()];
+    root.run_frame(EffectFrame::new(
+        player,
+        vec![Effect::SelectCards {
+            may: true,
+            distinct_names: false,
+            random: false,
+            from: ObjectSelector::Zone(ZoneType::Hand),
+            predicate: CardPredicate::default(),
+            max_total_mana_value: Some(Box::new(EffectValue::Fixed(2))),
+            slots: slots.clone(),
+            max_mana_value: None,
+            min: 0,
+            max: 2.into(),
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let mut offered = false;
+    for seed in 0..32 {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let Decision::SelectCards { candidates, .. } =
+            &branch.state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("a pending hand selection");
+        };
+        let hand = branch
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, player)
+            .to_vec();
+        for &object in &hand {
+            let fills = slots
+                .iter()
+                .any(|slot| branch.object_matches_predicate(object, slot, Asker::SourceNotKept))
+                && branch.selection_mana_value(object) <= 2;
+            assert_eq!(candidates.contains(&object), fills);
+            offered |= fills;
+        }
+    }
+    assert!(offered, "some sampled hand holds a land or cheap creature");
+}
+
 /// A resolved mana-value bound joins the selection predicate; a bound
 /// below zero admits no card, and zero admits only lands.
 #[test]

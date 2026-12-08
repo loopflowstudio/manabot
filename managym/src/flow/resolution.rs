@@ -2862,7 +2862,22 @@ impl Game {
                 };
                 let mut max = self.effect_value(max, frame).max(0) as usize;
                 if !slots.is_empty() {
-                    max = max.min(slots.len());
+                    // Distinct slots bound the picks by a maximum matching of
+                    // candidates to the slots they match.
+                    let masks: Vec<u8> = candidates
+                        .iter()
+                        .map(|&object| {
+                            slots.iter().enumerate().fold(0u8, |mask, (j, slot)| {
+                                if self.object_matches_predicate(object, slot, Asker::Frame(frame))
+                                {
+                                    mask | 1 << j
+                                } else {
+                                    mask
+                                }
+                            })
+                        })
+                        .collect();
+                    max = max.min(max_slot_matching(&masks, slots.len()));
                 }
                 let available = if *distinct_names {
                     candidates
@@ -5988,3 +6003,25 @@ impl Game {
 #[cfg(test)]
 #[path = "resolution_tests.rs"]
 mod resolution_tests;
+
+/// The most candidates, given as bit masks of the slots each matches, that can
+/// fill distinct slots (augmenting-path bipartite matching).
+fn max_slot_matching(masks: &[u8], slots: usize) -> usize {
+    fn augment(masks: &[u8], candidate: usize, seen: &mut u8, owner: &mut [Option<usize>]) -> bool {
+        for slot in 0..owner.len() {
+            if masks[candidate] & !*seen & (1 << slot) == 0 {
+                continue;
+            }
+            *seen |= 1 << slot;
+            if owner[slot].is_none_or(|held| augment(masks, held, seen, owner)) {
+                owner[slot] = Some(candidate);
+                return true;
+            }
+        }
+        false
+    }
+    let mut owner = vec![None; slots];
+    (0..masks.len())
+        .filter(|&candidate| augment(masks, candidate, &mut 0, &mut owner))
+        .count()
+}

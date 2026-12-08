@@ -60,7 +60,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
         }
         "tmt-don-raph-affinity" => {
             seat.add("Don & Raph, Hard Science", 1);
-            seat.add("Mountain", 2);
+            seat.add("Island", 2);
             seat.cycle(&["token.mutagen"], n);
             seat.hand.extend(std::iter::repeat_n("Think Twice".to_string(), n));
         }
@@ -264,6 +264,8 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 grant,
                 EffectDuration::EndOfTurn,
             );
+            // Re-derive the offers so the granted discount shows in them.
+            env.fixture_game_mut().scenario_refresh_priority().unwrap();
             vec![("priority".into(), env)]
         }
         "tmt-michelangelo-technique-select" => {
@@ -286,12 +288,23 @@ fn reaches_tmt_decisions_at_each_size() {
     for state in STATES {
         for &size in state.sizes {
             let recipe = super::recipe(state.name, size);
-            for (label, env) in checkpoints(&super::build(&recipe), &recipe) {
+            for (label, mut env) in checkpoints(&super::build(&recipe), &recipe) {
                 assert!(
                     env.action_count().unwrap() > 1,
                     "{} {label} {size}",
                     state.name
                 );
+                if state.name == "tmt-don-raph-affinity" {
+                    let game = env.fixture_game_mut();
+                    let casts = game
+                        .action_space()
+                        .unwrap()
+                        .actions
+                        .iter()
+                        .filter(|action| matches!(action, managym::agent::action::Action::CastSpell { .. }))
+                        .count();
+                    assert!(casts > 0, "Think Twice is castable on two Islands {size}");
+                }
             }
         }
     }
