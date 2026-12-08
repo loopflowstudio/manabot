@@ -1417,9 +1417,12 @@ sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
 `float32` below) while keeping Scene search disabled.
 All-Scene game receipts record the shared decision settings.
 
-Scene training starts with fresh weights and resumes from its rolling save.
 Pass the configuration as `SelfPlay.scene` with history-free observation
-settings.
+settings. Scene self-play exports learner milestones by default
+(`checkpoint_learner=True`), resumes from its rolling save, and accepts Scene
+learner milestones or published raw/EMA checkpoints on `SelfPlay.pretrained`
+(while rejecting `SelfPlay.teacher`); see
+[reuse a published policy](../docs/training.md#reuse-a-published-policy).
 The checkpoint records `policy_input: "scene"`, decision settings, architecture,
 learned word keys and ordered node columns. Older checkpoints identify their
 layout by the saved columns alone. Transformer checkpoints additionally record
