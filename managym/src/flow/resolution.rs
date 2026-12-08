@@ -2595,6 +2595,12 @@ impl Game {
                 }
                 None
             }
+            Effect::SetClassLevel(level) => {
+                if let Some(id) = self.source_permanent_id(frame) {
+                    self.set_class_level(id, *level);
+                }
+                None
+            }
             Effect::Harness { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.harness(id);

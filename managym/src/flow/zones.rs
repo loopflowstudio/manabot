@@ -829,6 +829,35 @@ impl Game {
             .any(|effect| effect.modification == Modification::Harnessed)
     }
 
+    /// CR 716.2a: a Class's level; a Class with no level record is level 1.
+    pub(super) fn class_level(&self, source: ObjectId) -> u8 {
+        self.state
+            .effects
+            .on(source)
+            .filter_map(|effect| match effect.modification {
+                Modification::ClassLevel(level) => Some(level),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// CR 716.2: set a Class to `level` if it is currently lower.
+    pub(super) fn set_class_level(&mut self, id: PermanentId, level: u8) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        if self.class_level(source) >= level {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::ClassLevel(level),
+            EffectDuration::Indefinite,
+        );
+    }
+
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
     pub(super) fn harness(&mut self, id: PermanentId) {
         let permanent = self.live_permanent(id);

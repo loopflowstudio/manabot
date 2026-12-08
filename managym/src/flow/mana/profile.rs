@@ -214,6 +214,7 @@ impl BoardArithmeticProfile {
             | Saddled
             | Prepared
             | Harnessed
+            | ClassLevel(_)
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | AdditionalLandPlay

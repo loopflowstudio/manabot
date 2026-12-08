@@ -2780,6 +2780,12 @@ impl Game {
                         .map(|lki| lki.battlefield.tapped)
                 })
                 .unwrap_or(false),
+            Condition::SourceClassLevel(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) == *level)
+            }
+            Condition::SourceClassLevelAtLeast(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) >= *level)
+            }
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),

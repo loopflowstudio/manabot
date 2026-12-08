@@ -728,7 +728,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
+            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, ClassLevel, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
             NextCreatureCastFlash, SpellCost, NextSpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,

@@ -212,6 +212,9 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
+    /// The Class permanent's level (CR 716.2a): a designation, not a counter and
+    /// not copiable; it ends when the permanent leaves the battlefield.
+    ClassLevel(u8),
     /// The affected player can't gain life.
     CantGainLife,
     /// The affected player can cast spells only from their hand.
@@ -304,6 +307,7 @@ impl<N> Modification<N> {
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
+            Self::ClassLevel(level) => Modification::ClassLevel(*level),
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),

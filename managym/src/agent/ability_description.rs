@@ -1239,6 +1239,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceSaddled => "this is saddled".into(),
+        Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
+        Condition::SourceClassLevelAtLeast(level) => {
+            format!("this Class is level {level} or greater")
+        }
         Condition::TriggeringHadCounters => "it had counters on it".into(),
         Condition::TriggeringMatches(predicate) => {
             format!("it was {}", predicate_description(predicate, "permanent"))
@@ -2942,6 +2946,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
+        SetClassLevel(level) => format!("Level {level}"),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
@@ -3612,6 +3617,7 @@ fn continuous_description_in(
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
         Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
+        Modification::ClassLevel(level) => format!("{subject} becomes level {level}{until}"),
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
         }

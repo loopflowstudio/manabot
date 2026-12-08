@@ -947,6 +947,11 @@ pub enum Condition {
     SourceHarnessed,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
+    /// "This Class is level N" exactly (CR 716.2a); a Class with no level
+    /// record is level 1.
+    SourceClassLevel(u8),
+    /// "As long as this Class is level N or greater".
+    SourceClassLevelAtLeast(u8),
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
@@ -1319,6 +1324,8 @@ impl Condition {
             | Self::SourceTapped
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
+            | Self::SourceClassLevel(_)
+            | Self::SourceClassLevelAtLeast(_)
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
@@ -3142,6 +3149,8 @@ pub enum Effect {
     Unattach {
         what: ObjectSelector,
     },
+    /// Set the source Class to level N (CR 716.2a) if it is below N.
+    SetClassLevel(u8),
     /// Harness each permanent `what` names (CR 701.64a); one already
     /// harnessed stays so.
     Harness {
@@ -5384,6 +5393,7 @@ impl Effect {
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
+            | Effect::SetClassLevel(_)
             | Effect::Untap { .. }
             | Effect::Unattach { .. }
             | Effect::RemoveCounters { .. }
