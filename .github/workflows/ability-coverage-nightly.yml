@@ -46,6 +46,7 @@ jobs:
       # Debug build: the coverage runner's derived-state validation only runs
       # with debug assertions.
       - name: Run ability coverage over every catalog card
+        timeout-minutes: 45
         run: |
           cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
             coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
@@ -54,6 +55,7 @@ jobs:
 
       - name: Publish the ability coverage summary
         if: always()
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           NIGHTLY_JOB_STATUS: ${{ job.status }}

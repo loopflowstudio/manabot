@@ -287,7 +287,6 @@ def test_nightly_workflow_keeps_reports_on_failure(benchmark, config, tmp_path):
     )
 
     job = workflow["jobs"]["stress-states"]
-    assert job["timeout-minutes"] == "30"
     steps = {step["name"]: step for step in job["steps"] if "name" in step}
     build = shlex.split(steps["Build bench_states"]["run"])
     assert "--release" in build and "--locked" in build

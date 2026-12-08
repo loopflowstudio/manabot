@@ -30,7 +30,7 @@ concurrency:
 jobs:
   stress-states:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -58,9 +58,11 @@ jobs:
           enable-cache: false
 
       - name: Build bench_states
+        timeout-minutes: 15
         run: cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states
 
       - name: Run stress states
+        timeout-minutes: 15
         env:
           STRESS_STATES: ${{ inputs.states || '' }}
           STRESS_SUITES: ${{ inputs.suites || '' }}
@@ -74,6 +76,7 @@ jobs:
 
       - name: Publish the stress states summary
         if: always()
+        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           NIGHTLY_JOB_STATUS: ${{ job.status }}

@@ -768,8 +768,10 @@ When a run fails before writing its producer summary (for example a build
 failure), the reporter writes a one-line pre-report failure notice and still
 appends the commit range. A failed run also shows the resolved owners.
 
-**Failure-owner alerts (`schedule` runs only).** Manual `workflow_dispatch` runs,
-cancelled runs, and reruns of older scheduled runs only publish summaries.
+**Failure-owner alerts (`schedule` runs only).** Build and run steps have their
+own time limits so a step timeout can trigger a failure alert before the job
+limit cancels the run. The reporter skips alerts for manual `workflow_dispatch`
+runs, runs you cancel, and reruns of older scheduled runs.
 Scheduled runs maintain one issue per workflow, labeled `nightly-failure`, titled
 `Nightly failure: <Title>`, and matched by `<!-- nightly-alert:<workflow> -->`:
 

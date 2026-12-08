@@ -351,6 +351,12 @@ def test_workflow_publish_step_opens_and_closes_issue(
     assert all("${{" not in step.get("run", "") for step in steps)
     (publish_step,) = [step for step in steps if "GH_TOKEN" in step.get("env", {})]
     assert publish_step["if"] == "always()"
+    for step in steps[: steps.index(publish_step) + 1]:
+        if "run" in step:
+            assert int(step.get("timeout-minutes", 0)) > 0, step["name"]
+    assert sum(int(step.get("timeout-minutes", 0)) for step in steps) < int(
+        job["timeout-minutes"]
+    )
     assert publish_step["env"] == {
         "GH_TOKEN": "${{ github.token }}",
         "NIGHTLY_JOB_STATUS": "${{ job.status }}",
