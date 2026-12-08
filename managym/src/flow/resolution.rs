@@ -3887,30 +3887,6 @@ impl Game {
                     Some(self.event_batch(EventBinding::Shuffle { player: owner }, events));
                 None
             }
-            Effect::ShuffleHandAndGraveyardIntoLibrary { who } => {
-                let players: Vec<PlayerId> = self.selected_players(who, frame).collect();
-                let mut cards = Vec::new();
-                for &player in &players {
-                    for zone in [ZoneType::Hand, ZoneType::Graveyard] {
-                        cards.extend(
-                            self.state
-                                .zone_cards(zone, player)
-                                .map(|card| self.state.object_of(card)),
-                        );
-                    }
-                }
-                let events: Vec<_> = cards
-                    .into_iter()
-                    .map(|object| {
-                        self.zone_move_proposal(object, ZoneType::Library, ZoneEntry::default())
-                    })
-                    .collect();
-                frame.batch = Some(self.event_batch(EventBinding::ThisWay, events));
-                for player in players {
-                    self.shuffle_library(player);
-                }
-                None
-            }
             Effect::ShuffleLibrary => {
                 self.shuffle_library(frame.controller);
                 None

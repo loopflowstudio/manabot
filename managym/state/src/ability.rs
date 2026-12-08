@@ -3928,11 +3928,6 @@ pub enum Effect {
         player: PlayerSelector,
         what: ObjectSelector,
     },
-    /// Each named player shuffles their hand and graveyard into their library
-    /// (CR 701.24d) as one event, including when both are empty.
-    ShuffleHandAndGraveyardIntoLibrary {
-        who: PlayerSelector,
-    },
     /// "Remove [count] counters from [from]", or with `optional` "up to
     /// [count]". `count` is read once as the instruction begins. With
     /// `chosen` unset the controller picks a present kind on the one
@@ -5034,7 +5029,6 @@ impl Effect {
             }
             Self::DrawCards { who, .. }
             | Self::DiscardHand { who }
-            | Self::ShuffleHandAndGraveyardIntoLibrary { who }
             | Self::LoseLife { player: who, .. }
             | Self::GivePlayerCounters { player: who, .. }
             | Self::DealDamageToPlayer { player: who, .. } => who.reads(read),
@@ -5348,7 +5342,6 @@ impl Effect {
         }
         match self {
             Effect::DiscardHand { who: player }
-            | Effect::ShuffleHandAndGraveyardIntoLibrary { who: player }
             | Effect::DrawCards { who: player, .. }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }

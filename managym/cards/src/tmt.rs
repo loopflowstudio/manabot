@@ -5339,8 +5339,12 @@ fn turtles_in_time() -> CardDefinition {
                 effects: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::Accepting,
-                        effects: vec![Effect::ShuffleHandAndGraveyardIntoLibrary {
-                            who: PlayerSelector::You,
+                        effects: vec![Effect::ShuffleIntoLibrary {
+                            player: PlayerSelector::You,
+                            what: ObjectSelector::Union(vec![
+                                ObjectSelector::Zone(ZoneType::Hand),
+                                ObjectSelector::graveyard(Actor::You, CardPredicate::default()),
+                            ]),
                         }],
                     },
                     Effect::DrawCards {

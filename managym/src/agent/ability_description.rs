@@ -3319,7 +3319,6 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             player_description(triggering, player),
             selector_description(triggering, what)
         ),
-        ShuffleHandAndGraveyardIntoLibrary { who } => format!("{} shuffles their hand and graveyard into their library", player_description(triggering, who)),
         ShuffleLibrary => "Shuffle your library".into(),
         ShuffleAndPlace { what, end } => {
             let what = selector_description(triggering, what);
