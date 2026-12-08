@@ -4478,6 +4478,20 @@ fn cool_but_rude_levels_up_and_tutors_at_level_three() {
     assert_eq!(level(&s), 3);
 }
 
+/// CR 716.2a: level up is a sorcery-speed ability, and the next level's
+/// ability is the only one offered.
+#[test]
+fn class_level_up_is_sorcery_speed() {
+    let mut s = five_color_setup(&["Cool but Rude"]);
+    let class = s.force_permanent_on_battlefield(0, "Cool but Rude");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_activate(&s, class));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(!crate::support::inspect::can_activate(&s, class));
+}
+
 /// Leader's Talent level 1: attacking puts a +1/+1 counter on the attacker.
 #[test]
 fn leaders_talent_counters_the_attacker() {
