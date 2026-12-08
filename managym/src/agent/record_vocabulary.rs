@@ -812,6 +812,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
+    register_rules(out, &Condition::Always);
     register_rules(out, &ObjectSelector::NextSpellYouCast);
     register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(out, &TriggerCondition::YouCycleThis);

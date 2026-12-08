@@ -614,7 +614,7 @@ impl LayerBoard {
             || self
                 .player_modifications
                 .iter()
-                .any(|rules| !rules.is_empty())
+                .any(|rules| rules.iter().any(|rule| rule.when.is_some()))
     }
 
     #[inline]

@@ -606,13 +606,20 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
     }
     # The bind rejects unclassified keys and conflicting live rows.
-    rebind_program_tokens(
+    rows, _ = rebind_program_tokens(
         len(token_keys) + 1,
         saved,
         running,
         catalog.embedding_rows,
         {},
     )
+
+    always = catalog_key(TOKEN_KINDS["variant"], "Condition::Always")
+    learned_row = saved["record_token_rows"][token_keys == always].item()
+    live_row = running["record_token_rows"][
+        running["record_token_keys"] == always
+    ].item()
+    assert rows.sources[live_row] == learned_row
 
     # Record names can share token rows. The fixture only records their keys.
     missing = set(writer["record_name_keys"]).difference(

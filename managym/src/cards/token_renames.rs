@@ -47,7 +47,6 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Variant, "StaticAbility::CantBeBlockedIf", None),
     (Structure, "/StaticAbility::CantBeBlockedIf", None),
-    (Variant, "Condition::Always", None),
     (
         Variant,
         "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
