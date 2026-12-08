@@ -4783,3 +4783,45 @@ fn nobody_bounces_another_artifact_but_not_itself() {
     assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Hand));
     assert_eq!(s.battlefield_permanents_named(0, "Nobody").len(), 1);
 }
+
+/// Tainted Treats makes a Food only when its target's mana value was 4 or
+/// less, read from the destroyed permanent.
+#[test]
+fn tainted_treats_makes_food_only_for_mana_value_four_or_less() {
+    for (victim, food) in [("Gray Ogre", 1), ("Craw Wurm", 0)] {
+        let mut s = five_color_setup(&["Tainted Treats", victim]);
+        let target = s.force_permanent_on_battlefield(1, victim);
+        let treats = force_new_card_in_hand(&mut s, 0, "Tainted Treats");
+        cast_card(&mut s, treats);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[target].is_none(), "{victim}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            food,
+            "{victim}"
+        );
+    }
+}
+
+/// Courier of Comestibles creates a Food token only when the search put no
+/// card into hand; with no Food in the library it does.
+#[test]
+fn courier_of_comestibles_creates_food_when_search_finds_nothing() {
+    let mut s = five_color_setup(&["Courier of Comestibles"]);
+    enter_and_settle(&mut s, "Courier of Comestibles");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Casey Jones, Vigilante draws three on entering, then discards three at
+/// random at the beginning of its controller's next upkeep.
+#[test]
+fn casey_jones_vigilante_discards_three_at_next_upkeep() {
+    let mut s = five_color_setup(&["Casey Jones, Vigilante"]);
+    enter_and_settle(&mut s, "Casey Jones, Vigilante");
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    let after = crate::support::inspect::hand(&s, 0).len();
+    assert_eq!(after, hand - 3, "hand {hand} -> {after}");
+}
