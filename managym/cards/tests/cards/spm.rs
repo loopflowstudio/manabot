@@ -3966,3 +3966,198 @@ fn strength_of_will_grants_indestructible() {
     assert!(crate::support::inspect::keywords(&s, ogre)
         .has(managym::state::card::Keyword::Indestructible));
 }
+
+/// Lizard's effect has no duration: the target stays a vanilla 4/4 Lizard
+/// through the turn change.
+#[test]
+fn lizard_curse_outlasts_the_turn() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Lizard, Connors's Curse", "Spider-Gwen, Free Spirit"]);
+    let gwen = s.force_permanent_on_battlefield(1, "Spider-Gwen, Free Spirit");
+    s.set_player_mana_pool(0, "2GG");
+    cast(&mut s, "Lizard, Connors's Curse");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(gwen)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::End);
+    let c = s.game().characteristics(gwen);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(!crate::support::inspect::keywords(&s, gwen).has(managym::state::card::Keyword::Reach));
+}
+
+/// Flash Thompson's modes happen in order, so one creature chosen for both is
+/// tapped and then untapped.
+#[test]
+fn flash_thompson_one_creature_chosen_for_both_modes_ends_untapped() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Flash Thompson, Spider-Fan", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Flash Thompson, Spider-Fan");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+}
+
+/// Heroes' Hangout's second mode takes one or two targets, fixed on cast.
+#[test]
+fn heroes_hangout_patrol_night_can_target_two_creatures() {
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Heroes' Hangout", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Heroes' Hangout");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    for (creature, power) in [(ogre, 3), (wurm, 7)] {
+        assert_eq!(s.game().characteristics(creature).power, power);
+        assert!(crate::support::inspect::keywords(&s, creature)
+            .has(managym::state::card::Keyword::FirstStrike));
+    }
+}
+
+/// Playing the card exiled by Date Night follows normal timing: not during the
+/// opponent's turn, and still available on your next turn.
+#[test]
+fn heroes_hangout_date_night_card_follows_normal_timing() {
+    use crate::support::{
+        game::pin_top,
+        inspect::offered_cards,
+        play::{cast, castable, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Heroes' Hangout", "Gray Ogre", "Badgermole Cub"]);
+    pin_top(&mut s, &["Gray Ogre", "Badgermole Cub"]);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Heroes' Hangout");
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "RRRGG");
+    assert!(!castable(&mut s, offered[0]), "no sorcery-speed play on their turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRRGG");
+    assert!(castable(&mut s, offered[0]), "playable again on your next turn");
+}
+
+/// Alien Symbiosis cast from the graveyard still obeys sorcery timing for Auras.
+#[test]
+fn alien_symbiosis_graveyard_cast_follows_normal_timing() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand, plant_in_graveyard},
+        play::castable,
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Alien Symbiosis", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Swamp", 2);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let aura = plant_in_graveyard(&mut s, 0, "Alien Symbiosis");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!castable(&mut s, aura), "an Aura is not castable on their turn");
+}
+
+/// Electro keeps red mana across turns but still loses other mana.
+#[test]
+fn electro_red_mana_survives_the_turn_change() {
+    use crate::support::game::five_color_setup;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Electro, Assaulting Battery"]);
+    s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    s.set_player_mana_pool(0, "RG");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Electro's red mana is lost at the end of the step once he leaves.
+#[test]
+fn electro_mana_is_lost_at_step_end_after_he_leaves() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card},
+        play::{pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&["Electro, Assaulting Battery"]);
+    let electro = s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    s.set_player_mana_pool(0, "R");
+    let object = crate::support::inspect::card_of(&s, electro);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    // Still in the same step: the mana remains spendable until the step ends.
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// An X spell's mana value on the stack uses the chosen X, so Lurking Lizards
+/// and Angry Rabble react to Morlun with X=2 but not X=0.
+#[test]
+fn x_spell_mana_value_counts_the_chosen_x_for_cast_triggers() {
+    use crate::support::play::{cast, choose_mode, settle};
+    for (mode, big) in [(0, false), (2, true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Morlun, Devourer of Spiders",
+            "Lurking Lizards",
+            "Angry Rabble",
+        ]);
+        let lizards = s.force_permanent_on_battlefield(0, "Lurking Lizards");
+        s.force_permanent_on_battlefield(0, "Angry Rabble");
+        s.set_player_mana_pool(0, "2BB");
+        cast(&mut s, "Morlun, Devourer of Spiders");
+        choose_mode(&mut s, mode);
+        crate::support::play::resolve_everything(&mut s);
+        settle(&mut s);
+        let toughness = s.game().characteristics(lizards).toughness;
+        assert_eq!(toughness, if big { 4 } else { 3 }, "X mode {mode}");
+        s.assert_life(1, if big { 17 } else { 20 });
+    }
+}
+
+/// A permanent's X is 0 for its mana value on the battlefield, so Morlun does
+/// not discount Terrific Team-Up.
+#[test]
+fn terrific_team_up_ignores_x_on_a_battlefield_permanent() {
+    use crate::support::play::castable;
+    let mut s = five_color_unfunded_setup(&[
+        "Terrific Team-Up",
+        "Morlun, Devourer of Spiders",
+        "Gray Ogre",
+        "Craw Wurm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Morlun, Devourer of Spiders");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Terrific Team-Up");
+    s.set_player_mana_pool(0, "1G");
+    assert!(!castable(&mut s, spell), "X counts as 0 so no discount");
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    assert!(castable(&mut s, spell), "a real MV 4 permanent discounts it");
+}
