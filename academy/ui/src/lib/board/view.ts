@@ -93,6 +93,8 @@ export interface StackItem {
    *  ("you", a player, a permanent or another entry), so a replayed stop
    *  names what was there then. */
   targets: string[];
+  /** The player or planeswalker a sneaked creature spell will enter attacking. */
+  sneakDefender?: string;
   offers: PlacedOffer[];
   /** The spell or ability the person is casting or activating now: on the
    *  stack by the rules while its targets and costs are chosen. */
@@ -429,7 +431,8 @@ function stackItems(frame: ExperienceFrame, names: PlayerNames, offersAt: (ancho
     ? entries.map(entry => {
       const card = spellCard(entry, entries, cards);
       const offers = [...offersAt({ kind: 'stack', id: entry.id }), ...(card ? offersAt({ kind: 'object', id: card.id }) : [])];
-      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), offers };
+      const sneakDefender = entry.sneak_defender ? targets({ ...entry, targets: [entry.sneak_defender] })[0] : undefined;
+      return { entry, card, source: abilitySource(entry, sources), targets: targets(entry), sneakDefender, offers };
     })
     : cards.map(card => ({ entry: { id: -card.id - 1, kind: 'spell', controller: card.owner_id, label: card.name }, card,
       source: null, targets: [], offers: offersAt({ kind: 'object', id: card.id }) })).reverse();
@@ -465,8 +468,8 @@ export function possessive(name: string): string {
 }
 
 /** Stack badges for prepare-spell identity and the flashback exit replacement. */
-export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.sneak_defender && 'sneak', entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

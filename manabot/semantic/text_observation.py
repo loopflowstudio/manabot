@@ -1386,7 +1386,7 @@ class _Renderer:
         if permanent.attacked_this_turn:
             parts.append("attacked this turn")
         if permanent.kicked:
-            parts.append("kicked")
+            parts.append(self.taken_cost(permanent.registry_key).taken)
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:

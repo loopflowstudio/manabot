@@ -1584,6 +1584,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "x": "X =",
         "granted_keywords": "granted keywords",
         "kicked": "kicked",
+        "sneak_defender": "enters attacking",
         "from_prepared": "prepare spell",
         "flashback": "cast with flashback",
     },

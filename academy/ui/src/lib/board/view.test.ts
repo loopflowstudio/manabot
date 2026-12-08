@@ -1068,6 +1068,12 @@ describe('stack provenance', () => {
     expect(stackProvenance(spell)).toEqual([]);
     expect(stackProvenance({ ...spell, flashback: true })).toEqual(['flashback']);
   });
+
+  it('names the defender a sneaked creature will attack', () => {
+    const sneaked = { ...spell, sneak_defender: { kind: 'player' as const, id: 1 } };
+    expect(stackProvenance(sneaked)).toEqual(['sneak']);
+    expect(stackProvenance(sneaked, 'Jace')).toEqual(['sneak → Jace']);
+  });
 });
 
 describe('hand ribbon overrides', () => {
