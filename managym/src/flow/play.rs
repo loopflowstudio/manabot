@@ -57,7 +57,7 @@ fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
 }
 
 fn permits_alternative_cost(cast: CastChoices, permission: Option<&PlayPermission<'_>>) -> bool {
-    !cast.free && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+    !cast.free && !permission.is_some_and(|p| p.terms().cost.is_alternative())
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -310,17 +310,17 @@ impl Game {
             additional: permission
                 .into_iter()
                 .flat_map(|p| {
-                    p.terms
+                    p.terms()
                         .additional_costs
                         .iter()
                         .cloned()
                         .chain(p.life_cost(spell))
                 })
                 .collect(),
-            spending: permission.and_then(|p| p.terms.spending),
-            waterbend: permission.is_some_and(|p| p.terms.cost == PlayCost::WaterbendManaValue),
+            spending: permission.and_then(|p| p.terms().spending),
+            waterbend: permission.is_some_and(|p| p.terms().cost == PlayCost::WaterbendManaValue),
             leave_stack: cast.leave_stack,
-            enters_with: permission.and_then(|p| p.terms.enters_with),
+            enters_with: permission.and_then(|p| p.terms().enters_with),
         }
     }
 
@@ -335,10 +335,12 @@ impl Game {
     ) -> CastChoices {
         let mut cast = CastChoices {
             profile,
-            free: permission.is_some_and(|p| p.terms.cost == PlayCost::WithoutPayingManaCost),
+            free: permission.is_some_and(|p| p.terms().cost == PlayCost::WithoutPayingManaCost),
             route: (route != PlayRoute::Hand).then_some(route),
-            leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms.leave_stack),
-            limited_route: permission.is_some_and(|p| p.limit != PlayLimit::Unlimited),
+            leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
+            limited_route: permission
+                .and_then(PlayPermission::static_play)
+                .is_some_and(|play| play.limit != PlayLimit::Unlimited),
             ..Default::default()
         };
         // A surcharge is mandatory only when this is the permission that
@@ -349,7 +351,7 @@ impl Game {
                 player,
                 object,
                 cast,
-                permission.is_some_and(|p| p.terms.flash),
+                permission.is_some_and(|p| p.terms().flash),
             )
         {
             cast.flash_surcharge = true;
@@ -358,12 +360,12 @@ impl Game {
         // caster's declare blockers step; the alternative cost is then forced.
         if spell.sneak_cost().is_some()
             && !cast.free
-            && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+            && !permission.is_some_and(|p| p.terms().cost.is_alternative())
             && !self.has_instant_timing_with_flash(
                 player,
                 object,
                 cast,
-                permission.is_some_and(|p| p.terms.flash),
+                permission.is_some_and(|p| p.terms().flash),
             )
             && self.can_sneak(player)
         {
@@ -471,7 +473,10 @@ impl Game {
         }
         if card.owner == player {
             for (slot, ability) in self.functioning_object_statics_indexed(object) {
-                if ability.play_scope() == Some(PlayScope::ThisCard(zone)) {
+                if ability
+                    .play_permission()
+                    .is_some_and(|play| play.from == PlayScope::ThisCard(zone))
+                {
                     routes.push(PlayRoute::SelfCard(
                         u8::try_from(slot).expect("static ability slot"),
                     ));
@@ -615,17 +620,14 @@ impl Game {
         } else {
             (Asker::SourceNotKept, player)
         };
-        (!permission.terms.own_turn_only || self.active_player() == player)
-            && self.play_terms_permit_face(object, profile, face, &permission.terms, asker)
-            && permission
-                .terms
-                .max_mana_value
-                .as_ref()
-                .is_none_or(|limit| {
-                    i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
-                        <= self.controller_value(limit, controller)
-                })
-            && permission.terms.condition.as_ref().is_none_or(|condition| {
+        let terms = permission.terms();
+        (!terms.own_turn_only || self.active_player() == player)
+            && self.play_terms_permit_face(object, profile, face, terms, asker)
+            && terms.max_mana_value.as_ref().is_none_or(|limit| {
+                i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
+                    <= self.controller_value(limit, controller)
+            })
+            && terms.condition.as_ref().is_none_or(|condition| {
                 // A grant linked to its source asks about that exact object.
                 let linked = match route {
                     PlayRoute::Grant(key) => self
@@ -684,7 +686,7 @@ impl Game {
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
                 && !cast.limited_route
             {
-                let terms = &permission.terms;
+                let terms = permission.terms();
                 let signature = RouteCast {
                     price: self.priority_cast_terms(object, cast, spell, Some(permission)),
                     instant_timing: self.has_instant_timing_with_flash(
@@ -862,7 +864,7 @@ impl Game {
         let permission = self.cast_play_permission(object, cast);
         let extra = permission
             .as_ref()
-            .map_or(&[][..], |p| p.terms.additional_costs.as_slice());
+            .map_or(&[][..], |p| p.terms().additional_costs.as_slice());
         let life = permission
             .as_ref()
             .and_then(|permission| permission.life_cost(spell));
@@ -1680,7 +1682,7 @@ impl Game {
                 || cast.free
                 || self
                     .cast_play_permission(object, cast)
-                    .is_some_and(|permission| permission.terms.cost.is_alternative())
+                    .is_some_and(|permission| permission.terms().cost.is_alternative())
                 || !self.can_sneak(player))
         {
             return Some(cast);
@@ -2026,7 +2028,7 @@ impl Game {
         let waterbend = optional.chain(required).fold(0u8, u8::saturating_add);
         let granted = self
             .cast_play_permission(object, cast)
-            .is_some_and(|permission| permission.terms.cost == PlayCost::WaterbendManaValue);
+            .is_some_and(|permission| permission.terms().cost == PlayCost::WaterbendManaValue);
         if granted {
             u8::MAX
         } else {
@@ -2577,13 +2579,9 @@ impl Game {
         if self.state.effects.awaits_spell(player) {
             self.state.effects.bind_next_spell(player, object);
         }
-        let keyword = self
-            .cast_play_permission(object, cast)
-            .and_then(|permission| permission.keyword);
-        if let Some(kind) = self
-            .cast_play_permission(object, cast)
-            .and_then(|permission| permission.terms.enters_with)
-        {
+        let permission = self.cast_play_permission(object, cast);
+        let keyword = permission.as_ref().and_then(PlayPermission::keyword);
+        if let Some(kind) = permission.and_then(|p| p.terms().enters_with) {
             self.push_object_effect(
                 object,
                 player,

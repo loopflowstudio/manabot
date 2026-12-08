@@ -2322,13 +2322,6 @@ pub enum StaticAbility {
     FlashIf(Condition),
     /// "You can't cast this spell unless [condition]" (CR 601.3).
     CastOnlyIf(Condition),
-    /// Printed flashback (CR 702.34): castable from its owner's graveyard for
-    /// this cost, then exiled instead of going anywhere else.
-    Flashback {
-        mana: ManaCost,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        extra: Vec<PaymentCost>,
-    },
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
@@ -2407,17 +2400,10 @@ pub enum StaticAbility {
         predicate: crate::predicate::CardPredicate,
         cost: AdditionalCost,
     },
-    /// Disturb (CR 702.146a): a transforming double-faced card may be cast
-    /// transformed from its owner's graveyard by paying this cost rather
-    /// than its mana cost. Printed on the front face.
-    Disturb(ManaCost),
     /// Each pip of this color in a cost its controller pays may cost two life.
     PayLifeForMana {
         color: crate::mana::Color,
     },
-    /// Mayhem (CR 702.187a): a card its owner discarded this turn may be cast
-    /// from the graveyard for this cost, or (`None`, on a land) played from it.
-    Mayhem(Option<ManaCost>),
 }
 
 /// A state-based action a static ability can exempt permanents from.
@@ -2515,52 +2501,62 @@ impl StaticAbility {
         }
     }
 
-    pub fn play_scope(&self) -> Option<PlayScope> {
-        match self {
-            Self::PlayPermission(play) => Some(play.from),
-            Self::Flashback { .. } | Self::Disturb(_) | Self::Mayhem(_) => {
-                Some(PlayScope::ThisCard(ZoneType::Graveyard))
-            }
-            _ => None,
-        }
+    /// Flashback (CR 702.34): cast from its owner's graveyard for this cost,
+    /// then exile the card when it leaves the stack.
+    pub fn flashback(mana: ManaCost) -> Self {
+        Self::flashback_with_extra(mana, Vec::new())
     }
 
-    pub fn play_permission(
-        &self,
-    ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
-        use std::borrow::Cow;
-        let (terms, keyword) = match self {
-            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), play.keyword)),
-            Self::Flashback { mana, extra } => (
-                PlayTerms {
-                    additional_costs: extra.clone(),
-                    ..PlayTerms::flashback(PlayCost::Mana(mana.clone()))
-                },
-                PlayKeyword::Flashback,
-            ),
-            Self::Disturb(mana) => (
-                PlayTerms {
-                    cost: PlayCost::Mana(mana.clone()),
-                    face: PlayFace::TransformedBack,
-                    ..PlayTerms::default()
-                },
-                PlayKeyword::Disturb,
-            ),
-            Self::Mayhem(mana) => (
-                PlayTerms {
-                    predicate: CardPredicate::default().discarded_this_turn(),
-                    play_lands: mana.is_none(),
-                    cost: mana.clone().map_or(PlayCost::Normal, PlayCost::Mana),
-                    ..PlayTerms::default()
-                },
-                PlayKeyword::Mayhem,
-            ),
-            _ => return None,
-        };
-        Some((
-            Cow::Owned(StaticPlay::new(self.play_scope()?, terms)),
-            Some(keyword),
-        ))
+    /// Flashback with a nonmana cost paid when casting via this permission.
+    pub fn flashback_with_extra(mana: ManaCost, extra: Vec<PaymentCost>) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Flashback,
+            PlayTerms {
+                additional_costs: extra,
+                ..PlayTerms::flashback(PlayCost::Mana(mana))
+            },
+        )
+    }
+
+    /// Disturb (CR 702.146a): cast the transformed back face from its
+    /// owner's graveyard for this cost. Printed on the front face.
+    pub fn disturb(mana: ManaCost) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Disturb,
+            PlayTerms {
+                cost: PlayCost::Mana(mana),
+                face: PlayFace::TransformedBack,
+                ..PlayTerms::default()
+            },
+        )
+    }
+
+    /// Mayhem (CR 702.187a): play a card its owner discarded this turn from
+    /// their graveyard, for this mana cost if it is a spell.
+    pub fn mayhem(mana: Option<ManaCost>) -> Self {
+        Self::graveyard_keyword(
+            PlayKeyword::Mayhem,
+            PlayTerms {
+                predicate: CardPredicate::default().discarded_this_turn(),
+                play_lands: mana.is_none(),
+                cost: mana.map_or(PlayCost::Normal, PlayCost::Mana),
+                ..PlayTerms::default()
+            },
+        )
+    }
+
+    fn graveyard_keyword(keyword: PlayKeyword, terms: PlayTerms) -> Self {
+        Self::PlayPermission(Arc::new(StaticPlay {
+            keyword: Some(keyword),
+            ..StaticPlay::new(PlayScope::ThisCard(ZoneType::Graveyard), terms)
+        }))
+    }
+
+    pub fn play_permission(&self) -> Option<&StaticPlay> {
+        match self {
+            Self::PlayPermission(play) => Some(play),
+            _ => None,
+        }
     }
 
     /// The triggered abilities a keyword static stands for: Ward's "becomes
@@ -3424,17 +3420,19 @@ impl PrintedCharacteristics {
         })
     }
 
+    pub fn play_permissions(&self) -> impl Iterator<Item = &StaticPlay> {
+        self.statics
+            .iter()
+            .filter_map(StaticAbility::play_permission)
+    }
+
     /// The front-face permission to cast the back face (CR 712.11): a modal
     /// back face, or a transforming back face cast with disturb.
     pub fn casts_back_face(&self) -> bool {
         self.modal_back
-            || self.statics.iter().any(|ability| match ability {
-                StaticAbility::Disturb(_) => true,
-                StaticAbility::PlayPermission(play) => {
-                    matches!(play.from, PlayScope::ThisCard(_))
-                        && play.terms.face == PlayFace::TransformedBack
-                }
-                _ => false,
+            || self.play_permissions().any(|play| {
+                matches!(play.from, PlayScope::ThisCard(_))
+                    && play.terms.face == PlayFace::TransformedBack
             })
     }
 
@@ -3505,9 +3503,10 @@ impl PrintedCharacteristics {
     }
 
     pub fn has_flashback(&self) -> bool {
-        self.statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Flashback { .. }))
+        self.play_permissions().any(|play| {
+            play.from == PlayScope::ThisCard(ZoneType::Graveyard)
+                && play.keyword == Some(PlayKeyword::Flashback)
+        })
     }
 
     pub fn has_abilities(&self) -> bool {

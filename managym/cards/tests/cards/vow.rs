@@ -45,6 +45,7 @@ use managym::{
         mana::Color,
         payment::How,
         permanent::CounterKind,
+        permission::PlayKeyword,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -6866,9 +6867,8 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
     let has_disturb = |object: &managym::state::game_object::Object| {
         object
-            .statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Disturb(_)))
+            .play_permissions()
+            .any(|play| play.keyword == Some(PlayKeyword::Disturb))
     };
     assert!(has_disturb(current_object(&s, card)));
     refresh(&mut s);

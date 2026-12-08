@@ -3667,10 +3667,10 @@ fn twinned_vision() -> CardDefinition {
             name: "Twinned Vision".into(),
             mana_cost: Some(ManaCost::parse("{1}{U/R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{1}{U/R}{U/R}"),
-                extra: vec![PaymentCost::Discard],
-            }],
+            statics: vec![StaticAbility::flashback_with_extra(
+                ManaCost::parse("{1}{U/R}{U/R}"),
+                vec![PaymentCost::Discard],
+            )],
             spell_effects: vec![Effect::If {
                 condition: Condition::CastFrom {
                     zone: Some(ZoneType::Hand),
@@ -4969,7 +4969,7 @@ fn recursive_recruitment() -> CardDefinition {
             name: "Recursive Recruitment".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{6}{U}{B}"), extra: vec![] }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{U}{B}"))],
             spell_effects: vec![
                 Effect::create_tokens("token.cadet", 2),
                 Effect::If {
@@ -7271,10 +7271,7 @@ fn generous_revival() -> CardDefinition {
             name: "Generous Revival".into(),
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{W}"))],
             spell_effects: vec![Effect::return_to_owner(
                 ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
                     max_mana_value: Some(3),
@@ -7359,10 +7356,7 @@ fn predictive_preparations() -> CardDefinition {
             name: "Predictive Preparations".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{W}"))],
             targeting: vec![TargetRequirement {
                 max: 2,
                 ..TargetRequirement::one(TargetSpec::creature())
@@ -7991,7 +7985,7 @@ fn bestial_incursion() -> CardDefinition {
             name: "Bestial Incursion".into(),
             mana_cost: Some(ManaCost::parse("{3}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{5}{G}"), extra: Vec::new() }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{G}"))],
             spell_effects: vec![Effect::create_tokens("token.beast_4_4_g_trample", 1)],
             text_box: "Create a 4/4 green Beast creature token with trample.\nFlashback {5}{G} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
