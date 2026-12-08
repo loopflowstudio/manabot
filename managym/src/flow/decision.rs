@@ -1827,7 +1827,6 @@ impl Game {
                 _ => None,
             }
             .filter(|_| walk.own);
-            let hand = hand_filter.is_some();
             let pool: Vec<ObjectId> = if let Some(predicate) = &hand_filter {
                 self.selection_zone_objects(player, ZoneType::Hand)
                     .into_iter()
@@ -1859,17 +1858,17 @@ impl Game {
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
-                    origin: if hand {
+                    origin: if hand_filter.is_some() {
                         SelectionOrigin::Hand
                     } else {
                         SelectionOrigin::Other
                     },
                     player,
-                    from: hand.then(|| {
+                    from: hand_filter.map(|predicate| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
                             zone: ZoneType::Hand,
-                            predicate: hand_filter.clone().unwrap_or_default(),
+                            predicate,
                         }))
                     }),
                     candidates: pool.clone(),

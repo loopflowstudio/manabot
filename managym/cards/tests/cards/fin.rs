@@ -16931,13 +16931,10 @@ fn absolute_virtue_treats_controllerless_graveyard_object_as_controlled_by_its_o
     let own_gy = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let ability = ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
-        effects: vec![
-            Effect::deal_damage(3, ObjectSelector::you()),
-            Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::deal_damage(3, ObjectSelector::you())],
-            },
-        ],
+        effects: vec![Effect::deal_damage(
+            3,
+            ObjectSelector::Players(PlayerSelector::EachPlayer),
+        )],
         ..Default::default()
     };
     s.game_mut().state[opp_gy].activated_abilities = vec![ability.clone()];

@@ -1779,34 +1779,19 @@ have no controller and cannot match that restriction.
 
 ### Player selectors in object slots
 
-`ObjectSelector::Players(PlayerSelector)` selects non-targeted players in an
-`ObjectSelector` slot across the player-accepting verbs (`ApplyContinuous`,
-`ControlPlayer`, `DealDamage`, and `Discard`). Use `ObjectSelector::you()` as
-shorthand for `ObjectSelector::Players(PlayerSelector::You)`.
+Use `ObjectSelector::Players(who)` for non-targeted players in
+`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`.
+`ObjectSelector::you()` selects the resolving player. Lightning, Army of One
+uses `Players(TriggeringPlayer)` to apply its damage replacement to the
+player it hit. An empty player selection affects nobody. Object-only verbs
+ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
+
+For targeted players, use `ObjectSelector::Target(spec)` or
+`ObjectSelector::ClauseTarget(i)` so divided damage reads the amount from
+each target slot. A union can include both objects and players, and affects
+each recipient once.
 
 ```rust
-// Lightning, Army of One: double damage to the player dealt combat damage and
-// their permanents until your next turn.
-Effect::ApplyContinuous {
-    affected: ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
-    modification: Modification::replacement(ReplacementEffect::ModifyDamage {
-        source: DamageSource::any(),
-        recipient: DamageRecipient::player_or_their_permanents(Actor::You),
-        combat: None,
-        transform: DamageTransform::Double,
-    }),
-    duration: EffectDuration::UntilYourNextTurn,
-}
-
-// The Death of Gwen Stacy (Chapter II): every accepting player with cards in
-// hand chooses secretly in active-player order and discards simultaneously.
-Effect::Discard {
-    what: ObjectSelector::Players(PlayerSelector::Accepting),
-    count: 1.into(),
-}
-
-// Mixed permanent and player recipients: deals 2 damage to every creature and
-// every player.
 Effect::deal_damage(
     2,
     ObjectSelector::Union(vec![
@@ -1816,24 +1801,9 @@ Effect::deal_damage(
 )
 ```
 
-When `Effect::Discard` resolves to one player with cards in hand, it uses the
-direct discard prompt (`Decision::Discard`). When it resolves to two or more
-players with cards in hand, each player chooses secretly in active-player order
-(a player with `count` or fewer cards in hand chooses all of them without a
-prompt), all chosen cards discard simultaneously, and
-`ObjectSelector::CardsThisWay` binds on the resolving frame.
-
-Use `ObjectSelector::Target(TargetSpec::player())` or
-`ObjectSelector::ClauseTarget(i)` for targeted players in `ObjectSelector`
-slots. The catalog audit rejects `Players(Target(...))` and
-`Players(TargetClause(...))` because these forms don't read divided amounts
-from the target slots. If a `PlayerSelector` resolves to zero players (for
-example, an absent `TriggeringPlayer`, empty `Accepting`, or an illegal
-target), player-accepting verbs do nothing. Object-only verbs ignore
-`ObjectSelector::Players(...)`. Historical checkpoints map the
-retired `ObjectSelector::You` and `ObjectSelector::TriggeringPlayer` tokens to
-`ObjectSelector::Players` in
-[`token_renames.rs`](../managym/src/cards/token_renames.rs).
+Historical checkpoints map `ObjectSelector::You` and
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
+[Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 

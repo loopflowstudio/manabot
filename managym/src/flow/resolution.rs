@@ -805,6 +805,19 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 }
 
+fn select_union<T: PartialEq>(
+    members: &[ObjectSelector],
+    select: impl FnMut(&ObjectSelector) -> Vec<T>,
+) -> Vec<T> {
+    let mut selected = Vec::new();
+    for value in members.iter().flat_map(select) {
+        if !selected.contains(&value) {
+            selected.push(value);
+        }
+    }
+    selected
+}
+
 impl Game {
     pub(super) fn targeting_source(
         &self,
@@ -2145,16 +2158,7 @@ impl Game {
                     .collect();
             }
             ObjectSelector::Union(members) => {
-                let mut recipients = Vec::new();
-                for recipient in members
-                    .iter()
-                    .flat_map(|member| self.resolve_affected(member, frame))
-                {
-                    if !recipients.contains(&recipient) {
-                        recipients.push(recipient);
-                    }
-                }
-                return recipients;
+                return select_union(members, |member| self.resolve_affected(member, frame));
             }
             _ => {}
         }
@@ -3187,12 +3191,7 @@ impl Game {
                 let mut waiting = [self.active_player(), self.non_active_player()]
                     .into_iter()
                     .filter(|&player| {
-                        affected.contains(&Affected::Player(player))
-                            && !self
-                                .state
-                                .zones
-                                .zone_objects(ZoneType::Hand, player)
-                                .is_empty()
+                        affected.contains(&Affected::Player(player)) && self.hand_size(player) > 0
                     });
                 let player = waiting.next()?;
                 match waiting.next() {
@@ -5498,13 +5497,7 @@ impl Game {
                     .unwrap_or_default()
             }
             ObjectSelector::Union(members) => {
-                let mut objects = Vec::new();
-                for object in members.iter().flat_map(|member| self.select(member, frame)) {
-                    if !objects.contains(&object) {
-                        objects.push(object);
-                    }
-                }
-                objects
+                select_union(members, |member| self.select(member, frame))
             }
             ObjectSelector::Zone(_)
             | ObjectSelector::TargetPlayersZone { .. }
