@@ -242,18 +242,22 @@ def train_probe(config: ProbeConfig) -> None:
 def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ProbeConfig]]:
     return [
         TrainingJob(
-            name="program-compile",
+            name=name,
             train=train,
             config=ProbeConfig(),
             smoke=ProbeConfig(device="cpu", updates=1),
-            seeds=SEEDS,
+            seeds=seeds,
             repo=str(frontier.ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts") + GATE_A,
             max_hours=2.0,
-            max_usd=Decimal("5.40"),
-            max_attempts=2,
+            max_usd=Decimal(usd),
+            max_attempts=attempts,
             resources=Resources(exclusive=True),
+        )
+        for name, seeds, usd, attempts in (
+            ("program-compile", SEEDS, "5.40", 2),
+            ("program-compile-l40s", SEEDS[-1:], "3.60", 1),
         )
     ]
 

@@ -68,6 +68,7 @@ from experiments import (
     tla_learning_utilization,
     tla_nested_curriculum,
     tla_scene_parity,
+    tla_scene_program_compile,
     tla_scene_stabilized as stabilized,
     tla_trial_template,
     tla_trophies,
@@ -191,6 +192,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
+    (
+        tla_scene_program_compile,
+        (),
+        {"program-compile": 2, "program-compile-l40s": 1},
+    ),
     (
         tla_frontier_snapshots,
         (),
@@ -329,6 +335,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "tla_scene_l4_parity",
         "tla_scene_object_stats",
         "tla_scene_parity",
+        "tla_scene_program_compile",
         "tla_scene_scale",
         "tla_scene_stabilized",
         "tla_scene_throughput",
