@@ -312,7 +312,7 @@ def training_jobs(
             repo=str(frontier.ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts"),
-            max_hours=1.25,
+            max_hours=0.75,
             max_usd=Decimal("3.50"),
             max_attempts=1,
             resources=Resources(exclusive=True),
