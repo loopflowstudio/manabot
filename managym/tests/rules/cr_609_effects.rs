@@ -10,6 +10,7 @@ use crate::support::{
 };
 use managym::{
     agent::action::ActionSpaceKind,
+    cards::tokens::{name_value, TokenKind},
     state::{
         ability::{
             Ability, Actor, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
@@ -127,6 +128,14 @@ fn players_selector_without_trigger_resolves_to_no_recipients() {
 
 #[test]
 fn players_selector_discards_bind_this_way_without_exporting_nested_choice_results() {
+    let field = |name| (TokenKind::Text as u16, name_value(name));
+    let binding = [
+        field("bind result"),
+        (
+            TokenKind::Variant as u16,
+            name_value("EventBinding::ThisWay"),
+        ),
+    ];
     for direct in [true, false] {
         let mut s = five_color_setup(&["Day of Judgment"]);
         // The first player has fewer cards than the discard count.
@@ -168,6 +177,18 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
         );
         assert_eq!(s.action_space().player, Some(PlayerId(1)));
         assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let frames = s.game().continuation_frames(PlayerId(1));
+        let selection = frames
+            .iter()
+            .find(|frame| frame.effect_execution.contains(&field("selection limits")))
+            .unwrap();
+        assert_eq!(
+            selection
+                .effect_execution
+                .windows(binding.len())
+                .any(|tokens| tokens == binding),
+            direct,
+        );
         select_card(&mut s, forest);
         assert_eq!(hand(&s, 0), vec![plains]);
         s.assert_zone_size(1, ZoneType::Hand, 3);

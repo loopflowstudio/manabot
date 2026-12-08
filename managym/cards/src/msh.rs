@@ -654,7 +654,7 @@ fn simple_power_ups() -> Vec<CardDefinition> {
             subtypes: &["Human", "Ninja", "Villain"], pt: (2, 2), keywords: &[Keyword::Deathtouch],
             power_up_cost: "{4}{B}",
             effects: vec![
-                Effect::ForPlayer { player: PlayerSelector::EachOpponent, effects: vec![Effect::discard()] },
+                Effect::Discard { what: ObjectSelector::Players(PlayerSelector::EachOpponent), count: 1.into() },
                 counters(1),
             ],
             text: "Deathtouch\nPower-up — {4}{B}: Each opponent discards a card. Put a +1/+1 counter on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
@@ -1104,13 +1104,10 @@ fn kang_the_conqueror() -> CardDefinition {
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::TakeExtraTurn {
-                        during: vec![Effect::ForPlayer {
-                            player: PlayerSelector::EachPlayer,
-                            effects: vec![Effect::until_end_of_turn(
-                                ObjectSelector::you(),
-                                Modification::CantActivatePowerUp,
-                            )],
-                        }],
+                        during: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Players(PlayerSelector::EachPlayer),
+                            Modification::CantActivatePowerUp,
+                        )],
                     },
                 ],
                 ..Default::default()
@@ -1979,10 +1976,10 @@ fn repulsor_blast() -> CardDefinition {
                 vec![
                     Effect::deal_damage(5, ObjectSelector::Target(creature)),
                     if_teamwork(
-                        vec![Effect::ForPlayer {
-                            player: PlayerSelector::TargetController,
-                            effects: vec![Effect::deal_damage(2, ObjectSelector::you())],
-                        }],
+                        vec![Effect::deal_damage(
+                            2,
+                            ObjectSelector::Players(PlayerSelector::TargetController),
+                        )],
                         Vec::new(),
                     ),
                 ],
@@ -3068,12 +3065,9 @@ fn hydra_infiltration() -> CardDefinition {
             abilities: vec![
                 Ability::enters(vec![on_target(
                     opponent.clone(),
-                    vec![Effect::ForPlayer {
-                        player: PlayerSelector::Target(Box::new(opponent.clone())),
-                        effects: vec![Effect::Discard {
-                            what: ObjectSelector::you(),
-                            count: 2.into(),
-                        }],
+                    vec![Effect::Discard {
+                        what: ObjectSelector::Target(opponent.clone()),
+                        count: 2.into(),
                     }],
                 )]),
                 your_creature_attacks_alone(vec![on_target(

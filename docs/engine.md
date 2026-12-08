@@ -1823,14 +1823,14 @@ players with cards in hand, each player chooses secretly in active-player order
 prompt), all chosen cards discard simultaneously, and
 `ObjectSelector::CardsThisWay` binds on the resolving frame.
 
-Keep targeted players in `ObjectSelector` slots on
-`ObjectSelector::Target(TargetSpec::player())` or
-`ObjectSelector::ClauseTarget(i)` rather than
-`ObjectSelector::Players(PlayerSelector::Target(...))`, so target slots and
-`EffectValue::TargetDivision` stay on one path. If a `PlayerSelector` resolves
-to zero players (for example, an absent `TriggeringPlayer`, empty `Accepting`,
-or an illegal target), player-accepting verbs do nothing cleanly; object-only
-verbs ignore `ObjectSelector::Players(...)`. Historical checkpoints map the
+Use `ObjectSelector::Target(TargetSpec::player())` or
+`ObjectSelector::ClauseTarget(i)` for targeted players in `ObjectSelector`
+slots. The catalog audit rejects `Players(Target(...))` and
+`Players(TargetClause(...))` because these forms don't read divided amounts
+from the target slots. If a `PlayerSelector` resolves to zero players (for
+example, an absent `TriggeringPlayer`, empty `Accepting`, or an illegal
+target), player-accepting verbs do nothing. Object-only verbs ignore
+`ObjectSelector::Players(...)`. Historical checkpoints map the
 retired `ObjectSelector::You` and `ObjectSelector::TriggeringPlayer` tokens to
 `ObjectSelector::Players` in
 [`token_renames.rs`](../managym/src/cards/token_renames.rs).

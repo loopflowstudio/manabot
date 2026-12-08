@@ -2887,7 +2887,7 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
-            Self::Players(who) | Self::LibraryTopOf { player: who, .. } => who.target_spec(),
+            Self::LibraryTopOf { player, .. } => player.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -2916,6 +2916,7 @@ impl ObjectSelector {
             | Self::Paid(_)
             | Self::Zone(_)
             | Self::NextSpellYouCast
+            | Self::Players(_)
             | Self::Chosen { .. }
             | Self::Each { .. } => None,
         }

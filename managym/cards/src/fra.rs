@@ -2367,12 +2367,9 @@ fn garruk_veiled_butcher() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![
-                        Effect::ForPlayer {
-                            player: PlayerSelector::EachOpponent,
-                            effects: vec![Effect::Discard {
-                                what: ObjectSelector::you(),
-                                count: 2.into(),
-                            }],
+                        Effect::Discard {
+                            what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            count: 2.into(),
                         },
                         Effect::If {
                             condition: Condition::compare(
@@ -5918,9 +5915,9 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
             toughness: Some(1),
             text_box: "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.".into(),
             abilities: vec![
-                Ability::enters(vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                Ability::enters(vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::Discards {
@@ -7744,9 +7741,9 @@ fn rank_rat() -> CardDefinition {
             subtypes: vec!["Zombie".into(), "Rat".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             }])],
             text_box: "When this creature enters, each opponent discards a card.".into(),
             ..Default::default()

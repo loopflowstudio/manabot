@@ -1434,26 +1434,16 @@ fn kefka_court_mage() -> CardDefinition {
     let back_text =
         "Flying\nWhenever an opponent loses life during your turn, you draw that many cards.";
     let discard = || {
-        vec![Effect::EachPlayerChooses {
-            from: ObjectSelector::Zone(ZoneType::Hand),
-            own: true,
-            starting_with_you: false,
-            chooser: None,
-            per_chooser: false,
-            min: 1.into(),
-            max: Some(1.into()),
-            max_total_power: None,
-            effects: vec![
-                Effect::Discard {
-                    what: ObjectSelector::Selected,
-                    count: 1.into(),
-                },
-                Effect::draw_cards(
-                    ObjectSelector::CardsThisWay
-                        .property(ObjectProperty::CardTypes, Aggregate::Distinct),
-                ),
-            ],
-        }]
+        vec![
+            Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                count: 1.into(),
+            },
+            Effect::draw_cards(
+                ObjectSelector::CardsThisWay
+                    .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+            ),
+        ]
     };
     let creature = PrintedCharacteristics {
         supertypes: vec!["Legendary".into()],

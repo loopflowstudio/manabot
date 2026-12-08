@@ -3704,9 +3704,9 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
                 costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
-                effects: vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                effects: vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }],
                 ..Default::default()
             }],
@@ -4748,9 +4748,9 @@ fn arbiter_of_woe() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![
-                    Effect::ForPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        effects: vec![Effect::discard()],
+                    Effect::Discard {
+                        what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        count: 1.into(),
                     },
                     Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,

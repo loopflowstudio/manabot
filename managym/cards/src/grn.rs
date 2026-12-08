@@ -106,9 +106,9 @@ fn burglar_rat() -> CardDefinition {
             subtypes: vec!["Rat".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             }])],
             text_box: text_box.into(),
             ..Default::default()

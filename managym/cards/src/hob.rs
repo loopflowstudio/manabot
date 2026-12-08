@@ -1239,13 +1239,10 @@ fn bilbos_gambit() -> CardDefinition {
                 Effect::return_to_hand(ObjectSelector::Target(TargetSpec::spell())),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![Effect::ForPlayer {
-                        player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::ApplyContinuous {
-                            affected: ObjectSelector::you(),
-                            modification: Modification::CantCast(Box::default()),
-                            duration: EffectDuration::EndOfTurn,
-                        }],
+                    then: vec![Effect::ApplyContinuous {
+                        affected: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                        modification: Modification::CantCast(Box::default()),
+                        duration: EffectDuration::EndOfTurn,
                     }],
                     otherwise: Vec::new(),
                 },
@@ -2575,9 +2572,9 @@ fn stony_voiced_goblins() -> CardDefinition {
         &["Goblin", "Bard"],
         (1, 1),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             }])],
             text_box: "When this creature enters, each opponent discards a card.".into(),
             ..Default::default()

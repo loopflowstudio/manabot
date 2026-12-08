@@ -146,7 +146,7 @@
     },
     "alpha_strike/widen_then_skip_the_crackback": {
       "band": "beyond_heuristic",
-      "digest": "f4952312b67440a4db9fbdf2f2240fd5b6fff80868f203a8d6bea4641f53a473",
+      "digest": "bd5e48db091af80890cf30627280ba2024d3c26bbf21e6bce54d8972700d2ef1",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1298,7 +1298,7 @@
     },
     "race/skip_only_their_combat": {
       "band": "beyond_heuristic",
-      "digest": "c556f323364c9fae7649b6e6b8987605f10471ea4b4d8283f453a66bbc67bf4a",
+      "digest": "6a7641db40999393d8ec4f8c841587804ca91073591eac9f8f4d849facdb5b4f",
       "ladder": {
         "heuristic": {
           "solved": 0,
