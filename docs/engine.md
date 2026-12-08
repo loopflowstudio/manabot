@@ -3578,12 +3578,12 @@ permanent's effective abilities.
   `FromBattlefieldThisTurn` when the card arrived from the battlefield) when a
   roster card reads graveyard arrival, and `DiscardedThisTurn` when a roster
   card reads discards.
-- Stacked spells emit `ManaSpent` when the mana spent granted spend-effect
-  bonuses (entry counters, keywords or copy triggers), when a card in the match
-  reads mana or colors spent to cast (such as Toph, Greatest Earthbender or
-  Magmablood Archaic), or under closed decklists. Ordinary open-decklist spells
-  without a reader or bonus omit `ManaSpent` so spells and their copies keep
-  matching programs.
+- Stacked spells with a nonempty mana receipt emit `ManaSpent` when the mana
+  granted spend-effect bonuses (entry counters, keywords or copy triggers),
+  when a card in the match reads mana or colors spent to cast (such as Toph,
+  Greatest Earthbender or Magmablood Archaic), or under closed decklists.
+  Ordinary open-decklist spells without a reader or bonus omit `ManaSpent` so
+  spells and their copies keep matching programs.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
@@ -3598,13 +3598,13 @@ when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
-**Zone cards and stack objects.** Visible off-battlefield cards set `is_token`
-for non-card visitors and `face_down` for face-down exile cards the viewer may
-see (concealed opponent exile cards stay collapsed on `card_count` with no card
-identity or `face_down` bit). They also carry object counters as sparse counter
-programs, and non-`Prepared` play grants in any visible zone (such as exile or
-a graveyard) attach as separate programs so zone-card flags and counters never
-fuse into a permission span. On the stack, a spell emits
+**Zone cards and stack objects.** Visible off-battlefield objects set `is_token`
+for tokens and spell copies. They set `face_down` for face-down exile cards the
+viewer may see (concealed opponent exile cards stay collapsed on `card_count`
+with no card identity or `face_down` bit). They also carry object counters as
+sparse counter programs. Non-`Prepared` play grants in any visible zone (such
+as exile or a graveyard) attach as separate programs with their own permission
+spans. On the stack, a spell emits
 `EffectiveCharacteristics` when granted keywords differ from its printed
 keywords (preserving non-evergreen keywords in both column layouts), and a
 physical card cast from outside the hand (for example, exile or a graveyard)
