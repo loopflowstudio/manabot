@@ -5,7 +5,11 @@ same L4.** Batching numeric readings later made observation preparation
 cheaper again. Scene held its own in the available equal-time duels, but
 that evidence is thin and both families still trailed the heuristic.
 The later Blackwell follow-up measured compiled BF16 collection and a
-faster host preparer for w384l8 Scene.
+faster host preparer for w384l8 Scene. On Blackwell and L40S, compiling
+Transformer programs in both collection and learning cut steady-state active
+time per row by 29–60%. Saving MegaCache once at exit let a fresh Blackwell
+process replay all six fixed-input lookups.
+[December 8 results](#december-8-compile-transformer-programs)
 
 We separated two questions. First, how much does it cost to process a row
 without changing the representation or learning rule? Second, how strong
@@ -569,17 +573,119 @@ slices against mixed owners in both card-frame layouts.
 
 #### Scene collection status and deferred checks
 
-CUDA BF16 collection compiles the board scorer with dynamic node-kind counts.
-Host preparation uses contiguous native slices and reuses integer token bindings.
-Runtime program embeddings stay eager and uncached.
+The December 7 defaults compiled the CUDA BF16 board scorer with dynamic
+node-kind counts and used contiguous native slices and integer token bindings
+for host preparation. Runtime program embeddings were eager and uncached in
+that baseline.
 
-The combined defaults still need a two-block interleaved comparison against
-settled v11 on a host with measured RAM headroom. The 1.15× target remains
-open. Other outstanding checks are 256-stream post-Adam parity and single-game
-MegaCache replay with dynamic node-kind counts. The solo Blackwell timings covered w384l8 p2/p6
-with the original host preparer. Other widths, L4/L40S training,
-packed throughput and paired playing strength remain unmeasured.
+At that point a two-block comparison against settled v11 with measured host
+RAM headroom, 256-stream post-Adam parity, and single-game MegaCache replay
+with dynamic node-kind counts were outstanding. The solo Blackwell timings
+covered w384l8 p2/p6 with the original host preparer.
 
-The next profile can distinguish the cost of eager program encoding (p6 took
-9.8 ms/step more than p2 on Blackwell) from the remaining Python graph assembly
-before choosing between CUDA program compilation and a Rust preparer.
+The follow-up below isolates the effect of compiling programs with the same
+host preparer in every Scene arm.
+
+### December 8 compile Transformer programs
+
+Compiling both paths cut active milliseconds per training row by **29–60%**
+versus board-only compilation in all eight matched pairs. Compiling only
+collection improved its model time in every pair, but total active time
+regressed in two. The learner is the useful addition. Enable both paths by
+default for CUDA BF16 Scene Transformer training. The original zero-miss
+startup check failed, and the fixed-input Blackwell follow-up verified the
+exit-only MegaCache writer before promotion.
+
+This exploratory probe used one exclusive RTX PRO 6000 Blackwell and one
+exclusive L40S, CUDA BF16, the same seed, 16 streams, and 16 collection and
+learner execution rows. The Scene timing arms used LayerNorm/ReLU and differed
+only in whether runtime programs and card rules were compiled in collection
+and learning. Board scoring was compiled for collection only in every Scene
+arm. Each reading was a fresh process with six updates. The first block started
+cold, and the second reversed the order and reused only that arm's MegaCache
+with fresh Inductor and Triton cache directories. Active time is collection plus
+learning divided by recorded training rows, taking the median of updates 3–6.
+The two numbers in each cell are the cold-start block and the reversed replay
+block. Both exclude startup from the steady-state measurement.
+
+| GPU | Scene shape | Board only, ms/row | + Collection programs | + Collection and learner programs | Both vs board only |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Blackwell | w256l8-p4 | 5.763 / 6.847 | 6.970 / 6.086 | 4.074 / 3.308 | −29.3% / −51.7% |
+| Blackwell | w384l8-p6 | 9.261 / 8.249 | 8.495 / 7.219 | 3.747 / 4.338 | −59.5% / −47.4% |
+| L40S | w256l8-p4 | 12.117 / 11.571 | 7.588 / 9.573 | 5.221 / 7.488 | −56.9% / −35.3% |
+| L40S | w384l8-p6 | 13.210 / 10.905 | 12.918 / 13.115 | 6.687 / 5.770 | −49.4% / −47.1% |
+
+Adding learner program compilation to the collection-only arm cut active time
+by 22–56%. The phase timings show why collection alone is a poor substitute.
+On the L40S w384l8-p6 replay, collection model time fell from 3.20 to 0.85
+ms/row with collection-only compilation, while learner forward and loss rose
+from 2.93 to 5.01 and backward and clipping rose from 3.74 to 6.05 ms/row.
+Compiling both held collection model time at 0.86 and brought those learner
+phases down to 1.67 and 2.18 ms/row. Collection preparation stayed between
+0.13 and 0.15 ms/row across those three arms. The phase medians are measured
+separately and need not add to the median active time. These are live self-play
+phase totals, not a fixed-input profile of `ProgramBlock`.
+
+The stabilized w384l8 v11 reference measured 6.680 / 6.908 ms/row on Blackwell
+and 11.123 / 13.428 on L40S. Its shared effect encoder hit Dynamo's recompile
+limit in both blocks on both GPUs. Treat it as a workload reference, not a
+fully compiled v11 ceiling or a matched playing-strength result.
+
+| GPU | Scene shape | Board only, u1 active s | Collection, u1 active s | Both, u1 active s | Both, u1 collection s | Both, replay FX hit/miss/bypass |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Blackwell | w256l8-p4 | 45.3 / 38.6 | 60.2 / 49.0 | 70.6 / 69.6 | 54.4 / 55.4 | 0/5/0 |
+| Blackwell | w384l8-p6 | 48.1 / 41.9 | 62.2 / 48.7 | 73.6 / 48.2 | 55.1 / 42.2 | 2/3/0 |
+| L40S | w256l8-p4 | 67.1 / 56.5 | 89.0 / 72.0 | 104.3 / 71.4 | 79.8 / 62.9 | 2/3/0 |
+| L40S | w384l8-p6 | 71.1 / 68.5 | 91.8 / 73.0 | 108.1 / 72.6 | 80.6 / 63.6 | 2/3/0 |
+
+The combined arm added 25–37 seconds of active time on the cold first update
+and 4–31 seconds on replay versus board-only. The warm first collection had
+FX hits in three of four combined cells, but still had three FX misses in
+each. Blackwell w256l8-p4 missed all five lookups. All collection-only replay
+cells had 2 hits and 3 misses, and all board-only replay cells had 1 hit and 1
+miss. That ruled out zero-miss replay with the original cache writer.
+
+The fixed-input CPU follow-up isolated the loss to repeated MegaCache
+serialization in the same process. Torch 2.15 appended chunks on each save
+but restored only the last chunk for each artifact type. With one snapshot
+at normal process exit, a second process with empty Inductor and Triton
+directories hit both board shapes and both program paths, including learner
+backward, with zero FX misses.
+
+The fixed-input CUDA follow-up on Blackwell replayed all six FX lookups from
+MegaCache alone with fresh Inductor and Triton cache directories. Collection
+had four hits and no misses or bypasses, going from 31.79 to 8.40 seconds.
+Learner forward and backward had two hits and no misses or bypasses, going
+from 11.15 to 1.12 seconds. The first pass traced two program graphs in
+collection and one in learning, with no graph breaks. The next pass used
+unseen row counts and compiled no new graphs on either path. Compiled CUDA
+BF16 stack expansion preserved legal log-probabilities, critic values, and
+gradients within the fixture tolerances. These startup figures and graph
+counts describe the fixed inputs, not the full self-play probe, which was
+not rerun.
+
+On each GPU, the setup selection passed 4 model and 42 training tests,
+including eager-vs-compiled CUDA BF16 program outputs and gradients and
+collection-to-learner agreement before and after fused Adam. Both receipts
+recorded zero nonfinite and rejected steps. SwiGLU was covered for parity
+and the CUDA multiplicity check, but not timing. These timings do not establish
+performance for larger batches, packed rentals, or playing strength.
+
+<details>
+<summary>Run receipts</summary>
+
+Both 14-reading receipts use seed `61002` and source `2d4fecc1408e`. The
+launcher reported approximately $2.47 for Blackwell and $0.74 for L40S.
+
+| GPU | Sealed run | SHA-256 of `program_compile.json` |
+| --- | --- | --- |
+| Blackwell | [`program-compile@61002`](https://server.etude.gg/runs/104f6e6f139b496297d197a7e8fab920) | `ed95b0a50dab9d349a747ef3ba07d153c612f223b081661eed6468e18c8b89a3` |
+| L40S | [`program-compile-l40s@61002`](https://server.etude.gg/runs/fe5f874ab1204f26bdea9cc3299a8943) | `b50e514268533778f554a480273bd50312e2b077fbecc426226f5f2b1403e341` |
+
+The Blackwell follow-up [`replay-blackwell@61003`](https://server.etude.gg/runs/0e89636783684a54b48b92bfbef4a0a5)
+passed both CUDA tests on source `3aa330e2caac` and settled at approximately
+$0.53. The worker fetched and verified the pinned Git commit after Etude
+timed out accepting the source archive. The SHA-256 of `scene_compile_checks.txt`
+is `3da00dbbdfd5631fa54bd3d4877c1584aea0e47a76302f9cef7f0872787a0ade`.
+
+</details>
