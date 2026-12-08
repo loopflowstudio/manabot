@@ -2238,3 +2238,36 @@ fn wild_unraveling_counters_a_spell_paying_blight_or_mana() {
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
 }
+
+/// Mudbutton Cursetosser can't behold itself from hand: alone in hand it costs full {2}{B}.
+#[test]
+fn mudbutton_cursetosser_cannot_behold_itself_from_hand() {
+    let mut s = five_color_unfunded_setup(&["Mudbutton Cursetosser"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+/// Persist on a token: it dies, ceases to exist, and nothing returns.
+#[test]
+fn rhys_persist_on_a_token_returns_nothing() {
+    let mut s = five_color_setup(&["Rhys, the Evermore", "Dragon Fodder", "Lightning Bolt"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let token = s.battlefield_permanents_named(0, "Goblin Token")[0];
+    let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+    cast_card(&mut s, rhys);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let kill = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, kill);
+    assert!(s.choose_target(Target::Permanent(token)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(battlefield_count(&s, 0, "Goblin Token"), 1);
+}
