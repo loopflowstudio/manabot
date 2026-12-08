@@ -195,7 +195,7 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ProbeConfig]]:
             setup=machine_setup(" --extra artifacts") + GATE_A,
             max_hours=2.0,
             max_usd=Decimal("5.40"),
-            max_attempts=1,
+            max_attempts=2,
             resources=Resources(exclusive=True),
         )
     ]
