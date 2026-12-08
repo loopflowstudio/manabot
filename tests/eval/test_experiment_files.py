@@ -304,6 +304,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "gpu_packing_bench",
         "jace_vs_manabot_search",
         "mana_taps",
+        "native_heuristic_v5",
         "opponent_memory",
         "search_auto_mana",
         "search_beta_and_heuristic",
