@@ -1926,7 +1926,11 @@ fn zone_phrase(zone: ZoneType) -> &'static str {
 
 /// "you" -> "your"; any other noun phrase takes 's.
 fn possessive(noun: &str) -> String {
-    if noun == "you" { "your".into() } else { format!("{noun}'s") }
+    if noun == "you" {
+        "your".into()
+    } else {
+        format!("{noun}'s")
+    }
 }
 
 fn player_description(triggering: TriggerText, player: &PlayerSelector) -> String {
