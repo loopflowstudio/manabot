@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import socket
 from statistics import median
+import subprocess
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
@@ -53,6 +54,10 @@ GATE_A = (
 class ProbeConfig(BaseModel):
     device: Literal["cpu", "cuda"] = "cuda"
     updates: int = 6
+
+
+class ReplayConfig(BaseModel):
+    device: Literal["cpu", "cuda"] = "cuda"
 
 
 class Reading(BenchmarkConfig):
@@ -239,7 +244,45 @@ def train_probe(config: ProbeConfig) -> None:
             )
 
 
-def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ProbeConfig]]:
+def verify_replay(config: ReplayConfig) -> None:
+    """Record a bounded fixed-input check, leaving the ABBA jobs unchanged."""
+    from shlex import split
+
+    import torch
+
+    device = config.device
+    if device == "cuda" and not (
+        torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    ):
+        raise RuntimeError("replay verification requires CUDA BF16")
+    tests = [
+        "tests/model/test_torch_compile_cache.py::"
+        f"test_scene_megacache_replays_all_bodies_in_a_fresh_process[{device}]"
+    ]
+    if device == "cuda":
+        tests.append(
+            "tests/model/test_scene_multiplicity.py::test_compiled_cuda_scene_multiplicity"
+        )
+    with track(clocks=["checks"], config=config) as run:
+        result = subprocess.run(
+            [*split(_PYTEST), "-s", *tests],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=600,
+        )
+        print(result.stdout, flush=True)
+        result.check_returncode()
+        if f"{len(tests)} passed" not in result.stdout:
+            raise RuntimeError("the requested replay checks did not all run")
+        gpu = torch.cuda.get_device_name() if device == "cuda" else "cpu"
+        (run.out / "scene_compile_checks.txt").write_text(f"{gpu}\n{result.stdout}")
+        run.log({"passed": len(tests)}, checks=len(tests))
+
+
+def training_jobs(
+    revision: str = "HEAD",
+) -> list[TrainingJob[ProbeConfig] | TrainingJob[ReplayConfig]]:
     return [
         TrainingJob(
             name=name,
@@ -258,6 +301,21 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ProbeConfig]]:
         for name, seeds, usd in (
             ("program-compile", SEEDS, "6.15"),
             ("program-compile-l40s", SEEDS[-1:], "3.00"),
+        )
+    ] + [
+        TrainingJob(
+            name="replay-l40s",
+            train=verify_replay,
+            config=ReplayConfig(),
+            smoke=ReplayConfig(device="cpu"),
+            seeds=(61003,),
+            repo=str(frontier.ROOT),
+            revision=revision,
+            setup=machine_setup(" --extra artifacts"),
+            max_hours=2.0,
+            max_usd=Decimal("0.95"),
+            max_attempts=1,
+            resources=Resources(exclusive=True),
         )
     ]
 

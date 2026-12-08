@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from time import perf_counter
+from typing import Literal
 from unittest.mock import patch
 
 from etude.checkpoints import CheckpointRef
@@ -478,17 +480,120 @@ def _scene_replay() -> None:
     print(json.dumps(readings))
 
 
-def test_scene_megacache_replays_all_bodies_in_a_fresh_process(tmp_path: Path) -> None:
+def _scene_cuda_replay() -> None:
+    """Exercise real collection and learner dispatch on the same fixed rows."""
+    from torch._dynamo import config
+    from torch._dynamo.utils import counters
+
+    from manabot.backends.torch.arrays import on_device
+    from manabot.backends.torch.collection import CollectionSession
+    from manabot.backends.torch.learner import Learner
+    from manabot.infra.profiler import Profiler
+
+    torch.manual_seed(609)
+    torch.set_num_threads(1)
+    model = ScenePolicy(64, 4, depth=1, program_depth=1, card_frames=True)
+    learner = Learner(model, "cuda", minibatch_rows=4, precision="bf16")
+    session = CollectionSession(device="cuda", precision="bf16", seed=609)
+    rows = reordered_opt_rows(card_frames=True)
+    program_calls = 0
+    program_graphs = 0
+    original = model._run_compiled_program_tokens
+
+    def count_programs(table, schedule):
+        nonlocal program_calls, program_graphs
+        before = counters["stats"]["unique_graphs"]
+        result = original(table, schedule)
+        program_calls += 1
+        program_graphs += counters["stats"]["unique_graphs"] - before
+        return result
+
+    readings = {}
+    with (
+        config.patch(fail_on_recompile_limit_hit=True),
+        patch.object(model, "_run_compiled_program_tokens", count_programs),
+    ):
+        for update, sizes in enumerate(((1, 2), (3, 4)), 1):
+            for path in ("collection", "learner"):
+                counters["inductor"].clear()
+                counters["stats"].clear()
+                program_calls = program_graphs = 0
+                start = perf_counter()
+                if path == "collection":
+                    with session.scope(model) as collection:
+                        inference = collection.inference
+                        assert isinstance(inference, SceneInference)
+                        assert inference.compiled and not inference.card_vectors
+                        for size in sizes:
+                            collection.sample(
+                                rows.select(slice(size % 2, size % 2 + size)),
+                                Profiler(),
+                            )
+                        assert inference.card_vectors
+                else:
+                    for size in sizes:
+                        obs = on_device(
+                            model.prepare_admitted(
+                                rows.select(slice(size % 2, size % 2 + size))
+                            ),
+                            "cuda",
+                        )
+                        assert isinstance(obs, PreparedScene)
+                        assert obs.programs.card_batch is not None
+                        assert isinstance(
+                            obs.programs.card_batch.programs.schedule, JaggedPrograms
+                        )
+                        with learner.forward_precision():
+                            logits, value = model.forward_distribution(obs)
+                        learner.accumulate(
+                            logits.float().square().mean() + value.square().mean(),
+                            first=True,
+                        )
+                        grad = model.transformer[0].qkv.weight.grad
+                        assert (
+                            grad is not None
+                            and grad.isfinite().all()
+                            and grad.count_nonzero()
+                        )
+                torch.cuda.synchronize()
+                readings[f"u{update}_{path}"] = {
+                    **counters["inductor"],
+                    "program_calls": program_calls,
+                    "program_graphs": program_graphs,
+                    "graphs": counters["stats"]["unique_graphs"],
+                    "seconds": perf_counter() - start,
+                }
+    assert not counters["graph_break"], counters["graph_break"]
+    print(json.dumps(readings))
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda",
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(),
+                reason="CUDA BF16 required",
+            ),
+        ),
+    ],
+)
+def test_scene_megacache_replays_all_bodies_in_a_fresh_process(
+    tmp_path: Path, device: Literal["cpu", "cuda"]
+) -> None:
     def run(phase: str):
+        entry = "_scene_cuda_replay" if device == "cuda" else "_scene_replay"
         child = subprocess.run(
             [
                 sys.executable,
                 "-c",
-                "from tests.model.test_torch_compile_cache import "
-                "_scene_replay; _scene_replay()",
+                f"from tests.model.test_torch_compile_cache import {entry}; {entry}()",
             ],
             env={
                 **os.environ,
+                "MANABOT_TORCH_COMPILE": "1",
                 "MANABOT_COMPILE_CACHE": "1",
                 "MANABOT_COMPILE_CACHE_REMOTE": "0",
                 "MANABOT_COMPILE_CACHE_DIR": str(tmp_path / "mega"),
@@ -497,17 +602,31 @@ def test_scene_megacache_replays_all_bodies_in_a_fresh_process(tmp_path: Path) -
                 "TORCHINDUCTOR_FX_GRAPH_CACHE": "1",
                 "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
                 "TORCHINDUCTOR_AUTOGRAD_REMOTE_CACHE": "0",
-                "TORCHINDUCTOR_COMPILE_THREADS": "1",
+                "TORCHINDUCTOR_COMPILE_THREADS": "2" if device == "cuda" else "1",
             },
             text=True,
             capture_output=True,
-            timeout=180,
+            timeout=240 if device == "cuda" else 180,
         )
         assert child.returncode == 0, child.stdout + child.stderr
         return json.loads(child.stdout.splitlines()[-1])
 
     cold, warm = run("cold"), run("warm")
     assert len(list((tmp_path / "mega").glob("*.megacache"))) == 1
+    if device == "cuda":
+        print(json.dumps({"cold": cold, "warm": warm}, sort_keys=True))
+        for path, bound, calls in (("collection", 4, 3), ("learner", 2, 4)):
+            assert cold[f"u1_{path}"].get("fxgraph_cache_miss", 0) > 0
+            assert warm[f"u1_{path}"].get("fxgraph_cache_hit", 0) > 0
+            for phase in (cold, warm):
+                first, later = phase[f"u1_{path}"], phase[f"u2_{path}"]
+                assert first["program_calls"] >= calls
+                assert later["program_calls"] >= calls
+                assert 0 < first["program_graphs"] <= bound
+                assert later["graphs"] == 0, later
+            assert warm[f"u1_{path}"].get("fxgraph_cache_miss", 0) == 0
+            assert warm[f"u1_{path}"].get("fxgraph_cache_bypass", 0) == 0
+        return
     for body in ("collection_programs", "board_1", "board_2", "learner_programs"):
         assert cold[body].get("fxgraph_cache_miss", 0) > 0, (body, cold)
         assert warm[body].get("fxgraph_cache_hit", 0) > 0, (body, warm)
