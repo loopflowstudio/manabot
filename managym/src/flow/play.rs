@@ -12,6 +12,7 @@
 // this card from your graveyard").
 
 use crate::state::card::{EntryScope, ReplacementEffect};
+use smallvec::SmallVec;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
 use crate::{
@@ -67,8 +68,17 @@ fn permits_alternative_cost(
     !cast.free
         && cast.web_slinging != Some(true)
         && cast.profile != SpellProfile::Cleaved
-        && !(cast.kicked && spell.sneak_cost().is_some())
+        && !(cast.kicked
+            && (spell.sneak_cost().is_some()
+                || spell.alternative_mana().is_some()
+                || spell.exile_alternative().is_some()))
+        && !(cast.x > 0 && spell.mana_cost.as_ref().is_some_and(|cost| cost.x > 0))
         && !permission.is_some_and(|p| p.terms().cost.is_alternative())
+}
+
+enum SettledChoice {
+    Fixed(CastChoices),
+    Ask(CastChoices),
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -169,10 +179,14 @@ impl CastChoices {
         }
     }
 
-    pub(crate) fn with_optional_cost(self, option: CastOption<'_>, pay: bool) -> Self {
+    pub(crate) fn answer_cast_option(self, option: CastOption<'_>, pay: bool) -> Self {
         match option {
+            CastOption::WebSlinging(_) if pay => Self {
+                web_slinging: Some(true),
+                ..self
+            },
             CastOption::WebSlinging(_) => Self {
-                web_slinging: Some(pay),
+                web_slinging_index: self.web_slinging_index + 1,
                 ..self
             },
             CastOption::FlashSurcharge(_) => Self {
@@ -306,7 +320,12 @@ impl Game {
             return None;
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
-        if free_cast {
+        if free_cast
+            || (cast.flash_surcharge
+                && self
+                    .payable_web_slinging_cost(player, object, cast)
+                    .is_some())
+        {
             price.mana = self.fixed_cast_price(player, object, cast);
         } else if cast.flash_surcharge {
             let surcharge = spell.flash_surcharge()?;
@@ -844,12 +863,11 @@ impl Game {
             Some(cost.clone())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
+        } else if cast.web_slinging == Some(true) {
+            self.web_slinging_costs(object, cast)
+                .into_iter()
+                .nth(cast.web_slinging_index)
         } else {
-            if cast.web_slinging == Some(true) {
-                if let Some(cost) = self.web_slinging_cost(object, cast) {
-                    return Some(cost);
-                }
-            }
             match permission {
                 Some(permission) => permission.mana_cost(spell),
                 None => spell.mana_cost.clone(),
@@ -1703,9 +1721,9 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        match self.fixed_kicker_cost_choices(player, object, cast) {
-            Some(fixed) => self.begin_mode_selection(player, object, fixed),
-            None => {
+        match self.settle_cast_cost_choice(player, object, cast) {
+            SettledChoice::Fixed(fixed) => self.begin_mode_selection(player, object, fixed),
+            SettledChoice::Ask(cast) => {
                 self.pending_choice = Some(PendingChoice::KickerChoice {
                     player,
                     object,
@@ -1750,73 +1768,126 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<CastChoices> {
-        if cast.spell(&self.state[object]).flash_surcharge().is_some() {
-            let paid = CastChoices {
-                flash_surcharge: true,
-                ..cast
-            };
-            return (cast.flash_surcharge
-                || cast.resolving
-                || !self.can_pay_cast(player, object, paid))
-            .then_some(cast);
+        match self.settle_cast_cost_choice(player, object, cast) {
+            SettledChoice::Fixed(cast) => Some(cast),
+            SettledChoice::Ask(_) => None,
         }
-        // Sneak is forced when it is the only timing; with flash or another
-        // timely permission it is an ordinary optional cost (CR 702.190a).
-        if cast.spell(&self.state[object]).sneak_cost().is_some()
-            && (cast.kicked
-                || cast.free
-                || self
-                    .cast_play_permission(object, cast)
-                    .is_some_and(|permission| permission.terms().cost.is_alternative())
-                || !self.can_sneak(player))
-        {
-            return Some(cast);
-        }
-        let cast = self.settle_web_slinging(player, object, cast)?;
-        let kicked = CastChoices {
-            kicked: true,
-            ..cast
-        };
-        // CR 118.9a: a free cast cannot also take an alternative cost.
-        let card = cast.spell(&self.state[object]);
-        let permission = self.cast_play_permission(object, cast);
-        let alternative =
-            self.other_alternative_available(player, object, cast, permission.as_ref());
-        let optional = card.has_optional_cost()
-            || card.bargain()
-            || card.gift().is_some()
-            || card.teamwork().is_some();
-        let modes_possible = |cast| {
-            !matches!(
-                self.spell_mode_selection(player, object, cast, &[]),
-                ModeSelection::Impossible
-            )
-        };
-        if (alternative || optional)
-            && self.can_pay_cast(player, object, kicked)
-            && modes_possible(kicked)
-            && self
-                .cast_with_available_targets(player, object, kicked)
-                .is_some()
-        {
-            if self.can_pay_cast(player, object, cast)
-                && modes_possible(cast)
-                && self
-                    .cast_with_available_targets(player, object, cast)
-                    .is_some_and(|available| !available.kicked)
-            {
-                None
-            } else {
-                Some(kicked)
+    }
+
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn cast_price_after_choices(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        let cast = match self.settle_cast_cost_choice(player, object, cast) {
+            SettledChoice::Fixed(cast) => cast,
+            SettledChoice::Ask(cast) => {
+                // Quote the current route if it can still finish as
+                // priced. The next prompt prices its remaining choices.
+                self.payable_cast_branch(player, object, cast)?;
+                cast
             }
+        };
+        self.effective_spell_cost(player, object, cast, None)
+    }
+
+    fn settle_cast_cost_choice(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> SettledChoice {
+        let cast = match self.settle_web_slinging(player, object, cast) {
+            SettledChoice::Fixed(cast) => cast,
+            ask => return ask,
+        };
+        let Some(option) = self.cast_tail_option(player, object, cast) else {
+            return SettledChoice::Fixed(cast);
+        };
+        let paid = cast.answer_cast_option(option, true);
+        if self.payable_cast_branch(player, object, paid).is_none() {
+            SettledChoice::Fixed(cast)
+        } else if self.payable_cast_branch(player, object, cast).is_some() {
+            SettledChoice::Ask(cast)
         } else {
-            Some(cast)
+            SettledChoice::Fixed(paid)
         }
+    }
+
+    /// A complete cost branch must leave a legal choice of modes and targets.
+    fn payable_cast_branch(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        self.cast_with_available_targets(player, object, cast)
+            .filter(|available| *available == cast)?;
+        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+            // For a choose-one tier, pricing can prove mode legality too.
+            let priced_by_mode = !rule.costs.is_empty()
+                && rule.up_to.is_none()
+                && rule.when_kicked.is_none()
+                && cast.tiered_mode.is_none()
+                && self.spell_cost_reads_cast_move(player, object) != Some(true);
+            if !priced_by_mode
+                && matches!(
+                    self.spell_mode_selection(player, object, cast, &[]),
+                    ModeSelection::Impossible
+                )
+            {
+                return None;
+            }
+        }
+        self.payable_spell_cost(player, object, cast, None)
+    }
+
+    /// The first payable continuation once web-slinging has been settled.
+    pub(super) fn cast_tail_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        self.payable_cast_branch(player, object, cast).or_else(|| {
+            let option = self.cast_tail_option(player, object, cast)?;
+            let paid = cast.answer_cast_option(option, true);
+            self.payable_cast_branch(player, object, paid)
+        })
+    }
+
+    fn cast_tail_option(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<CastOption<'_>> {
+        let spell = cast.spell(&self.state[object]);
+        if let Some(cost) = spell.flash_surcharge() {
+            return (!cast.flash_surcharge && !cast.resolving)
+                .then_some(CastOption::FlashSurcharge(cost));
+        }
+        if cast.kicked || spell.additional_costs.is_empty() {
+            return None;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        self.other_alternative_option(player, object, cast, permission.as_ref())
+            .or_else(|| spell.teamwork().map(CastOption::Teamwork))
+            .or_else(|| spell.bargain().then_some(CastOption::Bargain))
+            .or_else(|| spell.gift().map(CastOption::Gift))
+            .or_else(|| spell.has_optional_cost().then_some(CastOption::Kicker))
     }
 
     /// Who casts `object` under `cast`: the holder of the play grant it is
     /// cast through (possibly an opponent), else its owner casting from hand.
     pub(crate) fn caster_of(&self, object: ObjectId, cast: CastChoices) -> PlayerId {
+        if cast.origin.is_some() {
+            if let Some(spell) = self.spell_on_stack(object) {
+                return spell.controller;
+            }
+        }
         if let Some(PlayRoute::Grant(key)) = cast.route {
             if let Some(caster) = self
                 .grant_by_key(object, key)
@@ -1834,7 +1905,9 @@ impl Game {
         if cast.web_slinging.is_some() {
             return None;
         }
-        self.web_slinging_cost(object, cast)
+        self.web_slinging_costs(object, cast)
+            .into_iter()
+            .nth(cast.web_slinging_index)
     }
 
     pub(crate) fn describe_cast_option<T>(
@@ -1848,7 +1921,7 @@ impl Game {
             web_slinging
                 .as_ref()
                 .map(CastOption::WebSlinging)
-                .or_else(|| cast.spell(&self.state[object]).cast_option()),
+                .or_else(|| self.cast_tail_option(self.caster_of(object, cast), object, cast)),
         )
     }
 
@@ -1914,8 +1987,8 @@ impl Game {
             .then_some(free)
     }
 
-    /// Use the same forced costs as the announcement. When a cost choice
-    /// remains open, the unselected branch is already payable.
+    /// Whether a free-cast or paid-cast answer has a legal continuation.
+    /// Declining the free cast still allows other alternative costs.
     pub(super) fn free_cast_branch_cost(
         &self,
         player: PlayerId,
@@ -1927,18 +2000,8 @@ impl Game {
             if cast.prohibited_by(self, object, prohibitions) {
                 return None;
             }
-            let cast = self
-                .fixed_kicker_cost_choices(player, object, cast)
-                .unwrap_or(cast);
-            self.cast_with_available_targets(player, object, cast)
-                .filter(|available| *available == cast)?;
-            if matches!(
-                self.spell_mode_selection(player, object, cast, &[]),
-                ModeSelection::Impossible
-            ) {
-                return None;
-            }
-            self.payable_spell_cost(player, object, cast, None)
+            self.cast_tail_cost(player, object, cast)
+                .or_else(|| self.payable_web_slinging_cost(player, object, cast))
         };
         price(cast).or_else(|| {
             if !self.cast_needs_x_announcement(object, cast) {
@@ -1949,92 +2012,111 @@ impl Game {
         })
     }
 
-    /// Whether the spell has a web-slinging cost it may use as its alternative.
-    /// Payment feasibility checks the creature return together with the mana.
-    pub(super) fn web_slinging_offered(
-        &self,
-        object: ObjectId,
-        cast: CastChoices,
-        permission: Option<&PlayPermission<'_>>,
-    ) -> bool {
-        permits_alternative_cost(cast, permission, cast.spell(&self.state[object]))
-            && self.web_slinging_cost(object, cast).is_some()
-    }
-
-    /// Decide web-slinging when only one answer is possible, else leave the
-    /// choice open (None). Without an offer it is declined.
     fn settle_web_slinging(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Option<CastChoices> {
-        if self.pending_web_slinging(object, cast).is_none() {
-            return Some(cast);
+    ) -> SettledChoice {
+        if cast.web_slinging.is_some() {
+            return SettledChoice::Fixed(cast);
         }
-        let with = |pay| CastChoices {
-            web_slinging: Some(pay),
+        let costs = self.web_slinging_costs(object, cast);
+        if costs.is_empty() {
+            return SettledChoice::Fixed(cast);
+        }
+        let declined = CastChoices {
+            web_slinging: Some(false),
+            web_slinging_index: 0,
             ..cast
         };
         let permission = self.cast_play_permission(object, cast);
-        if !self.web_slinging_offered(object, cast, permission.as_ref()) {
-            return Some(with(false));
+        if !permits_alternative_cost(cast, permission.as_ref(), cast.spell(&self.state[object])) {
+            return SettledChoice::Fixed(declined);
         }
-        let possible = |cast| {
-            self.can_pay_cast(player, object, cast)
-                && !matches!(
-                    self.spell_mode_selection(player, object, cast, &[]),
-                    ModeSelection::Impossible
-                )
+        let mut payable = self.payable_web_slinging_branches(player, object, cast, costs.len());
+        let Some((first, _)) = payable.next() else {
+            return SettledChoice::Fixed(declined);
         };
-        match (possible(with(true)), possible(with(false))) {
-            (true, true) => None,
-            (true, false) => Some(with(true)),
-            _ => Some(with(false)),
+        // Declining this price can lead to another web-slinging price, the
+        // normal cost, or a different alternative such as sneak.
+        if self.cast_tail_cost(player, object, declined).is_some() || payable.next().is_some() {
+            SettledChoice::Ask(CastChoices {
+                web_slinging: None,
+                ..first
+            })
+        } else {
+            SettledChoice::Fixed(first)
         }
     }
 
-    /// The web-slinging cost `object` is cast for (CR 702.188a): the spell's
-    /// own, else one granted to it by `SpellsHave` ("each legendary spell you
-    /// cast has web-slinging {G}{W}{U}", CR 702.188b). A grant never replaces
-    /// an alternative cost (CR 118.9a); it composes with additional costs.
-    fn web_slinging_cost(&self, object: ObjectId, cast: CastChoices) -> Option<ManaCost> {
-        let spell = cast.spell(&self.state[object]);
-        let has_costs = !spell.additional_costs.is_empty();
-        if has_costs {
-            if let Some(cost) = spell.web_slinging() {
-                return Some(cost.clone());
-            }
-        }
-        if !self.with_layer_board(|board| board.static_kinds.spells_have)
-            || (has_costs
-                && (spell.exile_alternative().is_some()
-                    || spell.alternative_mana().is_some()
-                    || spell.sneak_cost().is_some()
-                    || spell.flash_surcharge().is_some()))
+    fn payable_web_slinging_branches(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        count: usize,
+    ) -> impl Iterator<Item = (CastChoices, ManaCost)> + '_ {
+        (cast.web_slinging_index..count).filter_map(move |web_slinging_index| {
+            let accepted = CastChoices {
+                web_slinging: Some(true),
+                web_slinging_index,
+                ..cast
+            };
+            self.cast_tail_cost(player, object, accepted)
+                .map(|cost| (accepted, cost))
+        })
+    }
+
+    pub(super) fn payable_web_slinging_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        let permission = self.cast_play_permission(object, cast);
+        if cast.web_slinging == Some(false)
+            || !permits_alternative_cost(cast, permission.as_ref(), cast.spell(&self.state[object]))
         {
             return None;
         }
-        let caster = self.caster_of(object, cast);
-        let mut granted = None;
-        self.for_each_functioning_static(Some(caster), |source, ability| {
-            if let StaticAbility::SpellsHave {
-                predicate,
-                cost: AdditionalCost::WebSlinging(cost),
-            } = ability
-            {
-                if granted.is_none()
-                    && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                {
-                    granted = Some(cost.clone());
-                }
-            }
-        });
-        granted
+        let count = self.web_slinging_costs(object, cast).len();
+        self.payable_web_slinging_branches(player, object, cast, count)
+            .next()
+            .map(|(_, cost)| cost)
     }
 
-    /// Whether `object` has an alternative cost `player` may choose now:
-    /// web-slinging, an exile alternative, or conditional alternative mana.
+    /// Distinct prices in announcement order (CR 702.188b): the printed
+    /// cost first, then each functioning grant to the caster.
+    fn web_slinging_costs(&self, object: ObjectId, cast: CastChoices) -> SmallVec<[ManaCost; 1]> {
+        let spell = cast.spell(&self.state[object]);
+        let mut costs = SmallVec::new();
+        for additional in &spell.additional_costs {
+            if let AdditionalCost::WebSlinging(cost) = additional {
+                if !costs.contains(cost) {
+                    costs.push(cost.clone());
+                }
+            }
+        }
+        if self.with_layer_board(|board| board.static_kinds.spells_have) {
+            let caster = self.caster_of(object, cast);
+            self.for_each_functioning_static(Some(caster), |source, ability| {
+                if let StaticAbility::SpellsHave {
+                    predicate,
+                    cost: AdditionalCost::WebSlinging(cost),
+                } = ability
+                {
+                    if !costs.contains(cost)
+                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
+                    {
+                        costs.push(cost.clone());
+                    }
+                }
+            });
+        }
+        costs
+    }
+
     fn alternative_cost_available_with_permission(
         &self,
         player: PlayerId,
@@ -2042,33 +2124,37 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        self.web_slinging_offered(object, cast, permission)
-            || self.other_alternative_available(player, object, cast, permission)
+        self.other_alternative_option(player, object, cast, permission)
+            .is_some()
+            || self
+                .payable_web_slinging_cost(player, object, cast)
+                .is_some()
     }
 
-    /// An exile alternative, or alternative mana whose condition holds,
-    /// which the kicked flag answers.
-    pub(super) fn other_alternative_available(
+    /// The other alternative cost, which the kicked flag answers. Sneak
+    /// is available only during the caster's own declare blockers step.
+    fn other_alternative_option(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
-    ) -> bool {
-        if !permits_alternative_cost(cast, permission, cast.spell(&self.state[object])) {
-            return false;
+    ) -> Option<CastOption<'_>> {
+        let spell = cast.spell(&self.state[object]);
+        if spell.additional_costs.is_empty() || !permits_alternative_cost(cast, permission, spell) {
+            return None;
         }
-        let card = cast.spell(&self.state[object]);
-        if card.additional_costs.is_empty() {
-            return false;
+        if spell.exile_alternative().is_some() {
+            Some(CastOption::ExileFromHand)
+        } else if let Some((cost, condition)) = spell.alternative_mana() {
+            self.check_static_condition(condition, player)
+                .then_some(CastOption::AlternativeMana(cost))
+        } else {
+            spell
+                .sneak_cost()
+                .filter(|_| self.can_sneak(player))
+                .map(CastOption::Sneak)
         }
-        card.exile_alternative().is_some()
-            || card
-                .alternative_mana()
-                .is_some_and(|(_, condition)| self.check_static_condition(condition, player))
-            // CR 702.190a: Sneak is an alternative cost, available only to
-            // the active player's declare blockers step with a creature to return.
-            || (card.sneak_cost().is_some() && self.can_sneak(player))
     }
 
     /// Each mandatory clause needs its minimum number of distinct targets
@@ -2116,13 +2202,17 @@ impl Game {
         if chooser != player {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
-        let answered = self
+        let (answered, web_slinging) = self
             .describe_cast_option(object, cast, |option| {
-                option.map(|option| cast.with_optional_cost(option, pay))
+                let option = option?;
+                Some((
+                    cast.answer_cast_option(option, pay),
+                    matches!(option, CastOption::WebSlinging(_)),
+                ))
             })
             .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
         self.pending_choice = None;
-        if answered.web_slinging != cast.web_slinging {
+        if web_slinging {
             return self.begin_kicker_choice(player, object, answered);
         }
         self.begin_mode_selection(player, object, answered)

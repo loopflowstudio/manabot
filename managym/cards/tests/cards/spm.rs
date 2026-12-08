@@ -287,7 +287,9 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     };
     let mut s =
         five_color_unfunded_setup(&["Peter Parker", "Teval, Arbiter of Virtue", "Gray Ogre"]);
-    for land in ["Forest", "Plains", "Island", "Mountain"] {
+    for land in [
+        "Forest", "Plains", "Island", "Mountain", "Swamp", "Mountain",
+    ] {
         s.force_permanent_on_battlefield(0, land);
     }
     let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
@@ -301,6 +303,9 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     s.game_mut().state[teval]
         .additional_costs
         .push(AdditionalCost::kicker(ManaCost::parse("{R}")));
+    s.game_mut().state[teval]
+        .additional_costs
+        .push(AdditionalCost::WebSlinging(ManaCost::parse("{G}{W}{U}")));
     s.game_mut().scenario_refresh_priority().unwrap();
 
     cast_card(&mut s, teval);
@@ -322,6 +327,329 @@ fn web_slinging_composes_with_an_optional_additional_cost() {
     assert!(spell.kicked);
     assert_eq!(spell.spent.total(), 4, "{{G}}{{W}}{{U}} plus kicker {{R}}");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
+
+#[test]
+fn web_slinging_keeps_the_chosen_granted_price_even_when_the_grant_leaves() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    use managym::{flow::zones::TransformCause, state::player::ManaPayment};
+
+    let scarlet = "Scarlet Spider, Ben Reilly";
+    let mut s =
+        five_color_unfunded_setup(&[scarlet, "Peter Parker", "Gray Ogre", "Soul-Guide Lantern"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
+    let peter_object = s.game().state.permanents[peter].as_ref().unwrap().object;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let altar = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
+    give_creature_sacrifice_mana(&mut s, altar, "U");
+    s.set_player_mana_pool(0, "RGW");
+    let spider = force_new_card_in_hand(&mut s, 0, scarlet);
+    cast_card(&mut s, spider);
+
+    let instruction = |s: &Scenario| s.game().decision_context(PlayerId(0)).unwrap().instruction;
+    assert!(instruction(&s).contains("web-sling: pay {R}{G}"));
+    let printed = s.snapshot();
+    let (_, decline) = command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(instruction(&s).contains("web-sling: pay {W}{U}{G}"));
+    let granted = s.snapshot();
+    assert_ne!(printed.state_digest(), granted.state_digest());
+    s.restore(&printed);
+    s.game_mut().execute_semantic_command(&decline).unwrap();
+    assert_eq!(granted.state_digest(), s.snapshot().state_digest());
+
+    command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    command(
+        &mut s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == altar),
+    );
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == peter_object),
+    );
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+    assert_eq!(zone_of(&s, peter_object), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
+
+#[test]
+fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::{
+        flow::zones::TransformCause,
+        state::{
+            ability::{TargetRequirement, TargetSpec},
+            card::AdditionalCost,
+            mana::ManaCost,
+        },
+    };
+
+    let scarlet = "Scarlet Spider, Ben Reilly";
+    let mut s = five_color_unfunded_setup(&[scarlet, "Peter Parker", "Gray Ogre"]);
+    let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+    s.game_mut()
+        .transform_permanent(peter, TransformCause::Instruction);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spell = force_new_card_in_hand(&mut s, 0, scarlet);
+    let card = &mut s.game_mut().state[spell];
+    card.additional_costs
+        .push(AdditionalCost::kicker(ManaCost::parse("{1}")));
+    card.targeting = vec![TargetRequirement {
+        up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+        ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
+    }];
+    s.set_player_mana_pool(0, "GWU");
+    assert!(
+        !castable(&mut s, spell),
+        "the spell must be kicked without a target"
+    );
+    s.set_player_mana_pool(0, "1GWU");
+    cast_card(&mut s, spell);
+    assert_ne!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::PayOrNot
+    );
+    pay_rest(&mut s);
+    assert!(top_spell(&s).kicked);
+    assert!(top_spell(&s).targets.is_empty());
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn web_slinging_and_sneak_keep_their_own_timing_and_return() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, force_new_card_in_hand},
+        play::{attack_with, cast_card, castable, pay_rest},
+    };
+    use managym::{
+        flow::{turn::StepKind, zones::TransformCause},
+        state::mana::ManaCost,
+    };
+
+    let elektra = "Elektra, Daughter of the Hand";
+    for (combat, flash, web_sling) in [
+        (false, false, true),
+        (true, false, false),
+        (true, true, true),
+        (true, true, false),
+    ] {
+        let mut s = combat_priority_setup(&[
+            elektra,
+            "Peter Parker",
+            "Gray Ogre",
+            "Serra Angel",
+            "High Fae Trickster",
+        ]);
+        let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+        s.game_mut()
+            .transform_permanent(peter, TransformCause::Instruction);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        let angel_object = s.game().state.permanents[angel].as_ref().unwrap().object;
+        if flash {
+            s.force_permanent_on_battlefield(0, "High Fae Trickster");
+        }
+        if combat {
+            clear_summoning_sickness(&mut s, angel);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, angel);
+            s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, elektra);
+        if flash {
+            // Fund either alternative but leave the printed route unaffordable.
+            s.game_mut().state[spell].mana_cost = Some(ManaCost::parse("{5}{B}{B}"));
+        }
+        s.set_player_mana_pool(0, "GWU");
+        if combat && !flash {
+            assert!(
+                !castable(&mut s, spell),
+                "web-slinging cannot borrow sneak timing"
+            );
+            s.set_player_mana_pool(0, "BB");
+        } else if flash {
+            s.set_player_mana_pool(0, "GWUBB");
+        }
+        s.game_mut().skip_trivial = false;
+        cast_card(&mut s, spell);
+        if flash {
+            let context = s.game().decision_context(PlayerId(0)).unwrap();
+            assert!(context
+                .instruction
+                .starts_with("Choose whether to web-sling"));
+            command(&mut s, |a| match a {
+                Action::PayCost { .. } => web_sling,
+                Action::Decline { .. } => !web_sling,
+                _ => false,
+            });
+        }
+        pay_rest(&mut s);
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, !web_sling);
+        assert_eq!(spell.sneak_defender.is_some(), !web_sling);
+        let returned = if web_sling { ogre_object } else { angel_object };
+        assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+    }
+}
+
+#[test]
+fn web_slinging_composes_with_optional_and_required_flash_surcharges() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::flow::turn::StepKind;
+
+    let stalker = "Oakshade Stalker";
+    for instant_timing in [false, true] {
+        let mut s = five_color_unfunded_setup(&[stalker, "Gray Ogre", "Mountain"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        grant_white_web_slinging(&mut s, ogre);
+        if instant_timing {
+            s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, stalker);
+        if instant_timing {
+            s.set_player_mana_pool(0, "W");
+            assert!(!castable(&mut s, spell), "flash still costs two extra mana");
+            s.set_player_mana_pool(0, "2W");
+        } else {
+            s.set_player_mana_pool(0, "2GW");
+        }
+        cast_card(&mut s, spell);
+        if !instant_timing {
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            let context = s.game().decision_context(PlayerId(0)).unwrap();
+            assert!(context
+                .instruction
+                .contains("more to cast as though it had flash"));
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), 3);
+        assert!(s.game().state.permanents[ogre].is_none());
+    }
+}
+
+#[test]
+fn web_slinging_leaves_other_payable_alternatives_on_decline() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+    use managym::{
+        flow::zones::TransformCause,
+        state::{
+            ability::{Condition, ObjectClause, ObjectSelector},
+            card::AdditionalCost,
+            mana::ManaCost,
+            predicate::CardPredicate,
+        },
+    };
+
+    let teval = "Teval, Arbiter of Virtue";
+    for (exile, payable) in [(false, false), (false, true), (true, true)] {
+        let mut s = five_color_unfunded_setup(&[teval, "Peter Parker", "Gray Ogre"]);
+        let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
+        s.game_mut()
+            .transform_permanent(peter, TransformCause::Instruction);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        let other = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, teval);
+        let alternative = if exile {
+            AdditionalCost::ExileFromHandAlternative {
+                predicate: CardPredicate::creature(),
+                not_your_turn: false,
+            }
+        } else {
+            AdditionalCost::AlternativeMana {
+                cost: ManaCost::parse("{B}"),
+                condition: Condition::at_least(
+                    ObjectSelector::each(ObjectClause::creature()).count(),
+                    if payable { 2 } else { 3 },
+                ),
+            }
+        };
+        s.game_mut().state[spell].additional_costs.push(alternative);
+        s.set_player_mana_pool(0, "GWUB");
+        cast_card(&mut s, spell);
+        if payable {
+            let context = s.game().decision_context(PlayerId(0)).unwrap();
+            assert!(context
+                .instruction
+                .starts_with("Choose whether to web-sling"));
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).kicked, payable);
+        assert_eq!(
+            top_spell(&s).spent.total(),
+            if exile {
+                0
+            } else if payable {
+                1
+            } else {
+                3
+            }
+        );
+        assert_eq!(s.game().state.permanents[ogre].is_some(), payable);
+        assert_eq!(
+            zone_of(&s, other),
+            Some(if exile {
+                ZoneType::Exile
+            } else {
+                ZoneType::Hand
+            })
+        );
+    }
+}
+
+#[test]
+fn web_slinging_can_replace_a_printed_x_cost_only_at_zero() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, pay_rest},
+    };
+
+    let hydra = "Guiding Hydra";
+    for x in [0, 1] {
+        let mut s = five_color_unfunded_setup(&[hydra, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        grant_white_web_slinging(&mut s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, hydra);
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, spell);
+        command(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+        );
+        if x == 0 {
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(usize::from(top_spell(&s).x), x);
+        assert_eq!(top_spell(&s).spent.total(), 1 + x as u16);
+        assert_eq!(s.game().state.permanents[ogre].is_none(), x == 0);
+    }
 }
 
 #[test]
@@ -2430,26 +2758,11 @@ fn web_slinging_reserves_the_return_against_mana_sacrifices() {
         inspect::can_cast,
         play::{cast_card, pay_rest},
     };
-    use managym::state::{
-        ability::{Effect, PaymentCost},
-        card::{ActivatedAbilityDefinition, SacrificeCost},
-        predicate::CardPredicate,
-    };
     let spider = "Spider-Man, Web-Slinger";
     let mut s =
         five_color_unfunded_setup(&[spider, "Soul-Guide Lantern", "Gray Ogre", "Savannah Lions"]);
     let altar = s.force_permanent_on_battlefield(0, "Soul-Guide Lantern");
-    let altar_object = s.game().state.permanents[altar].as_ref().unwrap().object;
-    s.game_mut().state[altar_object].activated_abilities = vec![ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
-            predicate: CardPredicate::creature(),
-            count: 1,
-            another: false,
-            attached_to_source: false,
-        })],
-        effects: vec![Effect::add_mana(Mana::parse("W"))],
-        ..Default::default()
-    }];
+    give_creature_sacrifice_mana(&mut s, altar, "W");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
     let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
@@ -2474,6 +2787,26 @@ fn web_slinging_reserves_the_return_against_mana_sacrifices() {
     pay_rest(&mut s);
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, lions_object), Some(ZoneType::Graveyard));
+}
+
+fn give_creature_sacrifice_mana(s: &mut Scenario, source: PermanentId, mana: &str) {
+    use managym::state::{
+        ability::{Effect, PaymentCost},
+        card::{ActivatedAbilityDefinition, SacrificeCost},
+        predicate::CardPredicate,
+    };
+
+    let object = s.game().state.permanents[source].as_ref().unwrap().object;
+    s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            count: 1,
+            another: false,
+            attached_to_source: false,
+        })],
+        effects: vec![Effect::add_mana(Mana::parse(mana))],
+        ..Default::default()
+    }];
 }
 
 #[test]

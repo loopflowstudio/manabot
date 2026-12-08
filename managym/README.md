@@ -1257,8 +1257,9 @@ A temporary `NextSpellFree` grant opens `FreeCastChoice` before X and kicker.
 The kicker choice handles printed and granted web-slinging costs (asked
 sequentially when a spell has more than one), bargain
 (`AdditionalCost::Bargain`), and conditional alternative mana
-(`AdditionalCost::AlternativeMana`) too. `PrintedCharacteristics::cast_option`
-names the choice for instructions, offer labels, and text observations.
+(`AdditionalCost::AlternativeMana`) too. The current cast choice supplies its
+instructions and offer labels. `PrintedCharacteristics::cast_option` names the
+printing's cost choice in catalog metadata.
 Bargaining adds a `Sacrifice` component toward `Bargain` and marks the spell
 kicked. [Casting rules](../docs/engine.md#zone-changes)
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`

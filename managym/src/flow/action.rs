@@ -573,7 +573,9 @@ impl Game {
                 if matches!(
                     &self.pending_choice,
                     Some(PendingChoice::KickerChoice { object, cast, .. })
-                        if cast.spell(&self.state[*object]).cast_option() == Some(CastOption::ExileFromHand)
+                        if self.describe_cast_option(*object, *cast, |option| {
+                            option == Some(CastOption::ExileFromHand)
+                        })
                 ) =>
             {
                 Some("Pay the mana cost".into())
@@ -1336,66 +1338,14 @@ impl Game {
                 })
                 .map(|cost| cost.mana_value);
         }
-        let cast = self.cast_with_available_targets(player, object, cast)?;
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
                 .ok()?;
         }
 
-        let spell = cast.spell(&self.state[object]);
-        if let Some(rule) = spell.spell_modes() {
-            // For a choose-one tier, the first targetable, payable bullet
-            // proves both mode legality and price. If pricing moves the spell,
-            // preserve the separate mode check on its original board.
-            if !rule.costs.is_empty()
-                && rule.up_to.is_none()
-                && rule.when_kicked.is_none()
-                && cast.tiered_mode.is_none()
-                && self.spell_cost_reads_cast_move(player, object) != Some(true)
-            {
-                return self
-                    .payable_spell_cost(player, object, cast, None)
-                    .map(|cost| cost.mana_value);
-            }
-            if matches!(
-                self.spell_mode_selection(player, object, cast, &[]),
-                super::modes::ModeSelection::Impossible
-            ) {
-                return None;
-            }
-        }
-        if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
-            return Some(cost.mana_value);
-        }
-        if cast.free {
-            return None;
-        }
-        if spell.additional_costs.is_empty()
-            && !self.with_layer_board(|board| board.static_kinds.spells_have)
-        {
-            return None;
-        }
-        let permission = self.cast_play_permission(object, cast);
-        let permission = permission.as_ref();
-        if self.other_alternative_available(player, object, cast, permission) {
-            let kicked = CastChoices {
-                kicked: true,
-                ..cast
-            };
-            if let Some(cost) = self.payable_spell_cost(player, object, kicked, None) {
-                return Some(cost.mana_value);
-            }
-        }
-        (self.web_slinging_offered(object, cast, permission)
-            && self.can_pay_cast(
-                player,
-                object,
-                CastChoices {
-                    web_slinging: Some(true),
-                    ..cast
-                },
-            ))
-        .then_some(0)
+        self.cast_tail_cost(player, object, cast)
+            .or_else(|| self.payable_web_slinging_cost(player, object, cast))
+            .map(|cost| cost.mana_value)
     }
 
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {

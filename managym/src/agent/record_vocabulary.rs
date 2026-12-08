@@ -800,6 +800,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             flash_surcharge: true,
             kicked: true,
             web_slinging: Some(true),
+            web_slinging_index: 1,
             x: 1,
             additional_cost: Some(0),
             tiered_mode: Some(0),

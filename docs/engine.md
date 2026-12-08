@@ -4020,6 +4020,9 @@ from that selection. When a spell has both a printed and a granted web-slinging
 cost (such as Scarlet Spider, Ben Reilly under Amazing Spider-Man), Scene first
 offers the printed `{R}{G}` web-slinging prompt and, on decline, projects the
 granted `{G}{W}{U}` cost's instructions and price in the next prompt.
+An answer that forces a follow-up cost shows the resulting price. If another
+choice remains, Scene shows the current route's price when that route is
+payable.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips
