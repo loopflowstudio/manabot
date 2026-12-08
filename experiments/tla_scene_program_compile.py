@@ -1,8 +1,9 @@
 """Time compiled Scene program encoding against the board-only compiled baseline.
 
-Each reading is a fresh process running real Scene self-play updates on CUDA
-BF16. Arms differ only in whether `encode_program_tokens` runs compiled for
-collection and the learner, which is patched inside the probe.
+Each reading is a fresh process running self-play on CUDA BF16. The Scene
+arms differ only in where `encode_program_tokens` is compiled. A stabilized
+v11 reference runs on the same host. Block two inherits only MegaCache from
+block one, never the Inductor or Triton cache directories.
 """
 
 from __future__ import annotations
@@ -12,8 +13,11 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from decimal import Decimal
 import json
+import os
+from pathlib import Path
 import socket
 from statistics import median
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 
@@ -25,21 +29,20 @@ from pydantic import BaseModel
 
 from experiments import tla_frontier as frontier
 from manabot.experiment.setup import machine_setup
+from manabot.recipes.tla_trophy import stabilized_w384l8
 from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_run
 
 if TYPE_CHECKING:
     from manabot.backends.torch.scene_policy import ScenePolicy
 
 SEEDS = (61001, 61002)
-type ProgramArm = Literal["board-only", "collection", "collection+learner"]
+type ProgramArm = Literal["board-only", "collection", "collection+learner", "v11"]
 SHAPES = {"w256l8-p4": (256, 4), "w384l8-p6": (384, 6)}
 ARM_ORDER: tuple[ProgramArm, ...] = ("board-only", "collection", "collection+learner")
 _PYTEST = "uv run --no-sync --with pytest==9.0.2 python -m pytest -q --tb=short -p no:cacheprovider "
 GATE_A = (
     _PYTEST + "tests/model/test_scene_compile.py -k compiled\n"
-    "gate_a_model=$?\n"
-    + _PYTEST
-    + "tests/training/test_scene_self_play.py "
+    "gate_a_model=$?\n" + _PYTEST + "tests/training/test_scene_self_play.py "
     "-k 'stabilized_scene_collection_learner_parity or blackwell_scene_study_parity "
     "or train_mode_collection_and_learner_agree or training_sizes'\n"
     "gate_a_training=$?\n"
@@ -68,10 +71,11 @@ def slots(config: ProbeConfig) -> Iterator[Slot]:
     if config.device == "cpu":
         yield Slot("w256l8-p4", "collection+learner", 1)
         return
-    for shape in SHAPES:
-        for block, order in enumerate((ARM_ORDER, ARM_ORDER[::-1]), 1):
-            for arm in order:
-                yield Slot(shape, arm, block)
+    forward = [(shape, arm) for shape in SHAPES for arm in ARM_ORDER]
+    forward.append(("w384l8", "v11"))
+    for block, order in enumerate((forward, forward[::-1]), 1):
+        for shape, arm in order:
+            yield Slot(shape, arm, block)
 
 
 def reading(config: ProbeConfig, slot: Slot) -> Reading:
@@ -84,18 +88,25 @@ def reading(config: ProbeConfig, slot: Slot) -> Reading:
             updates=config.updates,
             device=config.device,
             streams=2 if smoke else 16,
-            workers=2 if smoke else 4,
-            policy_input="scene",
+            workers=1 if smoke else 4,
+            policy_input="v11" if slot.arm == "v11" else "scene",
             checkpoint_every=config.updates,
             checkpoint_weights="raw",
             unreadable_threshold=0.01,
         ),
         compare_inputs=True,
     )
-    width, depth = SHAPES[slot.shape]
-    settings.scene = SceneConfig(
-        width, 4 if width == 256 else 6, 8, encoder="transformer", program_depth=depth
-    )
+    if slot.arm == "v11":
+        settings.model = stabilized_w384l8()
+    else:
+        width, depth = SHAPES[slot.shape]
+        settings.scene = SceneConfig(
+            width,
+            4 if width == 256 else 6,
+            8,
+            encoder="transformer",
+            program_depth=depth,
+        )
     return Reading(
         settings=settings, updates=config.updates, shape=slot.shape, arm=slot.arm
     )
@@ -103,11 +114,15 @@ def reading(config: ProbeConfig, slot: Slot) -> Reading:
 
 def run_reading(config: Reading) -> None:
     import torch
+    from torch._dynamo.utils import counters
 
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops import self_play as execution
 
     original = ScenePolicy._run_compiled_program_tokens
+    original_collect = execution.collect
+    original_step = execution.step
+    u1_collection: dict[str, int] = {}
 
     def gated(self: ScenePolicy, table, schedule):  # type: ignore[no-untyped-def]
         learner_pass = torch.is_grad_enabled()
@@ -125,10 +140,31 @@ def run_reading(config: Reading) -> None:
             max(schedule.lengths),
         )
 
+    def collect(*args, **kwargs):  # type: ignore[no-untyped-def]
+        if u1_collection:
+            return original_collect(*args, **kwargs)
+        before = counters["inductor"].copy()
+        result = original_collect(*args, **kwargs)
+        for status in ("hit", "miss", "bypass"):
+            key = f"fxgraph_cache_{status}"
+            u1_collection[key] = counters["inductor"][key] - before[key]
+        return result
+
+    def step(*args, **kwargs):  # type: ignore[no-untyped-def]
+        first = not u1_collection
+        result = original_step(*args, **kwargs)
+        if first:
+            result["u1_collection_compile"] = u1_collection
+        return result
+
     with ExitStack() as stack:
-        stack.enter_context(
-            patch.object(ScenePolicy, "_run_compiled_program_tokens", gated)
-        )
+        if config.settings.device == "cuda":
+            stack.enter_context(patch.object(execution, "collect", collect))
+            stack.enter_context(patch.object(execution, "step", step))
+            if config.arm != "v11":
+                stack.enter_context(
+                    patch.object(ScenePolicy, "_run_compiled_program_tokens", gated)
+                )
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)
 
@@ -138,6 +174,12 @@ def summarize(rows: list[UpdateRow]) -> dict[str, object]:
     phases = sorted({k for r in warm for k in r if k.startswith("time/")})
     return {
         "u1_active_s": rows[0]["time/collection"] + rows[0]["time/learning"],
+        "u1_collection_s": rows[0]["time/collection"],
+        "u1_collection_compile": {
+            key.removeprefix("u1_collection_compile/"): int(value)
+            for key, value in rows[0].items()
+            if key.startswith("u1_collection_compile/")
+        },
         "active_ms_per_row": median(
             1000 * (r["time/collection"] + r["time/learning"]) / r["rows"] for r in warm
         )
@@ -148,7 +190,8 @@ def summarize(rows: list[UpdateRow]) -> dict[str, object]:
         }
         if warm
         else {},
-        "nonfinite": sum(int(r.get("numerical/nonfinite_steps", 0)) for r in rows),
+        "nonfinite": sum(int(r.get("numerical/nonfinite_count", 0)) for r in rows),
+        "rejected_steps": sum(int(r.get("numerical/rejected_steps", 0)) for r in rows),
     }
 
 
@@ -162,12 +205,26 @@ def train_probe(config: ProbeConfig) -> None:
         "readings": [],
     }
     readings: list[dict[str, object]] = receipt["readings"]  # type: ignore[assignment]
-    with track(clocks=["readings"], config=config) as run:
+    with (
+        track(clocks=["readings"], config=config) as run,
+        TemporaryDirectory(prefix="scene-program-compile-") as temporary,
+    ):
+        cache = Path(temporary)
         out = run.out / "program_compile.json"
         for index, slot in enumerate(slots(config), 1):
-            result = measure_run(
-                reading(config, slot), run_reading, seed=run.seed, timeout=1500
-            )
+            with TemporaryDirectory(prefix="scene-inductor-") as fresh:
+                env = {
+                    "MANABOT_TORCH_COMPILE": "1",
+                    "MANABOT_COMPILE_CACHE": "1",
+                    "MANABOT_COMPILE_CACHE_REMOTE": "0",
+                    "MANABOT_COMPILE_CACHE_DIR": str(cache / slot.shape / slot.arm),
+                    "TORCHINDUCTOR_CACHE_DIR": str(Path(fresh) / "inductor"),
+                    "TRITON_CACHE_DIR": str(Path(fresh) / "triton"),
+                }
+                with patch.dict(os.environ, env):
+                    result = measure_run(
+                        reading(config, slot), run_reading, seed=run.seed, timeout=1500
+                    )
             summary = summarize(result["rows"])
             readings.append(
                 {"shape": slot.shape, "arm": slot.arm, "block": slot.block, **summary}
