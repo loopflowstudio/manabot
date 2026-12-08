@@ -344,7 +344,7 @@ pub(super) enum GraveyardCardKey<'a> {
         pt: Option<(i32, i32)>,
         kind: Option<ObjectKind>,
         mana_value: Option<u8>,
-        arrival: GraveyardArrival,
+        arrival: Option<GraveyardArrival>,
     },
 }
 

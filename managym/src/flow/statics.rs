@@ -1780,16 +1780,11 @@ impl Game {
         &self,
         object: ObjectId,
         reads_arrival: bool,
-    ) -> GraveyardArrival {
+    ) -> Option<GraveyardArrival> {
         if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
-            let arrival = self.state.turn.graveyard_arrival_from_battlefield(object);
-            GraveyardArrival {
-                from_battlefield_this_turn: arrival == Some(true),
-                put_into_graveyard_this_turn: arrival.is_some(),
-                discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
-            }
+            self.state.turn.graveyard_arrival(object)
         } else {
-            GraveyardArrival::default()
+            None
         }
     }
 
@@ -1957,7 +1952,7 @@ impl Game {
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value),
                 power,
-                GraveyardArrival::default(),
+                None,
                 source,
             )
         })
