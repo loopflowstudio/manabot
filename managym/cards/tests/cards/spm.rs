@@ -2805,6 +2805,24 @@ fn electro_adds_red_on_an_instant_cast_and_it_survives_the_step() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
+/// Electro's keep-red-mana permission is one of its static abilities, so once
+/// it loses all abilities its controller's red mana empties at the step change.
+#[test]
+fn electro_without_abilities_no_longer_keeps_red_mana() {
+    use crate::support::{
+        game::{five_color_setup, until_end_of_turn},
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::effect::Modification};
+    let mut s = five_color_setup(&["Electro, Assaulting Battery"]);
+    let electro = s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    until_end_of_turn(&mut s, electro, Modification::LoseAllAbilities);
+    s.set_player_mana_pool(0, "R");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
 /// Electro's leave trigger: pay {X} as it resolves, then X damage to a target
 /// player; declining deals nothing.
 #[test]
