@@ -3713,3 +3713,125 @@ fn rocksteady_with_menace_and_one_blocker_limit_is_unblockable() {
         assert_eq!(blockable, !menace, "menace {menace}");
     }
 }
+
+/// Ruling 2025-01-27: General Traag's damage ability is reflexive. No target
+/// is chosen when the sacrifice trigger goes on the stack; the target is
+/// chosen as the second ability is put on the stack, and players may respond
+/// to it before the damage is dealt.
+#[test]
+fn general_traag_reflexive_target_is_chosen_after_the_sacrifice_and_can_be_responded_to() {
+    let mut s = five_color_setup(&["General Traag, Heart of Stone", "Skateboard", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let board = s.force_permanent_on_battlefield(0, "Skateboard");
+    let id = library_card(&s, 0, "General Traag, Heart of Stone");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for _ in 0..4 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let object = s.game().permanent_object(board).unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
+    );
+    // The sacrifice happened with no target chosen; the target prompt is for
+    // the reflexive ability being put on the stack.
+    assert!(s.game().state.permanents[board].is_none());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.permanents[giant].is_some());
+    assert!(s.choose_target(Target::Permanent(giant)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(
+        s.game().state.permanents[giant].is_some(),
+        "the reflexive ability is on the stack, not resolved"
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Ruling 2025-01-27: Novel Nunchaku's fight is reflexive. Only the creature to
+/// attach to is chosen when the enters trigger goes on the stack; the opposing
+/// creature is chosen once it is attached, and can be responded to.
+#[test]
+fn novel_nunchaku_chooses_the_fight_target_only_after_attaching() {
+    let mut s = five_color_setup(&["Novel Nunchaku", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let id = library_card(&s, 0, "Novel Nunchaku");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Permanent(theirs)));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == mine),
+    );
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let nunchaku = s.battlefield_permanents_named(0, "Novel Nunchaku")[0];
+    let mine_object = s.game().permanent_object(mine).unwrap();
+    assert_eq!(
+        s.game().state.permanents[nunchaku].as_ref().unwrap().attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(mine_object))
+    );
+    assert!(offered_targets(&s).contains(&Target::Permanent(theirs)));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == theirs),
+    );
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(!s.game().state.stack_objects.is_empty());
+    assert!(s.game().state.permanents[theirs].is_some());
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// Ruling 2025-01-27: Leatherhead's destroy ability is reflexive. Its target
+/// is chosen only after the counter has been removed, so the counter is gone
+/// by the time any target prompt appears.
+#[test]
+fn leatherhead_chooses_the_destroy_target_only_after_removing_the_counter() {
+    let mut s = five_color_setup(&["Leatherhead, Swamp Stalker", "Skateboard"]);
+    let board = s.force_permanent_on_battlefield(1, "Skateboard");
+    enter_and_settle(&mut s, "Leatherhead, Swamp Stalker");
+    let leatherhead = s.battlefield_permanents_named(0, "Leatherhead, Swamp Stalker")[0];
+    clear_summoning_sickness(&mut s, leatherhead);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, leatherhead);
+    let mut saw_target_prompt = false;
+    for _ in 0..30 {
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.life(1) < 20
+        {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            saw_target_prompt = true;
+            assert_eq!(counters_of(&s, leatherhead, CounterKind::Hexproof), 0);
+            assert!(s.game().state.permanents[board].is_some());
+        }
+        let space = s.action_space().clone();
+        let pick = space.actions.iter().position(|a| match a {
+            Action::ChooseTarget {
+                target: Target::Permanent(id),
+                ..
+            } => *id == board,
+            Action::PayCost { .. } | Action::SelectCard { .. } => true,
+            Action::ChooseMode { mode, .. } => *mode == 0,
+            Action::PassPriority { .. } => true,
+            _ => false,
+        });
+        s.step_action(pick.unwrap_or(0));
+    }
+    assert!(saw_target_prompt);
+    assert!(s.game().state.permanents[board].is_none());
+}
