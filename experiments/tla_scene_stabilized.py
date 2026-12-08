@@ -1,7 +1,7 @@
 """Test Scene stabilization on the TLA trophy recipe and on unseen FDN deals."""
 
 from dataclasses import replace
-from decimal import ROUND_DOWN, Decimal
+from decimal import Decimal
 from itertools import combinations
 import os
 from pathlib import Path
@@ -35,18 +35,10 @@ SEED = 40902
 CONTROL = "v11-w384l8-control"
 NATIVE = "native-v4"
 FINALISTS = "MANABOT_SCENE_FINALISTS"
-L40S_USD_PER_HOUR = Decimal("1.09")
-STARTUP_HOURS = Decimal("0.25")
 PARITY_USD = Decimal("6.20")
 PROBE_USD = Decimal("7.20")
 SCREEN_USD = Decimal("23.40")
 SCORING_USD_PER_RENTAL = Decimal("2.50")
-
-
-def work_hours(dollars: Decimal, hourly_rate: Decimal) -> float:
-    """Size the active window from a packed rental's cap, reserving setup time."""
-    hours = dollars / hourly_rate - STARTUP_HOURS
-    return float(hours.quantize(Decimal("0.01"), rounding=ROUND_DOWN))
 
 
 PROBE_ANCHOR = SceneConfig(
@@ -356,10 +348,9 @@ def evaluation(
         inputs=(pools,),
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
-        # Give each tournament a slot so Etude doesn't sum their hours in one process.
+        # Give each tournament a slot to share the rental.
         environment=(Variable(name="MANABOT_SCENE_SCORING_SLOT", value=name),),
         resources=DEFAULT_EVAL_RESOURCES,
-        max_hours=work_hours(SCORING_USD_PER_RENTAL, L40S_USD_PER_HOUR),
         max_usd=SCORING_USD_PER_RENTAL / concurrent_jobs,
         max_attempts=1,
     )

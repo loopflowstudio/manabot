@@ -686,7 +686,7 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
         )
         == 3 * 64
     )
-    assert duels.max_hours == fdn.max_hours >= 2
+    assert tla.max_hours is duels.max_hours is fdn.max_hours is None
     assert duels.environment != fdn.environment
     assert duels.max_usd + fdn.max_usd == tla.max_usd == Decimal("2.50")
 
@@ -708,6 +708,7 @@ def test_scene_stabilized_probe_uses_only_endpoint_on_both_sets(tmp_path: Path) 
     assert asked(stabilized.eval_jobs, replace(state, runs=(running, *runs[1:]))) == []
     jobs = asked(stabilized.eval_jobs, state)
     assert len(jobs) == 2
+    assert all(job.max_hours is None for job in jobs)
     assert sum(job.max_usd for job in jobs) == Decimal("2.50")
     assert jobs[0].environment != jobs[1].environment
     for job in jobs:

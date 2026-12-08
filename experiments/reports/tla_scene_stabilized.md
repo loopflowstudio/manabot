@@ -20,7 +20,7 @@ Etude quote each full cohort on one host.
 | CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 |
 | Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 | $7.18 |
 | Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 | $23.38 |
-| Scoring | `rp-l40s-s6` | 2.04 each | $2.50 per window | Pending checkpoints |
+| Scoring | `rp-l40s-s6` | Set by dollar cap | $2.50 per window | Pending checkpoints |
 
 At the reference six-slot v11 pace of 48.5 seconds/update, u500 takes
 about 6.74 active hours. At $2.69/hour, the $23.40 screen cap covers about
@@ -58,6 +58,12 @@ about 25 minutes after allocation. The corrected cohorts use only their
 dollar caps and update targets. Etude's placement code priced four probe
 arms at $7.20 for about 2.68 hours and six screen arms at $23.40 for about
 8.70 hours, inclusive of startup, at the observed $2.69/hour rate.
+Scoring windows also use their dollar caps so the two tournaments in a
+window share its full rental time.
+
+Etude placed the corrected probe on one RTX PRO 6000 with the full
+2.68-hour rental window and the $7.20 cap.
+[Corrected probe anchor run](https://server.etude.gg/runs/7dc46c2970a0422c89e5cc3e77805563)
 
 ## Run the study
 
