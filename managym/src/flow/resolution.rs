@@ -3120,6 +3120,10 @@ impl Game {
                 attackers,
                 followed_by_main,
             } => {
+                // CR 500.8: "after this main phase" adds nothing outside a main phase.
+                if *followed_by_main && !self.state.turn.can_cast_sorceries() {
+                    return None;
+                }
                 self.state
                     .turn
                     .additional_combats
