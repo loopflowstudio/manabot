@@ -6705,3 +6705,35 @@ fn lady_octopus_counts_early_draws_and_casts_cheap_artifacts_free() {
     assert!(offered(&mut s, ring), "MV 1 fits two counters");
     assert!(!offered(&mut s, lotus), "MV 5 exceeds two counters");
 }
+
+/// Hydro-Man grows only from blue spells while a creature, then at the end
+/// step untaps and is a noncreature land that taps for {U}.
+#[test]
+fn hydro_man_grows_from_blue_spells_then_becomes_an_untapped_land_at_end_step() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{permanent_named, pt_modifications, tapped},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Hydro-Man, Fluid Felon", "Divination", "Sol Ring"]);
+    let hydro = s.force_permanent_on_battlefield(0, "Hydro-Man, Fluid Felon");
+    clear_summoning_sickness(&mut s, hydro);
+    s.set_player_mana_pool(0, "1");
+    cast(&mut s, "Sol Ring");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, hydro), (0, 0), "colorless spell");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Divination");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, hydro), (1, 1), "blue spell");
+    s.game_mut().state.permanents[hydro].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let hydro = permanent_named(&s, "Hydro-Man, Fluid Felon");
+    let types = s.game().characteristics(hydro).types.clone();
+    assert!(types.is_land() && !types.is_creature());
+    assert!(!tapped(&s, hydro));
+}

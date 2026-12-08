@@ -119,6 +119,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rhinos_rampage(),
         madame_web_clairvoyant(),
         lady_octopus_inspired_inventor(),
+        hydro_man_fluid_felon(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -3042,6 +3043,68 @@ fn lady_octopus_inspired_inventor() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "Whenever you draw your first or second card each turn, put an ingenuity counter on Lady Octopus.\n{T}: You may cast an artifact spell from your hand with mana value less than or equal to the number of ingenuity counters on Lady Octopus without paying its mana cost.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn hydro_man_fluid_felon() -> CardDefinition {
+    let until_your_next_turn = |modification| Effect::ApplyContinuous {
+        affected: ObjectSelector::This,
+        modification,
+        duration: EffectDuration::UntilYourNextTurn,
+    };
+    named_creature(
+        "spm.hydro_man_fluid_felon",
+        "e53115a4-8959-40fa-b763-931504a1c5a2",
+        "Hydro-Man, Fluid Felon",
+        "{U}{U}",
+        true,
+        &["Elemental", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Casts {
+                        owner: Default::default(),
+                        who: Actor::You,
+                        predicate: CardPredicate {
+                            colors_any: vec![Color::Blue],
+                            ..Default::default()
+                        },
+                        nth: None,
+                        targets: managym_state::ability::SpellTargetFilter::Any,
+                        cast_from: None,
+                        cast_outside_hand: false,
+                    },
+                    intervening_if: Some(Condition::SourceMatches(CardPredicate::creature())),
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(1, 1),
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::untap(ObjectSelector::This),
+                        until_your_next_turn(Modification::SetTypes {
+                            types: vec![CardType::Land],
+                            subtypes: vec![],
+                        }),
+                        until_your_next_turn(Modification::GrantActivated(Box::new(
+                            ActivatedAbilityDefinition {
+                                costs: vec![PaymentCost::source(How::Tapped)],
+                                effects: vec![Effect::add_mana(Mana::parse("U"))],
+                                ..Default::default()
+                            },
+                        ))),
+                    ]
+                    .into(),
+                },
+            ],
+            text_box: "Whenever you cast a blue spell, if Hydro-Man is a creature, he gets +1/+1 until end of turn.\nAt the beginning of your end step, untap Hydro-Man. Until your next turn, he becomes a land and gains \"{T}: Add {U}.\" (He's not a creature during that time.)".into(),
             ..Default::default()
         },
     )
