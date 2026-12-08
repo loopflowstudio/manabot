@@ -15,20 +15,17 @@ Parity and both training cohorts use the RTX PRO 6000. On December 7,
 exclusive rentals. Setting the supply's usable GPU memory to 80 GiB let
 Etude quote each full cohort on one host.
 
-| Window | RunPod supply | Job hours | Window cap | Hosted quote |
+| Initial window | RunPod supply | Requested job hours | Window cap | Hosted quote |
 | --- | --- | ---: | ---: | ---: |
 | CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 |
 | Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 | $7.18 |
 | Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 | $23.38 |
 | Scoring | `rp-l40s-s6` | 2.04 each | $2.50 per window | Pending checkpoints |
 
-The windows use $2.69/hour on the RTX PRO 6000 and $1.09/hour on L40S,
-with 15 minutes reserved for startup. At the reference six-slot v11 pace
-of 48.5 seconds/update, u500 takes about 6.74 active hours. The 8.44-hour
-screen window gives slower arms room up to about 60 seconds/update.
+At the reference six-slot v11 pace of 48.5 seconds/update, u500 takes
+about 6.74 active hours. At $2.69/hour, the $23.40 screen cap covers about
+8.70 rental hours, with room for roughly 60 seconds per update after setup.
 Use the settled spend after each stage to check the balance for the next.
-Training windows together cap at $30.60, leaving $4.40 under the study limit
-for settled parity spend and scoring.
 
 The December 7 parity attempt from `a55b10057a` lost its machine before
 startup. Etude deleted the pod after the rental guardian failed to start.
@@ -46,6 +43,21 @@ maximum absolute legal log-probability and critic errors were
 after regrouping. The probe was submitted from the same revision after
 parity completed. Etude placed all four arms on one RTX PRO 6000 and
 quoted $7.18 for the cohort. [Probe anchor run](https://server.etude.gg/runs/8d8746fa776b4df3944a30e3c69eb9f0)
+
+All four probe arms logged five updates and failed on their first
+combat diagnostic. That diagnostic reads v11 observation columns and Scene
+has no such layout. The corrected Scene jobs disable the diagnostic. The
+v11 control keeps the standing recipe's diagnostic cadence. Etude requires
+identical configs on resume, so the corrected probe starts from initialization
+under the `probe-no-combat-` job names, with the same source and seed.
+
+The first probe also exposed a gap between quote and placement. Etude
+quoted a shared rental, then gave each timed attempt the hours its share
+could buy at the full machine rate. The resulting training deadline was
+about 25 minutes after allocation. The corrected cohorts use only their
+dollar caps and update targets. Etude's placement code priced four probe
+arms at $7.20 for about 2.68 hours and six screen arms at $23.40 for about
+8.70 hours, inclusive of startup, at the observed $2.69/hour rate.
 
 ## Run the study
 
@@ -81,7 +93,7 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
    before and after fused Adam at w256l8-p4 and w384l8-p4 with both backbones.
    The full-batch bound is 0.002 for both outputs, and the regrouped critic
    bound is 0.01.
-2. Launch with `--stage probe`. The four arms target u200 with depth
+2. Launch with `--stage probe`. The four `probe-no-combat-` arms target u200 with depth
    residual scaling and the small critic initialization. Compare global
    vs independent clipping, LayerNorm/ReLU vs RMSNorm/SwiGLU, and w256 vs
    w384 under fixed learning rate. Use pre-clip critic and transformer norms,

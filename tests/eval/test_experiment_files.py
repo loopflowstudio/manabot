@@ -518,11 +518,20 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
     probe_jobs = read_training_jobs(file, ("--stage", "probe"))
     probe = {request.job.name: request.job.config for request in probe_jobs}
     assert len(probe) == 4
-    init = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-init"])
-    clip = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-clip"])
-    swiglu = stabilized.Config.model_validate_json(probe["probe-w256l8-p4-swiglu"])
-    wide = stabilized.Config.model_validate_json(probe["probe-w384l8-p4-swiglu"])
+    init = stabilized.Config.model_validate_json(
+        probe["probe-no-combat-w256l8-p4-init"]
+    )
+    clip = stabilized.Config.model_validate_json(
+        probe["probe-no-combat-w256l8-p4-clip"]
+    )
+    swiglu = stabilized.Config.model_validate_json(
+        probe["probe-no-combat-w256l8-p4-swiglu"]
+    )
+    wide = stabilized.Config.model_validate_json(
+        probe["probe-no-combat-w384l8-p4-swiglu"]
+    )
     assert init.updates == 200 and init.scene.program_depth == init.scene.mlp_mult == 4
+    assert init.run_settings.combat_probe_every == 0
     assert clip == init.model_copy(update={"separate_critic_clip": True})
     assert swiglu == init.model_copy(
         update={"scene": replace(init.scene, backbone="rmsnorm_swiglu")}
@@ -545,12 +554,9 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
     )
     assert {request.seed for request in screen} == {40902}
     assert parity.job.max_hours == 2.01
-    assert {request.job.max_hours for request in probe_jobs} == {2.42}
-    # The packed screen gives every arm time for 500 updates at about 60 s/update.
-    assert {request.job.max_hours for request in screen} == {8.44}
-    assert sum(request.job.max_usd for request in (*probe_jobs, *screen)) == Decimal(
-        "30.60"
-    )
+    assert {request.job.max_hours for request in (*probe_jobs, *screen)} == {None}
+    assert {request.job.max_usd for request in probe_jobs} == {Decimal("1.80")}
+    assert {request.job.max_usd for request in screen} == {Decimal("3.90")}
     configs = {
         request.job.name: stabilized.Config.model_validate_json(request.job.config)
         for request in screen
@@ -560,6 +566,13 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
     control = configs.pop(stabilized.CONTROL)
     assert control.scene is None and not control.separate_critic_clip
     assert control.learning_rate_max is None
+    assert (
+        control.run_settings.combat_probe_every
+        == stabilized.Config().combat_probe_every
+    )
+    assert all(
+        config.run_settings.combat_probe_every == 0 for config in configs.values()
+    )
     assert {name: config.scene for name, config in configs.items()} == {
         "scene-w256l8-p4": swiglu.scene,
         "scene-w256l8-p2": replace(swiglu.scene, program_depth=2),

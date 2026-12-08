@@ -35,7 +35,6 @@ SEED = 40902
 CONTROL = "v11-w384l8-control"
 NATIVE = "native-v4"
 FINALISTS = "MANABOT_SCENE_FINALISTS"
-BLACKWELL_USD_PER_HOUR = Decimal("2.69")
 L40S_USD_PER_HOUR = Decimal("1.09")
 STARTUP_HOURS = Decimal("0.25")
 PARITY_USD = Decimal("6.20")
@@ -61,10 +60,10 @@ PROBE_ANCHOR = SceneConfig(
 )
 PROBE_SWIGLU = replace(PROBE_ANCHOR, backbone="rmsnorm_swiglu")
 PROBE_ARMS = {
-    "probe-w256l8-p4-init": PROBE_ANCHOR,
-    "probe-w256l8-p4-clip": PROBE_ANCHOR,
-    "probe-w256l8-p4-swiglu": PROBE_SWIGLU,
-    "probe-w384l8-p4-swiglu": replace(PROBE_SWIGLU, width=384, heads=6),
+    "probe-no-combat-w256l8-p4-init": PROBE_ANCHOR,
+    "probe-no-combat-w256l8-p4-clip": PROBE_ANCHOR,
+    "probe-no-combat-w256l8-p4-swiglu": PROBE_SWIGLU,
+    "probe-no-combat-w384l8-p4-swiglu": replace(PROBE_SWIGLU, width=384, heads=6),
 }
 SCREEN_ARMS = {
     "scene-w256l8-p4": PROBE_ANCHOR,
@@ -78,7 +77,8 @@ PROBE = replace(
     updates=200,
     checkpoint_every=25,
     seeds=(SEED,),
-    max_hours=work_hours(PROBE_USD, BLACKWELL_USD_PER_HOUR),
+    # Hosted Etude sizes dollar-only attempts at the shared rental rate.
+    max_hours=None,
     max_usd=PROBE_USD / len(PROBE_ARMS),
     max_attempts=1,
 )
@@ -87,7 +87,7 @@ SCREEN = replace(
     updates=500,
     checkpoint_every=25,
     seeds=(SEED,),
-    max_hours=work_hours(SCREEN_USD, BLACKWELL_USD_PER_HOUR),
+    max_hours=None,
     max_usd=SCREEN_USD / (len(SCREEN_ARMS) + 1),
     max_attempts=1,
 )
@@ -201,11 +201,13 @@ def training_jobs(
         arms[CONTROL] = Config()
     jobs: list[TrainingJob[Config] | TrainingJob[ParityConfig]] = []
     for name, arm in arms.items():
-        if arm.scene is not None:
-            validate_training_head_width(arm.scene.width, arm.scene.heads)
         overrides = arm.model_dump(
             include={"scene", "separate_critic_clip", "learning_rate_max"}
         )
+        if arm.scene is not None:
+            validate_training_head_width(arm.scene.width, arm.scene.heads)
+            # Combat edits require the v11 observation columns.
+            overrides["combat_probe_every"] = 0
         jobs.append(
             tla_trophy.training_job(
                 name,
