@@ -4606,3 +4606,105 @@ fn leaders_talent_level_three_counters_each_creature_on_cast() {
     settle(&mut s);
     assert_eq!(counters(&s, ogre), 1);
 }
+
+/// Party Dude level 2: an artifact an opponent controls dying draws a card;
+/// at level 1 it does not.
+#[test]
+fn party_dude_level_two_draws_when_an_opponents_artifact_dies() {
+    for level_up in [false, true] {
+        let mut s = five_color_setup(&["Party Dude", "Sol Ring", "Disenchant"]);
+        let class = s.force_permanent_on_battlefield(0, "Party Dude");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        if level_up {
+            s.set_player_mana_pool(0, "1G");
+            activate(&mut s, class, 0);
+            settle(&mut s);
+        }
+        let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+        let hand = crate::support::inspect::hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, disenchant);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ring),
+        );
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        let drawn = crate::support::inspect::hand(&s, 0).len() + 1 - hand;
+        assert_eq!(drawn, usize::from(level_up), "{level_up}");
+    }
+}
+
+/// Party Dude level 3: attacking an opponent pumps an attacker by the size of
+/// your hand.
+#[test]
+fn party_dude_level_three_pumps_an_attacker_by_hand_size() {
+    let mut s = combat_priority_setup(&["Party Dude", "Gray Ogre", "Lightning Bolt"]);
+    let class = s.force_permanent_on_battlefield(0, "Party Dude");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    for (index, mana) in [(0, "1G"), (1, "4G")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let base = s.game().characteristics(ogre).power;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    let hand = crate::support::inspect::hand(&s, 0).len() as i32;
+    assert!(hand > 0);
+    assert_eq!(s.game().characteristics(ogre).power, base + hand);
+}
+
+/// Does Machines level 1: entering mills two, draws two, then discards two.
+#[test]
+fn does_machines_enter_loots_through_the_library() {
+    let mut s = five_color_setup(&["Does Machines"]);
+    let library = crate::support::inspect::library(&s, 0).len();
+    let hand = crate::support::inspect::hand(&s, 0).len();
+    enter_and_settle(&mut s, "Does Machines");
+    let hand_after = crate::support::inspect::hand(&s, 0).len();
+    // `enter_and_settle` draws the card it enters, then the Class mills two
+    // and draws two.
+    assert_eq!(crate::support::inspect::library(&s, 0).len(), library - 5);
+    assert_eq!(hand_after, hand);
+}
+
+/// Does Machines level 2: returns up to two artifact cards from the graveyard.
+#[test]
+fn does_machines_level_two_returns_artifacts() {
+    let mut s = five_color_setup(&["Does Machines", "Sol Ring"]);
+    let class = s.force_permanent_on_battlefield(0, "Does Machines");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    move_card(&mut s, ring, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "1U");
+    activate(&mut s, class, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Hand));
+}
+
+/// Does Machines level 3: at the beginning of combat a noncreature artifact
+/// becomes a Robot creature with three +1/+1 counters.
+#[test]
+fn does_machines_level_three_animates_an_artifact() {
+    let mut s = combat_priority_setup(&["Does Machines", "Sol Ring"]);
+    let class = s.force_permanent_on_battlefield(0, "Does Machines");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    for (index, mana) in [(0, "1U"), (1, "4U")] {
+        s.set_player_mana_pool(0, mana);
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    settle(&mut s);
+    assert_eq!(counters(&s, ring), 3);
+    assert_eq!(s.game().characteristics(ring).power, 3);
+}
