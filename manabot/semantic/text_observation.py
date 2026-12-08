@@ -999,6 +999,8 @@ class _Renderer:
             details.append(f"E{slot}: {self.fact_reference(reference)}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
+        if relation.kind == 12 and relation.decision:
+            details.append("followed by an additional main phase")
         if relation.trigger_damage:
             details.append(f"triggering event dealt {relation.trigger_damage} damage")
         if relation.source_transforms:
