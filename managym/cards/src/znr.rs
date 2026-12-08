@@ -225,11 +225,10 @@ fn spitfire_lagac() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                }],
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()

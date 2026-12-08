@@ -1123,11 +1123,10 @@ fn avatar_aang() -> CardDefinition {
                         Effect::gain_life(4),
                         Effect::draw_cards(EffectValue::Fixed(4)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 4),
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::EachOpponent,
-                            amount: EffectValue::Fixed(4),
-                        },
+                        Effect::deal_damage(
+                            4,
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ),
                     ],
                     vec![],
                 ])]
@@ -2090,11 +2089,7 @@ fn callous_inspector() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 program: vec![
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::You,
-                        amount: EffectValue::Fixed(1),
-                    },
+                    Effect::deal_damage(1, ObjectSelector::you()),
                     Effect::create_tokens("token.clue", 1),
                 ]
                 .into(),
@@ -2216,12 +2211,11 @@ fn combustion_man() -> CardDefinition {
                         player: PlayerSelector::TargetController,
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::default()),
-                            if_paid: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::You,
-                                amount: ObjectSelector::This
+                            if_paid: vec![Effect::deal_damage(
+                                ObjectSelector::This
                                     .property(ObjectProperty::Power, Aggregate::Sum),
-                            }],
+                                ObjectSelector::you(),
+                            )],
                             if_declined: vec![Effect::destroy(ObjectSelector::Target(permanent()))],
                         }],
                     }],
@@ -10154,11 +10148,10 @@ fn vindictive_warden() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),

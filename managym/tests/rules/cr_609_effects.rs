@@ -34,6 +34,42 @@ fn resolve_spell_with(s: &mut Scenario, spell: ObjectId, effects: Vec<Effect>) {
 }
 
 #[test]
+fn player_damage_uses_the_departed_sources_lifelink() {
+    for by in [None, Some(ObjectSelector::Triggering)] {
+        let mut s = five_color_setup(&["Day of Judgment", "Healer's Hawk", "Gray Ogre"]);
+        let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (watcher, subject) = if by.is_some() {
+            (
+                ogre,
+                TriggerSubject::another_you_control(CardPredicate::subtype("Bird")),
+            )
+        } else {
+            (hawk, TriggerSubject::This)
+        };
+        let watcher = card_of(&s, watcher);
+        s.game_mut().state[watcher]
+            .abilities
+            .push(Ability::Triggered {
+                condition: TriggerCondition::dies(subject),
+                intervening_if: None,
+                program: vec![Effect::DealDamage {
+                    amount: 2.into(),
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    by,
+                }]
+                .into(),
+            });
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        cast_card(&mut s, spell);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[hawk].is_none());
+        assert_eq!((s.life(0), s.life(1)), (22, 18));
+    }
+}
+
+#[test]
 fn players_selector_union_damages_each_permanent_and_player_once() {
     let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");

@@ -1914,11 +1914,7 @@ fn way_of_the_warlord() -> CardDefinition {
                     },
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::player()),
-                        effects: vec![Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::Target(Box::new(TargetSpec::player())),
-                            amount: 2.into(),
-                        }],
+                        effects: vec![Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::player()))],
                     },
                 ],
             ),
@@ -2098,11 +2094,10 @@ fn sanctum_lurker() -> CardDefinition {
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
                     vec![
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::EachOpponent,
-                            amount: 1.into(),
-                        },
+                        Effect::deal_damage(
+                            1,
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ),
                         Effect::gain_life(1),
                     ],
                 )),
@@ -2115,11 +2110,8 @@ fn sanctum_lurker() -> CardDefinition {
 
 fn gideon_the_oathless() -> CardDefinition {
     let text_box = "Ward—Discard a card.\nWhenever a creature an opponent controls enters, Gideon deals 1 damage to that player.\nWhenever an opponent activates a loyalty ability, Gideon deals 1 damage to that player.";
-    let damage_that_player = || Effect::DealDamageToPlayer {
-        by: None,
-        player: PlayerSelector::TriggeringPlayer,
-        amount: 1.into(),
-    };
+    let damage_that_player =
+        || Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::TriggeringPlayer));
     CardDefinition {
         key: "fra.gideon_the_oathless",
         scryfall_id: "c985b0d1-25bd-4069-aab7-a566ff27a8f6",
@@ -2630,11 +2622,7 @@ fn extended_absence() -> CardDefinition {
                 Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
                     CardPredicate::creature_or_planeswalker(),
                 ))),
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                },
+                Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 Effect::gain_life(1),
             ],
             text_box: text_box.into(),
@@ -3079,11 +3067,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                     )),
                     intervening_if: None,
                     program: vec![
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                            amount: 1.into(),
-                        },
+                        Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::opponent())),
                         Effect::gain_life(1),
                     ]
                     .into(),
@@ -4421,7 +4405,7 @@ fn clash_of_elements() -> CardDefinition {
             spell_effects: vec![Effect::OwnerPutsIntoLibrary {
                 target: TargetSpec::permanent(CardPredicate::nonland()),
                 top: true,
-                if_top: vec![Effect::DealDamageToPlayer { by: None, player: PlayerSelector::TargetOwner, amount: 2.into() }],
+                if_top: vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::TargetOwner))],
             }],
             ..Default::default()
         },
@@ -5518,11 +5502,10 @@ fn eye_of_jace() -> CardDefinition {
                         condition: threshold(),
                         then: vec![
                             Effect::sacrifice_this(),
-                            Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::EachOpponent,
-                                amount: 2.into(),
-                            },
+                            Effect::deal_damage(
+                                2,
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            ),
                             Effect::gain_life(2),
                         ],
                         otherwise: vec![],
@@ -5931,11 +5914,7 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
                         card: TriggerSubject::any(CardPredicate::default()),
                     },
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                    }].into(),
+                    program: vec![Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent))].into(),
                 },
             ],
             ..Default::default()
@@ -6414,11 +6393,10 @@ fn tetsuko_umezawa_pursuer() -> CardDefinition {
                         attacker: None,
                     },
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TriggeringPlayer,
-                        amount: 1.into(),
-                        by: None,
-                    }]
+                    program: vec![Effect::deal_damage(
+                        1,
+                        ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    )]
                     .into(),
                 },
             ],
@@ -6488,9 +6466,9 @@ fn ingris_stingerquill() -> CardDefinition {
                     Per::Object,
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
+                program: vec![Effect::DealDamage {
                     amount: 1.into(),
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by: Some(ObjectSelector::Triggering),
                 }]
                 .into(),
@@ -7125,11 +7103,7 @@ fn koth_the_geomancer() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
                 vec![
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                        by: None,
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                     Effect::If {
                         condition: Condition::TriggeringMatches(CardPredicate::subtype("Mountain")),
                         then: vec![Effect::add_mana(Mana::parse("R"))],
@@ -7680,11 +7654,7 @@ fn cast_away_doubt() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::draw_cards(2.into()),
-                Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachPlayer,
-                    amount: 2.into(),
-                    by: None,
-                },
+                Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachPlayer)),
             ],
             text_box: "Draw two cards. Cast Away Doubt deals 2 damage to each player.".into(),
             ..Default::default()
@@ -7777,11 +7747,7 @@ fn screeching_soulbreaker() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
                 program: vec![
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                        by: None,
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                     Effect::gain_life(1),
                 ]
                 .into(),

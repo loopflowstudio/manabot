@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "contract_id": "manabot.semantic-kernel-conformance.v1",
-  "content_digest": "2424957755682d7d1b3ad0a5d7e925215b7ba013e4287f411534a38ec058eebf",
+  "content_digest": "7eb2fd291d22736473e47230db0b3f2a47e60ebee858c087ed659bd1b1365aa8",
   "reference": "reference/explicit-step-v1",
   "optimized": "optimized/skip-trivial-v1",
   "limitation": "Both executors share low-level rules/card primitives; this is not a second Comprehensive Rules engine.",
@@ -75,16 +75,16 @@
       "orientation": "sacrifice_left_vs_right",
       "commands": 153,
       "outcome": "terminal",
-      "final_state_hash": "v54:4e7150d221a2098cf4472d5a6d4ab420b898bd2dea3539fc24f65bceb87acdc0",
-      "trace_sha256": "24104b4f1f02145ecdf644f5d46e3f810e52d17af93ec89584f1f9706784d64e"
+      "final_state_hash": "v54:2d52588bb0ebfe69847f3647e1ec776953ed875f43cc3ecb93055afa61c1ac07",
+      "trace_sha256": "675de9fa9c8fe64d50edfe24af9af08ef46d9e32cbe1a43a7a9e42d1ef8c3081"
     },
     {
       "case_id": "sacrifice-163",
       "orientation": "sacrifice_right_vs_left",
       "commands": 327,
       "outcome": "terminal",
-      "final_state_hash": "v54:4d2b0d1d46223782272bb9165fec1423d632f26c72bf639465d03ae81a37e9a6",
-      "trace_sha256": "7ef6ad22476804c04878d5ec9a753a1cb9439eb2c664ae446f7259b08f20fa4a"
+      "final_state_hash": "v54:7b71ce2e46511dad1b19b655d3e53cebd08a68ab81a3c1e4889eac6a1bc0eba5",
+      "trace_sha256": "d040b2870c2f990685a701dd1bed91e61e1241c40aa3e6fd1160776ac3faf32d"
     },
     {
       "case_id": "temur-163",

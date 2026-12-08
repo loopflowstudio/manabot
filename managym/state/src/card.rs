@@ -5,7 +5,7 @@ use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use super::{
     ability::{
         effect_target_requirements, Ability, Actor, Condition, Effect, EffectValue, ObjectSelector,
-        PaymentCost, TargetRequirement, TargetSpec, Whose,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, Whose,
     },
     game_object::ObjectId,
     mana::{Color, Colors, Mana, ManaCost},
@@ -1260,18 +1260,50 @@ pub enum ReplacementEffect {
 /// card to or from a library, so an activation that would (draw, mill,
 /// search, put into a library) uses the stack (CR 605.1a).
 fn is_mana_suffix_effect(effect: &Effect) -> bool {
-    matches!(
-        effect,
+    let allowed_suffix = match effect {
+        Effect::DealDamage {
+            what: ObjectSelector::Players(who),
+            ..
+        } => !matches!(
+            who,
+            PlayerSelector::Target(_) | PlayerSelector::TargetClause(_)
+        ),
         Effect::GainLife { .. }
-            | Effect::DrainLife { .. }
-            | Effect::LoseLife { .. }
-            | Effect::DealDamageToPlayer { .. }
-            | Effect::CreateDelayedTrigger { .. }
-            | Effect::PutCounters {
-                on: ObjectSelector::This,
-                ..
-            }
-    ) && effect.target_spec().is_none()
+        | Effect::DrainLife { .. }
+        | Effect::LoseLife { .. }
+        | Effect::CreateDelayedTrigger { .. }
+        | Effect::PutCounters {
+            on: ObjectSelector::This,
+            ..
+        } => true,
+        _ => false,
+    };
+    allowed_suffix && effect.target_spec().is_none()
+}
+
+#[test]
+fn only_untargeted_player_damage_can_follow_mana_output() {
+    let mana = Effect::add_mana(Mana::parse("R"));
+    for (recipient, expected) in [
+        (ObjectSelector::you(), true),
+        (ObjectSelector::Target(TargetSpec::player()), false),
+        (
+            ObjectSelector::Players(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+            false,
+        ),
+        (
+            ObjectSelector::Players(PlayerSelector::TargetClause(0)),
+            false,
+        ),
+        (ObjectSelector::each(ObjectClause::creature()), false),
+    ] {
+        let ability = ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::source(How::Tapped)],
+            effects: vec![mana.clone(), Effect::deal_damage(1, recipient)],
+            ..Default::default()
+        };
+        assert_eq!(ability.is_mana_ability(), expected);
+    }
 }
 
 /// Materialize `Effect::AddOneColorManaValue` once its count is known. Shared

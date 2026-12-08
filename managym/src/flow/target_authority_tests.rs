@@ -752,15 +752,7 @@ fn audit_same_controller_triggers_require_an_order_choice() {
     let (mut game, bolt, _, _, _) = fixture();
     game.state.pending_triggers = vec![
         trigger(bolt, vec![Effect::gain_life(2)], 0),
-        trigger(
-            bolt,
-            vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(2),
-            }],
-            1,
-        ),
+        trigger(bolt, vec![Effect::deal_damage(2, ObjectSelector::you())], 1),
     ];
     // At 2 life, the controller may stack damage below gain (survive at 2),
     // or gain below damage (lose at 0 before gain resolves): CR 603.3b,
@@ -782,11 +774,7 @@ fn simultaneous_trigger_orders_have_distinct_rules_outcomes() {
         let (mut game, source, _, _, _) = fixture();
         game.state.players[0].life = 2;
         let gain = vec![Effect::gain_life(2)];
-        let damage = vec![Effect::DealDamageToPlayer {
-            by: None,
-            player: PlayerSelector::You,
-            amount: EffectValue::Fixed(2),
-        }];
+        let damage = vec![Effect::deal_damage(2, ObjectSelector::you())];
         game.state.pending_triggers = vec![trigger(source, gain, 0), trigger(source, damage, 1)];
         let choice = game.flush_triggers().unwrap();
         assert_eq!(choice.actions.len(), 2);

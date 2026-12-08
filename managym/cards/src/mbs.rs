@@ -30,11 +30,10 @@ fn slagstorm() -> CardDefinition {
                     3,
                     ObjectSelector::each(ObjectClause::creature()),
                 )],
-                vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachPlayer,
-                    amount: 3.into(),
-                }],
+                vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Players(PlayerSelector::EachPlayer),
+                )],
             ])],
             text_box: text_box.into(),
             ..Default::default()
