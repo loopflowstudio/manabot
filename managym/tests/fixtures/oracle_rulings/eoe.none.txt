@@ -24,3 +24,8 @@ eoe.voidforged_titan
 eoe.warmaker_gunship
 eoe.wedgelight_rammer
 eoe.weftblade_enhancer
+eoe.beyond_the_quiet
+eoe.dual_sun_adepts
+eoe.exosuit_savior
+eoe.reroute_systems
+eoe.starfighter_pilot

@@ -28,6 +28,13 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        beyond_the_quiet(),
+        dual_sun_adepts(),
+        exosuit_savior(),
+        honor(),
+        radiant_strike(),
+        reroute_systems(),
+        starfighter_pilot(),
         plasma_bolt(),
         fungal_colossus(),
         all_fates_scroll(),
@@ -1314,6 +1321,184 @@ fn all_fates_scroll() -> CardDefinition {
                 },
             ],
             text_box: "{T}: Add one mana of any color.\n{7}, {T}, Sacrifice this artifact: Draw X cards, where X is the number of differently named lands you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn beyond_the_quiet() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.beyond_the_quiet",
+        scryfall_id: "ce503869-8130-4afe-9691-4e90376b4bc4",
+        printed: PrintedCharacteristics {
+            name: "Beyond the Quiet".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::exile(ObjectSelector::each(
+                ObjectClause::permanent(CardPredicate {
+                    any_of: vec![
+                        CardPredicate::creature(),
+                        CardPredicate::subtype("Spacecraft"),
+                    ],
+                    ..Default::default()
+                }),
+            ))],
+            text_box: "Exile all creatures and Spacecraft.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dual_sun_adepts() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.dual_sun_adepts",
+        scryfall_id: "c7e8c830-77ae-437f-8e28-ce61c5fde6b6",
+        printed: PrintedCharacteristics {
+            name: "Dual-Sun Adepts".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::Mana(ManaCost::parse("{5}"))],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(ObjectClause::creature_you_control()),
+                    Modification::pump(1, 1),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Double strike\n{5}: Creatures you control get +1/+1 until end of turn."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn exosuit_savior() -> CardDefinition {
+    let target = TargetSpec::permanent_you_control(CardPredicate::permanent());
+    CardDefinition {
+        key: "eoe.exosuit_savior",
+        scryfall_id: "826c0455-a6ce-43ad-bd5c-0a5df169da90",
+        printed: PrintedCharacteristics {
+            name: "Exosuit Savior".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+power: Some(2), toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+abilities: vec![Ability::enters(vec![Effect::TargetClause {
+    requirement: TargetRequirement { another: true, ..TargetRequirement::up_to(1, target.clone()) },
+    effects: vec![Effect::return_to_hand(ObjectSelector::Target(target))],
+}])],
+            text_box: "Flying\nWhen this creature enters, return up to one other target permanent you control to its owner's hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn honor() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.honor",
+        scryfall_id: "d0b4e925-1d59-41a1-bc06-9982695d778f",
+        printed: PrintedCharacteristics {
+            name: "Honor".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                plus_one(ObjectSelector::Target(TargetSpec::creature())),
+                Effect::draw_cards(1.into()),
+            ],
+            text_box: "Put a +1/+1 counter on target creature.\nDraw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn radiant_strike() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.radiant_strike",
+        scryfall_id: "8c38e4cb-918b-4493-872b-66c90dcfd339",
+        printed: PrintedCharacteristics {
+            name: "Radiant Strike".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate {
+                        any_of: vec![
+                            CardPredicate::card_type(CardType::Artifact),
+                            CardPredicate {
+                                tapped: true,
+                                ..CardPredicate::creature()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                ))),
+                Effect::gain_life(3),
+            ],
+            text_box: "Destroy target artifact or tapped creature. You gain 3 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn reroute_systems() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.reroute_systems",
+        scryfall_id: "3bbdba38-2b99-4226-98e3-6d2580345d6d",
+        printed: PrintedCharacteristics {
+            name: "Reroute Systems".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal(Modes {
+    modes: vec![
+        vec![Effect::until_end_of_turn(
+            ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Creature],
+                ..Default::default()
+            })),
+            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+        )],
+        vec![Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+            tapped: true, ..CardPredicate::creature()
+        })))],
+    ],
+    ..Default::default()
+})],
+            text_box: "Choose one —\n• Target artifact or creature gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)\n• Reroute Systems deals 2 damage to target tapped creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn starfighter_pilot() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.starfighter_pilot",
+        scryfall_id: "1e571246-aadc-4d1f-a284-9a529e150fe0",
+        printed: PrintedCharacteristics {
+            name: "Starfighter Pilot".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Pilot".into()],
+power: Some(2), toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+    condition: TriggerCondition::BecomesTapped {
+        subject: TriggerSubject::This, toward: None, per: Per::Object, first_this_turn: false,
+    },
+    intervening_if: None,
+    program: vec![Effect::Surveil { count: 1.into() }].into(),
+}],
+            text_box: "Whenever this creature becomes tapped, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)".into(),
             ..Default::default()
         },
         ..Default::default()
