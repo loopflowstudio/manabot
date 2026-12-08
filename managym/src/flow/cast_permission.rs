@@ -145,7 +145,7 @@ impl PlayGrant {
 pub(super) enum PlayPermission<'a> {
     Grant(&'a PlayGrant),
     Printed(&'a StaticPlay),
-    Battlefield(Arc<StaticPlay>),
+    Static(StaticPlaySource),
 }
 
 impl PlayPermission<'_> {
@@ -153,7 +153,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(_) => None,
             Self::Printed(play) => Some(play),
-            Self::Battlefield(play) => Some(play),
+            Self::Static(entry) => Some(&entry.ability),
         }
     }
 
@@ -161,7 +161,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(grant) => &grant.terms,
             Self::Printed(play) => &play.terms,
-            Self::Battlefield(play) => &play.terms,
+            Self::Static(entry) => &entry.ability.terms,
         }
     }
 
@@ -169,7 +169,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(grant) => grant.keyword,
             Self::Printed(play) => play.keyword,
-            Self::Battlefield(play) => play.keyword,
+            Self::Static(entry) => entry.ability.keyword,
         }
     }
 
@@ -727,7 +727,8 @@ impl Game {
                     .iter()
                     .flat_map(|rules| &rules.play_permissions)
                     .find(|entry| entry.source == source && entry.slot == slot)
-                    .map(|entry| PlayPermission::Battlefield(Arc::clone(&entry.ability)))
+                    .cloned()
+                    .map(PlayPermission::Static)
             }),
         }
     }

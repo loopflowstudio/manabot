@@ -963,8 +963,11 @@ impl Game {
                 }
             };
             for (ability, player, source) in &granted_play_statics {
-                // Slot 255 never names a printed static, so the route resolves to this grant.
-                apply_play_static(ability, *player, *source, self.state[*source].id, 255);
+                // Keep the granting appearance's public ID across departure (CR 611.2a).
+                if let Some(reference) = self.object_event_ref(*source) {
+                    // Slot 255 never names a printed static.
+                    apply_play_static(ability, *player, *source, reference.entity, 255);
+                }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();

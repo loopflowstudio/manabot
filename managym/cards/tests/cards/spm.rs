@@ -1266,38 +1266,54 @@ fn carnage_crimson_chaos_sacrifices_the_creature_when_it_connects() {
     assert!(permanent_of(&s, now(&s, ogre)).is_none());
 }
 
-/// Gwenom's attack trigger lets its controller play the top card of their
-/// library this turn, paying life equal to a spell's mana value (CR 118.9).
+/// The attack trigger lets its controller look and play until cleanup, even
+/// when the first top-card spell returns Gwenom to hand.
 #[test]
 fn gwenom_remorseless_plays_the_top_card_paying_life_until_end_of_turn() {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, pin_library_top},
-        inspect::now,
-        play::{attack_with_group, settle},
+        game::{clear_summoning_sickness, pin_library_top},
+        inspect::{can_cast, library_top},
+        play::{attack_with_group, cast_card, settle},
     };
-    use managym::{agent::action::Action, flow::turn::StepKind};
-    // An instant is castable during combat; normal timing still applies (CR 601.3).
-    let mut s = five_color_setup(&["Gwenom, Remorseless", "Shock", "Forest"]);
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s =
+        five_color_unfunded_setup(&["Gwenom, Remorseless", "Unsummon", "Shock", "Lightning Bolt"]);
     let gwenom = s.force_permanent_on_battlefield(0, "Gwenom, Remorseless");
-    let cards = pin_library_top(&mut s, 0, &["Shock", "Forest"]);
+    let source = s.game().state.permanents[gwenom].as_ref().unwrap().object;
+    let [unsummon, shock, bolt] =
+        pin_library_top(&mut s, 0, &["Unsummon", "Shock", "Lightning Bolt"])
+            .try_into()
+            .unwrap();
     clear_summoning_sickness(&mut s, gwenom);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    let can_cast = |s: &mut crate::support::game::Scenario, card| {
-        let object = now(s, card);
-        s.action_space()
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::CastSpell { object: o, .. } if *o == object))
-    };
     attack_with_group(&mut s, &[gwenom]);
     settle(&mut s);
-    assert!(
-        can_cast(&mut s, cards[0]),
-        "top card castable after the trigger"
-    );
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    cast_card(&mut s, unsummon);
+    assert!(s.choose_target(Target::Permanent(gwenom)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, source), Some(ZoneType::Hand));
+
+    let sees_top = |s: &Scenario| {
+        let id = s.game().state[library_top(s, 0)].id;
+        Observation::for_player(s.game(), PlayerId(0))
+            .agent_cards
+            .iter()
+            .any(|card| card.zone == ZoneType::Library && card.id == id.0 as i32)
+    };
+    assert!(sees_top(&s));
+    let life = s.life(0);
+    cast_card(&mut s, shock);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert!(can_cast(&s, bolt));
+
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!can_cast(&mut s, cards[0]), "permission ends at cleanup");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(library_top(&s, 0), bolt);
+    assert!(!can_cast(&s, bolt));
+    assert!(!sees_top(&s));
 }
 
 /// Gwenom's permission to play the top card obeys the land-play limit

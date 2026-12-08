@@ -626,18 +626,13 @@ impl Game {
         route: PlayRoute,
         permission: &PlayPermission<'_>,
     ) -> bool {
-        let (asker, controller) = if let PlayRoute::Static { source, .. } = route {
-            let controller = self
-                .lookup_current_permanent(source)
-                .ok()
-                .map_or(self.state[source].owner, |id| {
-                    self.live_permanent(id).controller
-                });
-            (Asker::Linked(self.linked_to_printed(source)), controller)
-        } else if matches!(route, PlayRoute::SelfCard(_)) {
-            (Asker::Linked(self.linked_to_printed(object)), player)
-        } else {
-            (Asker::SourceNotKept, player)
+        let (asker, controller) = match permission {
+            PlayPermission::Static(entry) => (
+                Asker::Linked(self.linked_to_printed(entry.source)),
+                entry.controller,
+            ),
+            PlayPermission::Printed(_) => (Asker::Linked(self.linked_to_printed(object)), player),
+            PlayPermission::Grant(_) => (Asker::SourceNotKept, player),
         };
         let terms = permission.terms();
         (!terms.own_turn_only || self.active_player() == player)
