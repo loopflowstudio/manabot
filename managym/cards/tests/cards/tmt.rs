@@ -5368,3 +5368,124 @@ fn the_cloning_of_shredder_copies_the_exiled_card_each_chapter() {
         2
     );
 }
+
+/// Featherbrained Filcher leaves a Food behind whatever the destination.
+#[test]
+fn featherbrained_filcher_leaves_a_food_when_it_dies() {
+    let mut s = five_color_setup(&["Featherbrained Filcher"]);
+    let filcher = s.force_permanent_on_battlefield(0, "Featherbrained Filcher");
+    let card = card_of(&s, filcher);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Tunnel Rats returns from the graveyard tapped, only for its {4}{B}.
+#[test]
+fn tunnel_rats_return_from_the_graveyard_tapped() {
+    let mut s = five_color_setup(&["Tunnel Rats"]);
+    let rats = force_new_card_in_hand(&mut s, 0, "Tunnel Rats");
+    let rats = move_card(&mut s, rats, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "4B");
+    crate::support::play::activate_card(&mut s, rats, 0);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Tunnel Rats");
+    assert_eq!(back.len(), 1);
+    assert!(tapped(&s, back[0]));
+}
+
+/// Chrome Dome pumps each other artifact creature, never itself.
+#[test]
+fn chrome_dome_pumps_only_other_artifact_creatures() {
+    let mut s = five_color_setup(&["Chrome Dome", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Chrome Dome");
+    assert_eq!(s.game().characteristics(first).power, 1);
+    let second = s.force_permanent_on_battlefield(0, "Chrome Dome");
+    assert_eq!(s.game().characteristics(first).power, 2);
+    assert_eq!(s.game().characteristics(second).power, 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(ogre).power, 2, "not an artifact");
+}
+
+/// Savanti Romero grows at each of your combats, then draws and loses life
+/// equal to its counters.
+#[test]
+fn savanti_romero_draws_and_loses_life_for_its_counters() {
+    let mut s = five_color_setup(&["Savanti Romero, Time's Exile"]);
+    let savanti = s.force_permanent_on_battlefield(0, "Savanti Romero, Time's Exile");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.life(0);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(counters(&s, savanti), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.life(0), life - 1);
+}
+
+/// Shredder's Revenge: either mode targets any player.
+#[test]
+fn shredders_revenge_discards_or_draws_for_the_target_player() {
+    for (mode, hand_change, life_change) in [(0, -2, 0), (1, 2, -2)] {
+        let mut s = five_color_setup(&["Shredder's Revenge", "Gray Ogre"]);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let hand = s.zone_size(1, ZoneType::Hand) as i32;
+        let life = s.life(1);
+        s.set_player_mana_pool(0, "2B");
+        let spell = force_new_card_in_hand(&mut s, 0, "Shredder's Revenge");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode));
+        target_opponent(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand) as i32, hand + hand_change);
+        assert_eq!(s.life(1), life + life_change);
+    }
+}
+
+/// Manhole Missile deals 3 to its target creature.
+#[test]
+fn manhole_missile_deals_three_damage() {
+    let mut s = five_color_setup(&["Manhole Missile", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    let spell = force_new_card_in_hand(&mut s, 0, "Manhole Missile");
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Mouser Attack! makes a Robot or pumps a creature.
+#[test]
+fn mouser_attack_makes_a_robot_or_pumps_a_creature() {
+    let mut s = five_color_setup(&["Mouser Attack!"]);
+    s.set_player_mana_pool(0, "1R");
+    let spell = force_new_card_in_hand(&mut s, 0, "Mouser Attack!");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 1);
+
+    let mut s = five_color_setup(&["Mouser Attack!", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    let spell = force_new_card_in_hand(&mut s, 0, "Mouser Attack!");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 5);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::FirstStrike));
+}
+
+/// Mouser Foundry makes a Robot as it enters and another as it leaves.
+#[test]
+fn mouser_foundry_makes_a_robot_entering_and_leaving() {
+    let mut s = five_color_setup(&["Mouser Foundry"]);
+    let foundry = enter_and_settle(&mut s, "Mouser Foundry");
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 1);
+    move_and_settle(&mut s, foundry, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 2);
+}
