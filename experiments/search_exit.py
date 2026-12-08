@@ -404,7 +404,7 @@ def measure_probe_teacher(
                 fit,
                 judge.values[fit_worlds:],
                 alpha=teacher.alpha,
-                beta=teacher.beta,
+                beta=target_beta,
             )
     metrics = {
         "roots": len(roots),
@@ -417,7 +417,6 @@ def measure_probe_teacher(
         quality = search_target_quality(
             targets,
             alpha=teacher.alpha,
-            beta=teacher.beta,
             target_beta=target_beta,
             entropy_betas=PROBE_ENTROPY_BETAS,
         )
@@ -469,19 +468,35 @@ def held_probe_quality(path: Path) -> ProbeQuality:
 def timing_finalists(
     quality: ProbeQuality, incumbent: SearchTeacher
 ) -> list[SearchTeacher]:
-    # Keep the best qualifying teacher for each gate. This compares the cost of
-    # skipping mana-payment roots without turning the repeat into another grid.
-    by_gate: dict[str, SearchTeacher] = {}
-    for teacher, row in sorted(
-        quality.items(),
-        key=lambda item: item[1].get("end_of_turn_paired_q_gain", 0.0),
-        reverse=True,
-    ):
+    # The held table uses acting temperature for scoring. Use its matched
+    # temperature slice to shortlist configurations for timing.
+    by_gate: dict[str, list[tuple[SearchTeacher, float, float]]] = defaultdict(list)
+    for teacher, row in quality.items():
         gain = row.get("end_of_turn_paired_q_gain", 0.0)
         se = row.get("end_of_turn_paired_q_gain_se")
-        if teacher != incumbent and se is not None and gain > 2 * se:
-            by_gate.setdefault(teacher.gate, teacher)
-    return list(by_gate.values())
+        if (
+            teacher != incumbent
+            and teacher.beta == incumbent.beta
+            and se is not None
+            and gain > 2 * se
+        ):
+            by_gate[teacher.gate].append((teacher, gain, se))
+
+    finalists = []
+    for qualifiers in by_gate.values():
+        _, best_gain, best_se = max(qualifiers, key=lambda entry: entry[1])
+        # The held table lacks offer counts. Prefer a total budget for its
+        # predictable cost across roots, then minimize the budget in its unit.
+        teacher, _, _ = min(
+            (entry for entry in qualifiers if best_gain - entry[1] <= 2 * best_se),
+            key=lambda entry: (
+                entry[0].rollouts is None,
+                entry[0].world_count(1),
+                -entry[1],
+            ),
+        )
+        finalists.append(teacher)
+    return finalists
 
 
 def phase_metrics(metrics: dict[str, float | int]) -> dict[str, float]:
@@ -527,6 +542,7 @@ def time_probe_cell(
         | {
             **{f"probe/{key}": value for key, value in resources.items()},
             "probe/cell_wall_seconds": wall,
+            "probe/retained_labels_per_wall_second": metrics["exit/roots"] / wall,
             "probe/reproducible_overrides_per_wall_second": (
                 metrics.get("labels/reproducible_overrides", 0) / wall
             ),
@@ -543,7 +559,7 @@ def fixture_probe_quality(
     """Score a small shared-root cohort for the offline timing fixture."""
     base, incumbent = fixed.self_play, fixed.teacher
     end_of_turn = SearchTeacher(
-        worlds=2, depth=3, turn_horizon=1, gate="no_mana_payment"
+        worlds=2, depth=3, turn_horizon=1, gate="no_mana_payment", beta=incumbent.beta
     )
     fit_worlds, judge_worlds = 4, 2
     started = perf_counter()
@@ -588,6 +604,7 @@ def fixture_probe_quality(
             "probe/cell_wall_seconds": elapsed,
             "probe/fit_worlds": fit_worlds,
             "probe/judge_worlds": judge_worlds,
+            "probe/quality_fit_beta": fixed.target_learning.target_beta,
             "probe/roots": len(roots),
             "probe/games_with_roots": len({root.game_seed for root in roots}),
             "probe/depth_rollout_truncated_decisions": sum(
@@ -618,7 +635,7 @@ def fixture_probe_quality(
 
 
 def probe(config: Config) -> None:
-    """Time teachers that qualify on the held Stage A judge."""
+    """Time a shortlist from Stage A at a common acting temperature."""
     incumbent = config.teacher if config.fixture else PROBE_INCUMBENT
     probability = 1.0 if config.fixture else PROBE_INCUMBENT_PROBABILITY
 
@@ -707,6 +724,9 @@ def probe(config: Config) -> None:
                         "probe/games_started": streams,
                         "probe/warmup": int(update == 1),
                         "probe/saturation": int(is_saturation),
+                        "probe/quality_fit_beta": config.target_beta
+                        if config.fixture
+                        else incumbent.beta,
                         **{
                             f"probe/{key}": value
                             for key, value in judge.items()
@@ -1105,14 +1125,20 @@ def report() -> Report:
     return Report(
         title="Can search teach the warm policy faster than self-play?",
         summary=(
-            "End-of-turn teachers at beta 0.02 cleared the held-out quality screen. "
-            "The timed beta 0.05 finalists missed the gate, and a follow-up timing "
-            "rental did not fit the remaining probe budget."
+            "The 16-world end-of-turn cells kept 5.43 and 6.29 labels per wall "
+            "second versus 4.49 for the incumbent. The override gate compared "
+            "different acting temperatures (0.410 and 0.472 versus 0.558 "
+            "overrides per wall second). The verdict is deferred pending "
+            "matched timing at the label temperature and a choice of judge horizon."
         ),
         tier="experiment",
         verdict="deferred",
         tags=("search", "expert-iteration", "tla"),
-        revisit=("timed beta 0.02 quality leaders", "rollout forward profile"),
+        revisit=(
+            "matched-temperature timing",
+            "judge horizon",
+            "rollout forward profile",
+        ),
         body=markdown_file(
             "reports/search_exit.md",
             section="Can search teach the warm policy faster than self-play?",

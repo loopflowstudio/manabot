@@ -813,7 +813,6 @@ def search_exit_step(
         quality = search_target_quality(
             collection.targets,
             alpha=teacher.alpha,
-            beta=teacher.beta,
             target_beta=target_learning.target_beta,
             entropy_betas=label_entropy_betas,
         )

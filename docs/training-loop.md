@@ -656,10 +656,12 @@ and the terminal outcome, weighted by `outcome_blend`. The outcome reflects
 the search-mixed acting policy.
 
 Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
-world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). During training,
-`search_target_quality` reports symmetrized split-half `labels/held_out_q_gain`
-and `labels/held_out_top_q_gain`, paired top-two gap standard error (median and
-mean), reproducible overrides, and discarded prior mass
+world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies
+are conditioned on the retained offers, and the fitted policy uses
+`target_beta`. During training, `search_target_quality`
+reports symmetrized split-half `labels/held_out_q_gain` and
+`labels/held_out_top_q_gain`, paired top-two gap standard error (median and
+mean), split-half agreement, reproducible overrides, and discarded prior mass
 (`1 - prior[actions].sum()`). If a generation retains zero targets,
 `search_exit_step` skips learning, EMA, and label-quality computation and logs
 counts and timings only.
@@ -683,8 +685,11 @@ dispatch and the finite check (`model_and_check`), and result transfer
 itself. It overlaps `model_and_check`, whose wall time can also include
 waiting for queued input copies.
 The [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment)
-exercise all three training arms and rank teacher operating points before
-matched training.
+exercise all three training arms. The probe compares reproducible label
+overrides at `target_beta` and retained labels per wall second at a common
+acting temperature. The original GPU timing used different acting
+temperatures for its override counts, so the matched-training gate remains
+unresolved.
 
 ## Write your own loop
 

@@ -1,35 +1,42 @@
 # Can search teach the warm policy faster than self-play?
 
-The warm `u1600` GPU probe did not clear the gate for matched training. All 14
-teachers that cleared the held-out quality threshold used end-of-turn search at
-β = 0.02. The timing stage tested β = 0.05 finalists, and the fastest of them
-produced 0.472 reproducible overrides per second against the incumbent's 0.558.
-Keep the incumbent teacher and standing self-play recipe while the β = 0.02
-candidates await an affordable timing quote. The six matched runs are on hold.
+The warm `u1600` GPU probe left the gate for matched training unresolved. The
+16-world end-of-turn cells kept 5.43 and 6.29 labels per wall second at 25% and
+50% root sampling, compared with 4.49 for the incumbent. The original override
+gate compared the finalists at acting β = 0.05 (0.410 and 0.472 reproducible
+overrides per wall second) with the incumbent at acting β = 0.02 (0.558).
+The verdict stays deferred, and the six matched runs are on hold.
 
 ## What the GPU probe found
 
-Stage A scored 84 teachers on 372 common roots from 64 closed-deck games.
-The incumbent gained 0.00828 in expected signed Q over its raw prior on the
-end-of-turn judge. The highest-scoring teacher used 32 total rollouts, β = 0.02,
-and no mana-payment exclusion. It gained a further 0.00342 (game-clustered SE
-0.00086). All 14 teachers that cleared the two-SE threshold scored lower than
-the incumbent on the depth-12 judge, by 0.00641 to 0.00703. The measured label
-gain therefore depends on where the critic judges the continuation.
+Stage A scored 84 configurations on 372 common roots from 64 closed-deck games.
+On those same roots and rollout scores, the 16-world end-of-turn configuration
+that skipped mana payments counted 46 reproducible overrides at acting
+β = 0.02 and 23 at β = 0.05. The student learns from a separate policy at
+`target_beta` (0.10). The held artifact contains aggregate rows, so the label
+metrics and game-level uncertainty at `target_beta` cannot be recovered from it.
 
-| Stage B teacher | Root sampling | Streams | Seconds per cohort | Reproducible overrides/s | Stage A paired end-of-turn gain (SE) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Depth 12, 64 rollouts, β = 0.02 | 25% | 64 | 263.4 | 0.558 | 0 (control) |
-| End of turn, 16 worlds per offer, β = 0.05 | 25% | 64 | 178.1 | 0.410 | 0.00033 (0.00092) |
-| End of turn, 16 worlds per offer, β = 0.05 | 50% | 64 | 317.7 | 0.472 | 0.00033 (0.00092) |
-| End of turn, 32 worlds per offer, β = 0.05 | 25% | 64 | 347.0 | 0.251 | 0.00033 (0.00092) |
-| End of turn, 32 worlds per offer, β = 0.05 | 50% | 64 | 498.0 | 0.325 | 0.00033 (0.00092) |
-| End of turn, 64 rollouts, β = 0.05 | 50% | 64 | 433.0 | 0.312 | 0.00038 (0.00093) |
-| End of turn, 16 worlds per offer, β = 0.05 | 50% | 32 | 176.7 | 0.351 | 0.00033 (0.00092) |
+In the slice scored at the incumbent's acting β = 0.02, the end-of-turn
+horizon gained on its own judge and lost on the depth-12 judge.
+The incumbent gained 0.00828 in expected signed Q over its raw prior on the
+end-of-turn judge. The highest-scoring configuration used 32 total rollouts
+and searched all eligible roots, gaining a further 0.00342 (game-clustered SE
+0.00086). The qualifying end-of-turn configurations scored 0.00641 to 0.00703
+below the incumbent on the depth-12 judge.
+
+| Stage B teacher (acting β) | Root sampling | Streams | Seconds per cohort | Retained labels/wall s | Reproducible overrides/wall s (acting policy) | Stage A paired end-of-turn gain (SE) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Depth 12, 64 rollouts, β = 0.02 | 25% | 64 | 263.4 | 4.49 | 0.558 | 0 (control) |
+| End of turn, 16 worlds per offer, β = 0.05 | 25% | 64 | 178.1 | 5.43 | 0.410 | 0.00033 (0.00092) |
+| End of turn, 16 worlds per offer, β = 0.05 | 50% | 64 | 317.7 | 6.29 | 0.472 | 0.00033 (0.00092) |
+| End of turn, 32 worlds per offer, β = 0.05 | 25% | 64 | 347.0 | 2.92 | 0.251 | 0.00033 (0.00092) |
+| End of turn, 32 worlds per offer, β = 0.05 | 50% | 64 | 498.0 | 4.00 | 0.325 | 0.00033 (0.00092) |
+| End of turn, 64 rollouts, β = 0.05 | 50% | 64 | 433.0 | 4.42 | 0.312 | 0.00038 (0.00093) |
+| End of turn, 16 worlds per offer, β = 0.05 | 50% | 32 | 176.7 | 5.00 | 0.351 | 0.00033 (0.00092) |
 
 Every timed end-of-turn teacher skipped mana-payment decisions. For the
 16-world, 50% cell, the 64-stream cohort produced 150 reproducible overrides on
-1,999 labels. Halving the stream count lowered the override rate by 26%. The
+1,999 labels. Halving the stream count lowered overrides per second by 26%. The
 timed cells peaked at 6.46 GiB process-tree RAM and 7.79 GiB reserved CUDA
 memory, below the probe thresholds, and finished without a CUDA numerical
 error or action-prefix overflow.
@@ -39,10 +46,14 @@ GPU utilization averaged 11–14%. The forward timer includes observation
 preparation and result transfer. The follow-up records both phases separately,
 along with host model dispatch and validation and the CUDA model interval.
 
-`throughput-finalists` takes the best end-of-turn quality qualifier for each
-mana-payment gate from the held `probe/quality` table. Both use 32 total
-rollouts at β = 0.02 with a 48-ply cap. The follow-up would compare them with
-the incumbent at 64 streams and 25% root sampling.
+`throughput-finalists` shortlists the cheapest end-of-turn qualifier within
+two standard errors of the best score for each mana-payment gate in the held
+table's incumbent β slice. The table lacks offer counts, so the shortlist
+favors fixed total budgets when candidates are close. Both finalists use 32
+total rollouts with a 48-ply cap. The follow-up would compare them with the
+incumbent at acting β = 0.02, 64 streams, and 25% root sampling. It measures
+reproducible label overrides at `target_beta` and reports them alongside
+retained labels per wall second.
 
 | Finalist gate | Paired end-of-turn Q gain (SE) | Paired depth-12 Q gain (SE) |
 | --- | ---: | ---: |
@@ -70,18 +81,17 @@ the teacher online. We expect larger gains from either search-trained policy in
 the search screen than in raw play if the critic improves but the actor has not
 yet absorbed the same decisions.
 
-The two-stage GPU probe separates teacher quality from packed throughput in one
-rental before matched training runs. Stage A evaluates candidate `SearchTeacher`
-settings (`rollouts` vs `worlds`, `beta`, pre-determinization `gate`, and
-depth-only vs end-of-turn horizon) on shared closed-deck warm `u1600` roots and
-disjoint fit/judge world blocks, ranking by game-clustered paired
-`held_out_q_gain` against the incumbent (gated roots score `0` and stay in the
-denominator). Stage B times finalists through real `search_exit_step` at fixed
-64-stream packing alongside per-cell process-tree RAM, CUDA peak VRAM, GPU
-utilization, and phase timings. Matched training launches only if the winning
-teacher beats the incumbent on both Stage B reproducible overrides per wall
-second and Stage A paired `held_out_q_gain > 2 × SE`, within the packed resource
-envelope. The timing follow-up uses the original Stage A artifact.
+Stage A compares rollout budgets, mana-payment gates, and search horizons on
+shared closed-deck warm `u1600` roots with disjoint fit and judge worlds. The
+quality bar is a game-clustered paired `held_out_q_gain` greater than two
+standard errors at `target_beta`. Gated roots contribute zero. Stage B times
+finalists through `search_exit_step` at fixed 64-stream packing and a common
+acting temperature. The throughput bar is more reproducible label overrides
+per wall second than the incumbent within the packed resource limits.
+Both bars must clear before matched training. Each horizon led on its own
+judge in the held scores. The choice of judge remains open before any teacher
+promotion. Scoring both fits on terminal outcomes or at a later turn boundary
+requires another Stage A run.
 
 ## How to read the comparison
 

@@ -403,12 +403,32 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
         for gap in gaps
     ]
 
-    def measure(rows):
+    def measure(rows, teacher, *, target_beta=0.1):
         return search_target_quality(
-            rows, alpha=0.02, beta=0.02, target_beta=0.1, entropy_betas=(0.02, 0.3)
+            rows,
+            alpha=teacher.alpha,
+            target_beta=target_beta,
+            entropy_betas=(0.02, 0.3),
         )
 
-    summary = measure(targets)
+    teacher = exit_loop.SearchTeacher(beta=0.02)
+    softer_actor = teacher.model_copy(update={"beta": 0.3})
+    q = targets[0].values.mean(0)
+    assert (
+        search_policy(
+            prior, actions, q, alpha=teacher.alpha, beta=teacher.beta
+        ).argmax()
+        == 1
+    )
+    assert (
+        search_policy(
+            prior, actions, q, alpha=softer_actor.alpha, beta=softer_actor.beta
+        ).argmax()
+        == 0
+    )
+    summary = measure(targets, teacher)
+    assert measure(targets, softer_actor) == summary
+    assert measure(targets, teacher, target_beta=0.3)["reproducible_overrides"] == 0
     assert summary["split_half_agreement"] == pytest.approx(2 / 3)
     assert summary["override_roots"] == 2
     assert summary["override_split_half_agreement"] == 0.5
@@ -421,10 +441,10 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
     assert summary["held_out_top_q_gain"] > 0
     assert summary["mean_discarded_prior_mass"] == pytest.approx(0.25)
     assert summary["max_discarded_prior_mass"] == pytest.approx(0.25)
-    noisy = measure(targets[1:2])
+    noisy = measure(targets[1:2], teacher)
     assert noisy["median_top_two_gap_se"] == pytest.approx(np.std(gaps[1], ddof=1) / 2)
     assert noisy["entropy_beta_0.02"] < noisy["entropy_beta_0.3"]
-    assert "override_split_half_agreement" not in measure(targets[2:])
+    assert "override_split_half_agreement" not in measure(targets[2:], teacher)
 
 
 def test_q_gain_uses_the_judge_horizon_and_compares_to_the_restricted_prior() -> None:

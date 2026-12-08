@@ -353,28 +353,32 @@ The training fixtures publish policy checkpoints for `pure-rl`, `exit-pure`, and
   roots per completed game, and draws `64 + 32`
   worlds per kept root (`4 + 2` in fixtures: 64 fit worlds sliced by each
   candidate plus 32 disjoint judge worlds), and scores every prefix at both
-  `depth=12` and end-of-turn (`turn_horizon=1, depth=48`). Each `SearchTeacher`
-  candidate (`rollouts` vs `worlds`, `beta`, `gate`, horizon) is ranked by its
-  game-clustered paired `held_out_q_gain` difference against the incumbent
-  (roots skipped by `gate` score `0` and stay in the denominator), alongside
+  `depth=12` and end-of-turn (`turn_horizon=1, depth=48`). Compare budgets,
+  gates, and horizons by game-clustered paired `held_out_q_gain` against the
+  incumbent at the student's `target_beta`. Roots skipped by `gate` score `0`
+  and stay in the denominator. The probe also records split-half agreement,
   reproducible overrides, paired gap standard error, discarded prior mass, and
   prefix overflow. `throughput-finalists` reads the digest-pinned
-  `probe/quality` table from `search_exit/throughput-probe@79101`. The offline
-  fixture scores its own small cohort.
+  `probe/quality` table from `search_exit/throughput-probe@79101` and shortlists
+  candidates from the incumbent's acting-temperature slice of those historical
+  scores. The offline fixture scores its own small cohort at `target_beta`.
 - **Stage B (fixed-stream packed timing)** compares the incumbent with the
-  highest end-of-turn quality qualifier for each mana-payment gate. Each
-  measured cohort uses 64 streams and samples 25% of contested roots. The
-  probe restores warm weights, EMA, and Adam per cell and uses a 32-stream
+  cheapest qualifying budget within two standard errors of the best
+  end-of-turn score for each mana-payment gate. Each main cohort uses the
+  incumbent's acting `teacher.beta`, 64 streams, and 25% of contested roots.
+  The probe restores warm weights, EMA, and Adam per cell and uses a 32-stream
   cohort to check saturation for the fastest finalist. Exclude the warmup
-  when comparing `reproducible_overrides / cell_wall_seconds`. Check both
-  judge horizons, phase timings, per-cell peak process-tree RSS, CUDA peak
-  VRAM, and shared GPU utilization.
+  when comparing reproducible label overrides at `target_beta` and retained
+  labels per wall second. Check both judge horizons, phase timings, per-cell
+  peak process-tree RSS, CUDA peak VRAM, and shared GPU utilization.
 
-Matched training launches only after the probe gate passes (beating the
-incumbent on both Stage B reproducible overrides per wall second and Stage A
-game-clustered paired `held_out_q_gain > 2 × SE` on the end-of-turn judge,
-inside `< 8 GiB` process-tree RAM and `< 9 GiB` VRAM with zero CUDA numerical
-errors). Promote the winning `SearchTeacher`, `target_beta`, and
+Matched training requires more reproducible label overrides per wall second
+than the incumbent and game-clustered paired `held_out_q_gain > 2 × SE` on the
+chosen judge, both at `target_beta`. The packed cohorts must fit under 8 GiB
+process-tree RAM and 9 GiB VRAM with zero CUDA numerical errors. The original
+GPU timing compared overrides at different acting temperatures. The gate
+remains unresolved pending matched timing and the choice of judge horizon.
+Promote the winning `SearchTeacher`, `target_beta`, and
 `search_probability` into `experiments/search_exit.py` defaults before running
 the six matched runs (9,000 active seconds each,
 `tla_trophy.DEFAULT_TRAINING_RESOURCES`, warm `champion-u4000` u1600 weights).

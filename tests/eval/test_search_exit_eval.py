@@ -180,6 +180,11 @@ def test_probe_records_disjoint_quality_and_fixed_stream_timings(
     assert run.points("probe/warmup", "updates").y.tolist() == [1, 0, 0]
     assert all(run.points("probe/peak_process_tree_rss_bytes", "updates").y > 0)
     assert len(run.points("probe/reproducible_overrides_per_wall_second").y) == 3
+    np.testing.assert_allclose(
+        run.points("probe/retained_labels_per_wall_second", "updates").y,
+        run.points("exit/roots", "updates").y
+        / run.points("probe/cell_wall_seconds", "updates").y[1:],
+    )
     assert len(run.points("probe/phase_seconds/learning", "updates").y) == 4
     breakdown = [
         run.points(f"probe/phase_seconds/{phase}", "updates").y
@@ -191,7 +196,9 @@ def test_probe_records_disjoint_quality_and_fixed_stream_timings(
     )
 
 
-def test_probe_times_the_top_held_qualifier_per_gate(tmp_path: Path) -> None:
+def test_probe_times_the_cheapest_near_best_qualifier_at_the_incumbent_beta(
+    tmp_path: Path,
+) -> None:
     incumbent = search_exit.PROBE_INCUMBENT
     leader = search_exit.SearchTeacher(rollouts=32, depth=48, turn_horizon=1)
     gated = leader.model_copy(update={"gate": "no_mana_payment"})
@@ -218,15 +225,22 @@ def test_probe_times_the_top_held_qualifier_per_gate(tmp_path: Path) -> None:
                 (
                     gated.model_copy(update={"rollouts": 64}),
                     {
-                        "end_of_turn_paired_q_gain": 0.0025,
+                        "end_of_turn_paired_q_gain": 0.0045,
                         "end_of_turn_paired_q_gain_se": 0.001,
                     },
                 ),
                 (
-                    leader.model_copy(update={"beta": 0.05}),
+                    leader.model_copy(update={"rollouts": 16}),
                     {
-                        "end_of_turn_paired_q_gain": 0.010,
-                        "end_of_turn_paired_q_gain_se": 0.005,
+                        "end_of_turn_paired_q_gain": 0.0018,
+                        "end_of_turn_paired_q_gain_se": 0.0005,
+                    },
+                ),
+                (
+                    leader.model_copy(update={"rollouts": 16, "beta": 0.05}),
+                    {
+                        "end_of_turn_paired_q_gain": 0.012,
+                        "end_of_turn_paired_q_gain_se": 0.001,
                     },
                 ),
                 (
@@ -271,17 +285,24 @@ def test_probe_pairs_by_game_and_counts_gate_skips_as_zero_gain() -> None:
     gated = replace(
         eligible, game_seed=2, bucket=replace(bucket, decision_kind="mana_payment")
     )
+    target_beta = 0.1
+    alternate_actor = finalist.model_copy(update={"beta": 0.5})
     quality = search_exit.probe_quality(
-        (incumbent, finalist), incumbent, [eligible, eligible, gated], 4, 0.1
+        (incumbent, finalist, alternate_actor),
+        incumbent,
+        [eligible, eligible, gated],
+        4,
+        target_beta,
     )
     row = quality[finalist]
+    assert quality[alternate_actor] == row
     gain = held_out_q_gain(
         prior,
         depth.actions,
         turn.values[:2],
         turn.values[-2:],
         alpha=finalist.alpha,
-        beta=finalist.beta,
+        beta=target_beta,
     )
     assert row["searched_roots"] == 2
     assert row["gate_skipped"] == 1

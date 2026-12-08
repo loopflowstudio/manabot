@@ -121,11 +121,10 @@ def search_target_quality(
     targets: Sequence[SearchTarget],
     *,
     alpha: float,
-    beta: float,
     target_beta: float,
     entropy_betas: tuple[float, ...],
 ) -> dict[str, float | int]:
-    """Assess retained labels using independent world halves, not sampled moves."""
+    """Assess the student's targets across independent world halves."""
     agreements = overrides = override_agreements = reproducible_overrides = 0
     gap_se = []
     discarded_mass = []
@@ -135,20 +134,23 @@ def search_target_quality(
     for target in targets:
         prior, actions, values = target.prior, target.actions, target.values
         q = values.mean(axis=0)
-        policy = search_policy(prior, actions, q, alpha=alpha, beta=beta)
-        raw_top, search_top = int(prior.argmax()), actions[int(policy.argmax())]
+        policy = distillation_policy(prior, actions, q, alpha=alpha, beta=target_beta)
+        raw_top, label_top = int(prior.argmax()), int(policy.argmax())
         fit, judge = np.array_split(values, 2)
         q_fit, q_judge = fit.mean(0), judge.mean(0)
         fit_top, judge_top = (
-            int(search_policy(prior, actions, half, alpha=alpha, beta=beta).argmax())
+            int(
+                distillation_policy(
+                    prior, actions, half, alpha=alpha, beta=target_beta
+                ).argmax()
+            )
             for half in (q_fit, q_judge)
         )
-        a, b = actions[fit_top], actions[judge_top]
-        agreements += a == b
-        if search_top != raw_top:
+        agreements += fit_top == judge_top
+        if label_top != raw_top:
             overrides += 1
-            override_agreements += a == b
-            reproducible_overrides += a == b == search_top
+            override_agreements += fit_top == judge_top
+            reproducible_overrides += fit_top == judge_top == label_top
 
         # Both columns see the same worlds. Pair before estimating noise so
         # shared world difficulty cancels instead of inflating the gap SE.
@@ -157,16 +159,21 @@ def search_target_quality(
         gap_se.append(gap.std(ddof=1) / np.sqrt(len(gap)))
         discarded_mass.append(1 - prior[actions].sum())
         gain += (
-            held_out_q_gain(prior, actions, fit, judge, alpha=alpha, beta=beta)
-            + held_out_q_gain(prior, actions, judge, fit, alpha=alpha, beta=beta)
+            held_out_q_gain(prior, actions, fit, judge, alpha=alpha, beta=target_beta)
+            + held_out_q_gain(prior, actions, judge, fit, alpha=alpha, beta=target_beta)
         ) / 2
-        if raw_top in actions:
-            raw_col = actions.index(raw_top)
+        if all(action in actions for action in (raw_top, fit_top, judge_top)):
+            raw_col, fit_col, judge_col = map(
+                actions.index, (raw_top, fit_top, judge_top)
+            )
             top_gain += (
-                q_judge[fit_top] - q_judge[raw_col] + q_fit[judge_top] - q_fit[raw_col]
+                q_judge[fit_col] - q_judge[raw_col] + q_fit[judge_col] - q_fit[raw_col]
             ) / 2
             top_comparisons += 1
-        kl += float(policy @ (np.log(policy) - np.log(prior[actions])))
+        support = policy > 0
+        kl += float(
+            policy[support] @ (np.log(policy[support]) - np.log(prior[support]))
+        )
         value_delta += abs(
             cross_fitted_value(prior, actions, values, alpha=alpha, beta=target_beta)
             - target.raw_value
