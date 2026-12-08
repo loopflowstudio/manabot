@@ -132,7 +132,11 @@ mod tests {
         let red = ManaCost::parse("{R}");
         let hybrid = ManaCost::parse("{U/R}");
         let phyrexian = ManaCost::parse("{U/P}");
-        let prices = [red, hybrid, phyrexian].each_ref().map(Price::printed);
+        let prices = [
+            Price::printed(&red),
+            Price::printed(&hybrid),
+            Price::printed(&phyrexian),
+        ];
         let mut mana = Mana {
             total: 3,
             colors: [0; 6],
