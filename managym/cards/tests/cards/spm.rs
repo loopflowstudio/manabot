@@ -3004,3 +3004,29 @@ fn daily_bugle_reporters_investigative_journalism_returns_cheap_creature() {
     settle(&mut s);
     assert_eq!(zone_of(&s, bears), Some(ZoneType::Hand));
 }
+
+/// Flash Thompson's "choose one or both" taps one creature and untaps another in mode order.
+#[test]
+fn flash_thompson_both_modes_tap_and_untap() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, choose_mode, resolve_top, settle};
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Flash Thompson, Spider-Fan", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.game_mut().state.permanents[wurm].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Flash Thompson, Spider-Fan");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    assert!(!s.game().state.permanents[wurm].as_ref().unwrap().tapped);
+}
