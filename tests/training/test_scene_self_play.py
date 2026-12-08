@@ -283,6 +283,15 @@ def test_blackwell_scene_study_parity(
         pytest.param(SceneConfig(384, 6, 4, "gru"), id="w384l4-gru"),
         pytest.param(SceneConfig(384, 6, 8, "gru"), id="w384l8-gru"),
         pytest.param(SceneConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
+        pytest.param(
+            SceneConfig(256, 4, 8, "transformer", program_depth=4), id="w256l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=4), id="w384l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=6), id="w384l8-p6"
+        ),
     ],
 )
 @pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
@@ -455,6 +464,45 @@ def report_critic_roundoff[T](
 
 
 @torch.no_grad()
+def _assert_compiled_programs(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare eager and compiled program-token encoding on the same program table."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    if not inference.compiled:
+        return
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    table, model = obs.programs, inference.policy
+    schedule = table.schedule
+    if not isinstance(schedule, JaggedPrograms):
+        return
+    with forward_precision(collection.session.precision, collection.session.device):
+        with patch.object(
+            model,
+            "_run_compiled_program_tokens",
+            wraps=model._run_compiled_program_tokens,
+        ) as run:
+            compiled = model.encode_program_tokens(table, compiled=True)
+        assert run.called, f"{label}: program tokens did not take the compiled path"
+        eager = model._encode_jagged_program_tokens(
+            table.words,
+            table.numbers,
+            schedule.gather,
+            schedule.offsets,
+            schedule.positions,
+            max(schedule.lengths),
+        )
+    print(
+        f"{label} program tokens max error="
+        f"{(eager.float() - compiled.float()).abs().max().item():.8g}",
+        flush=True,
+    )
+    torch.testing.assert_close(compiled.float(), eager.float(), atol=atol, rtol=0)
+
+
+@torch.no_grad()
 def _assert_compiled_board(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
 ) -> None:
@@ -557,6 +605,9 @@ def _assert_collection_learner_parity(
                 )
                 _assert_compiled_board(
                     collection, subset, label=f"{label} regrouped", atol=atol
+                )
+                _assert_compiled_programs(
+                    collection, rows, label=f"{label} cold", atol=atol
                 )
         with (
             session.scope(model) as collection,
