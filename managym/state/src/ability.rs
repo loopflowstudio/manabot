@@ -3301,6 +3301,13 @@ pub enum Effect {
     ExchangeLifeTotals {
         with: PlayerSelector,
     },
+    /// Each named player reveals the top card of their library at once
+    /// (CR 701.20a), then loses life equal to the mana value of the card the
+    /// other revealed (CR 119.3; no card is mana value 0). The revealed cards
+    /// are `CardsThisWay`, left in place for a following instruction.
+    RevealTopCrossLoseLife {
+        players: PlayerSelector,
+    },
     /// Each opponent loses `amount` life and you gain that much.
     DrainLife {
         amount: EffectValue,
@@ -5499,6 +5506,7 @@ impl Effect {
             | Effect::Reveal { .. }
             | Effect::DrainLife { .. }
             | Effect::ExchangeLifeTotals { .. }
+            | Effect::RevealTopCrossLoseLife { .. }
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary

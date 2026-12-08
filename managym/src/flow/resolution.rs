@@ -2796,6 +2796,42 @@ impl Game {
                 ));
                 None
             }
+            Effect::RevealTopCrossLoseLife { players } => {
+                let players: Vec<PlayerId> = self.selected_players(players, frame).collect();
+                let tops: Vec<Option<ObjectId>> = players
+                    .iter()
+                    .map(|&player| self.library_top_objects(player, 1).into_iter().next())
+                    .collect();
+                let revealed: Vec<ObjectId> = tops.iter().flatten().copied().collect();
+                self.reveal_cards(&revealed);
+                for (&player, top) in players.iter().zip(&tops) {
+                    if let Some(top) = top {
+                        self.reveal_library_objects(player, &[*top]);
+                    }
+                }
+                let losses: Vec<ProposedEvent> = players
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, &player)| {
+                        let other = tops
+                            .iter()
+                            .enumerate()
+                            .filter(|&(j, _)| j != i)
+                            .find_map(|(_, top)| *top)?;
+                        let amount = i32::from(self.object_mana_value(other));
+                        (amount > 0).then_some(ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta: -amount,
+                        })
+                    })
+                    .collect();
+                frame.this_way = revealed;
+                if !losses.is_empty() {
+                    frame.batch = Some(self.event_batch(EventBinding::None, losses));
+                }
+                None
+            }
             Effect::DrainLife { amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
                 frame.batch = Some(self.event_batch(

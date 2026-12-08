@@ -18,7 +18,7 @@ use managym_state::{
         StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
-    effect::{CopyException, Modification},
+    effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Colors, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
@@ -110,6 +110,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         shadow_of_the_goblin(),
         interdimensional_web_watch(),
         gwen_stacy_ghost_spider(),
+        maximum_carnage(),
+        parker_luck(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4805,5 +4807,75 @@ fn gwen_stacy_ghost_spider() -> CardDefinition {
             text_box: "Flying, vigilance, haste\nWhenever you play a land from exile or cast a spell from exile, put a +1/+1 counter on Ghost-Spider.\nRemove two counters from Ghost-Spider: Exile the top card of your library. You may play that card this turn.".into(),
             ..Default::default()
         })),
+    }
+}
+
+fn maximum_carnage() -> CardDefinition {
+    let everyone = || ObjectSelector::Players(PlayerSelector::EachPlayer);
+    CardDefinition {
+        key: "spm.maximum_carnage",
+        scryfall_id: "7d72d867-6ed2-4900-a8ae-9d86f581ce32",
+        printed: PrintedCharacteristics {
+            name: "Maximum Carnage".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Saga".into()],
+            abilities: vec![
+                Ability::chapter(
+                    1,
+                    vec![Effect::ApplyContinuous {
+                        affected: everyone(),
+                        modification: Modification::EachCreatureAttacksAndAvoidsController,
+                        duration: EffectDuration::UntilYourNextTurn,
+                    }],
+                ),
+                Ability::chapter(2, vec![Effect::add_mana(Mana::parse("RRR"))]),
+                Ability::chapter(
+                    3,
+                    vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 5.into(),
+                        by: None,
+                    }],
+                ),
+            ],
+            text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Until your next turn, each creature attacks each combat if able and attacks a player other than you if able.\nII — Add {R}{R}{R}.\nIII — This Saga deals 5 damage to each opponent.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn parker_luck() -> CardDefinition {
+    let players = TargetSpec::player();
+    CardDefinition {
+        key: "spm.parker_luck",
+        scryfall_id: "e375bcf0-7fcb-4fe4-a7e8-a4cbf9b23e3c",
+        printed: PrintedCharacteristics {
+            name: "Parker Luck".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 2,
+                        max: 2,
+                        ..TargetRequirement::one(players)
+                    },
+                    effects: vec![
+                        Effect::RevealTopCrossLoseLife {
+                            players: PlayerSelector::TargetClause(0),
+                        },
+                        Effect::return_to_hand(ObjectSelector::CardsThisWay),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "At the beginning of your end step, two target players each reveal the top card of their library. They each lose life equal to the mana value of the card revealed by the other player. Then they each put the card they revealed into their hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

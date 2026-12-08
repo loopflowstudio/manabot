@@ -136,6 +136,11 @@ pub enum Modification<N = i32> {
     /// (CR 101.2, 701.6). They stay legal targets and the countering object's
     /// other effects still happen.
     NothingCanBeCountered,
+    /// Rules effect on the game (CR 508.1d, 611.2c): each creature attacks
+    /// each combat if able, and its controller's creatures attack a player
+    /// other than the effect's controller if able. Applied to both players, it
+    /// binds creatures that enter later; it does not goad.
+    EachCreatureAttacksAndAvoidsController,
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -322,6 +327,9 @@ impl<N> Modification<N> {
             Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::NothingCanBeCountered => Modification::NothingCanBeCountered,
+            Self::EachCreatureAttacksAndAvoidsController => {
+                Modification::EachCreatureAttacksAndAvoidsController
+            }
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),

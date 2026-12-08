@@ -3013,6 +3013,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("{subject} {} damage to {}", value_description(triggering, amount), player_description(triggering, player))
         }
         ExchangeLifeTotals { with } => format!("Exchange life totals with {}",player_description(triggering, with)),
+        RevealTopCrossLoseLife { players } => format!("{} each reveal the top card of their library, then each loses life equal to the mana value of the card the other revealed", player_description(triggering, players)),
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
         MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(triggering, player), describe_value(count)),
         MillCards { count, target: None, .. } => format!("Mill {} cards", describe_value(count)),
@@ -3797,6 +3798,10 @@ fn continuous_description_in(
             }
         }
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
+        Modification::EachCreatureAttacksAndAvoidsController => format!(
+            "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
+            if matches!(affected, ObjectSelector::You) { "you" } else { "the effect's controller" }
+        ),
         Modification::NothingCanBeCountered => {
             format!("Spells and abilities can't be countered{until}")
         }

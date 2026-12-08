@@ -219,6 +219,7 @@ impl BoardArithmeticProfile {
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | NothingCanBeCountered
+            | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash

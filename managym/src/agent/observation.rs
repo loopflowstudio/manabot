@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 79] = [
+pub const MODIFICATION_NAMES: [&str; 80] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -773,6 +773,7 @@ pub const MODIFICATION_NAMES: [&str; 79] = [
     "CantCastOrActivateNonmana",
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
+    "EachCreatureAttacksAndAvoidsController",
 ];
 
 impl ContinuousEffectData {
@@ -962,7 +963,8 @@ impl ContinuousEffectData {
             | Modification::Control
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented
-            | Modification::NothingCanBeCountered => {}
+            | Modification::NothingCanBeCountered
+            | Modification::EachCreatureAttacksAndAvoidsController => {}
         }
         data
     }

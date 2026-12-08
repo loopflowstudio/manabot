@@ -2441,6 +2441,22 @@ impl Game {
     /// no choice to stay home.
     pub(crate) fn must_attack(&self, attacker: PermanentId) -> bool {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.attack_requirement_sources(attacker).next().is_some()
+    }
+
+    /// The controllers whose "each creature attacks each combat if able and
+    /// attacks a player other than you if able" effect binds `attacker`
+    /// (CR 508.1d). The effect is on the game, so later arrivals are bound.
+    pub(crate) fn attack_requirement_sources(
+        &self,
+        attacker: PermanentId,
+    ) -> impl Iterator<Item = PlayerId> + '_ {
+        let owner = self.live_permanent(attacker).controller;
+        self.player_effects(owner)
+            .filter(|effect| {
+                effect.modification == Modification::EachCreatureAttacksAndAvoidsController
+            })
+            .map(|effect| effect.controller)
     }
 
     /// Instant timing for `player` playing `object`: printed instant or flash,

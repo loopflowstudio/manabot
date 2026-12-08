@@ -284,7 +284,13 @@ impl Game {
     /// player controls stays attackable (CR 506.3).
     fn attack_permitted(&self, attacker: PermanentId, target: AttackTarget) -> bool {
         let AttackTarget::Player(defender) = target else {
-            return true;
+            // "Attacks a player other than you if able": a planeswalker
+            // doesn't satisfy it while the player can be attacked.
+            let controller = self.live_permanent(attacker).controller;
+            return !self
+                .attack_requirement_sources(attacker)
+                .any(|source| source == controller)
+                || !self.attack_permitted(attacker, AttackTarget::Player(self.next_player(controller)));
         };
         let board = self.layer_board();
         let barred = self

@@ -740,7 +740,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, Suspected, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, AdditionalLandPlay,
+            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController, AdditionalLandPlay,
             NextCreatureCastFlash, SpellCost, NextSpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,

@@ -6161,3 +6161,116 @@ fn ghost_spider_counts_plays_from_exile() {
     settle(&mut s);
     assert_eq!(counters_of(&s, gwen, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Maximum Carnage chapter I binds every creature, including one that
+/// arrives later; the Saga controller's creatures must attack the player
+/// rather than a planeswalker; the effect ends on their next turn.
+#[test]
+fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        play::{resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::AttackTarget, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Maximum Carnage", "Gray Ogre", "Ajani Resolute"]);
+    let saga = s.force_permanent_on_battlefield(0, "Maximum Carnage");
+    set_counters(&mut s, saga, CounterKind::Lore, 0);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, mine);
+    s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // Mine must attack, and only the player is offered, not the planeswalker.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    let offers: Vec<_> = s.action_space().actions.clone();
+    assert!(!offers
+        .iter()
+        .any(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })));
+    assert!(offers.iter().all(|a| matches!(
+        a,
+        Action::DeclareAttacker {
+            attack: Some(AttackTarget::Player(_)),
+            ..
+        }
+    )));
+    s.step_action(0);
+    settle(&mut s);
+
+    // The opponent's turn: a creature that entered after chapter I must
+    // attack, and it may still choose the planeswalker's controller only.
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, theirs);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })));
+    s.step_action(0);
+    settle(&mut s);
+
+    // Until your next turn: on turn 0's next turn it has ended.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })));
+}
+
+#[test]
+fn maximum_carnage_chapters_two_and_three_add_mana_and_burn() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{resolve_top, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Maximum Carnage"]);
+    let saga = s.force_permanent_on_battlefield(0, "Maximum Carnage");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    let life = s.life(1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 5);
+    assert!(s.battlefield_permanents_named(0, "Maximum Carnage").is_empty());
+}
+
+/// Parker Luck reveals both top cards, each player loses the other's mana
+/// value, then each puts their own card into hand; an empty library reveals
+/// nothing (mana value 0).
+#[test]
+fn parker_luck_cross_loses_life_and_returns_each_revealed_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{hand, now, zone_of},
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::target::Target};
+    let mut s = five_color_setup(&["Parker Luck", "Gray Ogre", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Parker Luck");
+    let mine = pin_library_top(&mut s, 0, &["Llanowar Elves"])[0];
+    let theirs = pin_library_top(&mut s, 1, &["Gray Ogre"])[0];
+    let (life0, life1) = (s.life(0), s.life(1));
+    let (hand0, hand1) = (hand(&s, 0).len(), hand(&s, 1).len());
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    // Llanowar Elves is mana value 1, Gray Ogre 3.
+    assert_eq!(s.life(0), life0 - 3);
+    assert_eq!(s.life(1), life1 - 1);
+    assert_eq!(zone_of(&s, now(&s, mine)), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, now(&s, theirs)), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), hand0 + 1);
+    assert_eq!(hand(&s, 1).len(), hand1 + 1);
+}

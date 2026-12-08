@@ -418,6 +418,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         ),
         (true, Modification::DamageCantBePrevented),
         (true, Modification::NothingCanBeCountered),
+        (true, Modification::EachCreatureAttacksAndAvoidsController),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
@@ -911,6 +912,7 @@ effect_variants! {
     DealDamageToPlayer,
     DrainLife,
     ExchangeLifeTotals,
+    RevealTopCrossLoseLife,
     MillCards,
     MillUntil,
     SelectCards,
@@ -1136,6 +1138,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::DrainLife { amount: value() },
         Effect::ExchangeLifeTotals {
             with: PlayerSelector::EachOpponent,
+        },
+        Effect::RevealTopCrossLoseLife {
+            players: PlayerSelector::EachPlayer,
         },
         Effect::TargetClause {
             requirement: TargetRequirement::one(target()),
