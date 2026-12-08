@@ -6741,6 +6741,47 @@ fn hydro_man_grows_from_blue_spells_then_becomes_an_untapped_land_at_end_step() 
     assert!(!tapped(&s, hydro));
 }
 
+/// Hydro-Man's land effect lasts until his controller's next turn begins, and
+/// as a noncreature land he taps for {U} at once, even the turn he entered.
+#[test]
+fn hydro_man_taps_for_blue_after_the_end_step_trigger_but_not_once_his_next_turn_begins() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::permanent_named,
+        play::{castable, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Hydro-Man, Fluid Felon", "Opt"]);
+    s.force_permanent_on_battlefield(0, "Hydro-Man, Fluid Felon");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    assert!(!castable(&mut s, opt), "a creature Hydro-Man makes no mana");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let hydro = permanent_named(&s, "Hydro-Man, Fluid Felon");
+    assert!(
+        s.game().state.permanents[hydro]
+            .as_ref()
+            .unwrap()
+            .summoning_sick,
+        "he is still the permanent that entered this turn"
+    );
+    assert!(
+        castable(&mut s, opt),
+        "as a land he taps for {{U}} the turn he entered"
+    );
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let hydro = permanent_named(&s, "Hydro-Man, Fluid Felon");
+    let types = s.game().characteristics(hydro).types.clone();
+    assert!(
+        types.is_creature() && !types.is_land(),
+        "the effect ended as the turn began"
+    );
+    assert!(
+        !castable(&mut s, opt),
+        "no chance to tap him for {{U}} once the turn has started"
+    );
+}
+
 /// The Death of Gwen Stacy II: a player who discards keeps their life, a
 /// player who declines loses 3.
 #[test]
