@@ -33,7 +33,7 @@
     {"kind": "play_land", "card": "Forest"},
     {"kind": "pass"},
     {"kind": "activate", "card": "Treetop Village"},
-    {"kind": "pay", "card": "Forest"},
+    {"kind": "pay", "card": "Forest", "index": 0},
     {"kind": "pay", "card": "Forest"},
     {"kind": "attack", "card": "Treetop Village"},
     {"kind": "cast", "card": "Razor Rings"},

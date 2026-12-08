@@ -31,7 +31,7 @@ pub(crate) use card_keys::CardKeys;
 /// Increment this when changing the encoding of existing state values or the
 /// digest algorithm. Adding or removing state can keep the version when the
 /// encoding is byte-identical for states that do not use that state.
-pub const MATCH_STATE_HASH_VERSION: u32 = 52;
+pub const MATCH_STATE_HASH_VERSION: u32 = 53;
 
 // Recordings and snapshot replays verify the numeric decision-surface
 // digest under their pinned whole-world identity.

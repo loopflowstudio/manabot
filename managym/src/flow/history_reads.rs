@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{
     cards::content_pack::{default_content_pack, ContentPack},
-    state::card::CardDefId,
+    state::{card::CardDefId, predicate::CardPredicate},
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,6 +56,11 @@ impl HistoryReads {
     /// predicates under costs, selectors, grants, replacements, inset spells
     /// and nested programs without maintaining a second tree traversal.
     fn walk(&mut self, value: &Value, dependency: &mut impl FnMut(&str, &str)) {
+        static ANY_PREDICATE: LazyLock<Value> =
+            LazyLock::new(|| serde_json::to_value(CardPredicate::default()).unwrap());
+        static LAND_PREDICATE: LazyLock<Value> =
+            LazyLock::new(|| serde_json::to_value(CardPredicate::land()).unwrap());
+
         match value {
             Value::Object(fields) => {
                 for (field, value) in fields {
@@ -69,11 +74,16 @@ impl HistoryReads {
                         ("counter_put_by_you_this_turn", value) if !value.is_null() => {
                             Self::COUNTERS_PUT
                         }
-                        ("attacked_this_turn", Value::Bool(true)) | ("AttackedWithThisTurn", _) => {
+                        ("attacked_this_turn", Value::Bool(true)) => Self::ATTACKS,
+                        ("AttackedThisTurn", predicate) if *predicate != *ANY_PREDICATE => {
                             Self::ATTACKS
                         }
                         ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
-                        ("PermanentEnteredThisTurn", _) => Self::ENTERED_PERMANENTS,
+                        ("PermanentEnteredThisTurn", predicate)
+                            if *predicate != *LAND_PREDICATE =>
+                        {
+                            Self::ENTERED_PERMANENTS
+                        }
                         (
                             "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
                             Value::Bool(true),
@@ -157,5 +167,30 @@ fn definition_reference(pack: &ContentPack, field: &str, name: &str) -> Option<C
         "token_name" => pack.token_id(name),
         "emblem_key" => pack.emblem_id(name),
         _ => pack.definition_id(name),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::ability::Condition;
+
+    #[test]
+    fn only_filtered_turn_events_read_object_history() {
+        assert!(
+            !HistoryReads::program(&Condition::attacked_this_turn()).reads(HistoryReads::ATTACKS)
+        );
+        assert!(
+            HistoryReads::program(&Condition::AttackedThisTurn(CardPredicate::creature()))
+                .reads(HistoryReads::ATTACKS)
+        );
+        assert!(!HistoryReads::program(
+            &Condition::PermanentEnteredThisTurn(CardPredicate::land())
+        )
+        .reads(HistoryReads::ENTERED_PERMANENTS));
+        assert!(HistoryReads::program(&Condition::PermanentEnteredThisTurn(
+            CardPredicate::creature()
+        ))
+        .reads(HistoryReads::ENTERED_PERMANENTS));
     }
 }

@@ -1834,18 +1834,15 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AnyGraveyardAtLeast { .. } => "Condition::AnyGraveyardAtLeast",
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
-        Condition::AttackedThisTurn => "Condition::AttackedThisTurn",
+        Condition::AttackedThisTurn(_) => "Condition::AttackedThisTurn",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
-        Condition::LandEnteredThisTurn => "Condition::LandEnteredThisTurn",
         Condition::PermanentEnteredThisTurn(_) => "Condition::PermanentEnteredThisTurn",
-        Condition::AttackedWithThisTurn(_) => "Condition::AttackedWithThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn(_) => "Condition::CastThisTurn",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
-        Condition::DealtNoncombatDamage { .. } => "Condition::DealtNoncombatDamage",
         Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::DealtCombatDamageBy { .. } => "Condition::DealtCombatDamageBy",
         Condition::AnyOf(_) => "Condition::AnyOf",
@@ -1853,12 +1850,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
-        Condition::TargetMatches(_) => "Condition::TargetMatches",
-        Condition::TargetIsSource => "Condition::TargetIsSource",
+        Condition::TargetMatches { .. } => "Condition::TargetMatches",
         Condition::OwnsMeldPair { .. } => "Condition::OwnsMeldPair",
         Condition::SourceMatches(_) => "Condition::SourceMatches",
-        Condition::AttachedMatches(_) => "Condition::AttachedMatches",
-        Condition::AttachedToYours { .. } => "Condition::AttachedToYours",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
         Condition::SourceTapped => "Condition::SourceTapped",
@@ -1875,7 +1869,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::Moved => "Condition::Moved",
         Condition::WonFlip => "Condition::WonFlip",
         Condition::CountersPut => "Condition::CountersPut",
-        Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
         Condition::PutCounterOnSourceThisTurn { .. } => "Condition::PutCounterOnSourceThisTurn",
     }
 }
@@ -1895,10 +1888,8 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::UnspentManaAtLeast { count: 3 },
-        Condition::AttackedThisTurn,
-        Condition::LandEnteredThisTurn,
+        Condition::attacked_this_turn(),
         Condition::PermanentEnteredThisTurn(CardPredicate::creature()),
-        Condition::AttackedWithThisTurn(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
             nonland: false,
@@ -1924,10 +1915,6 @@ fn condition_witnesses() -> Vec<Condition> {
             who: Actor::You,
             any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
         },
-        Condition::DealtNoncombatDamage {
-            who: Actor::Opponent,
-            turn: managym::state::ability::HistoryTurn::LastTurn,
-        },
         Condition::SourceDealtCombatDamage,
         Condition::PutCounterOnSourceThisTurn { kind: None },
         Condition::DealtCombatDamageBy {
@@ -1942,8 +1929,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
         Condition::AllTargetsLegal,
-        Condition::TargetMatches(CardPredicate::creature()),
-        Condition::TargetIsSource,
+        Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
@@ -1953,11 +1939,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::SourceAttackingAlone,
         Condition::SourceSaddled,
         Condition::SourceMatches(CardPredicate::subtype("Scout")),
-        Condition::AttachedMatches(CardPredicate::creature()),
-        Condition::AttachedToYours {
-            attachment: CardPredicate::subtype("Equipment"),
-            host: CardPredicate::creature(),
-        },
         Condition::TargetCardExiled(CardPredicate::creature()),
         Condition::TriggeringHadCounters,
         Condition::TriggeringMatches(CardPredicate {
@@ -1978,7 +1959,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::Moved,
         Condition::WonFlip,
         Condition::CountersPut,
-        Condition::TargetControlledByYou,
     ]
 }
 
@@ -3011,7 +2991,7 @@ fn trigger_program_projects_legacy_effect_lists_and_named_modal_rules() {
     );
 
     let modal = TriggerRuleBody {
-        intervening_if: Some(Condition::AttackedThisTurn),
+        intervening_if: Some(Condition::attacked_this_turn()),
         program: TriggerProgram::Modes(Modes {
             modes: vec![effects, vec![Effect::Scry { count: 1 }]],
             ..Default::default()
@@ -3037,14 +3017,14 @@ fn an_intervening_if_reaches_the_learning_tokens() {
         name: "Gray Ogre".into(),
         abilities: vec![Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-            intervening_if: Some(Condition::AttackedThisTurn),
+            intervening_if: Some(Condition::attacked_this_turn()),
             program: vec![Effect::discard()].into(),
         }],
         ..Default::default()
     });
     let expected = (
         TokenKind::Variant,
-        name_value(condition_token(&Condition::AttackedThisTurn)),
+        name_value(condition_token(&Condition::attacked_this_turn())),
     );
     assert!(tokens_of(&definition).contains(&expected));
 }

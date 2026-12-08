@@ -275,6 +275,7 @@ impl PlayerTurnHistory {
             TurnCount::PlusOneCountersPutOnCreatures => self.plus_one_counters_put_on_creatures,
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
+            TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
         })
     }
 

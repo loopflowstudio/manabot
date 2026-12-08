@@ -1035,12 +1035,17 @@ impl ReadSet {
                 self.predicate(predicate);
                 self.fields |= NAME;
             }
-            Condition::SourceMatches(predicate) | Condition::AttachedMatches(predicate) => {
-                self.predicate(predicate)
-            }
-            Condition::AttachedToYours { attachment, host } => {
-                self.predicate(attachment);
-                self.predicate(host);
+            Condition::SourceMatches(predicate) => self.predicate(predicate),
+            Condition::AttachedTo {
+                attachment,
+                host,
+                predicate,
+            } => {
+                self.selector(attachment);
+                self.predicate(predicate);
+                if !host.controlled_by.is_any() {
+                    self.fields |= CONTROL;
+                }
             }
             Condition::AllOf(conditions) | Condition::AnyOf(conditions) => {
                 for condition in conditions {
@@ -1049,14 +1054,14 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
-            Condition::AttackedThisTurn
-            | Condition::LandEnteredThisTurn
-            | Condition::PermanentEnteredThisTurn(_)
-            | Condition::AttackedWithThisTurn(_)
-            | Condition::BentAllFourThisTurn
+            Condition::PermanentEnteredThisTurn(predicate)
+            | Condition::AttackedThisTurn(predicate) => {
+                self.state.history = true;
+                self.predicate(predicate);
+            }
+            Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
-            | Condition::DealtNoncombatDamage { .. }
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
@@ -3399,25 +3404,32 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     self.view(id).name.as_str()
                 })
             }
-            Condition::AttachedMatches(predicate) => source
-                .permanent
-                .and_then(|id| self.input.attached(id))
-                .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
-                .is_some_and(|id| self.matches(id, predicate, Some(source))),
-            Condition::AttachedToYours { attachment, host } => {
+            Condition::AttachedTo {
+                attachment,
+                host,
+                predicate,
+            } => {
                 let controller = self.controller_of(source);
-                self.live.iter().copied().any(|id| {
-                    self.input.phased_in(id)
-                        && self.matches(id, attachment, Some(source))
-                        && self
-                            .input
-                            .attached(id)
-                            .filter(|&id| self.get(id).is_some() && self.input.phased_in(id))
-                            .is_some_and(|id| {
-                                self.controller(id) == controller
-                                    && self.matches(id, host, Some(source))
-                            })
-                })
+                let env = LayerValueEnv {
+                    eval: self,
+                    source: Some(source),
+                    affected: None,
+                    controller,
+                    counts: None,
+                };
+                let mut attached = false;
+                env.for_each_object(attachment, |_, id| {
+                    attached |= !attached
+                        && id.and_then(|id| self.input.attached(id)).is_some_and(|id| {
+                            self.get(id).is_some()
+                                && self.input.phased_in(id)
+                                && host.matches(controller, self.controller(id), || {
+                                    Some(self.input.record(id).owner)
+                                })
+                                && self.matches(id, predicate, Some(source))
+                        });
+                });
+                attached
             }
             Condition::SourceMatches(predicate) => source.permanent.map_or_else(
                 || {
@@ -3438,7 +3450,29 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .into_iter()
                     .any(|seat| self.input.zone_size(ZoneType::Graveyard, seat) >= *count)
             }
-            Condition::LandEnteredThisTurn
+            Condition::AttackedThisTurn(predicate) if !predicate.is_default() => {
+                let turn = &self.input.game().state.turn;
+                turn.active_player == self.controller_of(source)
+                    && turn
+                        .attacks_this_turn
+                        .iter()
+                        .any(|&(object, _)| self.matches_history_object(object, predicate, source))
+            }
+            Condition::PermanentEnteredThisTurn(predicate)
+                if *predicate != CardPredicate::land() =>
+            {
+                let controller = self.controller_of(source);
+                self.input.arrival().is_some_and(|entry| {
+                    entry.permanent.controller == controller
+                        && self.matches(entry.id, predicate, Some(source))
+                }) || self.input.game().state.turn.entered_this_turn.iter().any(
+                    |&(object, entered_under)| {
+                        entered_under == controller
+                            && self.matches_history_object(object, predicate, source)
+                    },
+                )
+            }
+            Condition::PermanentEnteredThisTurn(_)
                 if self.input.arrival().is_some_and(|entry| {
                     entry.permanent.controller == self.controller_of(source)
                         && entry
@@ -3459,6 +3493,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             ),
         }
     }
+
+    fn matches_history_object(
+        &self,
+        object: ObjectId,
+        predicate: &CardPredicate,
+        source: NodeSource,
+    ) -> bool {
+        let game = self.input.game();
+        if let Some(id) = game.state.permanent_of(object) {
+            return self.get(id).is_some() && self.matches(id, predicate, Some(source));
+        }
+        game.object_lki(object).is_some_and(|lki| {
+            matches_departure(
+                lki,
+                predicate,
+                self.predicate_source(predicate, Some(source)),
+                game.state.turn.turn_number,
+            )
+        })
+    }
+
     fn predicate_source(
         &self,
         predicate: &CardPredicate,

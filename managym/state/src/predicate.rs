@@ -338,8 +338,12 @@ impl CardPredicate {
         }
     }
 
+    pub fn land() -> Self {
+        Self::card_type(CardType::Land)
+    }
+
     pub fn nonland() -> Self {
-        Self::excluding(Self::card_type(CardType::Land))
+        Self::excluding(Self::land())
     }
 
     pub fn creature() -> Self {
