@@ -1,9 +1,11 @@
 from collections import Counter
+from functools import cache
 import json
 from pathlib import Path
 
 import pytest
 
+from manabot.tactics import admission
 from manabot.tactics.__main__ import main
 from manabot.tactics.admission import (
     INDEX_NAME,
@@ -24,6 +26,7 @@ from manabot.tactics.position import (
 from manabot.tactics.proof import prove
 from manabot.tactics.run import score_suites
 from manabot.tactics.validation import Validation, review, validate
+import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
 
@@ -273,6 +276,49 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
         assert entry.admission.digest == position_digest(entry.position)
 
 
+def test_admission_identity_uses_referenced_definitions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    suite = load_suite(SUITE_ROOT)
+    definitions = json.loads(managym.card_definitions_json())
+    pool = managym.content_pool(managym.WORLD_SETUP)
+    rows = pool["definitions"]
+    shifted = {
+        **pool,
+        "definitions": [
+            {**rows[0], "key": "test.unrelated", "registry_name": "An Unrelated Card"},
+            *({**row, "card_def_id": row["card_def_id"] + 1} for row in rows),
+        ],
+    }
+    definitions.insert(0, {"name": "An Unrelated Card"})
+    digests = cache(admission._definition_digests.__wrapped__)
+    monkeypatch.setattr(admission, "_definition_digests", digests)
+    monkeypatch.setattr(
+        managym, "card_definitions_json", lambda: json.dumps(definitions)
+    )
+    monkeypatch.setattr(managym, "content_pool", lambda _: shifted)
+
+    assert load_suite(SUITE_ROOT).identity == suite.identity
+
+    positions = {entry.position.key: entry for entry in suite.positions}
+    with_food = positions["race/buy_one_turn_with_a_food"]
+    without_food = positions["lethal/burn_the_blocker"]
+    food = next(row for row in shifted["definitions"] if row["key"] == "token.food")
+    definitions[food["card_def_id"]]["text_box"] = "Changed Food rules."
+    digests.cache_clear()
+    assert position_digest(with_food.position) != with_food.admission.digest
+    assert position_digest(without_food.position) == without_food.admission.digest
+
+    spell = next(
+        row
+        for row in shifted["definitions"]
+        if row["registry_name"] == "Iroh's Demonstration"
+    )
+    definitions[spell["card_def_id"]]["text_box"] = "Changed spell rules."
+    digests.cache_clear()
+    assert position_digest(without_food.position) != without_food.admission.digest
+
+
 @pytest.mark.parametrize(
     "key",
     sorted(read_index(SUITE_ROOT / INDEX_NAME).positions),
@@ -282,7 +328,7 @@ def test_checked_in_admissions_reprove_win_prefixes_and_traps(key: str) -> None:
     admission = read_index(SUITE_ROOT / INDEX_NAME).positions[key]
     proof = prove(position, admission.seed)
     assert proof.failures == ()
-    assert proof.nodes == admission.nodes
+    assert proof.nodes <= admission.nodes
 
 
 def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) -> None:

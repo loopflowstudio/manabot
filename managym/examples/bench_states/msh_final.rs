@@ -4,7 +4,7 @@ use super::{
     msh::{choose, permanent},
     msh_connive::cast,
     settle, Action, ActionSpaceKind, AttachmentTarget, CounterKind, Env, PlayerId, Recipe, Seat,
-    Target,
+    State, Target,
 };
 use managym::state::{
     mana::{Color, Mana},
@@ -25,22 +25,18 @@ const NAMOR: &str = "Namor the Sub-Mariner";
 const ZODIARK: &str = "Zodiark, Umbral God";
 const HAMMER: &str = "Colossus Hammer";
 
-pub(super) const STATES: &[(&str, &str)] = &[
-    ("worlds-within-worlds", "Exile N Gray Ogres and select N creatures from each hand for the exchange"),
-    ("zemo-boast", "Select three five-symbol Zodiarks and N distinct black creatures for the three-cast window"),
-    ("ant-man-counters", "Choose among 0..=N counters and resolve the activation for N Insects"),
-    ("serum-equipment", "Attack with the enchanted creature, target N Equipment and attach them"),
-    ("ultron-copies", "Pay for N consecutive artifact entries with one Doubling Season, retaining the animated copies"),
-    ("speedball-retarget", "Change both targets of Appeal to Eirdu among N other creatures"),
-    ("marvel-armor-grants", "N animated Iron Man Armors alongside N hand-size grants on Ms. Marvel"),
-    ("klaw-reveal", "Choose half of N cards from the opposing hand and discard from the revealed half"),
-    ("civil-war-targets", "Choose two of N three-mana creatures for Civil War chapter I"),
-    ("namor-merfolk", "Resolve Namor's trigger from a double-blue spell with N other Merfolk"),
+pub(super) const STATES: &[State] = &[
+    State::new("worlds-within-worlds", "Exile N Gray Ogres and select N creatures from each hand for the exchange"),
+    State::new("zemo-boast", "Select three five-symbol Zodiarks and N distinct black creatures for the three-cast window"),
+    State::new("ant-man-counters", "Choose among 0..=N counters and resolve the activation for N Insects"),
+    State::new("serum-equipment", "Attack with the enchanted creature, target N Equipment and attach them"),
+    State::new("ultron-copies", "Pay for N consecutive artifact entries with one Doubling Season, retaining the animated copies"),
+    State::new("speedball-retarget", "Change both targets of Appeal to Eirdu among N other creatures"),
+    State::new("marvel-armor-grants", "N animated Iron Man Armors alongside N hand-size grants on Ms. Marvel"),
+    State::new("klaw-reveal", "Choose half of N cards from the opposing hand and discard from the revealed half"),
+    State::new("civil-war-targets", "Choose two of N three-mana creatures for Civil War chapter I"),
+    State::new("namor-merfolk", "Resolve Namor's trigger from a double-blue spell with N other Merfolk"),
 ];
-
-pub(super) fn contains(name: &str) -> bool {
-    STATES.iter().any(|&(state, _)| state == name)
-}
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     let [seat, opp] = seats;
