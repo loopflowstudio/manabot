@@ -261,3 +261,49 @@ fn waves_of_aggression_retrace_follows_sorcery_timing() {
         assert!(!can_cast(&s, waves), "a sorcery cannot be retraced in combat");
     }
 }
+
+#[test]
+fn waves_of_aggression_untaps_creatures_that_attacked_in_any_combat_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, pay_rest, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "Hill Giant"]);
+    let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, early);
+    clear_summoning_sickness(&mut s, late);
+
+    // Main phase one: the first Waves adds an extra combat before the regular one.
+    let first = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, first);
+    pay_rest(&mut s);
+    settle(&mut s);
+
+    let mut attacked = 0;
+    for _ in 0..80 {
+        match s.action_space().kind {
+            ActionSpaceKind::DeclareAttacker => {
+                attack_with(&mut s, if attacked == 0 { early } else { late });
+                attacked += 1;
+            }
+            _ if attacked == 2 && s.current_step() == StepKind::PostcombatMain => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(attacked, 2, "one attack in each combat");
+    assert!(tapped(&s, early), "attacked two combats ago");
+    assert!(tapped(&s, late), "attacked in the most recent combat");
+
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let second = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, second);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, early), "any combat this turn counts");
+    assert!(!tapped(&s, late));
+}
