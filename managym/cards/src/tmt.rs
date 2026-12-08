@@ -6,9 +6,9 @@ use managym_state::{
         PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, EntryScope,
-        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
-        StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
+        EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        SacrificeCost, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
@@ -271,8 +271,13 @@ fn sneak_creature(
     printed
         .additional_costs
         .push(AdditionalCost::Sneak(ManaCost::parse(sneak)));
+    let pronoun = if name.starts_with("Karai") {
+        "She"
+    } else {
+        "He"
+    };
     printed.text_box = format!(
-        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. He enters tapped and attacking.)\n{rules}"
+        "Sneak {sneak} (You may cast this spell for {sneak} if you also return an unblocked attacker you control to hand during the declare blockers step. {pronoun} enters tapped and attacking.)\n{rules}"
     )
     .into();
     CardDefinition {
@@ -584,7 +589,7 @@ fn leonardo_leader_in_blue() -> CardDefinition {
                 .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::Mana(ManaCost::parse("{1}{W}"))],
+                mana_cost: ManaCost::parse("{1}{W}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
@@ -863,7 +868,10 @@ fn lord_dregg_insect_invader() -> CardDefinition {
 
 fn west_wind_avatar() -> CardDefinition {
     let token_or_land = CardPredicate {
-        any_of: vec![CardPredicate::token(), CardPredicate::card_type(CardType::Land)],
+        any_of: vec![
+            CardPredicate::token(),
+            CardPredicate::card_type(CardType::Land),
+        ],
         ..Default::default()
     };
     let may_sacrifice_for_life = vec![
@@ -1287,23 +1295,48 @@ fn gain_land(
 }
 
 fn dimension_x() -> CardDefinition {
-    gain_land("tmt.dimension_x", "1c244fc2-70f0-4149-b0d2-d49fc6bac2b0", "Dimension X", ["R", "W"])
+    gain_land(
+        "tmt.dimension_x",
+        "1c244fc2-70f0-4149-b0d2-d49fc6bac2b0",
+        "Dimension X",
+        ["R", "W"],
+    )
 }
 
 fn foot_headquarters() -> CardDefinition {
-    gain_land("tmt.foot_headquarters", "45e68113-3f05-4547-947d-4cb9ebfa73c7", "Foot Headquarters", ["W", "B"])
+    gain_land(
+        "tmt.foot_headquarters",
+        "45e68113-3f05-4547-947d-4cb9ebfa73c7",
+        "Foot Headquarters",
+        ["W", "B"],
+    )
 }
 
 fn illegitimate_business() -> CardDefinition {
-    gain_land("tmt.illegitimate_business", "71597acf-1ce6-46a8-b6c0-88755c8a377c", "Illegitimate Business", ["B", "G"])
+    gain_land(
+        "tmt.illegitimate_business",
+        "71597acf-1ce6-46a8-b6c0-88755c8a377c",
+        "Illegitimate Business",
+        ["B", "G"],
+    )
 }
 
 fn mutant_town() -> CardDefinition {
-    gain_land("tmt.mutant_town", "c6eac43d-08b6-45a4-803b-10a321a241d7", "Mutant Town", ["G", "U"])
+    gain_land(
+        "tmt.mutant_town",
+        "c6eac43d-08b6-45a4-803b-10a321a241d7",
+        "Mutant Town",
+        ["G", "U"],
+    )
 }
 
 fn tcri_building() -> CardDefinition {
-    gain_land("tmt.tcri_building", "8817a1d6-ef39-4e7c-8277-74aea012803b", "TCRI Building", ["U", "R"])
+    gain_land(
+        "tmt.tcri_building",
+        "8817a1d6-ef39-4e7c-8277-74aea012803b",
+        "TCRI Building",
+        ["U", "R"],
+    )
 }
 
 /// A Food artifact whose enter trigger is `enters` (the Food ability is
@@ -1465,8 +1498,12 @@ fn east_wind_avatar() -> CardDefinition {
 
 fn hamato_guardian_stance() -> CardDefinition {
     let spec = TargetSpec::creature();
-    let mut effects =
-        Effect::pump_and_grant_until_end_of_turn(ObjectSelector::Target(spec.clone()), 1, 3, Keyword::Flying);
+    let mut effects = Effect::pump_and_grant_until_end_of_turn(
+        ObjectSelector::Target(spec.clone()),
+        1,
+        3,
+        Keyword::Flying,
+    );
     effects.push(Effect::Scry { count: 1 });
     spell_card(
         "tmt.hamato_guardian_stance",

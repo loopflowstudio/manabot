@@ -1527,7 +1527,6 @@ impl Game {
                     ..
                 } if *object_id == source_object => {
                     if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.kicked = spell.kicked;
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
                     }
@@ -1545,7 +1544,6 @@ impl Game {
                     }) =>
                 {
                     if let Some(spell) = self.state.spell_entry(source_object) {
-                        trigger.kicked = spell.kicked;
                         trigger.x = i32::from(spell.x);
                         trigger.spent = spell.payment.clone().unwrap_or_default();
                     }

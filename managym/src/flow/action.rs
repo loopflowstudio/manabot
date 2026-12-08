@@ -975,6 +975,7 @@ impl Game {
                         || spell
                             .optional_cost()
                             .is_some_and(|cost| cost.mana_value > 0)
+                        || spell.sneak_cost().is_some_and(|cost| cost.mana_value > 0)
                         || spell
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
@@ -1339,15 +1340,14 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        let sneak = cast.spell(&self.state[object]).sneak_cost().is_some();
-        if sneak && self.alternative_cost_available(player, object, cast) {
+        if self.alternative_cost_available(player, object, cast) {
             let kicked = CastChoices {
                 kicked: true,
                 ..cast
             };
-            return self
-                .payable_spell_cost(player, object, kicked, None)
-                .map(|cost| cost.mana_value);
+            if let Some(cost) = self.payable_spell_cost(player, object, kicked, None) {
+                return Some(cost.mana_value);
+            }
         }
         ((self.alternative_cost_available(player, object, cast)
             && self.can_pay_cast(
