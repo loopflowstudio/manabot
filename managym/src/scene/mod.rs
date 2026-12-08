@@ -744,7 +744,16 @@ impl Projection<'_> {
         text: &Instructions<'_>,
     ) -> Result<(), SceneReadError> {
         match item {
-            StackObject::Spell(s) => self.cost_objects(node, &s.spent),
+            StackObject::Spell(s) => {
+                self.cost_objects(node, &s.spent);
+                if let Some(defender) = s
+                    .sneak_defender
+                    .and_then(|d| self.game.attack_target_subject(d))
+                {
+                    let target = self.target(defender);
+                    self.edge(node, target, (EdgeKind::Attacks, None));
+                }
+            }
             StackObject::TriggeredAbility(t) => {
                 self.object_edge(node, t.source_object(), (EdgeKind::Source, None));
                 self.triggering_edge(node, t.context);

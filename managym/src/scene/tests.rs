@@ -2375,3 +2375,50 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     let kicked = obs.agent_permanents.iter().filter(|p| p.kicked).count();
     assert_eq!(kicked, 1);
 }
+
+#[test]
+fn scene_links_a_stacked_sneak_spell_to_the_planeswalker_it_will_attack() {
+    use crate::state::game_object::AttackTarget;
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "The Theorist, Jace Beleren"]);
+    let walker = game
+        .scenario_force_battlefield(PlayerId(1), "The Theorist, Jace Beleren", false)
+        .unwrap();
+    game.state.permanents[walker]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::Loyalty, 3);
+    let walker = game.permanent_object(walker).unwrap();
+    let ogre = hand_card(&mut game, owner, "Gray Ogre");
+    let (ogre_definition, walker_definition) = (
+        game.state[ogre].definition_id.0,
+        game.state[walker].definition_id.0,
+    );
+    game.state
+        .mana_pool_mut(owner)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == ogre),
+    );
+    for item in game.state.stack_objects.iter_mut() {
+        if let StackObject::Spell(spell) = item {
+            spell.sneak_defender = Some(AttackTarget::Permanent(walker));
+        }
+    }
+    let scene = project(&game).unwrap().admit().unwrap();
+    let attacks: Vec<_> = scene
+        .edges
+        .iter()
+        .filter(|edge| edge.kind == EdgeKind::Attacks.word())
+        .map(|edge| {
+            (
+                scene.nodes[edge.source].definition,
+                scene.nodes[edge.target].definition,
+            )
+        })
+        .collect();
+    assert_eq!(attacks, [(Some(ogre_definition), Some(walker_definition))]);
+}

@@ -527,6 +527,9 @@ pub struct LegacyPermanentView {
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    /// Cast with an additional or alternative cost such as kicker or sneak.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,
@@ -885,6 +888,12 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
+    /// A spell cast with kicker, sneak or a similar optional cost.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
+    /// The defender a sneaked creature spell will enter attacking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sneak_defender: Option<SubjectRef>,
 }
 
 /// Current mana not covered by the pool, alongside all floating mana.

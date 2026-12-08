@@ -218,11 +218,10 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-fra",
         ),
-        pytest.param("8befaeb4557e75a508f88c6a88e1f685175470074009b296a310687b65f0b7cf", SNEAK_DEFENDER, id="pre-sneak-defender"),
         pytest.param(
             "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
             KICKED,
-            id="pre-kicked",
+            id="pre-tmt-1",
         ),
         before_occurrences(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",

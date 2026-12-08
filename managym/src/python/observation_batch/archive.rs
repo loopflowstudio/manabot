@@ -123,13 +123,9 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // The stack sneak defender column was appended after every earlier writer's schema.
+    // TMT 1 appended the stack sneak defender and permanent kicked columns.
     let mut layout = layout.clone();
     truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
-    if writer_schema == schema(&layout) {
-        return Ok(layout);
-    }
-    // The permanent kicked column was appended after the stack defender's predecessors.
     for key in ["agent_permanents", "opponent_permanents"] {
         truncate_columns(&mut layout, key, permanent::KICKED)?;
     }
@@ -578,6 +574,9 @@ fn validate_game(tables: &Tables, game: usize, saved: &ObservationLayout) -> PyR
                     }
                 }
                 Join::Object(col, base) => {
+                    if col >= table.columns.len() {
+                        continue;
+                    }
                     for row in table.rows(game) {
                         object(table.integer(row, col), base)?;
                     }
