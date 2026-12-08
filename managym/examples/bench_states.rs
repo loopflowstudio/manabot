@@ -198,6 +198,7 @@ impl State {
 }
 
 struct Cohort {
+    suite: &'static str,
     states: &'static [State],
     seats: fn(&str, usize, &mut [Seat; 2]),
     prepare: fn(&Recipe, &mut Env),
@@ -212,6 +213,7 @@ macro_rules! cohorts {
         )+
         const COHORTS: &[Cohort] = &[
             $(Cohort {
+                suite: stringify!($module),
                 states: $module::STATES,
                 seats: $module::seats,
                 prepare: $module::prepare,
@@ -223,13 +225,21 @@ macro_rules! cohorts {
 
 include!("bench_states/cohorts.rs");
 
-fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
-    STATES.iter().copied().chain(
-        COHORTS
+fn states() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    let inline = STATES.iter().map(|&(name, description)| {
+        let suite = match name {
+            name if hob::is_state(name) => "hob",
+            name if vow::is_state(name) => "vow",
+            _ => "core",
+        };
+        (name, description, suite)
+    });
+    inline.chain(COHORTS.iter().flat_map(|cohort| {
+        cohort
+            .states
             .iter()
-            .flat_map(|cohort| cohort.states.iter())
-            .map(|state| (state.name, state.description)),
-    )
+            .map(|state| (state.name, state.description, cohort.suite))
+    }))
 }
 
 fn cohort_state(name: &str) -> Option<(&'static Cohort, &'static State)> {
@@ -426,23 +436,7 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 .map(|d| d.printed.name.clone())
                 .collect();
         }
-        "exploit-watchers"
-        | "training-attack"
-        | "initiate-payment"
-        | "crawler-exile"
-        | "necroduality-copies"
-        | "pummeler-blockers"
-        | "window-attack"
-        | "syncopate-payment"
-        | "survey-selection"
-        | "swarm-attack"
-        | "cathars-targets"
-        | "cleave-hand"
-        | "prowler-exile"
-        | "toxrill-slime"
-        | "grolnok-croak"
-        | "kaya-tokens"
-        | "dollhouse-constructs" => vow::seats(name, size, seats),
+        name if vow::is_state(name) => vow::seats(name, size, seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -2405,23 +2399,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             }
             return result;
         }
-        "exploit-watchers"
-        | "training-attack"
-        | "initiate-payment"
-        | "crawler-exile"
-        | "necroduality-copies"
-        | "pummeler-blockers"
-        | "window-attack"
-        | "syncopate-payment"
-        | "survey-selection"
-        | "swarm-attack"
-        | "cathars-targets"
-        | "cleave-hand"
-        | "prowler-exile"
-        | "toxrill-slime"
-        | "grolnok-croak"
-        | "kaya-tokens"
-        | "dollhouse-constructs" => {
+        name if vow::is_state(name) => {
             result.extend(vow::checkpoints(recipe, root));
             return result;
         }
@@ -3165,6 +3143,11 @@ fn run(
             .stack_objects
             .max(obs.stack_objects.len() + 1);
     }
+    if recipe.state == "storm-copies" {
+        // The final retarget leaves N earlier casts, the triggering spell and N copies.
+        config.layout.limits.stack_objects =
+            config.layout.limits.stack_objects.max(2 * recipe.size + 1);
+    }
     if recipe.state == "orcrist-treasures" {
         config.layout.limits.permanents_per_player = config
             .layout
@@ -3175,6 +3158,10 @@ fn run(
     if recipe.state == "necroduality-copies" {
         // The vector step can put the last copy or the land in hand onto the board.
         config.layout.limits.permanents_per_player += 1;
+    }
+    if recipe.state == "ultron-copies" {
+        // Paying for the last entry creates two animated copies under Doubling Season.
+        config.layout.limits.permanents_per_player += 2;
     }
     let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
@@ -3480,8 +3467,14 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in states() {
+                for (name, description, _) in states() {
                     println!("{name}: {description}");
+                }
+                return;
+            }
+            "--list-json" => {
+                for (name, _, suite) in states() {
+                    println!("{}", json!({"state": name, "suite": suite}));
                 }
                 return;
             }
@@ -3514,7 +3507,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    states().any(|(state, _)| state == name),
+                    states().any(|(state, _, _)| state == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -3523,7 +3516,7 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for (name, _) in states() {
+    for (name, _, _) in states() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
@@ -3570,11 +3563,55 @@ mod tests {
     use managym::state::card::Keyword;
 
     #[test]
+    fn bargain_delve_playouts_fund_mana_before_exiling_the_sacrifice() {
+        let recipe = recipe("bargain-delve-crowded", 10);
+        let (_, mut target) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "target")
+            .unwrap();
+        let choices = actions(&mut target).len();
+        let scores = target.flat_mc_scores(4, 1, 23, 4).unwrap();
+        assert_eq!(scores.simulations, (4 * choices) as u64);
+    }
+
+    #[test]
     fn benchmark_state_names_are_unique() {
         let mut names = std::collections::BTreeSet::new();
-        for (name, _) in states() {
+        for (name, _, _) in states() {
             assert!(names.insert(name), "duplicate benchmark state {name}");
         }
+    }
+
+    #[test]
+    fn benchmark_states_cover_every_suite() {
+        let listed: BTreeMap<_, _> = states().map(|(name, _, suite)| (name, suite)).collect();
+        assert_eq!(listed["duplicate-lands"], "core");
+        assert_eq!(listed["hone-equipment"], "hob");
+        assert_eq!(listed["crawler-exile"], "vow");
+        for cohort in COHORTS {
+            assert!(!cohort.states.is_empty(), "empty suite {}", cohort.suite);
+            for state in cohort.states {
+                assert_eq!(listed[state.name], cohort.suite);
+            }
+        }
+    }
+
+    #[test]
+    fn maximum_copy_states_fit_the_next_vector_observation() {
+        for name in ["storm-copies", "ultron-copies"] {
+            let recipe = recipe(name, 16);
+            let layers = ["vector".to_string()];
+            let mut digest = blake3::Hasher::new();
+            for (label, env) in checkpoints(&build(&recipe), &recipe) {
+                run(&recipe, &label, &env, &layers, false, &mut digest);
+            }
+        }
+    }
+
+    #[test]
+    fn patchwork_crawler_can_inherit_every_donors_ability() {
+        let recipe = recipe("crawler-exile", 16);
+        assert!(!checkpoints(&build(&recipe), &recipe).is_empty());
     }
 
     #[test]
@@ -3841,7 +3878,7 @@ mod tests {
 
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for (name, _) in states() {
+        for (name, _, _) in states() {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

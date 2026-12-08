@@ -342,12 +342,13 @@ impl Game {
             .paid_as(How::Sacrificed)
             .filter_map(|object| self.state.permanent_of(object))
             .collect();
-        let permissions = payment.mana_permissions();
+        let permissions = payment.mana_permissions().after_cost_paid();
         // `cost_obligations` counts the picked card with the others, so
         // the cost as it stands is the rest once that card pays {1}.
         let rest = cost.clone();
         let help = permissions.help.for_remaining_cost(&rest);
         let mut model = self.payment_model_with_help(player, None, help, None);
+        model.close_mana_abilities(self.with_layer_board(|board| board.arithmetic));
         for &permanent in &sacrificed {
             model.reserve(SourceReservation::tap(permanent));
         }

@@ -3,8 +3,8 @@ use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
     inspect::{card_of, has_action, now, offered_cards, top_spell},
     play::{
-        cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest, select_card,
-        settle,
+        activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
+        select_card, settle,
     },
 };
 use managym::{
@@ -326,6 +326,47 @@ fn archons_glory_bargain_reserves_sacrifice_against_treasure_mana() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert!(s.choose_target(Target::Permanent(teval)));
     assert_eq!(offered_cards(&s), [card_of(&s, bond)]);
+}
+
+#[test]
+fn archons_glory_can_delve_the_bargained_card_after_floating_white() {
+    let mut s = five_color_unfunded_setup(&[
+        "Archon's Glory",
+        "Teval, Arbiter of Virtue",
+        "Elemental Bond",
+        "Thalia, the Survivor",
+    ]);
+    let teval = s.force_permanent_on_battlefield(0, "Teval, Arbiter of Virtue");
+    let bond = s.force_permanent_on_battlefield(0, "Elemental Bond");
+    let bond = card_of(&s, bond);
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.set_player_mana_pool(0, "R");
+    let glory = force_new_card_in_hand(&mut s, 0, "Archon's Glory");
+
+    cast_card(&mut s, glory);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(s.choose_target(Target::Permanent(teval)));
+    select_card(&mut s, bond);
+
+    // Delving the bargained card pays the tax and closes the mana-ability window.
+    assert_eq!(offered_cards(&s), []);
+    activate(&mut s, treasure, 0);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    assert_eq!(offered_cards(&s), [bond]);
+    select_card(&mut s, bond);
+    pay_rest(&mut s);
+    assert_eq!(
+        top_spell(&s)
+            .spent
+            .contributed(How::Exiled, Toward::Delve)
+            .collect::<Vec<_>>(),
+        [now(&s, bond)]
+    );
 }
 
 #[test]
