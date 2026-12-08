@@ -2366,21 +2366,30 @@ impl Game {
         cost: &TapCost,
         toward: Toward,
     ) -> Vec<PermanentId> {
+        self.tap_component_candidate_iter(player, operation, cost, toward)
+            .collect()
+    }
+
+    fn tap_component_candidate_iter<'a, A>(
+        &'a self,
+        player: PlayerId,
+        operation: &Operation<A>,
+        cost: &'a TapCost,
+        toward: Toward,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let mut candidates: Vec<_> = self
-            .tap_candidates(player, &cost.predicate, asker)
-            .collect();
-        if let (
-            Toward::Station,
-            Operation::Activation {
-                source: ActivationSource::Permanent(source),
-                ..
-            },
-        ) = (toward, operation)
-        {
-            candidates.retain(|id| id != source);
-        }
-        candidates
+        let station_source = match (toward, operation) {
+            (
+                Toward::Station,
+                Operation::Activation {
+                    source: ActivationSource::Permanent(source),
+                    ..
+                },
+            ) => Some(*source),
+            _ => None,
+        };
+        self.tap_candidates(player, &cost.predicate, asker)
+            .filter(move |id| Some(*id) != station_source)
     }
 
     /// Discard `object` for a resolving payment, then return to `caller`.
@@ -2434,8 +2443,8 @@ impl Game {
             CostComponent::Tap(cost, toward) => {
                 let tapped = permanent
                     .filter(|id| {
-                        self.tap_component_candidates(player, &payment.operation, &cost, toward)
-                            .contains(id)
+                        self.tap_component_candidate_iter(player, &payment.operation, &cost, toward)
+                            .any(|candidate| candidate == *id)
                     })
                     .ok_or_else(|| {
                         AgentError("tap cost must be an untapped permanent you control".into())
