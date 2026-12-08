@@ -1889,10 +1889,9 @@ Two objects in the same zone (or outside-game sideboard entries for
   layered abilities, so a single `power_up` card in the pool does not stop
   plain lands from folding across turn of entry. Under a closed opposing
   decklist, every gated history fact counts as read so folded action spaces
-  never depend on hidden rosters; a `hypothesize_decklist` branch keeps its
-  root decision frame and uses its hypothesized roster for subsequent
-  decisions. Always-active legality fields (such as `activated_this_turn`,
-  `loyalty_activated_this_turn`, `spent_abilities`,
+  never depend on hidden rosters; a `hypothesize_decklist` branch uses the same
+  closed-decklist gate throughout its continuation. Always-active legality
+  fields (such as `activated_this_turn`, `loyalty_activated_this_turn`, `spent_abilities`,
   `control_differs_from_entry`, `casts`, and per-turn ability trigger or
   resolution counts) remain unconditionally compared.
 - **No live rules reference.** Neither object is named anywhere in live rules

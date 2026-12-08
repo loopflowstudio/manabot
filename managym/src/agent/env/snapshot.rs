@@ -23,6 +23,7 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: GameState,
+    pool_history_reads: crate::flow::history_reads::HistoryReads,
     hypothesized_for: crate::known_decklist::HypothesisSeat,
     seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
@@ -120,6 +121,7 @@ impl Env {
         Ok(GameSnapshot {
             digest: OnceLock::new(),
             state: GameState::clone(&game.state),
+            pool_history_reads: game.pool_history_reads,
             hypothesized_for: game.hypothesized_for,
             seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
@@ -232,6 +234,7 @@ impl GameSnapshot {
     fn live_env(&self) -> Env {
         let game = Game {
             state: TrackedState::new(self.state.clone()),
+            pool_history_reads: self.pool_history_reads,
             hypothesized_for: self.hypothesized_for,
             seen: self.seen.clone(),
             decision_memory: self

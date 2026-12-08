@@ -1493,6 +1493,7 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
+    pub(crate) pool_history_reads: super::history_reads::HistoryReads,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -1584,6 +1585,7 @@ impl Clone for Game {
     fn clone(&self) -> Self {
         Self {
             state: self.state.clone(),
+            pool_history_reads: self.pool_history_reads,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

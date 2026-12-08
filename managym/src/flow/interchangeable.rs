@@ -30,6 +30,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, GameProcedure,
             GameState, PendingChoice, SpellTargeting,
         },
+        history_reads::HistoryReads,
         payment::{CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
@@ -43,9 +44,7 @@ use crate::{
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{
-            AbilitySet, Condition, ContextRead, Effect, GrantKey, LinkedAbilitySource, TriggerEvent,
-        },
+        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
         card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
         effect::{Affected, ContinuousEffect, Modification},
@@ -53,7 +52,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{EntryChoice, Permanent, SpellEntry},
+        permanent::{EntryChoice, Permanent, PermanentHistoryFlag, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -486,8 +485,8 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             casts,
             history: _,
-            graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
-            entered_this_turn: _,  // exact appearances; distinct objects never interchange
+            graveyard_arrivals: _, // gated in `same_object_pair_cheap`
+            entered_this_turn: _,  // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -516,13 +515,20 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_object(*object);
             }
         }
-        damage_pairs.visit_objects(|obj| self.mark_object(obj));
-        for hit in combat_hit_sources {
-            self.walk_object_lki(&hit.source);
+        let reads = self.game.history_reads();
+        if reads.reads(HistoryReads::DAMAGE_PAIRS) {
+            damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }
-        for &(crewer, vehicle) in crewed_this_turn {
-            self.mark_object(crewer);
-            self.mark_object(vehicle);
+        if reads.reads(HistoryReads::COMBAT_HITS) {
+            for hit in combat_hit_sources {
+                self.walk_object_lki(&hit.source);
+            }
+        }
+        if reads.reads(HistoryReads::CREWED) {
+            for &(crewer, vehicle) in crewed_this_turn {
+                self.mark_object(crewer);
+                self.mark_object(vehicle);
+            }
         }
         for &key in ability_triggers_this_turn
             .keys()
@@ -2076,8 +2082,7 @@ fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8) {
 }
 
 /// Cheap, pre-layer permanent record comparison with exhaustive destructuring.
-/// Summoning sickness, `entry_turn` and `timestamp` are checked after layered
-/// characteristics are known.
+/// History, summoning sickness and layer ordering are checked separately.
 fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
     let Permanent {
         chosen,
@@ -2091,8 +2096,8 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
-        damage_history,
-        entry_turn: _, // checked with layered characteristics (power_up)
+        damage_history: _, // checked by the history reader gate
+        entry_turn: _,
         counters,
         keyword_counter_timestamps,
         timestamp: _, // checked via layered static_abilities
@@ -2115,7 +2120,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
-        damage_history: r_damage_history,
+        damage_history: _,
         entry_turn: _,
         counters: r_counters,
         keyword_counter_timestamps: r_kw_ts,
@@ -2141,7 +2146,6 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && tapped == r_tapped
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
-        && damage_history.without_tapped() == r_damage_history.without_tapped()
         && counters == r_counters
         && attacking == r_attacking
         && settled_spell_entry_key(spell_entry.as_deref())
@@ -2152,32 +2156,13 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && loyalty_activated_this_turn == r_loyalty_activated
 }
 
-fn reads_counters_put_this_turn(view: &Characteristics) -> bool {
-    view.triggered_abilities.iter().any(|trigger| {
-        let rule = trigger.ability.trigger_rule();
-        let event_reads = match rule.event {
-            TriggerEvent::Condition(condition) => condition.reads_counters_put_this_turn(),
-            TriggerEvent::Delayed | TriggerEvent::Reflexive => false,
-        };
-        event_reads
-            || rule
-                .intervening_if
-                .is_some_and(Condition::reads_counters_put_this_turn)
-            || rule
-                .program
-                .all_effects()
-                .any(Effect::reads_counters_put_this_turn)
-    }) || view.activated_abilities.iter().any(|ability| {
-        ability
-            .restrictions
-            .condition
-            .as_ref()
-            .is_some_and(Condition::reads_counters_put_this_turn)
-            || ability
-                .effects
-                .iter()
-                .any(Effect::reads_counters_put_this_turn)
-    })
+fn damage_history_read(flag: PermanentHistoryFlag) -> u16 {
+    match flag {
+        PermanentHistoryFlag::TakenThisTurn => HistoryReads::DAMAGE_TAKEN,
+        PermanentHistoryFlag::DealtCombat => HistoryReads::SOURCE_COMBAT_DAMAGE,
+        PermanentHistoryFlag::DealtThisTurn => HistoryReads::DAMAGE_DEALT,
+        PermanentHistoryFlag::TappedThisTurn => HistoryReads::FIRST_TAP,
+    }
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2637,41 +2622,50 @@ impl Game {
         if !same_permanent_record_cheap(left, right) {
             return false;
         }
-        // Whether a permanent already became tapped this turn only shows
-        // through a "first time each turn" tap trigger.
-        if left.damage_history.tapped_this_turn() != right.damage_history.tapped_this_turn()
-            && self.reads_first_tap_this_turn()
+        let reads = self.history_reads();
+        if left.damage_history != right.damage_history
+            && left
+                .damage_history
+                .differences(right.damage_history)
+                .any(|flag| {
+                    // Source-only combat damage reads depend on the layered source.
+                    reads.reads(damage_history_read(flag))
+                        && (reads == HistoryReads::ALL
+                            || !matches!(flag, PermanentHistoryFlag::DealtCombat))
+                })
         {
             return false;
         }
-        if !self.state.turn.attacks_this_turn.is_empty()
-            && self.state.turn.attack_count(left.object)
-                != self.state.turn.attack_count(right.object)
+        let turn = &self.state.turn;
+        if reads.reads(HistoryReads::ATTACKS)
+            && turn.attack_count(left.object) != turn.attack_count(right.object)
         {
             return false;
+        }
+        if reads.reads(HistoryReads::ENTRY)
+            && left.entered_this_turn(turn.turn_number) != right.entered_this_turn(turn.turn_number)
+        {
+            return false;
+        }
+        if reads.reads(HistoryReads::ENTERED_PERMANENTS) {
+            let entered_under = |object| {
+                turn.entered_this_turn
+                    .iter()
+                    .find_map(|&(entered, seat)| (entered == object).then_some(seat))
+            };
+            if entered_under(left.object) != entered_under(right.object) {
+                return false;
+            }
         }
         self.same_combat_role(left_id, right_id)
     }
 
-    fn reads_first_tap_this_turn(&self) -> bool {
-        (0..self.state.players.len()).map(PlayerId).any(|player| {
-            self.iter_battlefield_permanents(player).any(|id| {
-                self.characteristics(id)
-                    .triggered_abilities
-                    .iter()
-                    .any(|t| {
-                        matches!(
-                            t.ability.trigger_rule().event,
-                            TriggerEvent::Condition(
-                                crate::state::ability::TriggerCondition::BecomesTapped {
-                                    first_this_turn: true,
-                                    ..
-                                }
-                            )
-                        )
-                    })
-            })
-        })
+    fn history_reads(&self) -> HistoryReads {
+        if self.state.disclosure.is_open() {
+            self.pool_history_reads
+        } else {
+            HistoryReads::ALL
+        }
     }
 
     fn same_combat_role(&self, left: PermanentId, right: PermanentId) -> bool {
@@ -2719,7 +2713,8 @@ impl Game {
                 && self.same_permanent_state_cheap(left_id, left_perm, right_id, right_perm)
         } else {
             let turn = &self.state.turn;
-            if !turn.graveyard_arrivals.is_empty()
+            if self.history_reads().reads(HistoryReads::GRAVEYARD_ARRIVAL)
+                && !turn.graveyard_arrivals.is_empty()
                 && (
                     turn.in_graveyard_this_turn(left),
                     turn.in_graveyard_from_battlefield(left),
@@ -2800,17 +2795,34 @@ impl Game {
         {
             return false;
         }
+        let reads = self.history_reads();
+        let mut source_facts = 0;
+        if left.damage_history.dealt_combat() != right.damage_history.dealt_combat() {
+            source_facts |= HistoryReads::SOURCE_COMBAT_DAMAGE;
+        }
         if !self.state.turn.counters_put_this_turn.is_empty()
-            && reads_counters_put_this_turn(left_view)
             && !self
                 .state
                 .turn
                 .counters_put_entries(left.object)
                 .eq(self.state.turn.counters_put_entries(right.object))
         {
-            return false;
+            if reads.reads(HistoryReads::COUNTERS_PUT) {
+                return false;
+            }
+            source_facts |= HistoryReads::SOURCE_COUNTERS_PUT;
         }
-        true
+        if source_facts == 0 {
+            return true;
+        }
+        !left_view
+            .triggered_abilities
+            .iter()
+            .any(|trigger| HistoryReads::program(&trigger.ability).reads(source_facts))
+            && !left_view
+                .activated_abilities
+                .iter()
+                .any(|ability| HistoryReads::program(ability).reads(source_facts))
     }
 
     /// Find `wanted` in `space`, falling back to `self.action_aliases()` when

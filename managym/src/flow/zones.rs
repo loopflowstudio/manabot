@@ -760,6 +760,16 @@ impl Game {
     /// Allocate a newly created token or spell copy outside every zone.
     /// All companion stores grow here, in the same creation order.
     pub(super) fn add_object(&mut self, object: Object) -> ObjectId {
+        if self.state.disclosure.is_open() {
+            let (definition, printed) = object.retained_definition();
+            use super::history_reads::HistoryReads;
+            let reads = if definition == CardDefId::ANONYMOUS {
+                HistoryReads::program(printed)
+            } else {
+                HistoryReads::definition(definition)
+            };
+            self.pool_history_reads.include(reads);
+        }
         self.state.objects.push(object);
         self.state.object_to_permanent.push(None);
         self.state.zones.allocate()

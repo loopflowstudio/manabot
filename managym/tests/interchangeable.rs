@@ -24,7 +24,7 @@ use managym::{
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::{CounterKind, SpellEntry},
-        player::{GameSetup, ManaFloats, PlayerConfig},
+        player::{DecklistMode, GameSetup, ManaFloats, PlayerConfig},
         zone::ZoneType,
     },
     Game,
@@ -698,14 +698,14 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
         .action_aliases()
         .contains(&(card_abil_indices[0], skeletons[1])));
 
-    // If one copy entered the graveyard from the battlefield this turn, they stay separate.
+    // A different graveyard arrival still folds when no card reads it.
     gy_game
         .state
         .turn
         .graveyard_arrivals
         .push((skeletons[0], true));
     gy_game.scenario_refresh_priority().unwrap();
-    let separate_indices: Vec<usize> = gy_game
+    let arrival_indices: Vec<usize> = gy_game
         .action_space()
         .unwrap()
         .actions
@@ -713,7 +713,7 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
         .enumerate()
         .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
         .collect();
-    assert_eq!(separate_indices.len(), 2);
+    assert_eq!(arrival_indices.len(), 1);
 }
 
 #[test]
@@ -1851,8 +1851,8 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
     assert_eq!(block_branch.action_aliases().len(), 1);
     assert_eq!(block_branch.action_aliases()[0].0, 1);
 
-    // Distinction check: an attacker that entered attacking (attacks_this_turn == 0)
-    // does not fold with declared attackers (attacks_this_turn == 1).
+    // With no attack-count reader, entering attacking and declaring an
+    // attack give equivalent attackers for this block decision.
     let mut mixed = game.clone();
     let first_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[0].0;
     let first_obj = mixed.permanent_object(first_attacker).unwrap();
@@ -1863,7 +1863,7 @@ fn declare_blockers_folds_identical_attackers_and_declined_blockers() {
         .retain(|&(obj, _)| obj != first_obj);
     let other_attacker = mixed.state.combat.as_ref().unwrap().attack_targets[1].0;
     let other_obj = mixed.permanent_object(other_attacker).unwrap();
-    assert!(!mixed.interchangeable(first_obj, other_obj));
+    assert!(mixed.interchangeable(first_obj, other_obj));
 }
 
 #[test]
@@ -2718,37 +2718,166 @@ fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
 }
 
 #[test]
-fn ordinary_creatures_receiving_counters_this_turn_stay_interchangeable() {
+fn unrelated_turn_history_preserves_interchangeability() {
     let entries = [("Mountain", 24), ("Gray Ogre", 16)];
-    let mut game = position(&["Mountain"], &entries, "Gray Ogre");
+    let mut game = position(&["Mountain", "Mountain"], &entries, "Gray Ogre");
     let p0 = PlayerId(0);
-    let ogre0 = game
-        .scenario_force_battlefield(p0, "Gray Ogre", false)
-        .unwrap();
-    let ogre1 = game
-        .scenario_force_battlefield(p0, "Gray Ogre", false)
-        .unwrap();
-    let o0 = game.permanent_object(ogre0).unwrap();
-    let o1 = game.permanent_object(ogre1).unwrap();
-    for perm in [ogre0, ogre1] {
-        game.state.permanents[perm]
+    let lands = game.state.zones.zone_objects(ZoneType::Battlefield, p0);
+    let (left, right) = (lands[0], lands[1]);
+    let left_id = game.state.permanent_of(left).unwrap();
+
+    let permanent = game.state.permanents[left_id].as_mut().unwrap();
+    permanent.tap();
+    permanent.tapped = false;
+    assert!(game.interchangeable(left, right), "first tap");
+
+    for object in [left, right] {
+        let id = game.state.permanent_of(object).unwrap();
+        game.state.permanents[id]
             .as_mut()
             .unwrap()
             .change_counters(CounterKind::PlusOnePlusOne, 1);
     }
-
-    // One received its counter this turn and the other on a prior turn: equal
-    // totals on non-readers remain interchangeable.
     game.state
         .turn
-        .record_counter_put(o0, p0, CounterKind::PlusOnePlusOne);
-    assert!(game.interchangeable(o0, o1));
+        .record_counter_put(left, p0, CounterKind::PlusOnePlusOne);
+    assert!(
+        game.interchangeable(left, right),
+        "equal counters with different history"
+    );
 
-    // Both received counters this turn: still interchangeable.
-    game.state
-        .turn
-        .record_counter_put(o1, p0, CounterKind::PlusOnePlusOne);
-    assert!(game.interchangeable(o0, o1));
+    let history = &mut game.state.permanents[left_id]
+        .as_mut()
+        .unwrap()
+        .damage_history;
+    history.record_taken();
+    assert!(game.interchangeable(left, right), "damage taken");
+
+    let history = &mut game.state.permanents[left_id]
+        .as_mut()
+        .unwrap()
+        .damage_history;
+    history.record_dealt();
+    history.record_dealt_combat();
+    assert!(game.interchangeable(left, right), "damage dealt");
+
+    let other_id = game
+        .scenario_force_battlefield(p0, "Gray Ogre", false)
+        .unwrap();
+    let other = game.permanent_object(other_id).unwrap();
+    game.state.turn.damage_pairs.record(left, other);
+    assert!(game.interchangeable(left, right), "damage pair");
+
+    game.state.turn.record_attack(left);
+    assert!(game.interchangeable(left, right), "attack count");
+    game.state.turn.record_crew(left, other);
+    assert!(game.interchangeable(left, right), "crew history");
+    game.state.permanents[left_id].as_mut().unwrap().entry_turn = game.state.turn.turn_number;
+    assert!(game.interchangeable(left, right), "turn of entry");
+}
+
+#[test]
+fn history_reader_in_hand_keeps_its_future_targets_distinct() {
+    let entries = [("Swamp", 24), ("Gray Ogre", 12), ("Qutrub Forayer", 4)];
+    let p0 = PlayerId(0);
+    let mut game = position_with_skip(&[], &entries, "Qutrub Forayer", false);
+    advance_to_step(&mut game, p0, managym::flow::turn::StepKind::Main);
+    let left = game
+        .scenario_force_battlefield(p0, "Gray Ogre", true)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, "Gray Ogre", true)
+        .unwrap();
+    let left_object = game.permanent_object(left).unwrap();
+    let right_object = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(left_object, right_object));
+    game.state.permanents[left]
+        .as_mut()
+        .unwrap()
+        .damage_history
+        .record_taken();
+    assert!(!game.interchangeable(left_object, right_object));
+
+    game.state.players[p0.0]
+        .mana_pool
+        .add(&Mana::parse("BBB"), None);
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    pass_until(&mut game, |g| {
+        g.action_space().unwrap().kind == ActionSpaceKind::Modal
+    });
+    step_matching(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 0, .. })
+    });
+    let offers = &game.action_space().unwrap().actions;
+    assert!(offers.iter().any(
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == left)
+    ));
+    assert!(!offers.iter().any(
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == right)
+    ));
+}
+
+#[test]
+fn history_pool_reads_first_tap_before_the_reader_enters() {
+    let captain = "Captain America, Living Legend";
+    let entries = [("Forest", 24), ("Llanowar Elves", 12), (captain, 4)];
+    let p0 = PlayerId(0);
+    let mut game = position(&["Forest"], &entries, captain);
+    let left = game
+        .scenario_force_battlefield(p0, "Llanowar Elves", true)
+        .unwrap();
+    let right = game
+        .scenario_force_battlefield(p0, "Llanowar Elves", true)
+        .unwrap();
+    let left_object = game.permanent_object(left).unwrap();
+    let right_object = game.permanent_object(right).unwrap();
+    assert!(game.interchangeable(left_object, right_object));
+
+    let permanent = game.state.permanents[left].as_mut().unwrap();
+    permanent.tap();
+    permanent.tapped = false;
+    assert!(!game.interchangeable(left_object, right_object));
+
+    game.scenario_force_battlefield(p0, captain, true).unwrap();
+    assert!(!game.interchangeable(left_object, right_object));
+}
+
+#[test]
+fn history_folding_is_independent_of_a_closed_opposing_roster() {
+    let with_reader = [("Forest", 39), ("Captain America, Living Legend", 1)];
+    let without_reader = [("Forest", 39), ("Gray Ogre", 1)];
+    let mut previous_offers = None;
+    for opposing in [with_reader, without_reader] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("p0", deck(&[("Forest", 40)])),
+            PlayerConfig::new("p1", deck(&opposing)),
+        ]);
+        setup.decklists = DecklistMode::Closed;
+        setup.mana_floats = [ManaFloats::All; 2];
+        let mut game = Game::new(setup, 487, true);
+        while game.action_space().unwrap().kind != ActionSpaceKind::Priority {
+            game.step(0).unwrap();
+        }
+        let p0 = PlayerId(0);
+        game.scenario_clear_hand(p0);
+        let left = game.scenario_force_battlefield(p0, "Forest", true).unwrap();
+        let right = game.scenario_force_battlefield(p0, "Forest", true).unwrap();
+        let permanent = game.state.permanents[left].as_mut().unwrap();
+        permanent.tap();
+        permanent.tapped = false;
+        game.scenario_refresh_priority().unwrap();
+        let offers = &game.action_space().unwrap().actions;
+        for land in [left, right] {
+            assert!(offers
+                .iter()
+                .any(|a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == land)));
+        }
+        if let Some(previous) = &previous_offers {
+            assert_eq!(offers, previous);
+        }
+        previous_offers = Some(offers.clone());
+    }
 }
 
 #[test]
