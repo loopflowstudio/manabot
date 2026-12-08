@@ -48,12 +48,14 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 21] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 22] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
     witnesses!(EffectValue {
         ChosenNumber => ChosenNumber, "the chosen number";
+        DistinctPermanentNames(..) => DistinctPermanentNames(Box::new(CardPredicate::land())),
+            "the number of differently named lands you control";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         Fixed(..) => Fixed(7), "7";

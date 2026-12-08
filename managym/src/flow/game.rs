@@ -446,6 +446,8 @@ pub enum AlternativeCost {
     AlternativeMana,
     /// Exile a card from hand rather than pay the mana cost.
     ExileFromHand,
+    /// The Warp cost of the selected play permission (CR 702.185a).
+    Warp,
 }
 
 /// The appearance a spell left and its zone when it was announced (CR
