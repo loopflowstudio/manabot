@@ -1124,14 +1124,14 @@ mod schedule_tests {
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
         turn.extra_turns.reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
-        assert_eq!(turn.next_turn_player(), PlayerId(0));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(0));
         let schedule = turn.public_schedule();
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(), PlayerId(1));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
         assert!(turn.public_schedule().extra_turns.is_empty());
         assert_eq!(turn.public_schedule().resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(), PlayerId(1));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
         assert_eq!(turn.public_schedule().resume_with, None);
     }
 
