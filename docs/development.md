@@ -667,7 +667,7 @@ neither skipped nor succeeded.
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
-| `managym/examples/bench_footprint.rs` | Rust |
+| `managym/examples/bench_footprint.rs`, `managym/examples/bench_states.rs`, `managym/examples/bench_states/` | Rust |
 | Other `managym/examples/bench_*.rs`, `managym/examples/curated/` | Rust, engine budget |
 | `protocol/` | Rust, protocol, UI, semantic conformance |
 | Curated packs and UI fixtures | All but Python unit |
@@ -682,8 +682,8 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py` | Python unit |
-| `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json` | Python unit |
+| `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
 | Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
@@ -698,10 +698,15 @@ when adding a package or consumer.
 `macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
 debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
 dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
-receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
-variant nightly on seeds 197, 281 and 419 and combines them with
-`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
-1024 native games with `manabot.eval.cards verify` (see
+receipts as `ability-coverage-nightly`. `stress-states-nightly.yml` builds
+release `bench_states` with `--features benchmark` and runs every registered
+stress state nightly (and on manual dispatch, optionally filtered by `states`,
+`suites`, `sizes` or `layers`) on `ubuntu-24.04` through
+`scripts/stress_states.py`, writing a job summary and uploading its
+`stress-states` artifact (see [Stress states](#stress-states)). `baseline.yml`
+trains the CPU test variant nightly on seeds 197, 281 and 419 and combines them
+with `manabot.verify.learning_regression`. `card-evaluation.yml` (manual)
+verifies 1024 native games with `manabot.eval.cards verify` (see
 [evaluation](evaluation.md)). `release.yml` is described next.
 
 ## Pinned pilots
@@ -1091,14 +1096,56 @@ makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
 and directed tests in the cohort file. Append one entry to `cohorts!` in
 `managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
 keep independent additions through `merge=union`. Keep existing entries in
-order so combined workload digests stay comparable.
+order so combined workload digests stay comparable. Every registered state is
+automatically discovered by the nightly runner via `bench_states --list-json`
+and checked under the default ceilings without editing the workflow. Before
+merging a new state, check it against the ceilings locally with
+`uv run --no-project python scripts/stress_states.py --states <name>`, or
+dispatch `stress-states-nightly.yml` on the branch
+(`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`).
+If the state legitimately measures above a default ceiling, add a `known_heavy`
+entry in `managym/perf/stress_states.json` set to the smallest `1`, `2` or
+`5 × 10^k` that is at least 2× the measured count.
 
 A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
 and keep sizes small enough that the whole harness finishes in about a
 minute. Stop a state at the size where its cost is already clear.
 
-The harness is not a CI job and asserts no ceiling. Nothing fails when a
-number grows; the table is read by whoever changes the code under it.
+**Nightly CI.** `stress-states-nightly.yml` runs every registered stress state
+nightly on `ubuntu-24.04` (and on manual `workflow_dispatch` with optional
+`states`, `suites`, `sizes` and `layers` filters) without adding work to PR
+CI. The same stdlib-only runner works locally against a built release binary
+(defaulting `--binary` to `managym/target/release/examples/bench_states`):
+
+```bash
+CARGO_BUILD_JOBS=2 cargo build --release --locked --features benchmark \
+  --manifest-path managym/Cargo.toml --example bench_states
+uv run --no-project python scripts/stress_states.py \
+  --states teamwork-elves,diverse-mana
+```
+
+```text
+Stress States (2 states across 2 suites, 0 failed)
+  core   1/1 ok   max_ms=14.2   max calls=28481 (diverse-mana[8]/cast-choice/search)
+  msh    1/1 ok   max_ms=1.2    max boards=117 (teamwork-elves[16]/teamwork-taps/search)
+```
+
+Pass `--artifact <dir>` to write `summary.md`, `summary.json`, `rows.jsonl`
+and (on any failure) `failures.json`; in CI the workflow appends `summary.md`
+to the job summary and uploads the directory as the `stress-states` artifact.
+Each state runs in its own bounded subprocess so one panic or timeout cannot
+hide the remaining states.
+
+The nightly is a cliff alarm, not a budget: it fails only on a panic, a
+per-state timeout (`timeout_s: 30.0`), or a deterministic work count crossing
+its ceiling in `managym/perf/stress_states.json` (`ceilings` defaults plus
+`known_heavy` overrides, where stale unknown state names fail unfiltered runs).
+Wall time (`ms`) is reported for triage and never asserted, because hosted
+runner CPU speed varies; on macOS the runner also records hardware retired
+instructions via `/usr/bin/time -l`, while hosted Linux leaves
+`instructions_retired` as `null` and relies on deterministic work counts as
+the cross-machine measure. PR-time attribution is unchanged: run the affected
+states before and after on one machine and put both tables in the PR.
 `bench_payment boards` (its source mixes) and `bench_layers` remain for
 attributing one layer in detail once a state has pointed at it.
 
