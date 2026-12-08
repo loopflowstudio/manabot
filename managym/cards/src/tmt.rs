@@ -35,6 +35,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         april_reporter_of_the_weird(),
         super_shredder(),
         savanti_romero_times_exile(),
+        mikey_and_don_party_planners(),
         mikey_and_leo_chaos_and_order(),
         raph_and_mikey_troublemakers(),
         raph_and_leo_sibling_rivals(),
@@ -5686,6 +5687,43 @@ fn savanti_romero_times_exile() -> CardDefinition {
                 ]
                 .into(),
             }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mikey_and_don_party_planners() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mikey_and_don_party_planners",
+        "6353df1a-9a1b-41fd-985b-8c8acba36c23",
+        "Mikey & Don, Party Planners",
+        "{2}{G/U}{G/U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 3),
+        "Ward {2}\nYou may look at the top card of your library any time.\nYou may play lands and cast Mutant, Ninja, or Turtle spells from the top of your library. If you cast a creature spell this way, that creature enters with an additional +1/+1 counter on it.",
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
+                StaticAbility::LookAtLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            any_of: vec![
+                                CardPredicate::land(),
+                                CardPredicate {
+                                    subtypes_any: vec!["Mutant".into(), "Ninja".into(), "Turtle".into()],
+                                    ..Default::default()
+                                },
+                            ],
+                            ..Default::default()
+                        },
+                        play_lands: true,
+                        enters_with: Some(CounterKind::PlusOnePlusOne),
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
             ..Default::default()
         },
     ))

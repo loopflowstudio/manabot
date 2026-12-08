@@ -5057,3 +5057,38 @@ fn krang_and_shredder_casts_a_card_it_exiled_free_after_a_departure() {
         assert_eq!(cast > 0, left, "left {left}: Disappear gates the free cast");
     }
 }
+
+/// Mikey & Don plays lands and casts Mutant, Ninja or Turtle spells from the
+/// library top; only a creature spell cast that way gets the extra counter.
+#[test]
+fn mikey_and_don_plays_turtles_and_lands_from_the_top_with_a_counter() {
+    let land_playable = |s: &mut crate::support::game::Scenario, top| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == top))
+    };
+    let mut s = five_color_setup(&["Mikey & Don, Party Planners", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Mikey & Don, Party Planners");
+    let top = pin_top(&mut s, &["Forest"])[0];
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(land_playable(&mut s, top), "a land from the top");
+
+    let mut s = five_color_setup(&["Mikey & Don, Party Planners", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mikey & Don, Party Planners");
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!castable(&mut s, ogre), "an Ogre is no Mutant, Ninja or Turtle");
+
+    let mut s = five_color_setup(&["Mikey & Don, Party Planners", "Raphael, Tough Turtle"]);
+    s.force_permanent_on_battlefield(0, "Mikey & Don, Party Planners");
+    let turtle = pin_top(&mut s, &["Raphael, Tough Turtle"])[0];
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable(&mut s, turtle), "a Turtle from the top");
+    cast_card(&mut s, turtle);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let raph = s.battlefield_permanents_named(0, "Raphael, Tough Turtle")[0];
+    assert_eq!(counters_of(&s, raph, CounterKind::PlusOnePlusOne), 1);
+}

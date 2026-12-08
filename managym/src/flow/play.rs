@@ -2593,6 +2593,7 @@ impl Game {
         if let Some(kind) = self
             .cast_play_permission(object, cast)
             .and_then(|permission| permission.terms.enters_with)
+            .filter(|_| self.state[object].types.is_creature())
         {
             self.push_object_effect(
                 object,
