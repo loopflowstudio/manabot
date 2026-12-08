@@ -1,4 +1,4 @@
-//! Turn history that can affect rules in this match.
+//! Turn history and spell payment facts that can affect rules in this match.
 
 use std::sync::LazyLock;
 
@@ -16,8 +16,23 @@ use crate::{
     },
 };
 
-#[derive(Clone, Copy)]
-pub(crate) enum PlayerHistoryFact {
+macro_rules! player_history_facts {
+    ($($fact:ident),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) enum PlayerHistoryFact {
+            $($fact),+
+        }
+
+        impl PlayerHistoryFact {
+            pub(crate) const ALL: &'static [Self] = &[$(Self::$fact),+];
+
+            #[cfg(any(feature = "python", test))]
+            pub(crate) const ALL_MASK: u128 = (1 << Self::ALL.len()) - 1;
+        }
+    };
+}
+
+player_history_facts! {
     Attacked,
     PermanentsSacrificed,
     LandEntered,
@@ -51,16 +66,14 @@ pub(crate) enum PlayerHistoryFact {
 }
 
 impl PlayerHistoryFact {
-    const COUNT: u32 = Self::SpellsCast as u32 + 1;
-
-    const fn offset(turn: HistoryTurn) -> u32 {
+    pub(crate) const fn offset(turn: HistoryTurn) -> u32 {
         match turn {
             HistoryTurn::ThisTurn => 16,
-            HistoryTurn::LastTurn => 16 + Self::COUNT,
+            HistoryTurn::LastTurn => 16 + Self::ALL.len() as u32,
         }
     }
 
-    const fn bit(self, turn: HistoryTurn) -> u128 {
+    pub(crate) const fn bit(self, turn: HistoryTurn) -> u128 {
         1 << (Self::offset(turn) + self as u32)
     }
 
@@ -110,21 +123,40 @@ impl PlayerHistoryFact {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct HistoryReads(u128);
 
+macro_rules! object_history_bits {
+    ($($fact:ident = $bit:literal),+ $(,)?) => {
+        impl HistoryReads {
+            $(pub(crate) const $fact: u128 = 1 << $bit;)+
+
+            #[cfg(test)]
+            pub(crate) const OBJECT_FACTS: &'static [(&str, u128)] =
+                &[$((stringify!($fact), Self::$fact)),+];
+
+            #[cfg(test)]
+            pub(crate) const OBJECT_MASK: u128 = $(Self::$fact)|+;
+        }
+    };
+}
+
+object_history_bits! {
+    FIRST_TAP = 0,
+    DAMAGE_TAKEN = 1,
+    DAMAGE_DEALT = 2,
+    COUNTERS_PUT = 3,
+    ATTACKS = 4,
+    ENTRY = 5,
+    DAMAGE_PAIRS = 6,
+    COMBAT_HITS = 7,
+    CREWED = 8,
+    GRAVEYARD_ARRIVAL = 9,
+    SOURCE_COMBAT_DAMAGE = 10,
+    SOURCE_COUNTERS_PUT = 11,
+    ENTERED_PERMANENTS = 12,
+    DISCARDED = 13,
+    MANA_SPENT = 14,
+}
+
 impl HistoryReads {
-    const FIRST_TAP: u128 = 1 << 0;
-    const DAMAGE_TAKEN: u128 = 1 << 1;
-    const DAMAGE_DEALT: u128 = 1 << 2;
-    pub(super) const COUNTERS_PUT: u128 = 1 << 3;
-    pub(crate) const ATTACKS: u128 = 1 << 4;
-    pub(super) const ENTRY: u128 = 1 << 5;
-    pub(crate) const DAMAGE_PAIRS: u128 = 1 << 6;
-    pub(crate) const COMBAT_HITS: u128 = 1 << 7;
-    pub(crate) const CREWED: u128 = 1 << 8;
-    pub(super) const GRAVEYARD_ARRIVAL: u128 = 1 << 9;
-    const SOURCE_COMBAT_DAMAGE: u128 = 1 << 10;
-    pub(super) const SOURCE_COUNTERS_PUT: u128 = 1 << 11;
-    pub(super) const ENTERED_PERMANENTS: u128 = 1 << 12;
-    pub(super) const DISCARDED: u128 = 1 << 13;
     pub(super) const ALL: Self = Self(u128::MAX);
     const SOURCE_FACTS: u128 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
@@ -144,8 +176,7 @@ impl HistoryReads {
 
     #[cfg(any(feature = "python", test))]
     pub(crate) fn reads_player_history(self, turn: HistoryTurn) -> bool {
-        let mask = (1 << PlayerHistoryFact::COUNT) - 1;
-        self.reads(mask << PlayerHistoryFact::offset(turn))
+        self.reads(PlayerHistoryFact::ALL_MASK << PlayerHistoryFact::offset(turn))
     }
 
     #[cfg(any(feature = "python", test))]
@@ -249,6 +280,7 @@ impl HistoryReads {
                             Player::LifeGains.bit(ThisTurn)
                         }
                         ("Expend", _) => Player::ManaSpentCasting.bit(ThisTurn),
+                        ("ManaSpentToCast", _) => Self::MANA_SPENT,
                         ("CastThisTurn", _) => Player::SpellsCast.bit(ThisTurn),
                         ("WarpedThisTurn", _) => Player::Warped.bit(ThisTurn),
                         ("PermanentLeftThisTurn", body) => if body["nonland"] == true {
@@ -322,6 +354,7 @@ impl HistoryReads {
                     "DamagedBySourceInCombat" => Self::COMBAT_HITS,
                     "CreaturesAttackedThisTurn" => Self::ATTACKS,
                     "SourceDealtCombatDamage" => Self::SOURCE_COMBAT_DAMAGE,
+                    "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => Self::MANA_SPENT,
                     "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
                     "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
                     "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
@@ -405,16 +438,35 @@ mod tests {
             ),
             (HistoryReads::DISCARDED, "spm.spider_islanders"),
             (HistoryReads::DISCARDED, "spm.norman_osborn"),
+            (HistoryReads::MANA_SPENT, "tle.toph_greatest_earthbender"),
+            (HistoryReads::MANA_SPENT, "tle.uncle_s_musings"),
+            (HistoryReads::MANA_SPENT, "fin.the_emperor_of_palamecia"),
+            (HistoryReads::MANA_SPENT, "sos.magmablood_archaic"),
         ];
         let pack = default_content_pack();
         for (fact, key) in cases {
-            let (id, _) = pack
+            let (id, definition) = pack
                 .definition_entries()
                 .find(|(_, row)| row.key == key)
                 .unwrap_or_else(|| panic!("missing catalog witness {key}"));
             let reads = HistoryReads::definition(id);
             assert_ne!(reads, HistoryReads::ALL, "{key} fell back to all reads");
             assert!(reads.reads(fact), "{key} is missing history bit {fact:#x}");
+            if fact == HistoryReads::MANA_SPENT {
+                assert!(
+                    HistoryReads::program(definition).reads(fact),
+                    "{key}'s own rules should read mana spent"
+                );
+            }
+        }
+        for (id, definition) in pack.definition_entries() {
+            if crate::cards::content_pack::spent_mana_read(id).is_some() {
+                assert!(
+                    HistoryReads::program(definition).reads(HistoryReads::MANA_SPENT),
+                    "{}'s payment receipt read is missing from HistoryReads",
+                    definition.key
+                );
+            }
         }
 
         // Scan the printed definition too, so a linked definition cannot

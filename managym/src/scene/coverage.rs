@@ -1,7 +1,9 @@
 //! Observation coverage for Scene's direct reads from Game. These typed
 //! declarations force a decision on schema changes without building an Observation.
 use super::{EdgeKind, TextTerm};
-use crate::agent::observation::{CharacteristicsData, PermanentData, PlayerData, TurnData};
+use crate::agent::observation::{
+    CardData, CharacteristicsData, PermanentData, PlayerData, SpellData, StackObjectData, TurnData,
+};
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -152,9 +154,67 @@ coverage!(CHARACTERISTICS, CharacteristicsData {
     mana_cost => Definition,
 });
 
+coverage!(CARD, CardData {
+    characteristics => Derived("CharacteristicsData coverage above"),
+    zone => Column("zone"),
+    owner_id => Column("viewer_owns"),
+    id => Node,
+    registry_key => Definition,
+    is_token => Column("is_token"),
+    face_down => Column("face_down"),
+    cast_permissions => Program,
+    x => Omitted("legacy stack-spell JSON field; live non-stack cards have no announced X"),
+    from_battlefield_this_turn => Term(TextTerm::FromBattlefieldThisTurn),
+    put_into_graveyard_this_turn => Term(TextTerm::PutIntoGraveyardThisTurn),
+    counters => Program,
+});
+
+coverage!(STACK_OBJECT, StackObjectData {
+    combat_damage_to_players => Edge(EdgeKind::Answers),
+    source_power => Program,
+    paid_amount => Program,
+    mana_spent => Program,
+    ability_resolutions => Term(TextTerm::AbilityResolved),
+    description => Derived("stacked spell or ability instructions and their bindings"),
+    stack_object_id => Node,
+    kind => Derived("stacked Object or Effect node and its instructions"),
+    controller_id => Column("viewer_controls"),
+    source_card_registry_key => Definition,
+    source_permanent_id => Edge(EdgeKind::Source),
+    chosen_mode => Derived("the chosen mode's instructions on the stack"),
+    ability_index => Derived("the chosen ability's instructions on the stack"),
+    targets => Edge(EdgeKind::Answers),
+    x => Column("x"),
+    granted_keywords => Term(TextTerm::EffectiveCharacteristics),
+    kicked => Column("kicked"),
+    sneak_defender => Edge(EdgeKind::Attacks),
+    from_prepared => Column("from_prepared"),
+    flashback => Program,
+    spell => Derived("SpellData coverage below for stacked Object nodes"),
+});
+
+coverage!(SPELL, SpellData {
+    object_id => Node,
+    owner_id => Column("viewer_owns"),
+    registry_key => Definition,
+    is_copy => Column("is_copy"),
+    has_announced_x => Derived("definition's mana cost or replicate ability"),
+    cast_from_graveyard => Term(TextTerm::CastFrom),
+    effective_mana_value => Column("mana_value"),
+    characteristics => Derived("CharacteristicsData coverage above"),
+});
+
 // Keep type checking the declarations in production builds.
 const _: () = {
-    let _ = (TURN, PLAYER, PERMANENT, CHARACTERISTICS);
+    let _ = (
+        TURN,
+        PLAYER,
+        PERMANENT,
+        CHARACTERISTICS,
+        CARD,
+        STACK_OBJECT,
+        SPELL,
+    );
 };
 
 #[cfg(test)]
@@ -171,6 +231,9 @@ fn scene_coverage_columns_and_gap_count() {
         ("PlayerData", NodeKind::Player, PLAYER),
         ("PermanentData", NodeKind::Object, PERMANENT),
         ("CharacteristicsData", NodeKind::Object, CHARACTERISTICS),
+        ("CardData", NodeKind::Object, CARD),
+        ("StackObjectData", NodeKind::Object, STACK_OBJECT),
+        ("SpellData", NodeKind::Object, SPELL),
     ] {
         for &(field, projection) in fields {
             match projection {
@@ -189,5 +252,136 @@ fn scene_coverage_columns_and_gap_count() {
             }
         }
     }
-    assert_eq!(omissions.len(), 4, "Scene omissions: {omissions:?}");
+    for name in ["viewer_controls", "x"] {
+        assert!(
+            columns[&NodeKind::Effect.word()]
+                .iter()
+                .any(|column| column.0 == name),
+            "StackObjectData uses missing Effect column {name}"
+        );
+    }
+    assert_eq!(omissions.len(), 5, "Scene omissions: {omissions:?}");
+}
+
+#[cfg(test)]
+#[test]
+fn every_history_reads_bit_maps_to_a_scene_fact() {
+    use super::{admit_words, field, program, variant, AnswerLabel};
+    use crate::{
+        agent::effect_execution::ManaSpent,
+        flow::{
+            history_reads::{HistoryReads, PlayerHistoryFact},
+            turn::Bending,
+        },
+        state::{
+            ability::{HistoryTurn, KeywordAction, TurnCount},
+            card::Keyword,
+        },
+    };
+
+    let mut covered = 0;
+    for &(name, bit) in HistoryReads::OBJECT_FACTS {
+        use TextTerm::*;
+        let words = match bit {
+            HistoryReads::FIRST_TAP => vec![TappedThisTurn.word()],
+            HistoryReads::DAMAGE_TAKEN => vec![DealtDamageThisTurn.word()],
+            HistoryReads::DAMAGE_DEALT => vec![HasDealtDamageThisTurn.word()],
+            HistoryReads::COUNTERS_PUT | HistoryReads::SOURCE_COUNTERS_PUT => {
+                vec![CounterPutThisTurn.word()]
+            }
+            HistoryReads::ATTACKS => vec![AttackedThisTurn.word()],
+            HistoryReads::ENTRY | HistoryReads::ENTERED_PERMANENTS => {
+                vec![EnteredThisTurn.word()]
+            }
+            HistoryReads::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
+            HistoryReads::COMBAT_HITS => {
+                vec![
+                    AnswerLabel::DealtCombatDamageTo.word(),
+                    CombatDamageSource.word(),
+                ]
+            }
+            HistoryReads::CREWED => vec![AnswerLabel::Crewed.word()],
+            HistoryReads::GRAVEYARD_ARRIVAL => {
+                vec![
+                    PutIntoGraveyardThisTurn.word(),
+                    FromBattlefieldThisTurn.word(),
+                ]
+            }
+            HistoryReads::SOURCE_COMBAT_DAMAGE => vec![DealtCombatDamage.word()],
+            HistoryReads::DISCARDED => vec![DiscardedThisTurn.word()],
+            HistoryReads::MANA_SPENT => program(&ManaSpent {
+                amounts: [1, 0, 0, 0, 0, 0],
+                entry_counters: 1,
+                gains: vec![Keyword::Haste],
+                copies: 1,
+            })
+            .unwrap(),
+            _ => panic!("unmapped object history bit {name}"),
+        };
+        assert!(bit.is_power_of_two() && covered & bit == 0, "{name}");
+        assert!(!words.is_empty(), "{name}");
+        admit_words(words).unwrap_or_else(|error| panic!("{name}: {error}"));
+        covered |= bit;
+    }
+    assert_eq!(covered, HistoryReads::OBJECT_MASK);
+    assert!(covered < (1 << PlayerHistoryFact::offset(HistoryTurn::ThisTurn)));
+
+    for when in [HistoryTurn::ThisTurn, HistoryTurn::LastTurn] {
+        let mut player_bits = 0;
+        for &fact in PlayerHistoryFact::ALL {
+            use PlayerHistoryFact::*;
+            let mut words = match fact {
+                Attacked => vec![field("attacked")],
+                LandEntered => vec![field("land_entered")],
+                Warped => vec![field("warped_this_turn")],
+                FlippedCoin => vec![field("flipped_coin")],
+                LifeGains => vec![field("life_gains")],
+                ManaSpentCasting => vec![field("mana_spent_casting")],
+                PermanentsLeft => vec![field("permanents_left")],
+                NonlandPermanentsLeft => vec![field("nonland_permanents_left")],
+                ExhaustActivations => vec![field("exhaust_abilities_activated")],
+                MaxAttackBatchPower => vec![field("max_attack_batch_power")],
+                CombatPhases => vec![field("combat_phases")],
+                EndSteps => vec![field("end_steps")],
+                Bent => Bending::ALL
+                    .iter()
+                    .flat_map(|kind| program(kind).unwrap())
+                    .collect(),
+                Scried => program(&KeywordAction::Scry).unwrap(),
+                Surveilled => program(&KeywordAction::Surveil).unwrap(),
+                SearchedLibrary => program(&KeywordAction::Search).unwrap(),
+                Proliferated => program(&KeywordAction::Proliferate).unwrap(),
+                PermanentsSacrificed => program(&TurnCount::PermanentsSacrificed).unwrap(),
+                CardsDrawn => program(&TurnCount::CardsDrawn).unwrap(),
+                LifeLost => program(&TurnCount::LifeLost).unwrap(),
+                LifeGained => program(&TurnCount::LifeGained).unwrap(),
+                CreaturesDied => program(&TurnCount::CreaturesDied).unwrap(),
+                LoyaltyActivations => program(&TurnCount::LoyaltyActivations).unwrap(),
+                CardsDiscarded => program(&TurnCount::CardsDiscarded).unwrap(),
+                CardsFromLibraryToGraveyard => {
+                    program(&TurnCount::CardsFromLibraryToGraveyard).unwrap()
+                }
+                NoncombatDamageTaken => program(&TurnCount::NoncombatDamageTaken).unwrap(),
+                PlusOneCountersPutOnCreatures => {
+                    program(&TurnCount::PlusOneCountersPutOnCreatures).unwrap()
+                }
+                CombatDamageTaken => program(&TurnCount::CombatDamageTaken).unwrap(),
+                EquipActivations => program(&TurnCount::EquipActivations).unwrap(),
+                SpellsCast => program(&TurnCount::SpellsCast).unwrap(),
+            };
+            assert!(!words.is_empty(), "{fact:?}");
+            if when == HistoryTurn::LastTurn {
+                words.push(variant("HistoryTurn::LastTurn"));
+            }
+            let bit = fact.bit(when);
+            assert_eq!((covered | player_bits) & bit, 0, "{fact:?}");
+            admit_words(words).unwrap_or_else(|error| panic!("{fact:?}: {error}"));
+            player_bits |= bit;
+        }
+        assert_eq!(
+            player_bits,
+            PlayerHistoryFact::ALL_MASK << PlayerHistoryFact::offset(when)
+        );
+        covered |= player_bits;
+    }
 }
