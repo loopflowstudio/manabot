@@ -587,7 +587,6 @@ impl Game {
             let permanent = if card.zone == ZoneType::Battlefield {
                 let id = game.place_injected_permanent(
                     object,
-                    owner,
                     controller,
                     ZoneEntry {
                         tapped: card.tapped,
@@ -1677,6 +1676,59 @@ mod tests {
                 other => panic!("unexpected fixture {other}"),
             }
         }
+    }
+
+    #[test]
+    fn borrowed_permanent_activates_only_for_its_controller_after_rebuild() {
+        use Action::ActivateAbility;
+
+        let mut setup = setup();
+        let mut decision = fixture().remove("stack").unwrap();
+        decision.position.stack.clear();
+        let source = decision
+            .position
+            .cards
+            .iter_mut()
+            .find(|card| card.id == 6)
+            .unwrap();
+        let controller = PlayerId(0);
+        let owner = PlayerId(1);
+        let deck = &mut setup.players[owner.0].deck.main;
+        *deck.get_mut(source.name.as_ref().unwrap()).unwrap() -= 1;
+        deck.insert("Watery Grasp".into(), 1);
+        source.name = Some("Watery Grasp".into());
+        source.types = "Enchantment - Aura".into();
+        source.color_mask = 2;
+        source.zone = ZoneType::Battlefield;
+        source.owner = owner.0;
+        source.controller = controller.0;
+        source.attached_to = Some(Ref {
+            kind: RefKind::Card,
+            id: 2,
+        });
+        for seat in &mut decision.position.seats {
+            seat.mana_pool = vec![32; 5];
+        }
+        decision.position.seats[controller.0].library_size += 1;
+        decision.position.seats[owner.0].library_size -= 1;
+
+        let (mut game, ids, _) = Game::from_external_position(decision, &setup, 42).unwrap();
+        let aura = ids.cards[&6].1.unwrap();
+        let is_aura_activation = |action: &Action| matches!(action, ActivateAbility { permanent, .. } if *permanent == aura);
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(owner));
+        assert!(!space.actions.iter().any(is_aura_activation));
+        let pass = space
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+
+        let space = game.action_space().unwrap();
+        assert_eq!(space.player, Some(controller));
+        let activate = space.actions.iter().position(is_aura_activation).unwrap();
+        game.step(activate).unwrap();
     }
 
     #[test]
