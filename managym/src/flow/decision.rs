@@ -1029,6 +1029,10 @@ pub struct SelectionWalk {
     /// What earlier players could have chosen and did not.
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub unchosen: Vec<ObjectId>,
+    /// This walk is the discard instruction itself, not a nested selection
+    /// program. Bind its result in the frame that started the walk.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub discard_in_place: bool,
 }
 
 pub(crate) fn pile_members<'a>(
@@ -1801,8 +1805,8 @@ impl Game {
 
     /// Open the next chooser's selection in an "each player chooses" walk.
     /// A player with no more than `min` eligible objects chooses them all
-    /// without a decision; after the last player, `effects` run in a child
-    /// scope over every player's choices together.
+    /// without a decision. Act on all the choices together, in a child scope
+    /// for a selection program or in the current scope for a discard.
     pub(crate) fn walk_selection(
         &mut self,
         mut walk: SelectionWalk,
@@ -1888,6 +1892,14 @@ impl Game {
             } else {
                 walk.unchosen.extend(pool);
             }
+        }
+        if walk.discard_in_place {
+            frame.batch = Some(self.discard_batch(
+                EventBinding::ThisWay,
+                DiscardCause::effect(frame),
+                walk.chosen,
+            ));
+            return None;
         }
         let SelectionWalk {
             chosen,

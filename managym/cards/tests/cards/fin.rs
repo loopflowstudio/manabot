@@ -6815,7 +6815,7 @@ fn alexander_shield_yields_to_unpreventable_damage_and_the_last_chapter_taps() {
         0,
         TargetSpec::permanent(CardPredicate::creature()),
         Target::Permanent(ogre),
-        |_| Effect::until_end_of_turn(ObjectSelector::You, Modification::DamageCantBePrevented),
+        |_| Effect::until_end_of_turn(ObjectSelector::you(), Modification::DamageCantBePrevented),
     );
     bolt_creature(&mut s, ogre);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -16932,10 +16932,10 @@ fn absolute_virtue_treats_controllerless_graveyard_object_as_controlled_by_its_o
     let ability = ActivatedAbilityDefinition {
         zone: ActivationZone::Graveyard,
         effects: vec![
-            Effect::deal_damage(3, ObjectSelector::You),
+            Effect::deal_damage(3, ObjectSelector::you()),
             Effect::ForPlayer {
                 player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::deal_damage(3, ObjectSelector::You)],
+                effects: vec![Effect::deal_damage(3, ObjectSelector::you())],
             },
         ],
         ..Default::default()

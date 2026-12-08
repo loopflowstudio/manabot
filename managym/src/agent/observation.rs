@@ -870,7 +870,7 @@ impl ContinuousEffectData {
                 data.describe_program(modification, &ObjectSelector::This);
             }
             Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
-                data.describe_program(modification, &ObjectSelector::You);
+                data.describe_program(modification, &ObjectSelector::you());
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();

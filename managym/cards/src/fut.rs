@@ -80,7 +80,10 @@ fn scout_s_warning() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::until_end_of_turn(ObjectSelector::You, Modification::NextCreatureCastFlash),
+                Effect::until_end_of_turn(
+                    ObjectSelector::you(),
+                    Modification::NextCreatureCastFlash,
+                ),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),

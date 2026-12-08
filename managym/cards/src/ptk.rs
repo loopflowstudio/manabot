@@ -95,7 +95,7 @@ fn empty_city_ruse() -> CardDefinition {
             spell_effects: vec![Effect::ForPlayer {
                 player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                 effects: vec![Effect::ApplyContinuous {
-                    affected: ObjectSelector::You,
+                    affected: ObjectSelector::you(),
                     modification: Modification::SkipsCombatPhasesNextTurn,
                     duration: EffectDuration::Indefinite,
                 }],

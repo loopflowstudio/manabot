@@ -1283,7 +1283,7 @@ fn voltaic_visionary() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![
-                    Effect::deal_damage(2, ObjectSelector::You),
+                    Effect::deal_damage(2, ObjectSelector::you()),
                     Effect::exile_linked(
                         ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1))),
                         LinkedExile::WithSource,
@@ -7535,7 +7535,7 @@ fn kaya_geist_hunter() -> CardDefinition {
                 loyalty(
                     -2,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::replacement(ReplacementEffect::MultiplyTokens {
                             multiplier: 2,
                         }),
@@ -7565,7 +7565,7 @@ fn kaya_geist_hunter() -> CardDefinition {
 fn alchemists_gambit() -> CardDefinition {
     let gambit = |lose: bool| {
         let mut during = vec![Effect::until_end_of_turn(
-            ObjectSelector::You,
+            ObjectSelector::you(),
             Modification::DamageCantBePrevented,
         )];
         if lose {
@@ -7610,7 +7610,7 @@ fn inspired_idea() -> CardDefinition {
         vec![
             draw(),
             Effect::indefinitely(
-                ObjectSelector::You,
+                ObjectSelector::you(),
                 Modification::MaxHandSize(MaxHandSize::Adjust(-3)),
             ),
         ],
@@ -9089,7 +9089,7 @@ fn thirst_for_discovery() -> CardDefinition {
                     cost: PaymentCost::DiscardMatching(Box::new(CardPredicate::basic_land())),
                     if_paid: vec![],
                     if_declined: vec![Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     }],
                 },

@@ -2036,7 +2036,7 @@ fn don_and_raph_hard_science() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
-                    ObjectSelector::You,
+                    ObjectSelector::you(),
                     Modification::NextSpellCost(Arc::new(CostModification::reduce(
                         CostSubject::spells(CardPredicate::noncreature()),
                         ObjectSelector::each_you_control(CardPredicate::card_type(

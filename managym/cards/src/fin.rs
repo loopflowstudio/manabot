@@ -1689,7 +1689,7 @@ fn crystal_fragments() -> CardDefinition {
     let text_box = "Equipped creature gets +1/+1.\n{5}{W}{W}: Exile this Equipment, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\nEquip {1}";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
     let shelter = vec![Effect::until_end_of_turn(
-        ObjectSelector::You,
+        ObjectSelector::you(),
         Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::permanents(
@@ -6308,7 +6308,7 @@ fn sidequest_card_collection() -> CardDefinition {
                 Ability::enters(vec![
                     Effect::draw_cards(3.into()),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ]),
@@ -10222,7 +10222,7 @@ fn lightning_army_of_one() -> CardDefinition {
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
-                    affected: ObjectSelector::TriggeringPlayer,
+                    affected: ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
                     modification: Modification::replacement(ReplacementEffect::ModifyDamage {
                         source: DamageSource::any(),
                         recipient: DamageRecipient::player_or_their_permanents(Actor::You),

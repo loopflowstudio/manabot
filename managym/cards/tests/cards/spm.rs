@@ -8093,6 +8093,50 @@ fn the_death_of_gwen_stacy_chapter_two_punishes_only_the_player_who_declines() {
     );
 }
 
+#[test]
+fn the_death_of_gwen_stacy_chapter_two_both_accept_and_discard_together() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, set_counters},
+        inspect::hand,
+        play::{choose_mode, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["The Death of Gwen Stacy"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Death of Gwen Stacy");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    let first = force_new_card_in_hand(&mut s, 0, "Mountain");
+    let keeps_first = force_new_card_in_hand(&mut s, 0, "Island");
+    let second = force_new_card_in_hand(&mut s, 1, "Plains");
+    let keeps_second = force_new_card_in_hand(&mut s, 1, "Forest");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 0);
+
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, first);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(s.action_space().actions.iter().all(|action| {
+        matches!(action, Action::SelectCard { object, .. } if [second, keeps_second].contains(object))
+    }));
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    s.assert_zone_size(1, ZoneType::Hand, 2);
+    select_card(&mut s, second);
+
+    assert_eq!(hand(&s, 0), vec![keeps_first]);
+    assert_eq!(hand(&s, 1), vec![keeps_second]);
+    assert_eq!((s.life(0), s.life(1)), (20, 20));
+}
+
 /// A player with no cards in hand cannot choose to discard (CR 608.2d), so
 /// they cannot dodge the 3 life loss by accepting.
 #[test]

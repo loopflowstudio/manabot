@@ -326,7 +326,7 @@ fn rejects_nested_source_relation_in_sourceless_choice() {
 fn rejects_source_relation_in_stored_loyalty_permission() {
     let definition = PrintedCharacteristics {
         spell_effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::You,
+            ObjectSelector::you(),
             Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate::namesake())),
         )],
         ..Default::default()

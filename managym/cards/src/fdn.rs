@@ -196,7 +196,7 @@ fn kiora_the_rising_tide() -> CardDefinition {
                 Ability::enters(vec![
                     Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ]),
@@ -4750,10 +4750,7 @@ fn arbiter_of_woe() -> CardDefinition {
                 vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
-                        effects: vec![Effect::Discard {
-                            what: ObjectSelector::You,
-                            count: 1.into(),
-                        }],
+                        effects: vec![Effect::discard()],
                     },
                     Effect::LoseLife {
                         player: PlayerSelector::EachOpponent,

@@ -3137,7 +3137,7 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         if later_player_damage {
             s.game_mut().state[spell]
                 .spell_effects
-                .insert(1, Effect::deal_damage(1, ObjectSelector::You));
+                .insert(1, Effect::deal_damage(1, ObjectSelector::you()));
         }
         cast_card(&mut s, spell);
         choose_mode(&mut s, x);

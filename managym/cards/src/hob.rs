@@ -1047,7 +1047,7 @@ fn beorn_reluctant_host() -> CardDefinition {
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Adventure".into()],
         text_box: "You may play an additional land this turn. (Then exile this card. You may cast the creature later from exile.)".into(),
-        spell_effects: vec![Effect::until_end_of_turn(ObjectSelector::You, Modification::AdditionalLandPlay)],
+        spell_effects: vec![Effect::until_end_of_turn(ObjectSelector::you(), Modification::AdditionalLandPlay)],
         ..Default::default()
     };
     CardDefinition {
@@ -1242,7 +1242,7 @@ fn bilbos_gambit() -> CardDefinition {
                     then: vec![Effect::ForPlayer {
                         player: PlayerSelector::EachPlayer,
                         effects: vec![Effect::ApplyContinuous {
-                            affected: ObjectSelector::You,
+                            affected: ObjectSelector::you(),
                             modification: Modification::CantCast(Box::default()),
                             duration: EffectDuration::EndOfTurn,
                         }],
@@ -5597,7 +5597,7 @@ fn uncover_the_moon_letters() -> CardDefinition {
                             .property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     ),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ],

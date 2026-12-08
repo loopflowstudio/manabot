@@ -40,7 +40,7 @@ fn midnight_reaper() -> CardDefinition {
                 )),
                 intervening_if: None,
                 program: vec![
-                    Effect::deal_damage(1, ObjectSelector::You),
+                    Effect::deal_damage(1, ObjectSelector::you()),
                     Effect::draw_cards(EffectValue::Fixed(1)),
                 ]
                 .into(),

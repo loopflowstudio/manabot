@@ -1803,6 +1803,25 @@ pub enum PlayerSelector {
 }
 
 impl PlayerSelector {
+    fn needs(&self) -> ValueNeeds {
+        use ValueNeeds as Needs;
+        match self {
+            Self::You | Self::EachOpponent | Self::EachPlayer => Needs::default(),
+            Self::TriggeringPlayer
+            | Self::TriggeringPlayersOpponents
+            | Self::TriggeringController => Needs::FRAME.union(Needs::TRIGGERING),
+            Self::Target(_)
+            | Self::TargetClause(_)
+            | Self::TargetController
+            | Self::TargetOwner
+            | Self::Accepting
+            | Self::Declining
+            | Self::Owner
+            | Self::EnchantedPlayer
+            | Self::SourceOwner => Needs::FRAME,
+        }
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::TriggeringController => read == ContextRead::TriggeringObject,
@@ -2582,9 +2601,6 @@ pub enum ObjectSelector {
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
-    /// The player the trigger concerns ("that player" damaged), as an
-    /// `ApplyContinuous` recipient.
-    TriggeringPlayer,
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -2668,10 +2684,6 @@ pub enum ObjectSelector {
     /// Every object any member selects ("a card in their hand or that
     /// creature"), without duplicates.
     Union(Vec<ObjectSelector>),
-    /// The resolving player ("you"), as whom a continuous effect affects
-    /// ("you have no maximum hand size"), damage, or discard. Object-only
-    /// verbs find nothing because a player is not a card object.
-    You,
     /// The next spell the resolving player casts, captured at commitment.
     NextSpellYouCast,
     /// A permanent matching the clause, chosen by the resolving player ("sacrifice a creature",
@@ -2697,7 +2709,9 @@ pub enum ObjectSelector {
     },
     /// The object a continuous effect is modifying.
     Affected,
-    /// Players named by a continuous effect.
+    /// Players named by a player-accepting verb. Use `Target` or
+    /// `ClauseTarget` for targeted players so the verb reads the target slots
+    /// directly, including any divided amounts.
     Players(PlayerSelector),
 }
 
@@ -2743,6 +2757,14 @@ impl ObjectSelector {
 
     pub fn is_this(&self) -> bool {
         matches!(self, Self::This)
+    }
+
+    pub fn you() -> Self {
+        Self::Players(PlayerSelector::You)
+    }
+
+    pub fn is_you(&self) -> bool {
+        matches!(self, Self::Players(PlayerSelector::You))
     }
 
     pub fn property(self, property: ObjectProperty, aggregate: Aggregate) -> EffectValue {
@@ -2877,7 +2899,6 @@ impl ObjectSelector {
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
-            | Self::TriggeringPlayer
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -2894,7 +2915,6 @@ impl ObjectSelector {
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
-            | Self::You
             | Self::NextSpellYouCast
             | Self::Chosen { .. }
             | Self::Each { .. } => None,
@@ -4782,9 +4802,8 @@ impl ObjectSelector {
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
-            Self::Triggering | Self::TriggeringSpellTargets | Self::TriggeringPlayer => {
-                Needs::TRIGGERING
-            }
+            Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
+            Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
@@ -4818,7 +4837,9 @@ impl ObjectSelector {
                     )
             }
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
-            Self::LibraryTopOf { count, .. } => Needs::FRAME.union(count.needs()),
+            Self::LibraryTopOf { player, count } => {
+                Needs::FRAME.union(player.needs()).union(count.needs())
+            }
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
@@ -4841,8 +4862,6 @@ impl ObjectSelector {
             | Self::OutsideGame
             | Self::TargetPlayersZone { .. }
             | Self::ClausePlayersZone { .. }
-            | Self::You
-            | Self::Players(_)
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
         }
@@ -4853,7 +4872,6 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => {
                 read == ContextRead::TriggeringObject
             }
-            Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
             Self::Players(who) => who.reads(read),
             Self::Attached => read == ContextRead::SourceAttachment,
             Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
@@ -4865,6 +4883,7 @@ impl ObjectSelector {
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
+            Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
@@ -5911,7 +5930,7 @@ impl Effect {
     /// "Discard a card."
     pub fn discard() -> Self {
         Effect::Discard {
-            what: ObjectSelector::You,
+            what: ObjectSelector::you(),
             count: 1.into(),
         }
     }
@@ -6379,23 +6398,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
-            | Self::Devotion { who, .. } => match who {
-                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
-                    Needs::default()
-                }
-                PlayerSelector::TriggeringPlayer
-                | PlayerSelector::TriggeringPlayersOpponents
-                | PlayerSelector::TriggeringController => Needs::FRAME.union(Needs::TRIGGERING),
-                PlayerSelector::Target(_)
-                | PlayerSelector::TargetClause(_)
-                | PlayerSelector::TargetController
-                | PlayerSelector::TargetOwner
-                | PlayerSelector::Accepting
-                | PlayerSelector::Declining
-                | PlayerSelector::Owner
-                | PlayerSelector::EnchantedPlayer
-                | PlayerSelector::SourceOwner => Needs::FRAME,
-            },
+            | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
                 .union(Needs::TRIGGERING)

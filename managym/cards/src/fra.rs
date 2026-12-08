@@ -1314,7 +1314,7 @@ fn inspired_tethermage() -> CardDefinition {
 fn jaces_machinations() -> CardDefinition {
     let text_box = "Until end of turn, you may activate loyalty abilities of Jace planeswalkers you control on any player's turn any time you could cast an instant.\nEmpower Jace 8. (Put eight loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let mut effects = vec![Effect::until_end_of_turn(
-        ObjectSelector::You,
+        ObjectSelector::you(),
         Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate {
             card_type: Some(CardType::Planeswalker),
             subtype: Some("Jace".into()),
@@ -1979,7 +1979,7 @@ fn way_of_the_paradox() -> CardDefinition {
             intervening_if: None,
             program: vec![
                 Effect::gain_life(1),
-                Effect::until_end_of_turn(ObjectSelector::You, Modification::AdditionalLandPlay),
+                Effect::until_end_of_turn(ObjectSelector::you(), Modification::AdditionalLandPlay),
             ].into(),
         }],
         statics: Vec::new(),
@@ -2370,7 +2370,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
                         Effect::ForPlayer {
                             player: PlayerSelector::EachOpponent,
                             effects: vec![Effect::Discard {
-                                what: ObjectSelector::You,
+                                what: ObjectSelector::you(),
                                 count: 2.into(),
                             }],
                         },
@@ -4662,7 +4662,7 @@ fn hall_of_echoes() -> CardDefinition {
                         duration: Some(EffectDuration::EndOfTurn),
                     },
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::StateBasedActionDoesntApply(StateBasedAction::LegendRule),
                     ),
                 ],

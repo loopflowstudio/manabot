@@ -1107,7 +1107,7 @@ fn kang_the_conqueror() -> CardDefinition {
                         during: vec![Effect::ForPlayer {
                             player: PlayerSelector::EachPlayer,
                             effects: vec![Effect::until_end_of_turn(
-                                ObjectSelector::You,
+                                ObjectSelector::you(),
                                 Modification::CantActivatePowerUp,
                             )],
                         }],
@@ -1981,7 +1981,7 @@ fn repulsor_blast() -> CardDefinition {
                     if_teamwork(
                         vec![Effect::ForPlayer {
                             player: PlayerSelector::TargetController,
-                            effects: vec![Effect::deal_damage(2, ObjectSelector::You)],
+                            effects: vec![Effect::deal_damage(2, ObjectSelector::you())],
                         }],
                         Vec::new(),
                     ),
@@ -3071,7 +3071,7 @@ fn hydra_infiltration() -> CardDefinition {
                     vec![Effect::ForPlayer {
                         player: PlayerSelector::Target(Box::new(opponent.clone())),
                         effects: vec![Effect::Discard {
-                            what: ObjectSelector::You,
+                            what: ObjectSelector::you(),
                             count: 2.into(),
                         }],
                     }],
@@ -3904,7 +3904,7 @@ fn armor_wars() -> CardDefinition {
                 Ability::chapter(
                     2,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
                             CostSubject::spells(artifacts()),
                             1,
@@ -3953,7 +3953,7 @@ fn world_war_hulk() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::NextSpellFree(Box::new(red_or_green_creature)),
                     )],
                 ),
@@ -8987,7 +8987,7 @@ fn the_kingpin_of_crime() -> CardDefinition {
                     vec![Effect::OptionalPayment {
                         cost: PaymentCost::Life(2),
                         if_paid: vec![Effect::until_end_of_turn(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::CombatRule(managym_state::card::CombatRule::AssignDamageWithToughnessWhenGreater),
                         )],
                         if_declined: Vec::new(),
