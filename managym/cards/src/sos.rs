@@ -5,7 +5,7 @@ use managym_cards_shared::{
 };
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd, Modes,
+        Ability, Actor, Aggregate, BoundController, CompareOp, Condition, Effect, EffectValue, LibraryEnd, Modes,
         ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
         PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
@@ -43,6 +43,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         flow_state(),
         divergent_equation(),
         mind_into_matter(),
+        page_loose_leaf(),
+        practiced_offense(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4409,6 +4411,74 @@ fn mind_into_matter() -> CardDefinition {
                     slots: vec![],
                 },
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn page_loose_leaf() -> CardDefinition {
+    CardDefinition {
+        key: "sos.page_loose_leaf",
+        scryfall_id: "8c6fecfd-8241-4cf0-b1eb-19472b99e0ed",
+        printed: PrintedCharacteristics {
+            name: "Page, Loose Leaf".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Construct".into()],
+            power: Some(0),
+            toughness: Some(2),
+            text_box: "{T}: Add {C}.\nGrandeur — Discard another card named Page, Loose Leaf: Reveal cards from the top of your library until you reveal an instant or sorcery card. Put that card into your hand and the rest on the bottom of your library in a random order.".into(),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("C") }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::DiscardMatching(Box::new(CardPredicate::namesake()))],
+                effects: vec![Effect::reveal_until_to(
+                    CardPredicate::instant_or_sorcery(),
+                    ZoneType::Hand,
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn practiced_offense() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    let target = ObjectSelector::Target(creature.clone());
+    CardDefinition {
+        key: "sos.practiced_offense",
+        scryfall_id: "79c7cf94-c0a1-432d-90d7-7f0599c2e7a8",
+        printed: PrintedCharacteristics {
+            name: "Practiced Offense".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Put a +1/+1 counter on each creature target player controls. Target creature gains your choice of double strike or lifelink until end of turn.\nFlashback {1}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::player()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::each_controlled_by(BoundController::TargetPlayer, CardPredicate::creature()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(creature),
+                    effects: vec![Effect::If {
+                        condition: Condition::at_least(target.clone().count(), 1),
+                        then: vec![Effect::choose_one(
+                            [Keyword::DoubleStrike, Keyword::Lifelink].map(|keyword| vec![
+                                Effect::until_end_of_turn(target.clone(), Modification::AddKeywords(Keywords::of(&[keyword]))),
+                            ]).into(),
+                        )],
+                        otherwise: vec![],
+                    }],
+                },
+            ],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{1}{W}"))],
             ..Default::default()
         },
         ..Default::default()

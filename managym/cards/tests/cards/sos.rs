@@ -6933,3 +6933,137 @@ fn mind_into_matter_draws_x_and_puts_mv_at_most_x_including_x_card() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     }
 }
+
+#[test]
+fn page_loose_leaf_discards_a_namesake_and_reveals_to_the_first_spell() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_to_hand, pin_top},
+        inspect::{hand, library, now, tapped},
+        play::{activate, resolve_top, tap_for_mana},
+    };
+    use managym::state::mana::Mana;
+
+    for first_spell in [Some("Unsummon"), Some("Divination"), None] {
+        let mut names = vec!["Page, Loose Leaf", "Runeclaw Bear"];
+        names.extend(first_spell);
+        let mut s = response_priority_setup(&names);
+        let page = s.force_permanent_on_battlefield(0, "Page, Loose Leaf");
+        let other_name = move_to_hand(&mut s, "Runeclaw Bear");
+        s.set_player_mana_pool(0, "");
+        let can_activate = |s: &Scenario| {
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == page),
+            )
+        };
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_activate(&s));
+        let mut prefix = vec!["Island", "Mountain"];
+        prefix.extend(first_spell);
+        prefix.push("Forest");
+        let pinned = pin_top(&mut s, &prefix);
+
+        clear_summoning_sickness(&mut s, page);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, page);
+        assert!(tapped(&s, page));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("C")
+        );
+        assert!(s.game().state.stack_objects.is_empty());
+        let duplicate = move_to_hand(&mut s, "Page, Loose Leaf");
+        let before = library(&s, 0);
+        activate(&mut s, page, 0);
+        assert_eq!(zone_of(&s, duplicate), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0), [other_name]);
+        resolve_top(&mut s);
+
+        let after = library(&s, 0);
+        if first_spell.is_some() {
+            let revealed = now(&s, pinned[2]);
+            assert_eq!(zone_of(&s, revealed), Some(ZoneType::Hand));
+            let definition = s.game().state[revealed].definition_id;
+            assert_eq!(
+                s.game().state.players[0].known_hand.get(&definition),
+                Some(&1)
+            );
+            assert!(after[..2].contains(&now(&s, pinned[0])));
+            assert!(after[..2].contains(&now(&s, pinned[1])));
+            assert_eq!(&after[2..], &before[..before.len() - 3]);
+        } else {
+            assert_eq!(hand(&s, 0), [other_name]);
+            let mut remaining = after;
+            remaining.sort_unstable();
+            let mut starting: Vec<_> = before.into_iter().map(|card| now(&s, card)).collect();
+            starting.sort_unstable();
+            assert_eq!(remaining, starting);
+        }
+    }
+}
+
+#[test]
+fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, keywords, now, top_spell},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = response_priority_setup(&[
+        "Practiced Offense",
+        "Runeclaw Bear",
+        "Gray Ogre",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let offense = move_to_hand(&mut s, "Practiced Offense");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let own = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let announce = |s: &mut Scenario, offense| {
+        cast_card(s, offense);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(own)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    };
+    only_pool(&mut s, "CCW");
+    announce(&mut s, offense);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+
+    let mut partial = s.clone();
+    partial.set_player_mana_pool(1, "U");
+    partial.pass_priority();
+    cast_card(&mut partial, bounce);
+    assert!(partial.choose_target(Target::Permanent(own)));
+    resolve_top(&mut partial);
+    resolve_top(&mut partial);
+    assert_eq!(partial.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!([theirs, second].map(|p| counters(&partial, p)), [1, 1]);
+    assert_eq!(zone_of(&partial, offense), Some(ZoneType::Graveyard));
+
+    resolve_top(&mut s);
+    assert_eq!([theirs, second, own].map(|p| counters(&s, p)), [1, 1, 0]);
+    choose_mode(&mut s, 0);
+    assert!(keywords(&s, own).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, own).has(Keyword::Lifelink));
+    assert_eq!(zone_of(&s, offense), Some(ZoneType::Graveyard));
+
+    only_pool(&mut s, "CW");
+    let in_graveyard = now(&s, offense);
+    announce(&mut s, in_graveyard);
+    let spell = top_spell(&s);
+    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.spent.total(), 2);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    assert_eq!([theirs, second, own].map(|p| counters(&s, p)), [2, 2, 0]);
+    assert!(keywords(&s, own).has(Keyword::Lifelink));
+    assert_eq!(zone_of(&s, offense), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, own).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, own).has(Keyword::Lifelink));
+}
