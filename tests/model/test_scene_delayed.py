@@ -103,9 +103,9 @@ def test_delayed_predicate_and_body_reach_counter_or_pass(
             )
         readings.append(branch)
     left, right = readings
-    # The actor's output gain is 0.01, so its logits need a tighter
-    # tolerance than unit-gain node states and values.
-    tolerances = (1e-7, 1e-9, 1e-7)
+    # Both heads' output gains are 0.01, so logits and values need a tighter
+    # tolerance than unit-gain node states.
+    tolerances = (1e-7, 1e-9, 1e-9)
     for a, b, atol in zip(left["blank"], right["blank"], tolerances, strict=True):
         torch.testing.assert_close(a, b, atol=atol, rtol=0)
     for label in ("native", "intact", "body", "predicate"):
