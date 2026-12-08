@@ -216,12 +216,16 @@ def _runtime_metadata(
     }
 
 
-def board_cache_key(policy: ScenePolicy, device: torch.device) -> CacheKey:
+def scene_cache_key(
+    policy: ScenePolicy, device: torch.device, *, body: str, grad_enabled: bool
+) -> CacheKey:
+    """Key one compiled Scene body; no `mode`, so exit flush refreshes every Scene key."""
     from manabot.scene.checkpoint import training_input
 
     meta = {
         **_runtime_metadata(device),
-        "body": "scene._score_board",
+        "body": body,
+        "grad_enabled": grad_enabled,
         "inference_mode": torch.is_inference_mode_enabled(),
         "forward_source_sha256": _installed_source_sha256("scene_policy.py"),
         "training_input": training_input(policy.config, policy.vocabulary),

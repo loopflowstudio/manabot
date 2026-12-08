@@ -17,7 +17,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch.arrays import from_numpy, on_device
 from manabot.backends.torch.compile import compilation_allowed, run_compiled_forward
-from manabot.backends.torch.compile_cache import board_cache_key
+from manabot.backends.torch.compile_cache import scene_cache_key
 from manabot.backends.torch.live_tokens import attend_jagged
 from manabot.backends.torch.object_attention import qk_rms_norm
 from manabot.backends.torch.packed_gru import packed_gru
@@ -28,6 +28,7 @@ from manabot.policy.readings import input_width
 from manabot.scene.config import Backbone, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
+    JaggedPrograms,
     PreparedScene,
     ProgramTable,
     RecurrentPrograms,
@@ -199,13 +200,14 @@ class ProgramBlock(SceneAttention):
         self,
         tokens: Tensor,
         offsets: Tensor,
-        lengths: tuple[int, ...],
+        max_length: int,
+        mps_lengths: tuple[int, ...],
         cos: Tensor,
         sin: Tensor,
     ) -> Tensor:
         q, k, v = self.project_qkv(tokens)
         q, k = apply_rope(q, k, cos, sin)
-        attention = attend_packed(q, k, v, offsets, max(lengths), lengths)
+        attention = attend_packed(q, k, v, offsets, max_length, mps_lengths)
         tokens = tokens + self.output(attention.reshape_as(tokens))
         return tokens + self.mlp(self.mlp_norm(tokens))
 
@@ -268,6 +270,8 @@ class ScenePolicy(nn.Module):
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
+        # Learner opt-in for compiled program encoding (CUDA BF16 only).
+        self._compile_programs = False
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
@@ -409,7 +413,10 @@ class ScenePolicy(nn.Module):
     def encode_programs(
         self, table: ProgramTable[Tensor], inference: "SceneInference | None" = None
     ) -> Tensor:
-        pooled = self.pool_programs(table, self.encode_program_tokens(table))
+        compiled = inference is not None and inference.compiled
+        pooled = self.pool_programs(
+            table, self.encode_program_tokens(table, compiled=compiled)
+        )
         if table.card_definitions:
             cards = (
                 self.encode_card_rules(table.card_definitions, batch=table.card_batch)
@@ -419,24 +426,81 @@ class ScenePolicy(nn.Module):
             pooled = pooled.index_copy(0, table.card_rows, cards.to(pooled.dtype))
         return pooled
 
-    def encode_program_tokens(self, table: ProgramTable[Tensor]) -> Tensor:
+    def encode_program_tokens(
+        self, table: ProgramTable[Tensor], *, compiled: bool = False
+    ) -> Tensor:
+        schedule = table.schedule
+        if isinstance(schedule, JaggedPrograms) and (
+            (compiled or self._compile_programs)
+            and table.words.is_cuda
+            and torch.is_autocast_enabled("cuda")
+            and torch.get_autocast_dtype("cuda") == torch.bfloat16
+            and compilation_allowed()
+        ):
+            return self._run_compiled_program_tokens(table, schedule)
         numbers = table.numbers.to(self.number.weight.dtype)
         tokens = self.words(table.words) + self.number(numbers.unsqueeze(-1))
-        schedule = table.schedule
         if schedule is None:
             return tokens
         hidden = tokens[schedule.gather]
         if isinstance(schedule, RecurrentPrograms):
             assert self.gru is not None
             hidden, _ = packed_gru(self.gru, hidden, schedule.sizes)
-        else:
-            assert self.program_norm is not None
-            angles = schedule.positions[:, None].float() * self.rope_frequencies
-            cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]
-            for layer in self.transformer:
-                hidden = layer(hidden, schedule.offsets, schedule.lengths, cos, sin)
-            hidden = self.program_norm(hidden).to(tokens.dtype)
-        return tokens.index_copy(0, schedule.gather, hidden)
+            return tokens.index_copy(0, schedule.gather, hidden)
+        return self._encode_jagged_program_tokens(
+            table.words,
+            table.numbers,
+            schedule.gather,
+            schedule.offsets,
+            schedule.positions,
+            max(schedule.lengths),
+            schedule.lengths if tokens.device.type == "mps" else (),
+        )
+
+    def _encode_jagged_program_tokens(
+        self,
+        words: Tensor,
+        numbers: Tensor,
+        gather: Tensor,
+        offsets: Tensor,
+        positions: Tensor,
+        max_length: int,
+        mps_lengths: tuple[int, ...] = (),
+    ) -> Tensor:
+        """Contextualize long programs from tensors and one host length (compilable)."""
+        assert self.program_norm is not None
+        numbers = numbers.to(self.number.weight.dtype)
+        tokens = self.words(words) + self.number(numbers.unsqueeze(-1))
+        hidden = tokens[gather]
+        angles = positions[:, None].float() * self.rope_frequencies
+        cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]
+        for layer in self.transformer:
+            hidden = layer(hidden, offsets, max_length, mps_lengths, cos, sin)
+        hidden = self.program_norm(hidden).to(tokens.dtype)
+        return tokens.index_copy(0, gather, hidden)
+
+    def _run_compiled_program_tokens(
+        self, table: ProgramTable[Tensor], schedule: JaggedPrograms[Tensor]
+    ) -> Tensor:
+        grad_enabled = torch.is_grad_enabled()
+        return run_compiled_forward(
+            self,
+            ScenePolicy._encode_jagged_program_tokens,
+            table.words,
+            table.numbers,
+            schedule.gather,
+            schedule.offsets,
+            schedule.positions,
+            max(schedule.lengths),
+            device=table.words.device,
+            grad_enabled=grad_enabled,
+            make_key=lambda: scene_cache_key(
+                self,
+                table.words.device,
+                body="scene._encode_jagged_program_tokens",
+                grad_enabled=grad_enabled,
+            ),
+        )
 
     @staticmethod
     def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
@@ -463,6 +527,7 @@ class ScenePolicy(nn.Module):
         definitions: tuple[int, ...],
         *,
         batch: CardBatch[Tensor] | None = None,
+        compiled: bool = False,
     ) -> Tensor:
         """Encode distinct card-rules programs in one batch.
 
@@ -479,7 +544,8 @@ class ScenePolicy(nn.Module):
                 self.config.encoder,
             )
         programs = self.pool_programs(
-            batch.programs, self.encode_program_tokens(batch.programs)
+            batch.programs,
+            self.encode_program_tokens(batch.programs, compiled=compiled),
         )
         cards = programs.new_zeros((len(definitions), self.config.width))
         return cards.index_add(0, batch.card_slots, programs[batch.program_rows])
@@ -550,7 +616,7 @@ class ScenePolicy(nn.Module):
         max_nodes = max(scene.node_lengths)
         if (
             inference is not None
-            and inference.compile_board
+            and inference.compiled
             and programs.is_cuda
             and compilation_allowed()
         ):
@@ -659,9 +725,9 @@ class ScenePolicy(nn.Module):
 class SceneInference:
     """Own detached card-rules vectors for one fixed policy, device and precision."""
 
-    def __init__(self, policy: ScenePolicy, *, compile_board: bool = False) -> None:
+    def __init__(self, policy: ScenePolicy, *, compiled: bool = False) -> None:
         self.policy = policy
-        self.compile_board = compile_board
+        self.compiled = compiled
         self.card_vectors: dict[int, Tensor] = {}
 
     def close(self) -> None:
@@ -688,7 +754,12 @@ class SceneInference:
             max_nodes,
             device=programs.device,
             grad_enabled=False,
-            make_key=lambda: board_cache_key(self.policy, programs.device),
+            make_key=lambda: scene_cache_key(
+                self.policy,
+                programs.device,
+                body="scene._score_board",
+                grad_enabled=False,
+            ),
         )
 
     @torch.no_grad()
@@ -699,7 +770,7 @@ class SceneInference:
             dict.fromkeys(d for d in definitions if d not in self.card_vectors)
         )
         if missing:
-            encoded = self.policy.encode_card_rules(missing)
+            encoded = self.policy.encode_card_rules(missing, compiled=self.compiled)
             self.card_vectors.update(zip(missing, encoded.unbind(), strict=True))
         return torch.stack(
             [self.card_vectors[definition] for definition in definitions]

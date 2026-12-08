@@ -1,6 +1,7 @@
 """CUDA forward compilation for Torch training and evaluation.
 
-Inductor compiles the v11 forward and the Scene collection board scorer with
+Inductor compiles the v11 forward, the Scene board scorer and Scene program
+encoding with
 dynamic shapes. A weak-key cache holds one callable per policy and execution
 mode, outside the module tree used by optimizers, checkpoints and EMA copies.
 
@@ -21,6 +22,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 import os
+from typing import Any
 from weakref import WeakKeyDictionary
 
 import torch
@@ -35,7 +37,7 @@ from manabot.backends.torch.compile_cache import (
 _EAGER_OVERRIDE: ContextVar[bool] = ContextVar(
     "manabot_torch_eager_forward", default=False
 )
-type _ForwardBody = Callable[..., tuple[torch.Tensor, torch.Tensor]]
+type _ForwardBody = Callable[..., Any]
 type _HandleKey = tuple[_ForwardBody, torch.device, bool, bool, torch.dtype | None]
 _COMPILED_FORWARDS: WeakKeyDictionary[object, dict[_HandleKey, _ForwardBody]] = (
     WeakKeyDictionary()
@@ -93,14 +95,14 @@ def _configure_dynamic_shapes() -> None:
     fx_config.use_duck_shape = False
 
 
-def run_compiled_forward(
+def run_compiled_forward[R](
     agent: object,
     body: _ForwardBody,
     *inputs: object,
     device: torch.device,
     make_key: Callable[[], CacheKey],
     grad_enabled: bool,
-) -> tuple[torch.Tensor, torch.Tensor]:
+) -> R:
     """Run the compiled forward body, warming from local/R2 MegaCache on first use."""
     dtype = (
         torch.get_autocast_dtype("cuda")

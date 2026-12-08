@@ -349,7 +349,7 @@ def test_card_rules_encode_once_per_forward_and_cache_at_fixed_weights() -> None
         ) as encode_tokens,
     ):
         cold = inference.evaluate_rows(rows)
-        encode.assert_called_once_with(definitions)
+        encode.assert_called_once_with(definitions, compiled=False)
         # One call for runtime programs, one for all card rules.
         assert encode_tokens.call_count == 2
         encode.reset_mock()
@@ -410,7 +410,7 @@ def test_card_rules_handle_empty_and_repeated_definitions() -> None:
         assert inference.encode_card_rules(()).shape == (0, model.config.width)
         encode.assert_not_called()
         actual = inference.encode_card_rules(definitions)
-        encode.assert_called_once_with((first, second))
+        encode.assert_called_once_with((first, second), compiled=False)
         torch.testing.assert_close(actual, expected, atol=1e-6, rtol=0)
 
 

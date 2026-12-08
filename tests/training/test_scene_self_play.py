@@ -461,7 +461,7 @@ def _assert_compiled_board(
     """Compare both board scorers on identical collection programs and graph tensors."""
     inference = collection.inference
     assert isinstance(inference, SceneInference)
-    if not inference.compile_board:
+    if not inference.compiled:
         return
     obs = collection._prepare(rows)
     assert isinstance(obs, PreparedScene)
@@ -582,7 +582,7 @@ def _assert_collection_learner_parity(
                 collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
             compiled = scorer.called
-            assert compiled == inference.compile_board
+            assert compiled == inference.compiled
             if require_compiled:
                 assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
