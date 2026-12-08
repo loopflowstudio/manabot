@@ -2744,6 +2744,30 @@ fn behold_the_sinister_six_picks_only_distinct_names() {
     assert!(permanent_of(&s, now(&s, second)).is_none());
 }
 
+/// CR 608.2b: when one of two targets is exiled in response, the spell still
+/// returns the remaining legal target.
+#[test]
+fn behold_the_sinister_six_returns_the_remaining_target_after_one_is_exiled() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Behold the Sinister Six!", "Gray Ogre", "Badgermole Cub"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let cub = plant_in_graveyard(&mut s, 0, "Badgermole Cub");
+    s.set_player_mana_pool(0, "BBBBBBB");
+    cast(&mut s, "Behold the Sinister Six!");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(cub)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, now(&s, cub)).is_some());
+    assert!(permanent_of(&s, now(&s, ogre)).is_none());
+}
+
 /// Electro keeps unspent red mana across steps while it stays; other colors
 /// still empty (CR 106.4).
 #[test]
@@ -2758,6 +2782,27 @@ fn electro_keeps_only_red_mana_and_loses_it_when_it_leaves() {
     let pool = s.game().state.players[0].mana_pool.clone();
     // Only the red mana survives the step change.
     assert_eq!(pool.total(), 1);
+}
+
+/// Casting an instant or sorcery while Electro is out adds {R}, and that {R}
+/// survives the step change.
+#[test]
+fn electro_adds_red_on_an_instant_cast_and_it_survives_the_step() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle, target_opponent},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Electro, Assaulting Battery", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
 /// Electro's leave trigger: pay {X} as it resolves, then X damage to a target
