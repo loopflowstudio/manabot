@@ -10,8 +10,8 @@ use crate::support::{
         offer_labels, tap_pays_choice, tapped, top_spell,
     },
     play::{
-        activate, cast_card, choose, fork_choosing, pass_until, pay_rest, resolve_everything,
-        select_card, settle, spend_colorless, tap_for_mana,
+        activate, cast_card, castable, choose, fork_choosing, pass_until, pay_rest,
+        resolve_everything, select_card, settle, spend_colorless, tap_for_mana,
     },
 };
 use managym::{
@@ -1979,4 +1979,212 @@ fn thoughtweft_lieutenant_pumps_when_a_kithkin_enters() {
         both.iter().any(|&(_, _, t)| t),
         "a target got trample: {both:?}"
     );
+}
+
+fn first_main_with(names: &[&str], on_battlefield: &[&str]) -> (Scenario, Vec<PermanentId>) {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(names);
+    let ids = on_battlefield
+        .iter()
+        .map(|n| s.force_permanent_on_battlefield(1, n))
+        .collect();
+    s.advance_to_active_step(1, StepKind::Main);
+    (s, ids)
+}
+
+/// Take the optional blight prompt: blight `target`, or decline.
+fn answer_blight(s: &mut Scenario, target: Option<PermanentId>) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    match target {
+        Some(creature) => {
+            let card = card_of(s, creature);
+            select_card(s, card);
+        }
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+    }
+}
+
+/// Cast `name` for player 0 and pass priority until its entry trigger asks
+/// about blight.
+fn cast_until_blight_prompt(s: &mut Scenario, name: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    spend_colorless(s);
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+}
+
+fn battlefield_count(s: &Scenario, player: usize, name: &str) -> usize {
+    s.battlefield_permanents_named(player, name).len()
+}
+
+/// Gutsplitter Gang's first-main trigger: blight 2 spares the life, declining
+/// costs 3.
+#[test]
+fn gutsplitter_gang_blights_two_or_loses_three_life() {
+    for blight in [false, true] {
+        let (mut s, ids) = first_main_with(&["Gutsplitter Gang"], &["Gutsplitter Gang"]);
+        let gang = ids[0];
+        s.pass_priority();
+        s.pass_priority();
+        answer_blight(&mut s, blight.then_some(gang));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, gang, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_life(1, if blight { 20 } else { 17 });
+    }
+}
+
+/// Scuzzback Scrounger makes a Treasure only if its controller blights 1.
+#[test]
+fn scuzzback_scrounger_blights_for_a_treasure() {
+    for blight in [false, true] {
+        let (mut s, ids) = first_main_with(&["Scuzzback Scrounger"], &["Scuzzback Scrounger"]);
+        s.pass_priority();
+        s.pass_priority();
+        answer_blight(&mut s, blight.then_some(ids[0]));
+        resolve_everything(&mut s);
+        assert_eq!(
+            battlefield_count(&s, 1, "Treasure Token"),
+            usize::from(blight)
+        );
+        assert_eq!(
+            counters_of(&s, ids[0], CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+    }
+}
+
+/// Dream Seizer's entry blight makes each opponent discard.
+#[test]
+fn dream_seizer_blights_to_make_the_opponent_discard() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Dream Seizer", "Hill Giant"]);
+        force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_until_blight_prompt(&mut s, "Dream Seizer");
+        let seizer = s.battlefield_permanents_named(0, "Dream Seizer")[0];
+        answer_blight(&mut s, blight.then_some(seizer));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, seizer, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+        s.assert_zone_size(1, ZoneType::Hand, usize::from(!blight));
+    }
+}
+
+/// Blighted Blackthorn: blight 2 on entry draws a card and costs 1 life.
+#[test]
+fn blighted_blackthorn_blights_two_to_draw_and_lose_one() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Blighted Blackthorn"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_until_blight_prompt(&mut s, "Blighted Blackthorn");
+        let thorn = s.battlefield_permanents_named(0, "Blighted Blackthorn")[0];
+        answer_blight(&mut s, blight.then_some(thorn));
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, thorn, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_life(0, if blight { 19 } else { 20 });
+        // Casting spent the card from hand; blight draws one back.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + usize::from(blight));
+    }
+}
+
+/// Boggart Mischief: blight 1 on entry makes two Goblin tokens.
+#[test]
+fn boggart_mischief_blights_for_two_goblins() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Boggart Mischief", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast_until_blight_prompt(&mut s, "Boggart Mischief");
+        answer_blight(&mut s, blight.then_some(giant));
+        resolve_everything(&mut s);
+        assert_eq!(
+            battlefield_count(&s, 0, "Goblin Token"),
+            if blight { 2 } else { 0 }
+        );
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            i32::from(blight)
+        );
+    }
+}
+
+/// Feisty Spikeling has first strike only during its controller's turn.
+#[test]
+fn feisty_spikeling_has_first_strike_only_on_its_controllers_turn() {
+    use managym::state::{card::Keyword, zone::ZoneType};
+    let _ = ZoneType::Hand;
+    let mut s = five_color_setup(&["Feisty Spikeling"]);
+    let id = s.force_permanent_on_battlefield(0, "Feisty Spikeling");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(s
+        .game()
+        .characteristics(id)
+        .keywords
+        .has(Keyword::FirstStrike));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    assert!(!s
+        .game()
+        .characteristics(id)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
+/// Flash creatures can be cast on the opponent's turn.
+#[test]
+fn mischievous_sneakling_and_dawns_light_archer_have_flash() {
+    for name in ["Mischievous Sneakling", "Dawn's Light Archer"] {
+        let mut s = five_color_setup(&[name]);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.pass_priority();
+        assert_eq!(s.active_player(), 1);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, "UUGGG");
+        assert!(
+            castable(&mut s, card),
+            "{name} is castable on the opponent's turn"
+        );
+    }
+}
+
+/// Wild Unraveling counters a spell, paying either {1} or a blight 2.
+#[test]
+fn wild_unraveling_counters_a_spell_paying_blight_or_mana() {
+    use managym::state::zone::ZoneType;
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Wild Unraveling", "Gray Ogre", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        spend_colorless(&mut s);
+        let unraveling = force_new_card_in_hand(&mut s, 0, "Wild Unraveling");
+        cast_card(&mut s, unraveling);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        let wanted = if blight { "Blight 2" } else { "Pay {1}" };
+        let labels = offer_labels(&s);
+        let index = labels.iter().position(|l| l == wanted).expect(wanted);
+        s.step_action(index);
+        assert!(s.choose_target(Target::StackSpell(
+            crate::support::inspect::stack_spell_card(&s, "Gray Ogre")
+        )));
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+        s.assert_zone_size(0, ZoneType::Graveyard, 2);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
 }
