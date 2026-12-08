@@ -1320,6 +1320,7 @@ impl<'a> Projection<'a> {
                     player,
                     kind,
                     delta,
+                    ..
                 } => {
                     self.field("player counter placement", &(player, kind, delta));
                     self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));

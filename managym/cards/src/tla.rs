@@ -2808,6 +2808,7 @@ fn earth_kingdom_general() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+ players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::any(CardPredicate::creature()),

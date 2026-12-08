@@ -2572,6 +2572,7 @@ impl Observation {
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
+            | GameEvent::PlayerCountersPut { .. }
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::Scried { .. }

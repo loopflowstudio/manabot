@@ -646,6 +646,10 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// Also watches counters put on players ("on a permanent or
+        /// player"); the subject then matches only permanents.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever

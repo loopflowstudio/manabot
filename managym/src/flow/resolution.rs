@@ -2718,9 +2718,16 @@ impl Game {
                 kind,
                 count,
             } => {
-                for seat in self.selected_players(player, frame) {
-                    self.state.players[seat.0].counters.change(*kind, *count);
-                }
+                let by = frame.controller;
+                let events = self.selected_players(player, frame).map(|player| {
+                    ProposedEvent::PlayerCounterChange {
+                        player,
+                        kind: *kind,
+                        delta: *count,
+                        by: Some(by),
+                    }
+                });
+                frame.batch = Some(self.event_batch(EventBinding::None, events));
                 None
             }
             Effect::DealDamageToPlayer { player, amount, by } => {
@@ -3575,12 +3582,14 @@ impl Game {
                 let link_source = linked.then(|| self.linked_ability_source(frame)).flatten();
                 if let Some(source) = link_source {
                     for object in passed.iter().copied().chain(found) {
-                        self.state.exile_links.push(crate::flow::trigger::ExileLink {
-                            source: source.creator,
-                            ability_set: source.set,
-                            exiled_object: object,
-                            return_to: None,
-                        });
+                        self.state
+                            .exile_links
+                            .push(crate::flow::trigger::ExileLink {
+                                source: source.creator,
+                                ability_set: source.set,
+                                exiled_object: object,
+                                return_to: None,
+                            });
                     }
                 }
                 if let Some(hit) = found {
@@ -5755,7 +5764,10 @@ impl Game {
                     self.with_layer_board(|board| {
                         spell.targets.iter().any(|target| match *target {
                             Target::Permanent(id) => {
-                                self.state.permanents.get(id.0).is_some_and(|slot| slot.is_some())
+                                self.state
+                                    .permanents
+                                    .get(id.0)
+                                    .is_some_and(|slot| slot.is_some())
                                     && self.permanent_matches_clause_on_board(
                                         id, clause, controller, asker, board,
                                     )

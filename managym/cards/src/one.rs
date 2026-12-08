@@ -2,8 +2,8 @@
 use managym_state::permission::PlayDuration;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
-        TriggerCondition,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
+        Per, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -19,6 +19,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ovika_enigma_goliath(),
         offer_immortality(),
         blazing_crescendo(),
+        all_will_be_one(),
     ]
 }
 
@@ -104,6 +105,43 @@ fn blazing_crescendo() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: effects,
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn all_will_be_one() -> CardDefinition {
+    let text_box = "Whenever you put one or more counters on a permanent or player, this enchantment deals that much damage to target opponent, creature an opponent controls, or planeswalker an opponent controls.";
+    CardDefinition {
+        key: "one.all_will_be_one",
+        scryfall_id: "6d75e1f4-bd63-428e-8e6e-131594b3ba44",
+        printed: PrintedCharacteristics {
+            name: "All Will Be One".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PutsCountersOn {
+                    who: Actor::You,
+                    kind: None,
+                    subject: TriggerSubject::any(CardPredicate::default()),
+                    per: Per::Object,
+                    players: true,
+                },
+                intervening_if: None,
+                program: vec![Effect::deal_damage(
+                    EffectValue::TriggeringAmount,
+                    ObjectSelector::Target(TargetSpec {
+                        players: Some(Actor::Opponent),
+                        ..TargetSpec::permanent_opponent_controls(CardPredicate {
+                            any_of: vec![CardPredicate::creature(), CardPredicate::card_type(CardType::Planeswalker)],
+                            ..Default::default()
+                        })
+                    }),
+                )]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

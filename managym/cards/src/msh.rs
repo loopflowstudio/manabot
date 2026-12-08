@@ -4170,6 +4170,7 @@ fn invisible_woman_sue_storm() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+ players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(hero()),
@@ -5307,6 +5308,7 @@ fn ant_man_colony_commander() -> CardDefinition {
                 trigger(
                     TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
+ players: false,
                             who: Actor::You,
                             kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -6343,6 +6345,7 @@ fn knight_of_wundagore() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
+ players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::another(CardPredicate::creature()),

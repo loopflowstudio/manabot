@@ -290,6 +290,13 @@ pub enum GameEvent {
         #[serde(skip)]
         trained: bool,
     },
+    /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).
+    PlayerCountersPut {
+        player: PlayerId,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    },
     /// The last `kind` counter left a permanent that had some (CR 702.63a).
     LastCounterRemoved {
         permanent: PermanentId,
@@ -462,6 +469,7 @@ pub enum EventKind {
     BlockersDeclared,
     CombatDamageDealt,
     CountersPut,
+    PlayerCountersPut,
     ClassLevelGained,
     Bent,
     Scried,
@@ -544,6 +552,7 @@ impl GameEvent {
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
+            GameEvent::PlayerCountersPut { .. } => EventKind::PlayerCountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::Bent { .. } => EventKind::Bent,

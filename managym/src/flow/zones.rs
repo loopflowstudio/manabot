@@ -856,7 +856,10 @@ impl Game {
             Modification::ClassLevel(level),
             EffectDuration::Indefinite,
         );
-        self.emit(GameEvent::ClassLevelGained { permanent: id, level });
+        self.emit(GameEvent::ClassLevelGained {
+            permanent: id,
+            level,
+        });
     }
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.

@@ -2217,6 +2217,7 @@ fn cloaked_cadet() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
+ players: false,
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Human")), per: managym_state::ability::Per::Object, }),

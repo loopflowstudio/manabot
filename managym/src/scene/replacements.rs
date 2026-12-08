@@ -285,6 +285,7 @@ impl Projection<'_> {
                 player,
                 kind,
                 delta,
+                ..
             } => (
                 EventWord::CounterChange,
                 program(&(kind, delta))?,

@@ -1284,6 +1284,7 @@ fn inspired_tethermage() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+ players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::Loyalty),
                     subject: TriggerSubject::any(CardPredicate {

@@ -361,6 +361,7 @@ fn exemplar_of_light() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
+ players: false,
                             who: Actor::You,
                             kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::This,

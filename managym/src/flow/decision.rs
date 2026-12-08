@@ -3983,6 +3983,7 @@ impl Game {
                             player,
                             kind,
                             delta: i32::from(count),
+                            by: Some(player),
                         });
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -5380,6 +5381,7 @@ impl Game {
                             player: seat,
                             kind,
                             delta: 1,
+                            by: Some(by),
                         }
                     }));
                 }

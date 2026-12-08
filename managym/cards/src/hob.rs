@@ -4765,6 +4765,7 @@ fn the_great_goblin() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+ players: false,
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(goblin_orc_or_army()),

@@ -386,9 +386,16 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::ActivatesAbility { .. } => EventKinds::of(EventKind::AbilityActivated),
         TriggerCondition::NthCounter { .. }
-        | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        TriggerCondition::PutsCountersOn { players, .. } => {
+            let kinds = EventKinds::of(EventKind::CountersPut);
+            if *players {
+                kinds | EventKinds::of(EventKind::PlayerCountersPut)
+            } else {
+                kinds
+            }
+        }
         TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
         TriggerCondition::LastCounterRemoved { .. } => {
             EventKinds::of(EventKind::LastCounterRemoved)
@@ -413,6 +420,9 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _)
         | (GameEvent::PermanentDealtDamage { amount, .. }, _) => *amount,
+        (GameEvent::CountersPut { count, .. } | GameEvent::PlayerCountersPut { count, .. }, _) => {
+            *count
+        }
         _ => 0,
     }
 }
@@ -1149,6 +1159,7 @@ impl Game {
                         GameEvent::PermanentTapped { .. }
                             | GameEvent::CardMoved { .. }
                             | GameEvent::CountersPut { .. }
+                            | GameEvent::PlayerCountersPut { .. }
                             | GameEvent::DamageDealt { .. }
                     )
                 }) {
@@ -1517,7 +1528,8 @@ impl Game {
                     trigger.x = new - old;
                 }
                 // A counters trigger's "that much" is the number just put.
-                GameEvent::CountersPut { count, .. } => {
+                GameEvent::CountersPut { count, .. }
+                | GameEvent::PlayerCountersPut { count, .. } => {
                     trigger.x = i32::from(u8::try_from(*count).unwrap_or(u8::MAX));
                 }
                 // CR 107.3m, 400.7d: an entering permanent's own trigger
@@ -3655,6 +3667,15 @@ impl Game {
                         *permanent,
                     )
             }
+            (
+                TriggerCondition::PutsCountersOn {
+                    who,
+                    kind,
+                    players: true,
+                    ..
+                },
+                GameEvent::PlayerCountersPut { kind: put, by, .. },
+            ) => kind.is_none_or(|kind| kind == *put) && who.includes(source_controller, *by),
             (
                 TriggerCondition::Casts {
                     who,

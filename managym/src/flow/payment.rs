@@ -1569,7 +1569,8 @@ impl Game {
     /// Whether the spell on the stack was cast with its sneak cost, not
     /// merely a spell that has sneak (CR 702.190a).
     fn is_sneak_cast(&self, spell: ObjectId) -> bool {
-        self.spell_on_stack(spell).is_some_and(|on_stack| on_stack.sneaked)
+        self.spell_on_stack(spell)
+            .is_some_and(|on_stack| on_stack.sneaked)
     }
 
     pub(super) fn exile_payment_objects(

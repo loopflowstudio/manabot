@@ -432,6 +432,9 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         kind: CounterKind,
         delta: i32,
+        /// Who put the counters; a positive change announces
+        /// `PlayerCountersPut` for them (CR 122.6).
+        by: Option<PlayerId>,
     },
     Destroy {
         target: ObjectId,
@@ -502,6 +505,7 @@ impl serde::Serialize for ProposedEvent {
                 player,
                 kind,
                 delta,
+                ..
             } => {
                 let mut variant = serializer.serialize_struct_variant(
                     "ProposedEvent",
@@ -4076,7 +4080,19 @@ impl Game {
                 player,
                 kind,
                 delta,
-            } => self.state.players[player.0].counters.change(kind, delta),
+                by,
+            } => {
+                let changed = self.state.players[player.0].counters.change(kind, delta);
+                if let Some(by) = by.filter(|_| changed && delta > 0) {
+                    self.emit(GameEvent::PlayerCountersPut {
+                        player,
+                        kind,
+                        count: delta,
+                        by,
+                    });
+                }
+                changed
+            }
             ProposedEvent::LifeChange { player, delta, .. } => {
                 result.life_delta = self.commit_life_change(player, delta);
                 result.life_delta != 0

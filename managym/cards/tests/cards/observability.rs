@@ -1149,6 +1149,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ExileUntil {
             player: PlayerSelector::You,
             predicate: CardPredicate::creature(),
+            linked: false,
             effects: vec![],
         },
         Effect::If {
@@ -1642,6 +1643,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
             per: managym_state::ability::Per::Object,
+            players: false,
         },
         TriggerCondition::ActivatesAbility {
             who: Actor::You,
@@ -1784,6 +1786,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             kind: None,
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: managym_state::ability::Per::Object,
+            players: false,
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,

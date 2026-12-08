@@ -45,7 +45,9 @@ use crate::{
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
-        permission::{LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms},
+        permission::{
+            LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
+        },
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,

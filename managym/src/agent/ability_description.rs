@@ -1781,10 +1781,17 @@ fn target_description(spec: &TargetSpec) -> String {
             continue;
         } else if spells {
             let spell = predicate_description(&branch.predicate, "spell");
-            let aimed = spec.targets_permanent.as_deref().map_or(String::new(), |clause| {
-                let target = predicate_description(&clause.predicate, "permanent");
-                format!(" that targets {}{}", target, whose_description(clause.whose, false))
-            });
+            let aimed = spec
+                .targets_permanent
+                .as_deref()
+                .map_or(String::new(), |clause| {
+                    let target = predicate_description(&clause.predicate, "permanent");
+                    format!(
+                        " that targets {}{}",
+                        target,
+                        whose_description(clause.whose, false)
+                    )
+                });
             choices.push(format!("{spell}{whose}{aimed}{count}{origin}"));
         }
         if permanents {
@@ -4295,6 +4302,7 @@ mod tests {
             ),
             (
                 TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::Opponent,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::any(CardPredicate::creature()),
@@ -4304,6 +4312,7 @@ mod tests {
             ),
             (
                 TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::You,
                     kind: None,
                     subject: TriggerSubject::you_control(CardPredicate {

@@ -5742,6 +5742,7 @@ fn mikey_and_leo_chaos_and_order() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
+ players: false,
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(CardPredicate::creature()),
