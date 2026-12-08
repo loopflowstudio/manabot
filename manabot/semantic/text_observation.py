@@ -420,6 +420,10 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("proliferated")
     if history.flipped_coin:
         parts.append("flipped a coin")
+    if count := history.plays_outside_hand:
+        parts.append(
+            f"played {count} land{'' if count == 1 else 's'} or spell{'' if count == 1 else 's'} from outside their hand"
+        )
     if count := history.plus_one_counters_put_on_creatures:
         parts.append(
             f"put {count} +1/+1 counter{'' if count == 1 else 's'} on creatures"
@@ -568,6 +572,11 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Saddled": "saddled",
         "Prepared": "prepared",
         "Harnessed": "harnessed",
+        "Suspected": "suspected (menace, can't block)",
+        "NothingCanBeCountered": "spells and abilities can't be countered",
+        "EachCreatureAttacksAndAvoidsController": (
+            "each creature attacks a player other than the effect's controller if able"
+        ),
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",

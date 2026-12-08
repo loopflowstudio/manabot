@@ -311,7 +311,7 @@ impl Game {
         let space = match role {
             DeclarationKind::Attackers => {
                 combat.attackers_to_declare = eligible;
-                self.declare_attacker_action_space(player, focal)
+                self.declare_attacker_action_space(player, focal, &mut Default::default())
             }
             DeclarationKind::Blockers => {
                 combat.blockers_to_declare = eligible;

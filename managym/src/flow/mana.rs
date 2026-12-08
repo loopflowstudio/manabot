@@ -3819,12 +3819,15 @@ impl Game {
                 restriction.as_ref(),
                 chosen,
             )),
-            Effect::AddManaCombination { amount, colors } => {
-                Some(crate::state::card::materialize_mana_combination(
-                    self.effect_value(amount, frame),
-                    colors,
-                ))
-            }
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } => Some(crate::state::card::materialize_mana_combination(
+                self.effect_value(amount, frame),
+                colors,
+                restriction.as_ref(),
+            )),
             Effect::AddManaPerColor { predicate } => {
                 let colors =
                     self.colors_among_permanents(frame.controller, predicate, Asker::Frame(frame));
@@ -4462,6 +4465,22 @@ impl Game {
         }
     }
 
+    fn operation_tapped_return<A: Borrow<ActivatedAbilityDefinition>>(
+        &self,
+        operation: &Operation<A>,
+    ) -> Option<TappedReturn> {
+        let Operation::Activation { ability, .. } = operation else {
+            return None;
+        };
+        ability.borrow().costs.iter().find_map(|cost| match cost {
+            PaymentCost::ReturnToHand(cost) if cost.predicate.tapped => Some(TappedReturn {
+                source: self.payment_source_object(operation),
+                cost: cost.clone(),
+            }),
+            _ => None,
+        })
+    }
+
     /// The pending payment is reserved by every model. Hold a prospective
     /// activation's own costs separately so matching can reuse the scan
     /// index without taking a private copy of the source list.
@@ -4503,7 +4522,9 @@ impl Game {
             None
         };
         let graveyard = self.graveyard_shortfall(player, operation, None);
-        let model = self.payment_model_with_help(player, None, help, graveyard, None, false);
+        let tapped_return = self.operation_tapped_return(operation);
+        let model =
+            self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);
         Some((model, [source, grantor], ability.life_cost().into()))
     }
 
@@ -5779,7 +5800,8 @@ impl Game {
             return false;
         };
         let Some(cost) = payment.owed.iter().find_map(|component| match component {
-            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => Some(cost),
+            CostComponent::Sacrifice(cost, _) => Some(cost),
+            CostComponent::ReturnToHand(cost, _) if !cost.predicate.tapped => Some(cost),
             _ => None,
         }) else {
             return self.announced_cost_payable(

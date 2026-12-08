@@ -322,6 +322,7 @@ fn glasspool_mimic() -> CardDefinition {
                     "Rogue".into(),
                 ])],
                 additional_counters: None,
+                then: Vec::new(),
             }],
             text_box: text_box.into(),
             ..Default::default()

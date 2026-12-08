@@ -69,7 +69,7 @@ impl Game {
                 .filter(|&id| !self.is_phased_out(id))
                 .map(|id| self.live_permanent(id))
         };
-        let replacement_source = source_object.or(source);
+        let effect_source = source_object.or(source);
         let source_object = match duration {
             EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
@@ -114,8 +114,10 @@ impl Game {
         let mut pt_objects = Vec::new();
         let phasing_out = modification == Modification::PhasedOut;
         let mut phased_out = Vec::new();
-        let supplies_replacement = matches!(modification, Modification::Replacement(_))
-            || modification.is_player_protection();
+        let keeps_player_source = matches!(
+            modification,
+            Modification::Replacement(_) | Modification::GrantStatic(_)
+        ) || modification.is_player_protection();
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
@@ -132,8 +134,8 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object: if matches!(affected, Affected::Player(_)) && supplies_replacement {
-                    replacement_source
+                source_object: if matches!(affected, Affected::Player(_)) && keeps_player_source {
+                    effect_source
                 } else {
                     source_object
                 },
@@ -425,6 +427,12 @@ impl Game {
     /// Whether damage can be prevented: no effect says it can't (CR 615.12).
     pub(crate) fn damage_can_be_prevented(&self) -> bool {
         !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
+    }
+
+    /// Whether spells and abilities can be countered: no effect says they
+    /// can't (CR 101.2).
+    pub(crate) fn counters_can_happen(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::NothingCanBeCountered))
     }
 
     /// Whether `player` may play their next creature card with flash timing.

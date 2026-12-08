@@ -257,6 +257,7 @@ export interface PlayerTurnHistory {
   surveilled?: boolean;
   proliferated?: boolean;
   flipped_coin?: boolean;
+  plays_outside_hand?: number;
   plus_one_counters_put_on_creatures?: number;
   searched_library?: boolean;
   noncombat_damage_taken?: number;

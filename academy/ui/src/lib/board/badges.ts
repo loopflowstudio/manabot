@@ -44,6 +44,7 @@ const recordStatuses: Record<string, string> = {
   CantBecomeUntapped: restrictions.cant_become_untapped,
   Saddled: 'Saddled',
   Harnessed: 'Harnessed',
+  Suspected: 'Suspected',
   CantActivateAbilities: "Can't activate abilities",
   MustBeBlockedByAllAble: 'Must be blocked by all able',
   ProtectionFromEverything: 'Protection from everything',

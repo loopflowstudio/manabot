@@ -326,6 +326,9 @@ pub enum ManaRestriction {
     /// Spend on anything but casting a spell from its caster's hand
     /// (Heartwood Crafter), resolving costs included.
     ExceptSpellsFromHand,
+    /// Spend only to cast spells from one zone ("only to cast spells from
+    /// exile", Interdimensional Web Watch).
+    OnlySpellsFrom(ZoneType),
 }
 
 impl ManaRestriction {
@@ -358,6 +361,9 @@ impl ManaRestriction {
                 context,
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
+            Self::OnlySpellsFrom(zone) => {
+                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+            }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
@@ -391,7 +397,9 @@ impl ManaRestriction {
     fn predicates(&self) -> impl Iterator<Item = &SpendPredicate> {
         match self {
             Self::Only(predicates) => Some(predicates.iter()),
-            Self::ExceptNonartifactSpells | Self::ExceptSpellsFromHand => None,
+            Self::ExceptNonartifactSpells
+            | Self::ExceptSpellsFromHand
+            | Self::OnlySpellsFrom(_) => None,
         }
         .into_iter()
         .flatten()
@@ -403,6 +411,9 @@ impl ManaRestriction {
         match self {
             Self::ExceptNonartifactSpells => return "anything but nonartifact spells".into(),
             Self::ExceptSpellsFromHand => return "anything but spells from hand".into(),
+            Self::OnlySpellsFrom(zone) => {
+                return format!("spells cast from {}", format!("{zone:?}").to_lowercase());
+            }
             Self::Only(_) => {}
         }
         let mut parts = Vec::new();

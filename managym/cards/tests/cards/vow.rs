@@ -1755,6 +1755,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
         s.step_action(0); // spend the pool's mana for the generic part
