@@ -214,7 +214,7 @@ impl Game {
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
-                        self.cant_be_blocked_unconditionally(id, &view, controller),
+                        self.cant_be_blocked(id),
                     ),
                     (
                         PermanentRestriction::CantBlock,
@@ -224,7 +224,7 @@ impl Game {
                     (
                         PermanentRestriction::CantAttackOrBlock,
                         Restriction::CantAttackOrBlock,
-                        self.cant_attack_or_block(id, &view, controller),
+                        self.has_restriction(id, Restriction::CantAttackOrBlock),
                     ),
                     (
                         PermanentRestriction::DoesntUntap,

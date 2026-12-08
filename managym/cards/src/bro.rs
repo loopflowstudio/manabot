@@ -2,7 +2,7 @@
 use managym_state::card::ReplacementEffect;
 use managym_state::{
     ability::{
-        Ability, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject,
     },
@@ -180,7 +180,11 @@ fn giant_cindermaw() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::PlayersCantGainLife],
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::AnyPlayer,
+                modification: Box::new(Modification::CantGainLife),
+                condition: None,
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

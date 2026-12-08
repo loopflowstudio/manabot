@@ -420,7 +420,6 @@ pub(super) struct PlayerPlayRules {
     pub pay_life_for_mana: u8,
     reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
-    pub cast_only_from_hand: bool,
     reuse_exhaust: bool,
     extra_power_up: u8,
     /// Creatures that pay {T} costs as though they had haste, per source.
@@ -521,8 +520,6 @@ pub(super) struct StaticKinds {
     /// Makes attacking its controller cost mana (CR 508.1d).
     pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
-    /// Forbids casting spells and activating nonmana abilities (CR 101.2).
-    pub(super) nonmana_lock: bool,
     /// Grants keywords to its controller's spells.
     pub(super) spell_keyword_grant: bool,
     pub(super) spells_have: bool,
@@ -539,10 +536,6 @@ impl StaticKinds {
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::SpendAnyManaToCast(_) => self.spell_spending = true,
             StaticAbility::SpellsHave { .. } => self.spells_have = true,
-            StaticAbility::Prohibit {
-                what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,
-                ..
-            } => self.nonmana_lock = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
@@ -914,9 +907,6 @@ impl Game {
                                 });
                             }
                         }
-                    }
-                    StaticAbility::OpponentsCastOnlyFromHand => {
-                        play_rules[1 - controller.0].cast_only_from_hand = true
                     }
                     StaticAbility::CastSpellsAsThoughFlash {
                         predicate,
@@ -2360,8 +2350,8 @@ impl Game {
                 .iter()
                 .filter_map(move |(source, controller, rule)| {
                     (matches(rule.kind)
-                        && !self.restriction_excepted(rule, *source, *controller)
-                        && self.static_scope_applies(&rule.scope, *source, *controller, target))
+                        && self.static_scope_applies(&rule.scope, *source, *controller, target)
+                        && !self.restriction_excepted(rule, *source, *controller))
                     .then_some((*source, rule.kind))
                 }),
         )
@@ -3094,6 +3084,54 @@ mod cache_tests {
             game.end_turn_effects();
             assert!(!game.state.effects.has_restriction(kind), "{kind:?} index");
             assert!(!game.has_restriction(holder, kind), "{kind:?} expired");
+        }
+    }
+
+    #[test]
+    fn player_rule_statics_and_records_drive_the_same_checks() {
+        let mut game = scan_fixture();
+        let controller = game.active_player();
+        let opponent = game.next_player(controller);
+        let holder = game.create_token("token.soldier", controller).unwrap();
+        let object = game.permanent_object(holder).unwrap();
+        let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 3] = [
+            (Modification::CantGainLife, blocked_life_gain),
+            (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
+            (
+                Modification::CantCastOrActivateNonmana,
+                Game::nonmana_priority_locked,
+            ),
+        ];
+        for (modification, restricted) in rules {
+            assert!(!restricted(&game, opponent), "{modification:?} absent");
+            game.state[object].statics = vec![StaticAbility::PlayerHas {
+                who: Actor::Opponent,
+                modification: Box::new(modification.clone()),
+                condition: Some(Condition::YourTurn),
+            }];
+            assert!(restricted(&game, opponent), "{modification:?} static");
+            assert!(
+                !restricted(&game, controller),
+                "{modification:?} controller"
+            );
+            game.state[object].statics.clear();
+            assert!(!restricted(&game, opponent), "{modification:?} removed");
+
+            game.apply_continuous(
+                None,
+                controller,
+                [crate::state::effect::Affected::Player(opponent)],
+                modification.clone(),
+                EffectDuration::EndOfTurn,
+            );
+            assert!(restricted(&game, opponent), "{modification:?} record");
+            assert!(
+                !restricted(&game, controller),
+                "{modification:?} controller"
+            );
+            game.end_turn_effects();
+            assert!(!restricted(&game, opponent), "{modification:?} expired");
         }
     }
 

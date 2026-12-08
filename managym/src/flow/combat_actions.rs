@@ -37,28 +37,6 @@ pub(crate) enum AttackObligation {
 }
 
 impl Game {
-    pub(crate) fn cant_attack_or_block(
-        &self,
-        id: PermanentId,
-        view: &Characteristics,
-        controller: PlayerId,
-    ) -> bool {
-        self.has_restriction(id, Restriction::CantAttackOrBlock)
-            || view.static_abilities.iter().any(|ability| match ability {
-                StaticAbility::CantAttackOrBlockUnlessYouControlAnother(predicate) => {
-                    !self.iter_battlefield_permanents(controller).any(|other| {
-                        other != id
-                            && self.permanent_matches_predicate(
-                                other,
-                                predicate,
-                                Asker::Source(self.live_permanent(id).object),
-                            )
-                    })
-                }
-                _ => false,
-            })
-    }
-
     fn combat_rule(
         &self,
         id: PermanentId,
@@ -160,22 +138,6 @@ impl Game {
             }
             sources
         })
-    }
-
-    pub(crate) fn cant_be_blocked_unconditionally(
-        &self,
-        id: PermanentId,
-        view: &Characteristics,
-        controller: PlayerId,
-    ) -> bool {
-        // "As long as it's attacking alone" asks about the creature itself.
-        let source = self.permanent_object(id);
-        self.cant_be_blocked(id)
-            || view.static_abilities.iter().any(|ability| {
-                matches!(ability,
-            StaticAbility::CantBeBlockedIf(condition)
-                if self.condition_holds(condition, controller, None, source, None))
-            })
     }
 
     /// Whether `attacker` is attacking `player` itself, not a planeswalker
@@ -938,7 +900,7 @@ impl Game {
         view.is_creature()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
-            && !self.cant_attack_or_block(permanent_id, &view, permanent.controller)
+            && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
             && !self.has_restriction(permanent_id, Restriction::CantAttack)
             && self
                 .state
@@ -968,7 +930,7 @@ impl Game {
         let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
-            && !self.cant_attack_or_block(id, view, permanent.controller)
+            && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
     }
 
@@ -1025,7 +987,7 @@ impl Game {
         if self.effect_forbids_block(attacker_id, blocker_id) {
             return false;
         }
-        if self.cant_be_blocked_unconditionally(attacker_id, attacker_view, attacker.controller) {
+        if self.has_restriction_on(board, attacker_id, Restriction::CantBeBlocked) {
             return false;
         }
         // Blockers are declared one at a time; a second blocker is refused.

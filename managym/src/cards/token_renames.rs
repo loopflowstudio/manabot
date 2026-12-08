@@ -46,6 +46,40 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/StaticAbility::ControllerHas",
         Some("/StaticAbility::PlayerHas"),
     ),
+    (Variant, "StaticAbility::CantBeBlockedIf", None),
+    (Structure, "/StaticAbility::CantBeBlockedIf", None),
+    (
+        Variant,
+        "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Structure,
+        "/StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+        None,
+    ),
+    (
+        Variant,
+        "StaticAbility::PlayersCantGainLife",
+        Some("Modification::CantGainLife"),
+    ),
+    (
+        Variant,
+        "StaticAbility::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (Variant, "StaticAbility::Prohibit", None),
+    (Structure, "/StaticAbility::Prohibit", None),
+    (
+        Variant,
+        "ProhibitedAction::CastSource",
+        Some("StaticAbility::CastOnlyIf"),
+    ),
+    (
+        Variant,
+        "ProhibitedAction::CastOrActivateNonmana",
+        Some("Modification::CantCastOrActivateNonmana"),
+    ),
     (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
     (Variant, "StaticAbility::CantCast", None),
     (Structure, "/StaticAbility::CantCast", None),
@@ -1606,6 +1640,58 @@ mod tests {
                 (rule == crate::state::card::Restriction::MustBeBlockedByAllAble).then_some(token),
             );
             assert!(PROGRAM_VOCABULARY.contains(&token));
+        }
+    }
+
+    #[test]
+    fn folded_static_tokens_keep_checkpoint_dispositions() {
+        let records = record_names();
+        for (kind, old, successor) in [
+            (Variant, "StaticAbility::CantBeBlockedIf", None),
+            (Structure, "/StaticAbility::CantBeBlockedIf", None),
+            (
+                Variant,
+                "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+                None,
+            ),
+            (
+                Structure,
+                "/StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
+                None,
+            ),
+            (
+                Variant,
+                "StaticAbility::PlayersCantGainLife",
+                Some("Modification::CantGainLife"),
+            ),
+            (
+                Variant,
+                "StaticAbility::OpponentsCastOnlyFromHand",
+                Some("Modification::CastOnlyFromHand"),
+            ),
+            (Variant, "StaticAbility::Prohibit", None),
+            (Structure, "/StaticAbility::Prohibit", None),
+            (
+                Variant,
+                "ProhibitedAction::CastSource",
+                Some("StaticAbility::CastOnlyIf"),
+            ),
+            (
+                Variant,
+                "ProhibitedAction::CastOrActivateNonmana",
+                Some("Modification::CantCastOrActivateNonmana"),
+            ),
+        ] {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+            assert!(token_renames().any(|entry| entry == (kind, old, successor)));
+            if let Some(new) = successor.filter(|name| name.starts_with("Modification::")) {
+                assert!(
+                    records.iter().any(|record| {
+                        record.name == new && record.token == Some((kind as u16, name_value(new)))
+                    }),
+                    "{old} -> {new}"
+                );
+            }
         }
     }
 

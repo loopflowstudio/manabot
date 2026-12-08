@@ -11,6 +11,7 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -257,9 +258,7 @@ impl Game {
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {
         !self.life_total_cant_change(player)
-            && !self.has_functioning_static(None, |_, ability| {
-                matches!(ability, StaticAbility::PlayersCantGainLife)
-            })
+            && !self.player_has(player, &Modification::CantGainLife)
     }
 
     /// Apply the change and return the signed amount that actually occurred.

@@ -38,7 +38,7 @@ use crate::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, CastOption,
-            Keyword, PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
+            Keyword, PrintedCharacteristics, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -429,11 +429,10 @@ impl Game {
         self.can_pay_automatic_mana(player, cost)
     }
 
-    /// Whether `player` may cast spells only from their hand: an "until your
-    /// next turn" restriction, or an opponent's permanent that says so.
+    /// Whether `player` is restricted to casting spells from their hand.
     pub(crate) fn casts_only_from_hand(&self, player: PlayerId) -> bool {
         self.hand_only_until(player).is_some()
-            || self.with_layer_board(|board| board.play_rules[player.0].cast_only_from_hand)
+            || self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
     /// Routes opened by the object's zone, in offer order, before testing faces.
@@ -549,8 +548,8 @@ impl Game {
         Cow::Owned(routes)
     }
 
-    /// Split second on the stack, or a static "can't cast spells or activate
-    /// nonmana abilities" applying to `player`. It is the same for every
+    /// Split second on the stack, or a rule that forbids casting spells and activating
+    /// nonmana abilities for `player`. It is the same for every
     /// object, so an offer scan answers it once.
     pub(super) fn nonmana_priority_locked(&self, player: PlayerId) -> bool {
         if self.state.stack_objects.iter().any(|item| {
@@ -559,27 +558,15 @@ impl Game {
         }) {
             return true;
         }
-        if !self.layer_board().static_kinds.nonmana_lock {
-            return false;
-        }
-        self.try_for_each_functioning_static(None, |source, rule| {
-            if matches!(rule, StaticAbility::Prohibit {
-                who, what: ProhibitedAction::CastOrActivateNonmana, condition,
-            } if who.includes(source.controller, player) && self.check_static_condition(condition, source.controller)) {
-                std::ops::ControlFlow::Break(())
-            } else {
-                std::ops::ControlFlow::Continue(())
-            }
-        }).is_break()
+        self.player_has(player, &Modification::CantCastOrActivateNonmana)
     }
 
     /// The object's own "can't be cast". The player-wide
     /// `nonmana_priority_locked` is checked separately, once per offer scan.
     pub(super) fn cast_source_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
         self.functioning_object_statics(object).any(|ability| {
-            matches!(ability, StaticAbility::Prohibit {
-                who, what: ProhibitedAction::CastSource, condition,
-            } if who.includes(player, player) && self.check_source_condition(condition, player, object))
+            matches!(ability, StaticAbility::CastOnlyIf(condition)
+                if !self.check_source_condition(condition, player, object))
         })
     }
 
@@ -678,7 +665,7 @@ impl Game {
             .filter(|face| {
                 zone == Some(ZoneType::Hand)
                     || face.types.is_land()
-                    || (!rules.cast_only_from_hand && self.hand_only_until(player).is_none())
+                    || !self.casts_only_from_hand(player)
             });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();

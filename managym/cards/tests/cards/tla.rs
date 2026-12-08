@@ -9724,6 +9724,15 @@ fn june_is_unblockable_after_two_draws() {
                 .any(|a| matches!(a,Action::DeclareBlocker {attacker:Some(id),..} if *id==june)),
             draws == 0
         );
+        let id = s.game().state.permanents[june].as_ref().unwrap().id.0 as i32;
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+        let june = observation
+            .agent_permanents
+            .iter()
+            .find(|p| p.id == id)
+            .unwrap();
+        assert_eq!(june.cant_be_blocked_this_turn, draws == 2);
     }
 }
 

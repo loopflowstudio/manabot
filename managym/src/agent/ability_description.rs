@@ -3651,6 +3651,13 @@ fn continuous_description_in(
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }
+        Modification::CantGainLife => format!("{subject} can't gain life{until}"),
+        Modification::CastOnlyFromHand => {
+            format!("{subject} can cast spells only from their hand{until}")
+        }
+        Modification::CantCastOrActivateNonmana => {
+            format!("{subject} can't cast spells or activate nonmana abilities{until}")
+        }
         Modification::CantCast(spells) => format!(
             "{subject} can't cast {}{until}",
             predicate_description(spells, "spells")

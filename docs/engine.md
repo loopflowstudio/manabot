@@ -2082,10 +2082,14 @@ StaticAbility::PlayerHas {
 
 // Proft, Sinister Mastermind: "Threshold — You can't cast this spell unless
 // there are seven or more cards in your graveyard."
-StaticAbility::CastOnlyIf(Condition::at_least(
-    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
-    7,
-))
+let other_graveyard_cards = ObjectSelector::Each {
+    clause: ObjectClause::graveyard_card_by(Actor::You, CardPredicate::default()),
+    controller: None,
+    except: Some(Except::This),
+    max_mana_value: None,
+    exact_mana_value: None,
+};
+StaticAbility::CastOnlyIf(Condition::at_least(other_graveyard_cards.count(), 7))
 ```
 
 In play, Gutter Skulker becomes unblockable only while it is the sole attacker
