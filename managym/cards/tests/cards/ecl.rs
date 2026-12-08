@@ -1786,3 +1786,18 @@ fn rime_chill_with_every_target_illegal_draws_no_card() {
     resolve_everything(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
+
+/// Explosive Prodigy deals X damage to the opposing creature: red Prodigy + green Elves + red Giant = 2.
+#[test]
+fn explosive_prodigy_deals_damage_equal_to_the_color_count() {
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Explosive Prodigy", "Llanowar Elves", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Explosive Prodigy");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    // Gray Ogre is 2/2: two damage (red + green) kills it.
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+}
