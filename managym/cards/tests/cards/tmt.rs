@@ -4718,6 +4718,9 @@ fn party_dude_level_three_pumps_an_attacker_by_hand_size() {
     let hand = crate::support::inspect::hand(&s, 0).len() as i32;
     assert!(hand > 0);
     assert_eq!(s.game().characteristics(ogre).power, base + hand);
+    // X was fixed on resolution: drawing afterwards changes nothing.
+    force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert_eq!(s.game().characteristics(ogre).power, base + hand);
 }
 
 /// Does Machines level 1: entering mills two, draws two, then discards two.
@@ -4933,6 +4936,12 @@ fn lita_takes_each_mode_at_most_once_per_turn() {
     assert_eq!(counters(&s, lita), 1, "first mode: a +1/+1 counter");
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters(&s, lita), 1, "the counter mode is spent this turn");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    // Third entry takes the last mode (scry); a fourth finds all three spent
+    // and its trigger leaves the stack with no effect.
+    enter_and_settle(&mut s, "Gray Ogre");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, lita), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 }
 
