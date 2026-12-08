@@ -3835,3 +3835,41 @@ fn leatherhead_chooses_the_destroy_target_only_after_removing_the_counter() {
     assert!(saw_target_prompt);
     assert!(s.game().state.permanents[board].is_none());
 }
+
+/// Ruling 2025-01-27: a land put onto the battlefield by Michelangelo,
+/// Improviser is not a land play, so it works after the turn's land play and
+/// leaves the land play available otherwise.
+#[test]
+fn michelangelo_improviser_land_is_not_a_land_play() {
+    for already_played in [false, true] {
+        let mut s = five_color_setup(&["Michelangelo, Improviser", "Mountain", "Forest"]);
+        let mike = s.force_permanent_on_battlefield(0, "Michelangelo, Improviser");
+        clear_summoning_sickness(&mut s, mike);
+        let put = force_new_card_in_hand(&mut s, 0, "Mountain");
+        let played = force_new_card_in_hand(&mut s, 0, "Forest");
+        if already_played {
+            s.game_mut().state.turn.lands_played = 1;
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(!crate::support::inspect::can_play_land(&s, played));
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, mike);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == put),
+        );
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, put)),
+            Some(ZoneType::Battlefield),
+            "already_played {already_played}"
+        );
+        assert_eq!(s.game().state.turn.lands_played, u32::from(already_played));
+        if !already_played {
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert!(crate::support::inspect::can_play_land(&s, played));
+        }
+    }
+}
