@@ -1,17 +1,19 @@
 //! Teenage Mutant Ninja Turtles.
 use managym_state::{
     ability::{
-        Ability, Actor, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
-        ObjectClause, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LinkedExile, Modes,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, EntryScope,
-        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
-        StaticAbility, StaticScope,
+        Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        StaticAbility, StaticRestriction, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::Modification,
     mana::ManaCost,
+    payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -54,6 +56,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ray_fillet_man_ray(),
         return_to_the_sewers(),
         mutant_chain_reaction(),
+        michelangelo_mutant_bff(),
+        michelangelo_weirdness_to_11(),
+        mutagen_man_living_ooze(),
+        the_ooze(),
     ]
 }
 
@@ -1092,4 +1098,137 @@ fn ray_fillet_man_ray() -> CardDefinition {
     );
     card.printed.supertypes = vec!["Legendary".into()];
     card
+}
+
+fn legendary(mut card: CardDefinition) -> CardDefinition {
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn michelangelo_mutant_bff() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.michelangelo_mutant_bff",
+        "02f7281f-b50c-4a1c-a2fc-3caeb6ab7d41",
+        "Michelangelo, Mutant BFF",
+        "{2}{G}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Each creature you control with a counter on it can't be blocked by more than one creature.\nWhenever Michelangelo enters or attacks, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::you_control(
+                    CardPredicate::creature().and_not(CardPredicate {
+                        no_counters: true,
+                        ..Default::default()
+                    }),
+                ),
+                kind: Restriction::CantBeBlockedByMoreThanOne,
+                unless: None,
+            })],
+            abilities: vec![
+                Ability::enters(vec![create_mutagen()]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![create_mutagen()].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn michelangelo_weirdness_to_11() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.michelangelo_weirdness_to_11",
+        "18477047-218d-4b2a-a086-37431b6a3025",
+        "Michelangelo, Weirdness to 11",
+        "{1}{G}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 1),
+        "When Michelangelo enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\nIf one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: Some(CounterKind::PlusOnePlusOne),
+                predicate: CardPredicate::creature(),
+                multiplier: 1,
+                additional: 1,
+                who: Actor::You,
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mutagen_man_living_ooze() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mutagen_man_living_ooze",
+        "9f9085f0-3702-462c-8c81-b4576236792d",
+        "Mutagen Man, Living Ooze",
+        "{X}{G}{G}",
+        &["Ooze", "Mutant"],
+        (2, 3),
+        "Trample\nActivated abilities of artifact tokens you control cost {1} less to activate.\nWhen Mutagen Man enters, create X Mutagen tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![CostModification::reduce(
+                CostSubject::activated(CardPredicate {
+                    token: true,
+                    ..CardPredicate::card_type(CardType::Artifact)
+                }),
+                ManaCost::parse("{1}"),
+            )
+            .into()],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.mutagen",
+                EffectValue::X,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn the_ooze() -> CardDefinition {
+    let counted = CardPredicate {
+        with_counter: Some(CounterKind::PlusOnePlusOne),
+        ..CardPredicate::creature()
+    };
+    let mut card = spell_card(
+        "tmt.the_ooze",
+        "1f9bd4da-4626-40ba-95f4-14e3de36f989",
+        "The Ooze",
+        "{2}",
+        CardType::Artifact,
+        "Whenever a creature you control with a +1/+1 counter on it leaves the battlefield, create a Mutagen token for each +1/+1 counter on it. (A Mutagen token is an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\n{T}: Exile target card from a graveyard. Create a Mutagen token.",
+        Vec::new(),
+    );
+    card.printed.abilities = vec![Ability::Triggered {
+        condition: TriggerCondition::LeavesTheBattlefield {
+            subject: TriggerSubject::you_control(counted),
+            to: None,
+        },
+        intervening_if: None,
+        program: vec![Effect::create_tokens(
+            "token.mutagen",
+            EffectValue::Property {
+                of: Box::new(ObjectSelector::Triggering),
+                property: ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                aggregate: Aggregate::Sum,
+            },
+        )]
+        .into(),
+    }];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![
+            Effect::exile(ObjectSelector::Target(TargetSpec::graveyard_card(
+                CardPredicate::default(),
+            ))),
+            create_mutagen(),
+        ],
+        ..Default::default()
+    }];
+    legendary(card)
 }

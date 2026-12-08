@@ -3,7 +3,7 @@
 use crate::support::{
     game::{
         clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
-        move_card,
+        move_card, set_counters,
     },
     inspect::{counters, tapped},
     play::{attack_with, cast_card, castable, choose, settle},
@@ -11,7 +11,7 @@ use crate::support::{
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
-    state::{target::Target, zone::ZoneType},
+    state::{permanent::CounterKind, target::Target, zone::ZoneType},
 };
 
 /// Michelangelo's disappear trigger counts any permanent, a land included,
@@ -274,4 +274,54 @@ fn mutant_chain_reaction_creates_a_mutagen_with_no_target() {
     cast_card(&mut s, spell);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+}
+
+/// Mutagen Man enters with one Mutagen per X paid.
+#[test]
+fn mutagen_man_creates_x_mutagens() {
+    let mut s = five_color_setup(&["Mutagen Man, Living Ooze"]);
+    let man = force_new_card_in_hand(&mut s, 0, "Mutagen Man, Living Ooze");
+    s.set_player_mana_pool(0, "2GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, man);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
+}
+
+/// The Ooze makes a Mutagen for each +1/+1 counter on a creature as it
+/// leaves the battlefield (last known information, CR 603.10a).
+#[test]
+fn the_ooze_creates_a_mutagen_per_plus_counter_when_a_creature_leaves() {
+    let mut s = five_color_setup(&["The Ooze", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Ooze");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 2);
+    for _ in 0..2 {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        choose(&mut s, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre)
+        });
+        settle(&mut s);
+    }
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
+}
+
+/// A creature without a +1/+1 counter leaving makes nothing for The Ooze.
+#[test]
+fn the_ooze_ignores_creatures_without_counters() {
+    let mut s = five_color_setup(&["The Ooze", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "The Ooze");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(&mut s, |a| {
+        matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre)
+    });
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Mutagen Token").is_empty());
 }
