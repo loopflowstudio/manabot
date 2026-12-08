@@ -29,7 +29,7 @@ use crate::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
             PermanentId, PlayerId, PublicId,
         },
-        mana::{Colors, Mana, ManaCost, SpendingContext, SpendingObject},
+        mana::{Color, Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
@@ -2876,6 +2876,12 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
     ) -> Option<i32> {
         let eval = self.eval;
         let game = eval.input.game();
+        if super::value::color_count_predicate(of, property, aggregate).is_some() {
+            let colors = eval
+                .controlled(self.controller)
+                .fold(0, |colors, id| colors | Color::bits(&eval.view(id).colors));
+            return Some(colors.count_ones() as i32);
+        }
         aggregate.read(|add| {
             self.for_each_object(of, |object, permanent| {
                 let value = if let Some(id) = permanent {

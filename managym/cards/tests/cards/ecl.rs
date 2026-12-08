@@ -1704,14 +1704,33 @@ fn luminollusk_and_shimmercreep_read_colors_among_permanents() {
     assert_eq!(life(&s, 1), theirs - 3);
 }
 
-/// Squawkroaster's power tracks the color count continuously.
+/// A layer-5 color change updates both Squawkroaster's power and Rime Chill's price.
 #[test]
-fn squawkroaster_power_is_the_color_count() {
-    let mut s = five_color_unfunded_setup(&["Squawkroaster", "Llanowar Elves"]);
+fn squawkroaster_and_rime_chill_count_layered_colors() {
+    let mut s = five_color_setup(&[
+        "Squawkroaster",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Rime Chill",
+        "Eaten by Piranhas",
+    ]);
     let roaster = s.force_permanent_on_battlefield(0, "Squawkroaster");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
     assert_eq!(s.game().characteristics(roaster).power, 1);
-    s.force_permanent_on_battlefield(0, "Llanowar Elves");
-    assert_eq!(s.game().characteristics(roaster).power, 2);
+    assert!(!can_cast(&s, chill));
+
+    crate::support::play::cast(&mut s, "Eaten by Piranhas");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "UUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    // The blue Aura makes the Giant black, leaving Squawkroaster red.
+    assert_eq!(s.game().characteristics(roaster).power, 3);
+    assert!(can_cast(&s, chill));
 }
 
 /// Prismabasher's target cap is read on entry: two colors, two targets.

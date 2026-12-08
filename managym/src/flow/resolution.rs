@@ -558,6 +558,10 @@ impl ValueEnv for GameValueEnv<'_> {
         aggregate: Aggregate,
     ) -> Option<i32> {
         let game = self.game;
+        if let Some(predicate) = super::value::color_count_predicate(of, property, aggregate) {
+            let colors = game.colors_among_permanents(self.controller, predicate, self.asker);
+            return Some(colors.count_ones() as i32);
+        }
         let live_or_lki = |object| game.object_property_or_lki(object, property);
         let target = |target| game.target_property(target, property);
         if matches!(super::value::selector_base(of), ObjectSelector::Affected) {
