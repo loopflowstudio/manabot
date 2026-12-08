@@ -117,6 +117,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         urban_retreat(),
         rent_is_due(),
         rhinos_rampage(),
+        madame_web_clairvoyant(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -2954,6 +2955,51 @@ fn named_creature(
         },
         ..Default::default()
     }
+}
+
+fn madame_web_clairvoyant() -> CardDefinition {
+    named_creature(
+        "spm.madame_web_clairvoyant",
+        "a16ca3fc-3cdf-4333-93e0-524afafe367b",
+        "Madame Web, Clairvoyant",
+        "{4}{U}{U}",
+        true,
+        &["Mutant", "Advisor"],
+        (4, 4),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::LookAtLibraryTop,
+                StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate {
+                            any_of: vec![CardPredicate::subtype("Spider"), CardPredicate::noncreature()],
+                            ..Default::default()
+                        },
+                        ..PlayTerms::default()
+                    },
+                ))),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Batch,
+                ),
+                intervening_if: None,
+                program: vec![Effect::choose_one(vec![
+                    vec![Effect::MillCards {
+                        count: 1.into(),
+                        target: None,
+                        player: None,
+                    }],
+                    vec![],
+                ])]
+                .into(),
+            }],
+            text_box: "You may look at the top card of your library any time.\nYou may cast Spider spells and noncreature spells from the top of your library.\nWhenever you attack, you may mill a card. (You may put the top card of your library into your graveyard.)".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn villainous_wrath() -> CardDefinition {

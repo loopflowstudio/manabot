@@ -1076,7 +1076,11 @@ fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
         resolve_top(&mut s);
         if mayhem {
             resolve_top(&mut s);
-            eprintln!("DBG {:?} {:?}", s.action_space().kind, s.action_space().actions);
+            eprintln!(
+                "DBG {:?} {:?}",
+                s.action_space().kind,
+                s.action_space().actions
+            );
         }
         settle(&mut s);
         let glider = permanent_named(&s, "Rocket-Powered Goblin Glider");
@@ -6506,7 +6510,11 @@ fn spider_girl_flies_on_its_controllers_turn_and_vulture_always_flies() {
     let girl = s.force_permanent_on_battlefield(0, "Spider-Girl, Legacy Hero");
     let vulture = s.force_permanent_on_battlefield(0, "Vulture, Scheming Scavenger");
     assert!(s.game().characteristics(girl).keywords.has(Keyword::Flying));
-    assert!(s.game().characteristics(vulture).keywords.has(Keyword::Flying));
+    assert!(s
+        .game()
+        .characteristics(vulture)
+        .keywords
+        .has(Keyword::Flying));
 }
 
 /// Impostor Syndrome copies a nontoken creature when it connects; the token
@@ -6558,7 +6566,11 @@ fn urban_retreat_returns_a_tapped_creature_to_enter_from_hand() {
 /// Rent Is Due taps two untapped creatures to draw; declining sacrifices it.
 #[test]
 fn rent_is_due_draws_when_two_creatures_tap_and_otherwise_sacrifices() {
-    use crate::support::{game::five_color_setup, inspect::hand, play::{choose, play_and_settle, resolve_top, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{choose, play_and_settle, resolve_top, settle},
+    };
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
     for pay in [true, false] {
         let mut s = five_color_setup(&["Rent Is Due", "Gray Ogre"]);
@@ -6589,7 +6601,11 @@ fn rent_is_due_draws_when_two_creatures_tap_and_otherwise_sacrifices() {
 /// cheap noncreature artifact.
 #[test]
 fn rhinos_rampage_destroys_an_artifact_only_on_excess_damage() {
-    use crate::support::{game::five_color_setup, inspect::{card_of, zone_of}, play::{cast, resolve_top, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, settle},
+    };
     use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
     for (victim, excess) in [("Gray Ogre", true), ("Hill Giant", false)] {
         let mut s = five_color_setup(&["Rhino's Rampage", "Gray Ogre", "Hill Giant", "Sol Ring"]);
@@ -6606,7 +6622,46 @@ fn rhinos_rampage_destroys_an_artifact_only_on_excess_damage() {
             assert!(s.choose_target(Target::Permanent(ring)));
             settle(&mut s);
         }
-        let expected = if excess { ZoneType::Graveyard } else { ZoneType::Battlefield };
+        let expected = if excess {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Battlefield
+        };
         assert_eq!(zone_of(&s, ring_card), Some(expected), "{victim}");
+    }
+}
+
+/// Madame Web casts Spider and noncreature spells from the top of the library,
+/// but not other creatures or lands.
+#[test]
+fn madame_web_casts_only_spider_and_noncreature_spells_from_the_top() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::now,
+    };
+    use managym::agent::action::Action;
+    for (top, castable) in [
+        ("Shock", true),
+        ("Spider-Man, Web-Slinger", true),
+        ("Gray Ogre", false),
+        ("Forest", false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Madame Web, Clairvoyant",
+            "Shock",
+            "Spider-Man, Web-Slinger",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        s.force_permanent_on_battlefield(0, "Madame Web, Clairvoyant");
+        let cards = pin_library_top(&mut s, 0, &[top]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let object = now(&mut s, cards[0]);
+        let can = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object: o, .. } if *o == object));
+        assert_eq!(can, castable, "{top}");
     }
 }
