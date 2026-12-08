@@ -2221,7 +2221,9 @@ def test_permanent_control_and_blocked_status_are_visible() -> None:
 def test_armor_wars_spell_cost_reaches_text_observation() -> None:
     env = priority_root(("Armor Wars",), ("Island", "Mountain", "Island", "Mountain"))
     caster = env.current_agent_index()
-    _choose(env, "Cast Armor Wars")
+    env.scenario_clear_hand(1 - caster)
+    env.scenario_refresh()
+    _choose(env, "(Armor Wars)")
     for _ in range(72):
         obs = env.decision_observation()
         player = obs.agent if obs.agent.player_index == caster else obs.opponent
@@ -2250,6 +2252,7 @@ def test_armor_wars_spell_cost_reaches_text_observation() -> None:
 
     [grant] = grants
     assert grant.source_name == "Armor Wars"
+    assert grant.program
     phrase = "artifact spells you cast cost {1} less"
     assert effect_phrase(grant) == phrase
     assert f"until end of turn: {phrase} (from D" in capture_text_decision(env).text
