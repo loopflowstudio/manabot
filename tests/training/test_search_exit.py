@@ -15,6 +15,7 @@ from manabot.backends.torch.checkpoint import load_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
 from manabot.infra.profiler import Profiler
 from manabot.policy.checkpoint import read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
@@ -39,7 +40,7 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.state.training_setup import admitted_setup
 from manabot.training.updates.search_target import (
-    SearchTarget,
+    SearchScores,
     SearchTargetLearning,
     cross_fitted_value,
     distillation_policy,
@@ -89,9 +90,7 @@ def assert_closed(batch: managym.ObservationBatch) -> None:
     assert (spans[::2][:-1] < spans[1::2]).all()
 
 
-def test_mana_payment_is_gated_before_snapshotting(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_mana_payment_is_gated_before_snapshotting() -> None:
     teacher = exit_loop.SearchTeacher(
         worlds=3, depth=2, turn_horizon=1, gate="no_mana_payment"
     )
@@ -123,73 +122,62 @@ def test_mana_payment_is_gated_before_snapshotting(
     assert classify_decision(payment).decision_kind == "mana_payment"
     assert len(payment.action_space.actions) >= 2
 
-    with device_settings(base):
-        learner, _ = create(base, seed=17)
-        agent = learner.agent
-        layout = agent.observation_space.layout
-        vector = managym.VectorEnv(2, threads=1)
-        vector.set_observation_layout(
-            {
-                "rewards": np.zeros(2),
-                "terminated": np.zeros(2, dtype=np.uint8),
-                "truncated": np.zeros(2, dtype=np.uint8),
-            },
-            layout,
-            base.observation.action_overflow,
-        )
-        vector.reset_all_into_buffers(setup)
-        vector.load_slots_into_buffers(
-            [
-                managym.SlotLoad.snapshot(0, engine.snapshot()),
-                managym.SlotLoad.snapshot(1, opening),
-            ]
-        )
-        tracked = Mock(wraps=vector)
-        profiler = Profiler()
-        with (
-            torch.no_grad(),
-            agent.inference_scope(layout=collection_layout(base)) as inference,
-        ):
-            # Use a uniform prior so both decisions reach the gate.
-            monkeypatch.setattr(
-                exit_loop,
-                "evaluate_search_batch",
-                lambda *args, **kwargs: (
-                    np.zeros((2, layout.limits.actions)),
-                    np.zeros(2),
-                ),
-            )
-            seed = 17
-            selected = exit_loop.select_search_roots(
-                ex,
-                tracked,
-                [True, True],
-                learner,
-                inference,
-                np.random.default_rng(seed),
-                profiler,
-            )
-            assert selected.gate_skipped == 1 and selected.contested == 2
-            [decision] = selected.roots
-            assert decision.slot == 1
-            assert decision.bucket is not None and decision.bucket.turn_number == 0
-            raw = np.full(
-                len(payment.action_space.actions), 1 / len(payment.action_space.actions)
-            )
-            assert selected.actions[0] == np.random.default_rng(seed).choice(
-                len(raw), p=raw
-            )
-            [drawn] = exit_loop.determinize_search_roots(
-                tracked,
-                [exit_loop.GameTrace(setup, 42) for _ in range(2)],
-                selected.roots,
-                teacher.world_count,
-                profiler,
-                lambda: None,
-            )
-            assert len(drawn.root.worlds) == 3
-        tracked.decision_observations.assert_called_once_with([True, True])
-        tracked.snapshot_slots.assert_called_once_with([False, True])
+    space = ObservationSpace(base.observation)
+    vector = managym.VectorEnv(2, threads=1)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(2),
+            "terminated": np.zeros(2, dtype=np.uint8),
+            "truncated": np.zeros(2, dtype=np.uint8),
+        },
+        space.layout,
+        base.observation.action_overflow,
+    )
+    vector.reset_all_into_buffers(setup)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(0, engine.snapshot()),
+            managym.SlotLoad.snapshot(1, opening),
+        ]
+    )
+    tracked = Mock(wraps=vector)
+    profiler = Profiler()
+
+    def uniform_logits(
+        batch: managym.ObservationBatch,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        logits = np.zeros((batch.batch_size, batch.layout.limits.actions))
+        return logits, np.zeros(batch.batch_size)
+
+    seed = 17
+    selected = exit_loop.select_search_roots(
+        ex,
+        tracked,
+        [True, True],
+        space,
+        uniform_logits,
+        np.random.default_rng(seed),
+        profiler,
+    )
+    assert selected.gate_skipped == 1 and selected.contested == 2
+    [decision] = selected.roots
+    assert decision.slot == 1
+    assert decision.bucket is not None and decision.bucket.turn_number == 0
+    raw = np.full(
+        len(payment.action_space.actions), 1 / len(payment.action_space.actions)
+    )
+    assert selected.actions[0] == np.random.default_rng(seed).choice(len(raw), p=raw)
+    [drawn] = exit_loop.determinize_search_roots(
+        tracked,
+        [exit_loop.GameTrace(setup, 42) for _ in range(2)],
+        selected.roots,
+        teacher.world_count,
+        profiler,
+        lambda: None,
+    )
+    assert len(drawn.root.worlds) == 3
+    tracked.decision_observations.assert_called_once_with([True, True])
+    tracked.snapshot_slots.assert_called_once_with([False, True])
 
 
 def test_zero_label_generation_finishes_without_adam_or_ema(
@@ -390,15 +378,11 @@ def test_label_quality_pairs_worlds_and_requires_both_halves_to_confirm() -> Non
     difficulty = np.array([-0.6, 0.6, -0.5, 0.5])
     gaps = ([0.4] * 4, [0.6, 0.6, -0.1, -0.1], [0.0] * 4)
     targets = [
-        SearchTarget(
-            (Mock(spec=managym.ObservationBatch), 0),
-            0,
+        SearchScores(
             prior,
             actions,
             np.column_stack((difficulty, difficulty + gap)),
-            played_action=0,
             raw_value=-0.2,
-            decision_index=0,
         )
         for gap in gaps
     ]

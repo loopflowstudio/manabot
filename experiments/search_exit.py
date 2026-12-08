@@ -90,7 +90,7 @@ from manabot.training.panels import ML, PERF
 from manabot.training.state.game_errors import GameErrorPolicy, GameErrorState
 from manabot.training.state.policy_sources import admit_policies
 from manabot.training.updates.search_target import (
-    SearchTarget,
+    SearchScores,
     SearchTargetLearning,
     held_out_q_gain,
     paired_game_gain,
@@ -258,7 +258,7 @@ def train(config: Config) -> None:
 class ProbeRoot:
     game_seed: int
     bucket: DecisionBucket
-    scores: tuple[SearchTarget, SearchTarget]  # depth-only, then end-of-turn
+    scores: tuple[SearchScores, SearchScores]  # depth-only, then end-of-turn
     prefix_overflow: bool
     rollout_overflows: tuple[int, int]
 
@@ -294,7 +294,8 @@ def probe_quality_roots(
     """Sample one raw-policy cohort and score the same worlds at both horizons."""
     base = window.self_play
     agent = learner.agent
-    layout = agent.observation_space.layout
+    space = agent.observation_space
+    layout = space.layout
     vector, traces, buffers = start_search_games(
         base, layout, window.search_streams, seed
     )
@@ -302,13 +303,14 @@ def probe_quality_roots(
     pending: list[list[ProbeRoot]] = [[] for _ in active]
     collected: list[ProbeRoot] = []
     rng = np.random.default_rng(seed)
-    fallbacks = completed = 0
+    fallbacks = completed = decisions_per_game = 0
     with agent.inference_scope(layout=collection_layout(base)) as inference:
         evaluate = partial(evaluate_search_batch, learner, inference, profiler)
+        evaluate_raw = partial(evaluate, clip_value=False)
         while any(active):
             check()
             selection = select_search_roots(
-                window, vector, active, learner, inference, rng, profiler
+                window, vector, active, space, evaluate_raw, rng, profiler
             )
             selected = [
                 item
@@ -328,29 +330,22 @@ def probe_quality_roots(
                 turn_scores = score_search_roots(
                     base, window.teacher, roots, evaluate, layout, profiler, check
                 )
-                batch = selection.batch
-                compact = batch.gather([(batch, item.decision.row) for item in roots])
-                for row, (item, depth, turn) in enumerate(
-                    zip(roots, depth_scores, turn_scores, strict=True)
+                for item, depth, turn in zip(
+                    roots, depth_scores, turn_scores, strict=True
                 ):
                     decision = item.decision
                     assert decision.bucket is not None
-                    game = traces[decision.slot]
-                    target = SearchTarget(
-                        (compact, row),
-                        item.root.viewer,
+                    scores = SearchScores(
                         decision.prior,
                         decision.actions,
                         depth.values,
-                        selection.actions[decision.slot],
                         decision.raw_value,
-                        decision_index=len(game.actions),
                     )
                     pending[decision.slot].append(
                         ProbeRoot(
-                            game.seed,
+                            traces[decision.slot].seed,
                             decision.bucket,
-                            (target, replace(target, values=turn.values)),
+                            (scores, replace(scores, values=turn.values)),
                             decision.prefix_overflow,
                             (depth.truncated_decisions, turn.truncated_decisions),
                         )
@@ -358,13 +353,13 @@ def probe_quality_roots(
 
             with profiler.track("live_step"):
                 infos = step_search_games(base, vector, selection.actions, active)
+            # This fixed cohort advances together and never refills a slot.
+            decisions_per_game += 1
             for slot, enabled in enumerate(active):
                 if not enabled:
                     continue
-                game = traces[slot]
-                game.actions.append(selection.actions[slot])
                 outcome = search_game_outcome(
-                    base, buffers, slot, infos[slot], len(game.actions)
+                    base, buffers, slot, infos[slot], decisions_per_game
                 )
                 if outcome is None:
                     continue
@@ -385,7 +380,7 @@ def measure_probe_teacher(
     fit_horizon = int(teacher.turn_horizon is not None)
     gate = SEARCH_GATES[teacher.gate]
     gains = np.zeros((len(roots), 2))
-    targets: list[SearchTarget] = []
+    targets: list[SearchScores] = []
     prefix_overflows = 0
     for row, root in enumerate(roots):
         if not gate(root.bucket):
@@ -436,22 +431,30 @@ def probe_quality(
     fit_worlds: int,
     target_beta: float,
 ) -> ProbeQuality:
-    baseline, _ = measure_probe_teacher(incumbent, roots, fit_worlds, target_beta)
+    measure = partial(
+        measure_probe_teacher,
+        roots=roots,
+        fit_worlds=fit_worlds,
+        target_beta=target_beta,
+    )
+    control = measure(incumbent)
+    baseline, _ = control
     seeds = [root.game_seed for root in roots]
     results = {}
     for teacher in candidates:
-        gains, metrics = measure_probe_teacher(teacher, roots, fit_worlds, target_beta)
-        if roots:
-            for horizon, judge in enumerate(("depth", "end_of_turn")):
-                gain, _ = paired_game_gain(gains[:, horizon].tolist(), seeds)
-                paired, se = paired_game_gain(
-                    (gains - baseline)[:, horizon].tolist(), seeds
-                )
-                metrics[f"{judge}_held_out_q_gain"] = gain
-                metrics[f"{judge}_paired_q_gain"] = paired
-                if se is not None:
-                    metrics[f"{judge}_paired_q_gain_se"] = se
+        gains, metrics = control if teacher == incumbent else measure(teacher)
         results[teacher] = metrics
+        if not roots:
+            continue
+        for judge, column, difference in zip(
+            ("depth", "end_of_turn"), gains.T, (gains - baseline).T, strict=True
+        ):
+            gain, _ = paired_game_gain(column.tolist(), seeds)
+            paired, se = paired_game_gain(difference.tolist(), seeds)
+            metrics[f"{judge}_held_out_q_gain"] = gain
+            metrics[f"{judge}_paired_q_gain"] = paired
+            if se is not None:
+                metrics[f"{judge}_paired_q_gain_se"] = se
     return results
 
 
@@ -595,9 +598,10 @@ def fixture_probe_quality(
         "training_seconds": 0.0,
         "learner_transitions": 0,
     }
+    phases = profiler.flame_seconds()
     run.log(
-        profiler.flame_seconds()
-        | phase_metrics(profiler.flame_seconds())
+        phases
+        | phase_metrics(phases)
         | resource_metrics(base.device)
         | {
             "probe/stage": "quality",

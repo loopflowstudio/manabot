@@ -328,69 +328,43 @@ screen latency measurements and report the observed latency ratio.
 
 ### Search Expert Iteration (ExIt) experiment
 
-Run the offline CPU fixtures for the three training arms and the two-stage
-probe. `throughput-finalists` reuses the held quality table for hosted timing.
-Quote it on `https://server.etude.gg` before spending.
+Run the three training arms and the two-stage probe on CPU fixtures.
 
 ```sh
-# Offline CPU fixtures (publishes fixture checkpoints and runs Stage A + B probe cells)
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
   uv run --no-sync etude train experiments/search_exit.py \
     --probe --fixture --job throughput-finalists --seed 79101
+```
 
-# Hosted GPU quote (checks Etude Resources packing and timed-rental USD caps without launching)
+The probe fixture plays two raw-policy games. At each root it draws four fit
+worlds and two disjoint judge worlds. Each teacher fits a prefix at its rollout
+budget and is scored on both judge horizons at the student's `target_beta`.
+The fixture then times whole collection and learning updates from the same
+starting weights. Exclude the warmup when comparing labels and reproducible
+overrides per wall second.
+
+Hosted `throughput-finalists` reads the pinned quality table from
+`search_exit/throughput-probe@79101`. It times the shortlisted teachers at
+the incumbent's acting temperature and 25% root sampling on 64 streams,
+then repeats the fastest finalist on 32 streams. Each timing cell restores
+the warm weights, EMA, and Adam. The hosted quote checks the same packed
+resources as training (10 GiB VRAM, 9 GiB RAM, two vCPUs).
+
+```sh
 doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
   uv run --no-sync etude launch experiments/search_exit.py --probe --rent rp-l40s-s6 --quote
 ```
 
-The training fixtures publish policy checkpoints for `pure-rl`, `exit-pure`, and
-`exit-hybrid`. Both hosted runs use `tla_trophy.DEFAULT_TRAINING_RESOURCES`
-(`10 GiB` VRAM, `9 GiB` RAM, `2` vCPUs).
-
-- **Stage A (shared roots, shared worlds):** advances a 64-stream closed-deck
-  warm `u1600` cohort on raw actions (2 streams in fixtures), keeps up to six
-  roots per completed game, and draws `64 + 32`
-  worlds per kept root (`4 + 2` in fixtures: 64 fit worlds sliced by each
-  candidate plus 32 disjoint judge worlds), and scores every prefix at both
-  `depth=12` and end-of-turn (`turn_horizon=1, depth=48`). Compare budgets,
-  gates, and horizons by game-clustered paired `held_out_q_gain` against the
-  incumbent at the student's `target_beta`. Roots skipped by `gate` score `0`
-  and stay in the denominator. The probe also records split-half agreement,
-  reproducible overrides, paired gap standard error, discarded prior mass, and
-  prefix overflow. `throughput-finalists` reads the digest-pinned
-  `probe/quality` table from `search_exit/throughput-probe@79101` and shortlists
-  candidates from the incumbent's acting-temperature slice of those historical
-  scores. The offline fixture scores its own small cohort at `target_beta`.
-- **Stage B (fixed-stream packed timing)** compares the incumbent with the
-  cheapest qualifying budget within two standard errors of the best
-  end-of-turn score for each mana-payment gate. Each main cohort uses the
-  incumbent's acting `teacher.beta`, 64 streams, and 25% of contested roots.
-  The probe restores warm weights, EMA, and Adam per cell and uses a 32-stream
-  cohort to check saturation for the fastest finalist. Exclude the warmup
-  when comparing reproducible label overrides at `target_beta` and retained
-  labels per wall second. Check both judge horizons, phase timings, per-cell
-  peak process-tree RSS, CUDA peak VRAM, and shared GPU utilization.
-
-Matched training requires more reproducible label overrides per wall second
-than the incumbent and game-clustered paired `held_out_q_gain > 2 × SE` on the
-chosen judge, both at `target_beta`. The packed cohorts must fit under 8 GiB
-process-tree RAM and 9 GiB VRAM with zero CUDA numerical errors. The original
-GPU timing compared overrides at different acting temperatures. The gate
-remains unresolved pending matched timing and the choice of judge horizon.
-Promote the winning `SearchTeacher`, `target_beta`, and
-`search_probability` into `experiments/search_exit.py` defaults before running
-the six matched runs (9,000 active seconds each,
-`tla_trophy.DEFAULT_TRAINING_RESOURCES`, warm `champion-u4000` u1600 weights).
-Evaluation jobs (`raw_strength_job`, `value_lens_job`, and the open-deck
-`search_eval_jobs` screen derived from `Config.teacher`) request
-`tla_control.DEFAULT_EVAL_RESOURCES` (`6 GiB` VRAM, `6 GiB` RAM, `6` vCPUs).
-Scope evaluation `--source` to that cohort; each milestone seats the nearest
-checkpoint once all six lines have ended and covered it. The
-[loop guide](../docs/training-loop.md#search-expert-iteration-exit) explains
-`SearchTeacher`, gating, and clocks. The
-[study report](reports/search_exit.md#how-to-read-the-comparison) covers the raw
-and search panels, shared Value Lens pack, cost caps, and readout command.
+The six matched training runs remain on hold pending the choice of judge
+and matched-temperature timing. At 64 streams, the probe must also stay
+below 8 GiB process-tree RAM and 9 GiB VRAM with zero CUDA numerical errors.
+The [study report](reports/search_exit.md) gives the gate, held measurements,
+cost caps, and readout command. Evaluation jobs request 6 GiB each of VRAM
+and RAM and six vCPUs. Scope `--source` to the six training lines. Each
+milestone seats the nearest checkpoint once every line has ended and covered it.
+The [loop guide](../docs/training-loop.md#search-expert-iteration-exit)
+explains teacher settings, label metrics, and clocks.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

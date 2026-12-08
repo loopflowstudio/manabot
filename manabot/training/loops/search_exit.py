@@ -23,6 +23,7 @@ from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner, update_ema
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.match import Match
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.spans import ObservationSelection
@@ -339,8 +340,8 @@ def select_search_roots(
     settings: SearchExit,
     vector: managym.VectorEnv,
     active: list[bool],
-    learner: Learner[ActorCritic],
-    inference: PolicyInference,
+    space: ObservationSpace,
+    evaluate_raw: Evaluate,
     rng: np.random.Generator,
     profiler: Profiler,
 ) -> SearchSelection:
@@ -348,12 +349,8 @@ def select_search_roots(
     teacher = settings.teacher
     rows = vector.observation_rows()
     live = [slot for slot, enabled in enumerate(active) if enabled]
-    batch = ObservationSelection(
-        learner.agent.observation_space, tuple(rows[slot] for slot in live)
-    ).batch
-    logits, raw_values = evaluate_search_batch(
-        learner, inference, profiler, batch, clip_value=False
-    )
+    batch = ObservationSelection(space, tuple(rows[slot] for slot in live)).batch
+    logits, raw_values = evaluate_raw(batch)
     priors = policy_probabilities(logits, batch.action_counts)
     overflows = (
         set(truncated_action_slots(vector, rows, active, batch.layout.limits.actions))
@@ -575,7 +572,8 @@ def collect_search_targets(
     """Collect completed labels, draining live games after reaching the quota."""
     base, teacher = settings.self_play, settings.teacher
     agent = learner.agent
-    layout = agent.observation_space.layout
+    space = agent.observation_space
+    layout = space.layout
     profiler = Profiler()
     errors = game_errors if game_errors is not None else GameErrorState()
     size = settings.search_streams
@@ -589,11 +587,12 @@ def collect_search_targets(
         vector, traces, buffers = start_search_games(base, layout, size, seed)
         with agent.inference_scope(layout=collection_layout(base)) as inference:
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
+            evaluate_raw = partial(evaluate, clip_value=False)
             while any(active):
                 check()
                 live = [i for i, enabled in enumerate(active) if enabled]
                 selected = select_search_roots(
-                    settings, vector, active, learner, inference, rng, profiler
+                    settings, vector, active, space, evaluate_raw, rng, profiler
                 )
                 roots = determinize_search_roots(
                     vector, traces, selected.roots, teacher.world_count, profiler, check
@@ -630,13 +629,13 @@ def collect_search_targets(
                         actions[decision.slot] = action
                         game.pending.append(
                             SearchTarget(
-                                (compact, row),
-                                root.viewer,
-                                decision.prior,
-                                decision.actions,
-                                result.values,
-                                action,
-                                decision.raw_value,
+                                prior=decision.prior,
+                                actions=decision.actions,
+                                values=result.values,
+                                raw_value=decision.raw_value,
+                                observation=(compact, row),
+                                viewer=root.viewer,
+                                played_action=action,
                                 decision_index=len(game.actions),
                             )
                         )

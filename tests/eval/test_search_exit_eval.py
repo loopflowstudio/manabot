@@ -6,7 +6,6 @@ from decimal import Decimal
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from unittest.mock import Mock
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.eval.query import read_blobs, statsdb
@@ -37,7 +36,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.eval.search_benchmark import SearchDeal
 from manabot.eval.value_lens import LensCapture, RootPack
 from manabot.sim.search.decision_bucket import DecisionBucket
-from manabot.training.updates.search_target import SearchTarget, held_out_q_gain
+from manabot.training.updates.search_target import SearchScores, held_out_q_gain
 import managym
 
 
@@ -264,15 +263,11 @@ def test_probe_pairs_by_game_and_counts_gate_skips_as_zero_gain() -> None:
         worlds=2, turn_horizon=1, gate="no_mana_payment"
     )
     prior = np.array([0.5, 0.5])
-    depth = SearchTarget(
-        (Mock(spec=managym.ObservationBatch), 0),
-        0,
+    depth = SearchScores(
         prior,
         [0, 1],
         np.array([[0.0, 0.0]] * 4 + [[0.7, -0.7]] * 2),
-        played_action=0,
         raw_value=0.0,
-        decision_index=0,
     )
     turn = replace(
         depth,

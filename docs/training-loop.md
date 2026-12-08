@@ -601,26 +601,19 @@ and publishes checkpoints on the configured cadence. See the
 ### Closed-deck target generation
 
 A decision qualifies when at least two actions survive `teacher.prior_floor` and
-the largest prior is below 0.98. With probability `search_probability`, the loop
-selects the decision for search (`throughput/search_skip_rate` tracks contested
-decisions skipped by this draw). When `teacher.gate != "all"` or
-`teacher.turn_horizon is not None`, each selected root is classified once with
-`classify_decision` (`manabot.sim.search.decision_bucket`) into a
-`DecisionBucket`; when `gate == "all"` and `turn_horizon is None`, decision
-observations are skipped.
+the largest prior is below 0.98. The loop samples it with
+`search_probability`, then applies `teacher.gate` before snapshotting.
+For example, `"no_mana_payment"` skips payment decisions. The loop reads one
+decision observation per selected root when it needs a gate classification or
+a turn cutoff. `throughput/search_skip_rate` measures sampling skips among
+contested roots and `throughput/gate_skip_rate` measures gate skips among
+sampled roots.
 
-`teacher.gate` selects a predicate from `SEARCH_GATES` (default `"all"`, e.g.
-`"no_mana_payment"` to drop mana-payment decisions). Gate-rejected roots drop
-before snapshotting or determinization and report separately as
-`throughput/gate_skip_rate`.
-
-`SearchTeacher` inherits `SearchBudget`: set either `worlds` (worlds per
-retained offer) or `rollouts` (total rollout budget divided across retained
-offers, rounded up); ExIt draws at least two worlds per root so split-half
-cross-fitting has two non-empty halves. The teacher receives the opponent's
-submitted decklist for determinization (`search_root`), while hands and library
-order remain hidden and both student and rollout observations use closed
-decklists with `mana_payment="manual"`.
+Set either `worlds` (per retained offer) or `rollouts` (a total divided across
+retained offers, rounded up). ExIt draws at least two worlds for split-half
+cross-fitting. The teacher receives the opponent's submitted decklist for
+determinization. Hands and library order remain hidden. Both student and
+rollout observations use closed decklists with `mana_payment="manual"`.
 
 All selected roots in a wave are scored in one batched `rollout_values` call up
 to `teacher.depth` plies. When `teacher.turn_horizon` is set, each root carries
@@ -684,12 +677,7 @@ dispatch and the finite check (`model_and_check`), and result transfer
 (`readback`). `cuda_model` measures the CUDA stream interval for the model
 itself. It overlaps `model_and_check`, whose wall time can also include
 waiting for queued input copies.
-The [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment)
-exercise all three training arms. The probe compares reproducible label
-overrides at `target_beta` and retained labels per wall second at a common
-acting temperature. The original GPU timing used different acting
-temperatures for its override counts, so the matched-training gate remains
-unresolved.
+See the [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment) for runnable examples.
 
 ## Write your own loop
 

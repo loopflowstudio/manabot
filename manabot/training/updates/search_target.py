@@ -35,16 +35,20 @@ class SearchTargetLearning(BaseModel):
 
 
 @dataclass(frozen=True)
-class SearchTarget:
-    """A compact observation row and scores [worlds, searched actions]."""
+class SearchScores:
+    """Evidence for a label, with one score per world and retained offer."""
 
-    observation: tuple[managym.ObservationBatch, int]
-    viewer: int
     prior: FloatArray  # full legal support before pruning
     actions: list[int]  # original offer indices, one per score column
     values: FloatArray
-    played_action: int
     raw_value: float
+
+
+@dataclass(frozen=True)
+class SearchTarget(SearchScores):
+    observation: tuple[managym.ObservationBatch, int]
+    viewer: int
+    played_action: int
     decision_index: int  # zero-based position in the live game's action trace
     outcome: int | None = None
 
@@ -118,7 +122,7 @@ def paired_game_gain(
 
 
 def search_target_quality(
-    targets: Sequence[SearchTarget],
+    targets: Sequence[SearchScores],
     *,
     alpha: float,
     target_beta: float,
