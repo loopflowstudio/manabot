@@ -1,0 +1,2 @@
+eoe.lumen_class_frigate
+eoe.plasma_bolt

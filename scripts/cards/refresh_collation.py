@@ -26,10 +26,14 @@ from math import gcd, lcm
 from pathlib import Path
 import subprocess
 
+if __package__:
+    from .printing_records import read_printings
+else:
+    from printing_records import read_printings
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache/mtgjson"
 OUT = ROOT / "managym/cards/src/collation"
-ORACLE_IDS = ROOT / "managym/cards/src/oracle_ids.tsv"
 MTGJSON_VERSION = "5.3.0+20261207"
 URL = "https://mtgjson.com/api/v5/{}.json.gz"
 
@@ -143,8 +147,7 @@ def fetch(code: str) -> tuple[dict, str]:
 
 
 def admitted_oracle_ids() -> set[str]:
-    rows = ORACLE_IDS.read_text(encoding="utf-8").splitlines()
-    return {row.split("\t")[1] for row in rows if not row.startswith("#")}
+    return {row.oracle_id for row in read_printings().values()}
 
 
 def reduce_weights(entries: list[list[int]], column: int) -> list[list[int]]:

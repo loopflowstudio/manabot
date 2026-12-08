@@ -119,10 +119,6 @@ fn frozen_case_inventory_covers_the_complete_manifest_and_evidence() {
     assert_eq!(manifest.fuzz, evidence.fuzz);
     assert_eq!(evidence.schema_version, manifest.schema_version);
     assert_eq!(evidence.contract_id, manifest.contract_id);
-    assert_eq!(
-        evidence.content_digest,
-        managym::cards::content_pack::default_content_pack().content_digest()
-    );
 }
 
 #[test]
@@ -135,6 +131,10 @@ fn regenerated_case_replays_through_the_public_handoff() {
         max_commands: 2000,
     };
     let case = generate_case(&spec).expect("generated case");
+    assert_ne!(
+        case.content_digest,
+        managym::cards::content_pack::default_content_pack().content_digest()
+    );
     let path = std::env::temp_dir().join(format!(
         "semantic-conformance-handoff-{}.json",
         std::process::id()

@@ -1,7 +1,10 @@
 """Store proof-backed positions and bind scoring to their admitted identities."""
 
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
+import json
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -21,7 +24,7 @@ INDEX_NAME = "admitted.json"
 
 
 class Admission(StrictModel):
-    """One position's accepted evidence: proof nodes on its deal and the ladder."""
+    """One position's accepted evidence, including its proof node budget."""
 
     digest: Annotated[str, Field(pattern=SHA256_PATTERN)]
     band: Band
@@ -81,8 +84,31 @@ def require_position_path(root: Path, path: Path, position: Position) -> None:
         raise ValueError(f"{position.key} belongs at {expected}")
 
 
+@cache
+def _definition_digests() -> dict[str, dict[str, str]]:
+    definitions = json.loads(managym.card_definitions_json())
+    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    back_faces = {
+        row["registry_name"]: definitions[row["card_def_id"]]
+        for row in rows
+        if row.get("kind") == "back_face"
+    }
+    by_reference: dict[str, dict[str, str]] = defaultdict(dict)
+    for row in rows:
+        definition = definitions[row["card_def_id"]]
+        name = row["registry_name"]
+        key = row["key"] or name
+        back_face = definition.get("back_face")
+        digest = canonical_sha256(
+            [definition, back_faces[back_face]] if back_face else [definition]
+        )
+        by_reference[name][key] = digest
+        by_reference[key][key] = digest
+    return by_reference
+
+
 def position_digest(position: Position) -> str:
-    """Hash the position file's content, omitting default-valued additive fields."""
+    """Bind the position to both decks and the extra definitions it names."""
     record = position.model_dump(mode="json")
     if position.villain_hidden_cards is None:
         del record["villain_hidden_cards"]
@@ -98,12 +124,32 @@ def position_digest(position: Position) -> str:
                 del perm["controller"]
             if perm["attached_to"] is None:
                 del perm["attached_to"]
-    return canonical_sha256(
-        {
-            "position": record,
-            "card_digest": managym.world_identity()["card_digest"],
-        }
+    references = set(position.decks.hero) | set(position.decks.villain)
+    references.update(
+        token.key
+        for seat in (position.setup.hero, position.setup.villain)
+        for token in seat.tokens
     )
+    lines = (
+        record["prelude"],
+        record["win"],
+        *record["allow_prefixes"],
+        *record["traps"],
+    )
+    references.update(
+        choice[field]
+        for line in lines
+        for choice in line
+        for field in ("card", "attacker")
+        if choice.get(field) is not None
+    )
+    catalog = _definition_digests()
+    definitions = {
+        key: digest
+        for reference in references
+        for key, digest in catalog.get(reference, {}).items()
+    }
+    return canonical_sha256({"position": record, "definitions": definitions})
 
 
 def read_index(path: Path) -> AdmissionIndex:

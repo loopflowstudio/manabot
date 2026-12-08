@@ -767,7 +767,7 @@ impl Env {
     pub(crate) fn vector_failure_context(&self, action: i64) -> String {
         serde_json::json!({
             "schema": "managym-native-failure-v1",
-            "match_state_hash_version": crate::MATCH_STATE_HASH_VERSION,
+            "match_state_hash_version": crate::state::hash::NUMERIC_STATE_HASH_VERSION,
             "seed": self.reset_seed,
             "skip_trivial": self.skip_trivial,
             "trace": self.provenance,
@@ -2371,6 +2371,16 @@ impl Env {
         }
         insert_info(info, "profiler", InfoValue::Map(out));
     }
+}
+
+#[cfg(feature = "python")]
+#[doc(hidden)]
+pub fn decision_digest(env: &Env) -> Result<String, AgentError> {
+    env.game
+        .as_ref()
+        .ok_or_else(|| AgentError("decision digest requires a reset environment".into()))?
+        .decision_digest()
+        .map_err(|error| AgentError(error.to_string()))
 }
 
 #[cfg(test)]

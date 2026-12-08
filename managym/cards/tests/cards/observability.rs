@@ -159,7 +159,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     })
 }
 
-fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
+fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
     let Permanent {
         chosen: _,
         manifested: _,
@@ -185,7 +185,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
         loyalty_activated_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
-    [
+    vec![
         (
             "chosen",
             Seen::Via("chosen color, creature type or card name fact"),
@@ -242,7 +242,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
     ]
 }
 
-fn player_fields(player: &Player) -> [(&'static str, Seen); 13] {
+fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
     let Player {
         id: _,
         index: _,
@@ -258,7 +258,7 @@ fn player_fields(player: &Player) -> [(&'static str, Seen); 13] {
         counters: _,
         mana_pool: _,
     } = player;
-    [
+    vec![
         ("id", Seen::Identity),
         ("index", Seen::Identity),
         (
@@ -460,8 +460,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 33] {
-    [
+fn selector_witnesses() -> Vec<ObjectSelector> {
+    vec![
         ObjectSelector::Affected,
         ObjectSelector::This,
         ObjectSelector::Target(TargetSpec::creature()),
@@ -548,8 +548,8 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 14] {
-    [
+fn player_selector_witnesses() -> Vec<PlayerSelector> {
+    vec![
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
         PlayerSelector::EachPlayer,
@@ -568,7 +568,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 14] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 61] {
+fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -646,7 +646,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 61] {
         end_steps: _,
         life_lost: _,
     } = history[0];
-    [
+    vec![
         ("player_controls", Seen::Via("v5 relations kind 13: controller, affected player, duration, active/pending, creation order")),
         ("attacks_this_turn", Seen::Via("exact attacking permanent")),
         ("active_player", Seen::Player(player::IS_ACTIVE, player::LIBRARY_COUNT)),
@@ -831,131 +831,135 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 61] {
     ]
 }
 
-/// The token every `Effect` variant contributes. No wildcard: a new variant
-/// must be named here (and given a witness below).
-fn effect_token(effect: &Effect) -> &'static str {
-    match effect {
-        Effect::CreateTokenCopy { .. } => "Effect::CreateTokenCopy",
-        Effect::ExileMeldPair { .. } => "Effect::ExileMeldPair",
-        Effect::MeldExiled { .. } => "Effect::MeldExiled",
-        Effect::Transform { .. } => "Effect::Transform",
-        Effect::SetDayNight(_) => "Effect::SetDayNight",
-        Effect::ControlPlayer { .. } => "Effect::ControlPlayer",
-        Effect::TakeExtraTurn { .. } => "Effect::TakeExtraTurn",
-        Effect::WinGame => "Effect::WinGame",
-        Effect::LoseGame => "Effect::LoseGame",
-        Effect::EndTheTurn => "Effect::EndTheTurn",
-        Effect::AdditionalCombatPhase { .. } => "Effect::AdditionalCombatPhase",
-        Effect::AdditionalEndStep => "Effect::AdditionalEndStep",
-        Effect::EachPlayerChooses { .. } => "Effect::EachPlayerChooses",
-        Effect::NameAndExileFromTargetPlayer { .. } => "Effect::NameAndExileFromTargetPlayer",
-        Effect::ExileNamed { .. } => "Effect::ExileNamed",
-        Effect::SearchAndExileNamed { .. } => "Effect::SearchAndExileNamed",
-        Effect::OptionalManaPaymentX { .. } => "Effect::OptionalManaPaymentX",
-        Effect::MayExileTriggeringWithSource => "Effect::MayExileTriggeringWithSource",
-        Effect::ChooseExiledWithSource { .. } => "Effect::ChooseExiledWithSource",
-        Effect::HaveAbilitiesOf { .. } => "Effect::HaveAbilitiesOf",
-        Effect::ApplyContinuous { .. } => "Effect::ApplyContinuous",
-        Effect::OptionalPayment { .. } => "Effect::OptionalPayment",
-        Effect::Sacrifice { .. } => "Effect::Sacrifice",
-        Effect::DealDamageToPlayer { .. } => "Effect::DealDamageToPlayer",
-        Effect::DrainLife { .. } => "Effect::DrainLife",
-        Effect::MillCards { .. } => "Effect::MillCards",
-        Effect::MillUntil { .. } => "Effect::MillUntil",
-        Effect::SelectCards { .. } => "Effect::SelectCards",
-        Effect::TargetClause { .. } => "Effect::TargetClause",
-        Effect::SelectTargetRequirement { .. } => "Effect::SelectTargetRequirement",
-        Effect::Destroy { .. } => "Effect::Destroy",
-        Effect::DiscardHand { .. } => "Effect::DiscardHand",
-        Effect::Discard { .. } => "Effect::Discard",
-        Effect::Reveal { .. } => "Effect::Reveal",
-        Effect::RevealUntil { .. } => "Effect::RevealUntil",
-        Effect::If { .. } => "Effect::If",
-        Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
-        Effect::DealDamage { .. } => "Effect::DealDamage",
-        Effect::Counter { .. } => "Effect::Counter",
-        Effect::DrawCards { .. } => "Effect::DrawCards",
-        Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
-        Effect::ChooseValue { .. } => "Effect::ChooseValue",
-        Effect::OpponentChoosesRevealed { .. } => "Effect::OpponentChoosesRevealed",
-        Effect::LoseLife { .. } => "Effect::LoseLife",
-        Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
-        Effect::MayCast(_) => "Effect::MayCast",
-        Effect::CreateToken { .. } => "Effect::CreateToken",
-        Effect::Amass { .. } => "Effect::Amass",
-        Effect::PutCounters { .. } => "Effect::PutCounters",
-        Effect::AddSpellEntryCounters { .. } => "Effect::AddSpellEntryCounters",
-        Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
-        Effect::MoveCounters { .. } => "Effect::MoveCounters",
-        Effect::Train => "Effect::Train",
-        Effect::Move { .. } => "Effect::Move",
-        Effect::Prepare { .. } => "Effect::Prepare",
-        Effect::Unprepare { .. } => "Effect::Unprepare",
-        Effect::Harness { .. } => "Effect::Harness",
-        Effect::Tap { .. } => "Effect::Tap",
-        Effect::Untap { .. } => "Effect::Untap",
-        Effect::Unattach { .. } => "Effect::Unattach",
-        Effect::RemoveAllCounters { .. } => "Effect::RemoveAllCounters",
-        Effect::GivePlayerCounters { .. } => "Effect::GivePlayerCounters",
-        Effect::GainLife { .. } => "Effect::GainLife",
-        Effect::Repeat { .. } => "Effect::Repeat",
-        Effect::OnNthResolutionThisTurn { .. } => "Effect::OnNthResolutionThisTurn",
-        Effect::Scry { .. } => "Effect::Scry",
-        Effect::ManifestDread => "Effect::ManifestDread",
-        Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
-        Effect::Proliferate => "Effect::Proliferate",
-        Effect::AddCounterOfEachKind { .. } => "Effect::AddCounterOfEachKind",
-        Effect::FlipCoin => "Effect::FlipCoin",
-        Effect::Surveil { .. } => "Effect::Surveil",
-        Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
-        Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
-        Effect::Learn => "Effect::Learn",
-        Effect::Modal(_) => "Effect::Modal",
-        Effect::CounterUnlessPays { .. } => "Effect::CounterUnlessPays",
-        Effect::Earthbend { .. } => "Effect::Earthbend",
-        Effect::AddMana { .. } => "Effect::AddMana",
-        Effect::ForEachTarget { .. } => "Effect::ForEachTarget",
-        Effect::Simultaneously { .. } => "Effect::Simultaneously",
-        Effect::Airbend { .. } => "Effect::Airbend",
-        Effect::GrantPlay { .. } => "Effect::GrantPlay",
-        Effect::OpponentsCastOnlyFromHand => "Effect::OpponentsCastOnlyFromHand",
-        Effect::ExileLinked { .. } => "Effect::ExileLinked",
-        Effect::CumulativeUpkeep { .. } => "Effect::CumulativeUpkeep",
-        Effect::ShuffleLibrary => "Effect::ShuffleLibrary",
-        Effect::ShuffleAndPlace { .. } => "Effect::ShuffleAndPlace",
-        Effect::ShuffleIntoLibrary { .. } => "Effect::ShuffleIntoLibrary",
-        Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
-        Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
-        Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
-        Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
-        Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
-        Effect::Attach { .. } => "Effect::Attach",
-        Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
-            "Effect::DistributeCountersToTappedOpponentCreatures"
+// One list drives both the exhaustive match and the witness coverage check.
+macro_rules! effect_variants {
+    ($($variant:ident),+ $(,)?) => {
+        fn effect_token(effect: &Effect) -> &'static str {
+            match effect {
+                $(Effect::$variant { .. } => concat!("Effect::", stringify!($variant)),)+
+            }
         }
-        Effect::CreateDelayedTrigger { .. } => "Effect::CreateDelayedTrigger",
-        Effect::ForPlayer { .. } => "Effect::ForPlayer",
-        Effect::RestoreController(_) => "Effect::RestoreController",
-        Effect::GainControl { .. } => "Effect::GainControl",
-        Effect::ExchangeControl { .. } => "Effect::ExchangeControl",
-        Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
-        Effect::CopySpell { .. } => "Effect::CopySpell",
-        Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
-        Effect::ChangeTarget { .. } => "Effect::ChangeTarget",
-        Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
-        Effect::AddManaCombination { .. } => "Effect::AddManaCombination",
-        Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
-        Effect::Fight { .. } => "Effect::Fight",
-        Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
-        Effect::Remember { .. } => "Effect::Remember",
-        Effect::RecordSourceChoice { .. } => "Effect::RecordSourceChoice",
-        Effect::MayLookAtWhileExiled { .. } => "Effect::MayLookAtWhileExiled",
-        Effect::Connive { .. } => "Effect::Connive",
-    }
+
+        const EFFECT_TOKENS: &[&str] = &[$(concat!("Effect::", stringify!($variant))),+];
+    };
 }
 
-/// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 114;
+effect_variants! {
+    CreateTokenCopy,
+    ExileMeldPair,
+    MeldExiled,
+    Transform,
+    SetDayNight,
+    ControlPlayer,
+    TakeExtraTurn,
+    WinGame,
+    LoseGame,
+    EndTheTurn,
+    AdditionalCombatPhase,
+    AdditionalEndStep,
+    EachPlayerChooses,
+    NameAndExileFromTargetPlayer,
+    ExileNamed,
+    SearchAndExileNamed,
+    OptionalManaPaymentX,
+    MayExileTriggeringWithSource,
+    ChooseExiledWithSource,
+    HaveAbilitiesOf,
+    ApplyContinuous,
+    OptionalPayment,
+    Sacrifice,
+    DealDamageToPlayer,
+    DrainLife,
+    MillCards,
+    MillUntil,
+    SelectCards,
+    TargetClause,
+    SelectTargetRequirement,
+    Destroy,
+    DiscardHand,
+    Discard,
+    Reveal,
+    RevealUntil,
+    If,
+    RepeatWhile,
+    DealDamage,
+    Counter,
+    DrawCards,
+    EachPlayerMay,
+    ChooseValue,
+    OpponentChoosesRevealed,
+    LoseLife,
+    CreateEmblem,
+    MayCast,
+    CreateToken,
+    Amass,
+    PutCounters,
+    AddSpellEntryCounters,
+    PutCountersFrom,
+    MoveCounters,
+    Train,
+    Move,
+    Prepare,
+    Unprepare,
+    Harness,
+    Tap,
+    Untap,
+    Unattach,
+    RemoveAllCounters,
+    GivePlayerCounters,
+    GainLife,
+    Repeat,
+    OnNthResolutionThisTurn,
+    Scry,
+    ManifestDread,
+    SeparatePiles,
+    Proliferate,
+    AddCounterOfEachKind,
+    FlipCoin,
+    Surveil,
+    RevealLibraryTop,
+    PutTopCardsInHand,
+    Learn,
+    Modal,
+    CounterUnlessPays,
+    Earthbend,
+    AddMana,
+    ForEachTarget,
+    Simultaneously,
+    Airbend,
+    GrantPlay,
+    OpponentsCastOnlyFromHand,
+    ExileLinked,
+    CumulativeUpkeep,
+    ShuffleLibrary,
+    ShuffleAndPlace,
+    ShuffleIntoLibrary,
+    ShuffleGraveyardIntoLibrary,
+    OwnerPutsIntoLibrary,
+    RevealHandDiscardChosen,
+    MayOnceEachTurn,
+    WhenYouDo,
+    Attach,
+    DistributeCountersToTappedOpponentCreatures,
+    CreateDelayedTrigger,
+    ForPlayer,
+    RestoreController,
+    GainControl,
+    ExchangeControl,
+    CopyTriggeringObject,
+    CopySpell,
+    BecomeCopy,
+    ChangeTarget,
+    AddOneColorManaValue,
+    AddManaCombination,
+    AddManaPerColor,
+    Fight,
+    RemoveCounters,
+    Remember,
+    RecordSourceChoice,
+    MayLookAtWhileExiled,
+    Connive,
+}
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -2690,10 +2694,12 @@ fn spell(effects: Vec<Effect>) -> ObjectDefinition {
 fn every_effect_variant_reaches_the_learning_tokens() {
     // `MayCast` has one witness for each place its window finds cards.
     let witnesses = effect_witnesses();
-    let mut names = witnesses.iter().map(effect_token).collect::<Vec<_>>();
-    names.sort_unstable();
-    names.dedup();
-    assert_eq!(names.len(), EFFECT_VARIANTS, "one witness per variant");
+    let names: BTreeSet<_> = witnesses.iter().map(effect_token).collect();
+    let missing: Vec<_> = EFFECT_TOKENS
+        .iter()
+        .filter(|name| !names.contains(**name))
+        .collect();
+    assert!(missing.is_empty(), "missing effect witnesses: {missing:?}");
     let pack = default_content_pack();
     // Check both serialization paths against the printed and runtime union.
     let mut missing = BTreeSet::new();
