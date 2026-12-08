@@ -4765,3 +4765,66 @@ fn spider_gwen_tap_trigger_discards_to_draw_and_may_decline() {
     s.assert_zone_size(0, ZoneType::Hand, 2);
     let _ = wurm;
 }
+
+/// Spider-Slayer's damage trigger destroys a Spider that survived the damage
+/// itself (a 2-damage hit does not kill a toughness-3 Spider), but not a
+/// non-Spider blocker.
+#[test]
+fn spider_slayer_destroys_a_spider_it_damaged_but_not_other_blockers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for (blocker_name, destroyed) in [
+        ("Spider-Man, Brooklyn Visionary", true),
+        ("Craw Wurm", false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Spider-Slayer, Hatred Honed",
+            "Spider-Man, Brooklyn Visionary",
+            "Craw Wurm",
+        ]);
+        let slayer = s.force_permanent_on_battlefield(0, "Spider-Slayer, Hatred Honed");
+        let blocker = s.force_permanent_on_battlefield(1, blocker_name);
+        clear_summoning_sickness(&mut s, slayer);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, slayer);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.permanents[blocker].is_none(),
+            destroyed,
+            "{blocker_name}"
+        );
+    }
+}
+
+/// Inner Demons Gangsters discards a card for +1/+0 and menace, at sorcery
+/// speed only.
+#[test]
+fn inner_demons_gangsters_discard_pumps_and_grants_menace_at_sorcery_speed() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        inspect::{can_activate, keywords},
+        play::{activate, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Inner Demons Gangsters", "Gray Ogre"]);
+    let gangsters = s.force_permanent_on_battlefield(0, "Inner Demons Gangsters");
+    crate::support::game::clear_summoning_sickness(&mut s, gangsters);
+    clear_hand(&mut s, 0);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!can_activate(&s, gangsters), "not at instant speed");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_activate(&s, gangsters));
+    activate(&mut s, gangsters, 0);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(gangsters).pt(), (4, 4));
+    assert!(keywords(&s, gangsters).has(managym::state::card::Keyword::Menace));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
