@@ -122,6 +122,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_suit(),
         spider_bot(),
         wraith_vicious_vigilante(),
+        mary_jane_watson(),
+        doc_ocks_tentacles(),
+        bagel_and_schmear(),
+        daily_bugle_building(),
+        spider_mobile(),
+        passenger_ferry(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5177,4 +5183,247 @@ fn wraith_vicious_vigilante() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn mary_jane_watson() -> CardDefinition {
+    named_creature(
+        "spm.mary_jane_watson",
+        "178345f7-8ccd-4e47-80f4-5bd31bab6655",
+        "Mary Jane Watson",
+        "{1}{G/W}",
+        true,
+        &["Human", "Performer"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::you_control(CardPredicate::subtype("Spider")),
+                        per: Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            }],
+            text_box: "Whenever a Spider you control enters, draw a card. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn doc_ocks_tentacles() -> CardDefinition {
+    CardDefinition {
+        key: "spm.doc_ocks_tentacles",
+        scryfall_id: "fed9547c-9d0d-4e62-9639-887ed09231a2",
+        printed: PrintedCharacteristics {
+            name: "Doc Ock's Tentacles".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(CardPredicate {
+                        min_mana_value: Some(5),
+                        ..CardPredicate::creature()
+                    }),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::Attach {
+                    attachment: ObjectSelector::This,
+                    what: ObjectSelector::Triggering,
+                    optional: true,
+                }]
+                .into(),
+            }],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(4, 4)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{5}"))],
+            text_box: "Whenever a creature you control with mana value 5 or greater enters, you may attach this Equipment to it.\nEquipped creature gets +4/+4.\nEquip {5}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bagel_and_schmear() -> CardDefinition {
+    let creature = TargetSpec::creature();
+    CardDefinition {
+        key: "spm.bagel_and_schmear",
+        scryfall_id: "7f927f72-fc9b-444f-9e0e-78a5e8e7bcaa",
+        printed: PrintedCharacteristics {
+            name: "Bagel and Schmear".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Food".into()],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{W}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![
+                        Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, creature.clone()),
+                            effects: vec![Effect::put_counters(
+                                ObjectSelector::Target(creature),
+                                CounterKind::PlusOnePlusOne,
+                                1,
+                            )],
+                        },
+                        Effect::draw_cards(EffectValue::Fixed(1)),
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::source(How::Sacrificed),
+                    ],
+                    effects: vec![Effect::gain_life(3), Effect::draw_cards(EffectValue::Fixed(1))],
+                    ..Default::default()
+                },
+            ],
+            text_box: "Share — {W}, {T}, Sacrifice this artifact: Put a +1/+1 counter on up to one target creature. Draw a card. Activate only as a sorcery.\nNosh — {2}, {T}, Sacrifice this artifact: You gain 3 life and draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn daily_bugle_building() -> CardDefinition {
+    let legend = TargetSpec::permanent(CardPredicate {
+        supertype: Some("legendary".into()),
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "spm.daily_bugle_building",
+        scryfall_id: "669bbcb1-0981-40e7-905e-b94e74bc4861",
+        printed: PrintedCharacteristics {
+            name: "Daily Bugle Building".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("C") }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    restrictions: ActivationRestrictions::sorcery(),
+                    effects: vec![one_target(legend, |t| {
+                        vec![Effect::until_end_of_turn(
+                            t,
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Menace])),
+                        )]
+                    })],
+                    ..Default::default()
+                },
+            ],
+            text_box: "{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\nSmear Campaign — {1}, {T}: Target legendary creature gains menace until end of turn. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn crew_vehicle() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::crew(2)],
+        effects: vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::BecomeCreature,
+        )],
+        ..Default::default()
+    }
+}
+
+fn spider_mobile() -> CardDefinition {
+    let spiders = ObjectSelector::each_you_control(CardPredicate::subtype("Spider")).count();
+    CardDefinition {
+        key: "spm.spider_mobile",
+        scryfall_id: "f12664c0-d7cd-4acb-87db-cfa3c85f32a9",
+        printed: PrintedCharacteristics {
+            name: "Spider-Mobile".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    TriggerCondition::Blocks {
+                        subject: TriggerSubject::This,
+                        attacker: None,
+                    },
+                ]),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::ModifyPt {
+                        power: spiders.clone(),
+                        toughness: spiders,
+                    },
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![crew_vehicle()],
+            text_box: "Trample\nWhenever this Vehicle attacks or blocks, it gets +1/+1 until end of turn for each Spider you control.\nCrew 2".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn passenger_ferry() -> CardDefinition {
+    let attacker = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    });
+    CardDefinition {
+        key: "spm.passenger_ferry",
+        scryfall_id: "2495f477-b88c-4938-a86a-f72c3c861188",
+        printed: PrintedCharacteristics {
+            name: "Passenger Ferry".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(4),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{U}")),
+                    if_paid: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::another_target(attacker, |t| {
+                            vec![Effect::until_end_of_turn(
+                                ObjectSelector::Target(t),
+                                Modification::Restriction(Restriction::CantBeBlocked),
+                            )]
+                        })]
+                        .into(),
+                    }],
+                    if_declined: Vec::new(),
+                }]
+                .into(),
+            }],
+            activated_abilities: vec![crew_vehicle()],
+            text_box: "Whenever this Vehicle attacks, you may pay {U}. When you do, another target attacking creature can't be blocked this turn.\nCrew 2".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

@@ -6411,3 +6411,39 @@ fn wraith_has_double_strike_and_cant_be_blocked() {
     assert_eq!(c.pt(), (1, 1));
     assert!(!c.static_abilities.is_empty());
 }
+
+/// Mary Jane draws for the first Spider to enter each turn, not the second.
+#[test]
+fn mary_jane_draws_once_per_turn_for_spiders() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    let mut s = five_color_setup(&["Mary Jane Watson", "Spider-Bot", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Mary Jane Watson");
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(hand(&s, 0).len(), before);
+    enter_and_settle(&mut s, "Spider-Bot");
+    let after_first = hand(&s, 0).len();
+    assert!(after_first >= before + 1);
+    enter_and_settle(&mut s, "Spider-Bot");
+    assert_eq!(hand(&s, 0).len(), after_first);
+}
+
+/// Bagel and Schmear's Nosh gains 3 and draws; it is a Food artifact.
+#[test]
+fn bagel_and_schmear_nosh_gains_life_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Bagel and Schmear"]);
+    let bagel = s.force_permanent_on_battlefield(0, "Bagel and Schmear");
+    let (life, cards) = (s.life(0), hand(&s, 0).len());
+    activate(&mut s, bagel, 1);
+    settle(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+    assert!(s.battlefield_permanents_named(0, "Bagel and Schmear").is_empty());
+}
