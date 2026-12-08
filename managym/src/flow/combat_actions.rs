@@ -19,6 +19,9 @@ use crate::{
     },
 };
 
+/// The declarations checked on a fork, in the order they must be made.
+pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
+
 /// The next blocker whose share of the attacker’s damage is still a choice.
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
@@ -332,13 +335,16 @@ impl Game {
     /// A tax can make a required future attack or a lone attacker's partner
     /// unpayable. Test the remaining declaration on a fork before allowing
     /// a choice that could leave no legal way to finish.
-    pub(crate) fn leaves_payable_attack_declaration(
+    pub(super) fn attack_completion(
         &self,
         attacker: PermanentId,
         target: Option<AttackTarget>,
-    ) -> bool {
-        !self.attack_needs_completion(attacker, target)
-            || self.clone().complete_attack_declaration(attacker, target)
+    ) -> Option<AttackCompletion> {
+        if self.attack_needs_completion(attacker, target) {
+            self.clone().complete_attack_declaration(attacker, target)
+        } else {
+            Some(AttackCompletion::new())
+        }
     }
 
     fn attack_needs_completion(&self, attacker: PermanentId, target: Option<AttackTarget>) -> bool {
@@ -374,11 +380,13 @@ impl Game {
         &mut self,
         mut attacker: PermanentId,
         mut target: Option<AttackTarget>,
-    ) -> bool {
+    ) -> Option<AttackCompletion> {
+        let mut prefix = AttackCompletion::new();
         loop {
+            prefix.push_back((attacker, target));
             if let Some(defender) = target {
                 if !self.permanent_can_attack(attacker) {
-                    return false;
+                    return None;
                 }
                 self.record_attacker(attacker, defender);
             } else {
@@ -400,17 +408,16 @@ impl Game {
                 .then_some(None)
                 .into_iter()
                 .chain(targets.map(Some));
-            let Some(mut choice) = choices.next() else {
-                return false;
-            };
+            let mut choice = choices.next()?;
             for alternative in choices {
-                if self.leaves_payable_attack_declaration(next, choice) {
-                    return true;
+                if let Some(mut suffix) = self.attack_completion(next, choice) {
+                    prefix.append(&mut suffix);
+                    return Some(prefix);
                 }
                 choice = alternative;
             }
             if !self.attack_needs_completion(next, choice) {
-                return true;
+                return Some(prefix);
             }
             attacker = next;
             target = choice;

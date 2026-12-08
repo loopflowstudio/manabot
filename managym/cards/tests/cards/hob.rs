@@ -6182,6 +6182,59 @@ fn dain_tax_allows_an_attack_when_only_the_second_completion_is_payable() {
     assert_eq!(attack_tax::attackers(&s), vec![ogre, juggernaut, elves]);
 }
 
+#[test]
+fn dain_tax_keeps_both_choices_after_forced_planeswalker_attacks() {
+    use managym::{decision::Command, flow::combat::AttackTarget};
+
+    let mut s = dain_board(true);
+    let optional = attack_tax::attacker(&mut s, "Gray Ogre");
+    let elves = attack_tax::must_attack_elves(&mut s);
+    let forced = (0..3)
+        .map(|_| attack_tax::attacker(&mut s, "Juggernaut"))
+        .collect::<Vec<_>>();
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let walker = attack_tax::walker(&mut s);
+    let target = Some(AttackTarget::Permanent(
+        s.game().permanent_object(walker).unwrap(),
+    ));
+    s.game_mut().skip_trivial = true;
+    attack_tax::to_declaration(&mut s);
+    let start = s.snapshot();
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(forced
+        .into_iter()
+        .chain([elves])
+        .all(|id| combat.defender(id) == target));
+    assert_eq!(attack_tax::offers(&s), vec![target, None]);
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let [defender] = frame.object_candidates.as_slice() else {
+        panic!("expected one planeswalker defender");
+    };
+    let command = Command {
+        command_id: "ogre-attacks-chandra".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        object_preconditions: vec![defender.clone()],
+    };
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(
+        s.game().state.combat.as_ref().unwrap().defender(optional),
+        target
+    );
+    let end = s.snapshot();
+
+    s.restore(&start);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(
+        s.game().semantic_decision_frame().unwrap().offers,
+        frame.offers
+    );
+    s.game_mut().execute_semantic_command(&command).unwrap();
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
+}
+
 mod treasure_provenance {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
