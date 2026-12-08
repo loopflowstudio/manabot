@@ -397,8 +397,10 @@ ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
 ```
 
 Each CPU fixture runs on two Gray Ogre streams (`workers=1`, `checkpoint_every=1`,
-`checkpoint_every_seconds=None`) and logs `exit/*`, `labels/*`, `throughput/*`,
-and `probe/phase_seconds/*` without cloud spend.
+`checkpoint_every_seconds=None`) without cloud spend. The training smoke
+defaults to one cohort's three arms. The probe fixture times the manual and
+auto paths at a small fixed batch size. They log `exit/*`, `labels/*`,
+`throughput/*`, and, for the probe, `probe/phase_seconds/*`.
 
 On hosted RunPod L40S (`rp-l40s-s6`), quote and run either the throughput
 optimization probe (`--probe`) or a 6-hour training cohort (`--cohort u400`,
@@ -419,7 +421,8 @@ doppler run -p manabot -c prd -- \
   `rollout_mana_payment="auto"`, `search_probability=0.50`, and student
   `target_beta=0.10`.
 - **Throughput probe (`--probe`, job `throughput-opt`):** Restores the `u1600`
-  warm weights, EMA, and optimizer before each cell and sweeps five
+  warm weights, EMA, and optimizer before each cell. It records a separate
+  warmup row, then compares five
   `(search_streams, forward_rows, rollout_mana_payment)` cells —
   `(64, 512, manual)`, `(64, 512, auto)`, `(64, 1024, auto)`,
   `(128, 1024, auto)`, and `(256, 2048, auto)` — logging `probe/phase_seconds/*`,

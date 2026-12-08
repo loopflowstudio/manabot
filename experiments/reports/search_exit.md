@@ -7,6 +7,10 @@ gate compared the finalists at acting β = 0.05 (0.410 and 0.472 reproducible
 overrides per wall second) with the incumbent at acting β = 0.02 (0.558).
 The verdict stays deferred, and the six matched runs are on hold.
 
+The sections below preserve the earlier probe and its proposed follow-up.
+The current locked-teacher throughput grid and six-hour cohort commands are in
+the [experiment guide](../README.md#search-expert-iteration-exit-experiment).
+
 ## What the GPU probe found
 
 Stage A scored 84 configurations on 372 common roots from 64 closed-deck games.
@@ -46,9 +50,9 @@ GPU utilization averaged 11–14%. The forward timer includes observation
 preparation and result transfer. The follow-up records both phases separately,
 along with host model dispatch and validation and the CUDA model interval.
 
-`throughput-finalists` shortlists the cheapest end-of-turn qualifier within
-two standard errors of the best score for each mana-payment gate in the held
-table's incumbent β slice. The table lacks offer counts, so the shortlist
+`throughput-finalists` would have shortlisted the cheapest end-of-turn qualifier
+within two standard errors of the best score for each mana-payment gate in
+the held table's incumbent β slice. The table lacks offer counts, so the shortlist
 favors fixed total budgets when candidates are close. Both finalists use 32
 total rollouts with a 48-ply cap. The follow-up would compare them with the
 incumbent at acting β = 0.02, 64 streams, and 25% root sampling. It measures
@@ -93,7 +97,7 @@ judge in the held scores. The choice of judge remains open before any teacher
 promotion. Scoring both fits on terminal outcomes or at a later turn boundary
 requires another Stage A run.
 
-## How to read the comparison
+## How the earlier comparison was planned
 
 - **Raw strength is primary.** At 4,500 and 9,000 active seconds, each matched
   seed plays 64 held-out closed-deck TLA deals, four crossed legs per deal. Count
@@ -121,23 +125,8 @@ requires another Stage A run.
   decklist for determinization, unlike the student. Hidden hands and libraries
   are not given to the student or teacher.
 
-The score tables come from the exact held tournaments. Pass the physical
-member folders relative to the source, including the launch prefix for grouped
-deliveries, so retries cannot silently change the sample. The readout shows
-pending comparisons without an interval if any required deal is missing. It
-also shows the realized active seconds and SHA-256 of the seated checkpoints.
-
-```sh
-uv run --no-sync python -m experiments.search_exit --source "$STORE" \
-  "$RAW_MIDPOINT_SEED_1" "$RAW_MIDPOINT_SEED_2" \
-  "$RAW_ENDPOINT_SEED_1" "$RAW_ENDPOINT_SEED_2" \
-  "$LENS_MEMBER" "${SEARCH_SCREEN_MEMBERS[@]}"
-uv run --no-sync etude report experiments/search_exit.py --source "$STORE"
-```
-
-The Etude page shows the training and wall-time curves. The Lens delivery stores
-the RootPack as an evidence blob, with its digest on every calibration row.
-Keep the pack in the private run store because it contains both seats' replays.
+The earlier plan was not run. The current readout takes physical tournament
+folders relative to the store so that retries cannot silently change the sample.
 
 ## Results and cost
 
