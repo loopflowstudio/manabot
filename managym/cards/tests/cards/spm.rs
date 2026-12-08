@@ -2643,7 +2643,8 @@ fn scorpion_connives_at_end_step_only_after_a_creature_died() {
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
     for died in [true, false] {
-        let mut s = five_color_setup(&["Scorpion, Seething Striker", "Gray Ogre", "Lightning Bolt"]);
+        let mut s =
+            five_color_setup(&["Scorpion, Seething Striker", "Gray Ogre", "Lightning Bolt"]);
         s.force_permanent_on_battlefield(0, "Scorpion, Seething Striker");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         if died {
@@ -2705,6 +2706,33 @@ fn peter_parkers_camera_enters_with_three_film_counters() {
     settle(&mut s);
     let camera = permanent_of(&s, now(&s, card)).expect("camera entered");
     assert_eq!(counters_of(&s, camera, CounterKind::Film), 3);
+}
+
+/// Peter Parker's Camera copies an activated ability you control, spending a
+/// film counter, so the opponent takes the ping twice.
+#[test]
+fn peter_parkers_camera_copies_an_activated_ability() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{activate, settle, spend_colorless, target_opponent},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&["Fanatical Firebrand", "Peter Parker's Camera"]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    activate(&mut s, firebrand, 0);
+    target_opponent(&mut s);
+    let ping = s.game().state.stack_objects.last().unwrap().id();
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(ping)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, camera, CounterKind::Film), 2);
+    s.assert_life(1, 18);
 }
 
 /// Robotics Mastery makes two flying Robots when it enters.
@@ -3478,7 +3506,10 @@ fn whoosh_draws_only_when_kicked() {
         resolve_top(&mut s);
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
-        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + usize::from(kicked));
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand_before + usize::from(kicked)
+        );
     }
 }
 
@@ -3496,7 +3527,9 @@ fn heroes_hangout_patrol_night_pumps_and_grants_first_strike() {
     settle(&mut s);
     let c = s.game().characteristics(ogre);
     assert_eq!(c.power, 3);
-    assert!(crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::FirstStrike));
+    assert!(
+        crate::support::inspect::keywords(&s, ogre).has(managym::state::card::Keyword::FirstStrike)
+    );
 }
 
 /// Hobgoblin gets +2/+0 whenever you discard a card.
@@ -3507,7 +3540,11 @@ fn hobgoblin_pumps_when_you_discard() {
         play::{cast_card, select_card, settle},
     };
     use managym::state::player::ManaPayment;
-    let mut s = five_color_unfunded_setup(&["Thrill of Possibility", "Gray Ogre", "Hobgoblin, Mantled Marauder"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Thrill of Possibility",
+        "Gray Ogre",
+        "Hobgoblin, Mantled Marauder",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     force_lands(&mut s, 0, "Mountain", 2);
     let hob = s.force_permanent_on_battlefield(0, "Hobgoblin, Mantled Marauder");
@@ -3565,7 +3602,9 @@ fn masked_meower_discards_and_sacrifices_to_draw() {
     select_card(&mut s, fodder);
     resolve_top(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Masked Meower").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Masked Meower")
+        .is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
 }
@@ -3614,5 +3653,7 @@ fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
     assert_eq!(offered.len(), 2);
     select_card(&mut s, offered[0]);
     settle(&mut s);
-    assert!(offered.iter().all(|&o| zone_of(&s, o) == Some(ZoneType::Exile)));
+    assert!(offered
+        .iter()
+        .all(|&o| zone_of(&s, o) == Some(ZoneType::Exile)));
 }
