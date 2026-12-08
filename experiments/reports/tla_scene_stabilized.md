@@ -116,6 +116,38 @@ and 12 vCPUs reserved per rental. This keeps each worker reply below the
 limit and preserves the same match keys. The two full checkpoint panels
 still use the probe's scorer and card catalog.
 
+The first head-to-head placement joined the native-v4 pod during its
+shutdown and played no deals. The retry uses the same schedule and awaits a
+fresh rental. Submit subsequent scoring jobs after the previous rental closes.
+
+### Held-out TLA against native-v4
+
+P2 reached 50.0% against native-v4 at the matched time, 9.38 percentage
+points ahead of v11. P6 reached 54.7% at u500, 10.55 points ahead of v11,
+after taking 46% more active time than p2 to reach u500. At its own
+matched-time pin, p6 reached 44.5%. The choice of training budget changes
+which program depth produces the strongest policy against the heuristic.
+
+All 704 unique deals scored, giving 256 games per matchup per panel.
+The p2 u500 matchup appears in both panels. Deltas subtract v11's score
+on the same deals in the same panel. Brackets give paired 95% bootstrap
+intervals with the four-game deal as the resampling unit.
+[TLA native-v4 tournament](https://server.etude.gg/runs/d169e118e42e4d56ae54f28c5225893b)
+
+| Arm | Matched-time score | Matched-time delta (pp) | u500 score | u500 delta (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Scene w256l8-p4 | 46.48% | +5.86 [0.00, +12.12] | 46.88% | +2.73 [−3.52, +8.98] |
+| Scene w256l8-p2 | 50.00% | +9.38 [+3.12, +15.62] | 50.00% | +5.86 [−0.78, +12.50] |
+| Scene w256l8-p6 | 44.53% | +3.91 [−3.52, +11.33] | 54.69% | +10.55 [+3.91, +17.19] |
+| Scene w256l12-p4 | 48.05% | +7.42 [+1.56, +13.67] | 50.78% | +6.64 [0.00, +12.89] |
+| Scene w384l8-p4 | 49.61% | +8.98 [+3.12, +15.23] | 49.61% | +5.47 [−0.78, +11.72] |
+| v11 w384l8 | 40.62% | — | 44.14% | — |
+
+At the matched-time pins, p2 declared 61.9% of offered attacks and 87.5%
+of offered blocks against native-v4. P6 declared 33.6% and 83.3%,
+respectively. V11 declared 84.1% of attacks and 70.3% of blocks. These
+rates reflect the opportunities each policy encountered in its own games.
+
 ## Hosted runs
 
 Parity and both training cohorts use the RTX PRO 6000. On December 7,
