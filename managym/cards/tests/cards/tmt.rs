@@ -6603,78 +6603,113 @@ fn north_wind_avatar_fetches_only_when_cast() {
 /// attack trigger grants one play from the linked cards (CR 607.2a), so
 /// casting one ends the others' permission from that trigger, the permission
 /// outlives Raphael, and a second trigger grants another play.
-mod raphael_most_attitude {
-    use super::*;
-    use crate::support::game::Scenario;
-    use managym::state::player::ManaPayment;
+use crate::support::game::Scenario;
+use managym::state::player::ManaPayment;
 
-    /// Raphael attacks with two Gray Ogres exiled by two Alliance triggers.
-    fn attacking(funds: &str, replaced: bool) -> (Scenario, PermanentId, [ObjectId; 2]) {
-        let mut s = five_color_setup(&["Raphael, Most Attitude", "Gray Ogre", "Lightning Bolt"]);
-        let raphael = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
-        clear_summoning_sickness(&mut s, raphael);
-        s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
-        let mut exiled = Vec::new();
-        for _ in 0..2 {
-            let _entrant = enter_and_settle(&mut s, "Gray Ogre");
-            // Accept the optional exile.
-            choose_mode_if_asked(&mut s, 0);
-            settle(&mut s);
-        }
-        exiled.extend(s.game().state.latest_objects().filter_map(|(id, object)| {
-            (object.name == "Lightning Bolt"
-                && s.game().state.zones.zone_of(id) == Some(ZoneType::Exile))
-            .then_some(id)
-        }));
-        assert_eq!(exiled.len(), 2);
-        let raphael = if replaced {
-            let object = s.game().state.permanents[raphael].as_ref().unwrap().object;
-            move_and_settle(&mut s, object, ZoneType::Graveyard);
-            let new = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
-            clear_summoning_sickness(&mut s, new);
-            new
-        } else {
-            raphael
-        };
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, raphael);
+/// Raphael attacks with two Gray Ogres exiled by two Alliance triggers.
+fn raphael_attacking(funds: &str, replaced: bool) -> (Scenario, PermanentId, [ObjectId; 2]) {
+    let mut s = five_color_setup(&["Raphael, Most Attitude", "Gray Ogre", "Lightning Bolt"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
+    clear_summoning_sickness(&mut s, raphael);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    let mut exiled = Vec::new();
+    for _ in 0..2 {
+        let _entrant = enter_and_settle(&mut s, "Gray Ogre");
+        // Accept the optional exile.
+        raphael_choose_mode_if_asked(&mut s, 0);
         settle(&mut s);
-        s.set_player_mana_pool(0, funds);
-        (s, raphael, [exiled[0], exiled[1]])
     }
-
-    fn choose_mode_if_asked(s: &mut Scenario, mode: usize) {
-        if s.action_space().kind == ActionSpaceKind::Modal {
-            crate::support::play::choose_mode(s, mode);
-        }
-    }
-
-    #[test]
-    fn plays_one_exiled_card_per_attack_trigger() {
-        let (mut s, _raphael, [first, second]) = attacking("RR", false);
-        assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
-        assert!(castable(&mut s, first) && castable(&mut s, second));
-        cast_card(&mut s, first);
-        target_opponent(&mut s);
-        assert!(!castable(&mut s, second), "the trigger's other grant ends");
-    }
-
-    /// The permission outlives Raphael (CR 611.2a): it is the resolved
-    /// trigger's effect, not a static ability of the source.
-    #[test]
-    fn permission_outlives_raphael() {
-        let (mut s, raphael, [first, _]) = attacking("R", false);
+    exiled.extend(s.game().state.latest_objects().filter_map(|(id, object)| {
+        (object.name == "Lightning Bolt"
+            && s.game().state.zones.zone_of(id) == Some(ZoneType::Exile))
+        .then_some(id)
+    }));
+    assert_eq!(exiled.len(), 2);
+    let raphael = if replaced {
         let object = s.game().state.permanents[raphael].as_ref().unwrap().object;
         move_and_settle(&mut s, object, ZoneType::Graveyard);
-        assert!(castable(&mut s, first));
-    }
+        let new = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
+        clear_summoning_sickness(&mut s, new);
+        new
+    } else {
+        raphael
+    };
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raphael);
+    settle(&mut s);
+    s.set_player_mana_pool(0, funds);
+    (s, raphael, [exiled[0], exiled[1]])
+}
 
-    /// A new Raphael is a new object; it cannot play cards the old one
-    /// exiled.
-    #[test]
-    fn new_raphael_does_not_reuse_old_exile() {
-        let (mut s, _raphael, [first, second]) = attacking("RR", true);
-        assert!(!castable(&mut s, first) && !castable(&mut s, second));
+fn raphael_choose_mode_if_asked(s: &mut Scenario, mode: usize) {
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        crate::support::play::choose_mode(s, mode);
     }
+}
+
+#[test]
+fn plays_one_exiled_card_per_attack_trigger() {
+    let (mut s, _raphael, [first, second]) = raphael_attacking("RR", false);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
+    assert!(castable(&mut s, first) && castable(&mut s, second));
+    cast_card(&mut s, first);
+    target_opponent(&mut s);
+    assert!(!castable(&mut s, second), "the trigger's other grant ends");
+}
+
+/// The permission outlives Raphael (CR 611.2a): it is the resolved
+/// trigger's effect, not a static ability of the source.
+#[test]
+fn permission_outlives_raphael() {
+    let (mut s, raphael, [first, _]) = raphael_attacking("R", false);
+    let object = s.game().state.permanents[raphael].as_ref().unwrap().object;
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert!(castable(&mut s, first));
+}
+
+/// A new Raphael is a new object; it cannot play cards the old one
+/// exiled.
+#[test]
+fn new_raphael_does_not_reuse_old_exile() {
+    let (mut s, _raphael, [first, second]) = raphael_attacking("RR", true);
+    assert!(!castable(&mut s, first) && !castable(&mut s, second));
+}
+
+/// The play permission keeps ordinary timing: a land exiled by the
+/// Alliance trigger cannot be played during combat but can in the next
+/// main phase with a land play available.
+#[test]
+fn exiled_land_keeps_land_play_timing() {
+    let land_playable = |s: &mut Scenario, card: ObjectId| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == card))
+    };
+    let mut s = five_color_setup(&["Raphael, Most Attitude", "Gray Ogre", "Mountain"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Most Attitude");
+    clear_summoning_sickness(&mut s, raphael);
+    pin_top(&mut s, &["Mountain"]);
+    let _entrant = enter_and_settle(&mut s, "Gray Ogre");
+    raphael_choose_mode_if_asked(&mut s, 0);
+    settle(&mut s);
+    let land = s
+        .game()
+        .state
+        .latest_objects()
+        .find_map(|(id, object)| {
+            (object.name == "Mountain" && zone_of(&s, id) == Some(ZoneType::Exile)).then_some(id)
+        })
+        .expect("the top Mountain is exiled");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, raphael);
+    settle(&mut s);
+    assert!(!land_playable(&mut s, land), "no land play in combat");
+    s.advance_to_phase(managym::flow::turn::PhaseKind::PostcombatMain);
+    assert!(
+        land_playable(&mut s, land),
+        "playable in the second main phase"
+    );
 }

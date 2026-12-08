@@ -15,8 +15,8 @@ const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("msh", "Marvel Super Heroes", 4),
     ("sos", "Secrets of Strixhaven", 729),
     ("tla", "Avatar: The Last Airbender", 826),
-    ("tle", "Avatar: The Last Airbender Eternal", 230),
-    ("tmt", "Teenage Mutant Ninja Turtles", 365),
+    ("tle", "Avatar: The Last Airbender Eternal", 231),
+    ("tmt", "Teenage Mutant Ninja Turtles", 369),
     ("vow", "Innistrad: Crimson Vow", 363),
 ];
 
