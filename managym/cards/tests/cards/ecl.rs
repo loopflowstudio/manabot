@@ -674,3 +674,115 @@ fn high_perfect_morcant_makes_the_opponent_blight() {
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 1);
 }
+
+/// Blight Rot puts four counters on its target; Darkness Descends puts two on
+/// each creature at once, so the 2/2 dies and the 3/3 survives as a 1/1.
+#[test]
+fn blight_rot_and_darkness_descends_put_counters_through_one_path() {
+    let mut s = five_color_setup(&[
+        "Blight Rot",
+        "Darkness Descends",
+        "Hill Giant",
+        "Savannah Lions",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let descends = force_new_card_in_hand(&mut s, 0, "Darkness Descends");
+    cast_card(&mut s, descends);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[lions].is_none());
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 2);
+
+    let rot = force_new_card_in_hand(&mut s, 0, "Blight Rot");
+    cast_card(&mut s, rot);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Bile-Vial Boggart's death trigger may put a counter on a creature.
+#[test]
+fn bile_vial_boggart_puts_a_counter_on_a_creature_when_it_dies() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Bile-Vial Boggart", "Hill Giant"]);
+    let boggart = s.force_permanent_on_battlefield(0, "Bile-Vial Boggart");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, boggart, CounterKind::MinusOneMinusOne, 1);
+    s.pass_priority();
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[boggart].is_none());
+    assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Retched Wretch returns only if it died with a -1/-1 counter (read from last
+/// known information), has no counters afterwards, and loses its ability, so
+/// the second death is final.
+#[test]
+fn retched_wretch_returns_once_and_loses_its_ability() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Retched Wretch"]);
+    let wretch = s.force_permanent_on_battlefield(0, "Retched Wretch");
+    set_counters(&mut s, wretch, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    let again = s.battlefield_permanents_named(0, "Retched Wretch");
+    assert_eq!(again.len(), 1, "returns to the battlefield");
+    let returned = again[0];
+    assert_ne!(returned, wretch);
+    assert_eq!(counters_of(&s, returned, CounterKind::MinusOneMinusOne), 0);
+
+    set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Retched Wretch")
+        .is_empty());
+}
+
+/// Rhys grants persist until end of turn: a creature killed by damage returns
+/// once with a -1/-1 counter, and a second death with that counter is final
+/// (CR 702.79a). Blight Rot's counters make the creature die with a -1/-1
+/// counter, so persist does not trigger at all.
+#[test]
+fn rhys_grants_persist_that_returns_a_creature_once() {
+    for killer in ["Lightning Bolt", "Blight Rot"] {
+        let mut s = five_color_setup(&[
+            "Rhys, the Evermore",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Blight Rot",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let rhys = force_new_card_in_hand(&mut s, 0, "Rhys, the Evermore");
+        cast_card(&mut s, rhys);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+
+        let kill = force_new_card_in_hand(&mut s, 0, killer);
+        cast_card(&mut s, kill);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let again = s.battlefield_permanents_named(0, "Hill Giant");
+        if killer == "Blight Rot" {
+            assert!(again.is_empty(), "died with counters: no persist");
+            continue;
+        }
+        assert_eq!(again.len(), 1, "persist returns the Giant");
+        assert_eq!(counters_of(&s, again[0], CounterKind::MinusOneMinusOne), 1);
+
+        let kill = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, kill);
+        assert!(s.choose_target(Target::Permanent(again[0])));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+}

@@ -135,6 +135,29 @@ impl Ability {
         }
     }
 
+    /// Persist (CR 702.79a): "When this permanent is put into a graveyard from
+    /// the battlefield, if it had no -1/-1 counters on it, return it to the
+    /// battlefield under its owner's control with a -1/-1 counter on it."
+    pub fn persist() -> Self {
+        Self::Triggered {
+            intervening_if: Some(Condition::compare(
+                ObjectSelector::This.property(
+                    ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
+                    Aggregate::Sum,
+                ),
+                CompareOp::Eq,
+                0,
+            )),
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            program: vec![Effect::return_to_owner(
+                ObjectSelector::This,
+                false,
+                Some(CounterKind::MinusOneMinusOne.into()),
+            )]
+            .into(),
+        }
+    }
+
     /// Exploit (CR 702.110a): "When this creature enters, you may sacrifice
     /// a creature." Each instance triggers separately.
     pub fn exploit() -> Self {

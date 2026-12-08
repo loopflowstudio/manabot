@@ -2,7 +2,7 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Condition, Effect, EffectValue, Modes, ObjectProperty,
-        ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
+        ObjectClause, ObjectSelector, PaymentCost, PlayerSelector, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep, WhenKicked,
     },
     card::{
@@ -42,6 +42,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         evershrikes_gift(),
         spiral_into_solitude(),
         warren_torchmaster(),
+        rhys_the_evermore(),
+        retched_wretch(),
+        bile_vial_boggart(),
+        blight_rot(),
+        darkness_descends(),
     ]
 }
 
@@ -743,6 +748,158 @@ fn warren_torchmaster() -> CardDefinition {
                 )]
                 .into(),
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rhys_the_evermore() -> CardDefinition {
+    let text_box = "Flash\nWhen Rhys enters, another target creature you control gains persist until end of turn. (When it dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)\n{W}, {T}: Remove any number of counters from target creature you control. Activate only as a sorcery.";
+    let spec = || TargetSpec::permanent_you_control(CardPredicate::creature());
+    CardDefinition {
+        key: "ecl.rhys_the_evermore",
+        scryfall_id: "a7072412-4aa2-40ef-a267-bd717551a42b",
+        printed: PrintedCharacteristics {
+            name: "Rhys, the Evermore".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Warrior".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::another_target(spec(), |spec| {
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(spec),
+                    Modification::GrantTriggered(Box::new(Ability::persist())),
+                )]
+            })])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                mana_cost: ManaCost::parse("{W}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(spec()),
+                    effects: vec![Effect::remove_counters(
+                        ObjectSelector::Target(spec()),
+                        ObjectSelector::Target(spec())
+                            .property(ObjectProperty::TotalCounters, Aggregate::Sum),
+                        true,
+                    )],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn retched_wretch() -> CardDefinition {
+    let text_box = "When this creature dies, if it had a -1/-1 counter on it, return it to the battlefield under its owner's control and it loses all abilities.";
+    CardDefinition {
+        key: "ecl.retched_wretch",
+        scryfall_id: "c7a4d7f1-976a-4a28-97a9-ff089a241c9d",
+        printed: PrintedCharacteristics {
+            name: "Retched Wretch".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into()],
+            power: Some(4),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::MinusOneMinusOne),
+                        Aggregate::Sum,
+                    ),
+                    1,
+                )),
+                program: vec![
+                    Effect::return_to_owner(ObjectSelector::This, false, None),
+                    Effect::indefinitely(ObjectSelector::Moved, Modification::LoseAllAbilities),
+                ]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bile_vial_boggart() -> CardDefinition {
+    let text_box = "When this creature dies, put a -1/-1 counter on up to one target creature.";
+    CardDefinition {
+        key: "ecl.bile_vial_boggart",
+        scryfall_id: "2c0fcf98-1f3c-4cff-9234-7f3d0c8b22e9",
+        printed: PrintedCharacteristics {
+            name: "Bile-Vial Boggart".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Assassin".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::creature()),
+                        CounterKind::MinusOneMinusOne,
+                        1,
+                    )],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn blight_rot() -> CardDefinition {
+    let text_box = "Put four -1/-1 counters on target creature.";
+    CardDefinition {
+        key: "ecl.blight_rot",
+        scryfall_id: "5201bdeb-ba47-459b-ac0d-603367914578",
+        printed: PrintedCharacteristics {
+            name: "Blight Rot".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::put_counters(
+                ObjectSelector::Target(TargetSpec::creature()),
+                CounterKind::MinusOneMinusOne,
+                4,
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn darkness_descends() -> CardDefinition {
+    let text_box = "Put two -1/-1 counters on each creature.";
+    CardDefinition {
+        key: "ecl.darkness_descends",
+        scryfall_id: "c8aa3895-df83-4f8e-9e23-1a665614b662",
+        printed: PrintedCharacteristics {
+            name: "Darkness Descends".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::put_counters(
+                ObjectSelector::each(ObjectClause::creature()),
+                CounterKind::MinusOneMinusOne,
+                2,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
