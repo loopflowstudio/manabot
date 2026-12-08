@@ -5,7 +5,10 @@ use crate::support::{
         clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
         move_card, set_counters,
     },
-    inspect::{counters, counters_of, now, tapped, top_spell, zone_of},
+    inspect::{
+        card_of, counters, counters_of, library_card, now, offered_targets, tapped, top_spell,
+        zone_of,
+    },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
         enter_and_settle, enter_until_target, pass_until, settle, target_opponent,
@@ -213,6 +216,50 @@ fn the_last_ronins_technique_tokens_attack_only_when_sneaked() {
         assert!(tapped(&s, token));
         assert!(combat.defender(token).is_some(), "attacking");
     }
+}
+
+/// CR 508.4: each Last Ronin token enters attacking and chooses its own
+/// defender, so the three can split between a planeswalker and the opponent.
+#[test]
+fn the_last_ronins_technique_tokens_choose_defenders_independently() {
+    use managym::flow::combat::AttackTarget;
+    let jace = "The Theorist, Jace Beleren";
+    let mut s = combat_priority_setup(&["The Last Ronin's Technique", "Gray Ogre", jace]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let walker = s.force_permanent_on_battlefield(1, jace);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_card = card_of(&s, walker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, "The Last Ronin's Technique");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for pick in [
+        Target::Permanent(walker),
+        Target::Player(PlayerId(1)),
+        Target::Permanent(walker),
+    ] {
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(offered_targets(&s).contains(&pick));
+        assert!(s.choose_target(pick));
+    }
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Ninja Turtle Spirit Token");
+    assert_eq!(tokens.len(), 3);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let at_walker = tokens
+        .iter()
+        .filter(|t| combat.defender(**t) == Some(AttackTarget::Permanent(walker_card)))
+        .count();
+    let at_player = tokens
+        .iter()
+        .filter(|t| combat.defender(**t) == Some(AttackTarget::Player(PlayerId(1))))
+        .count();
+    assert_eq!((at_walker, at_player), (2, 1));
 }
 
 /// Shredder's Technique costs 2 life only when the destroyed permanent was an
@@ -427,6 +474,28 @@ fn donatello_turtle_techie_draws_only_with_an_artifact() {
             "artifact {artifact}"
         );
     }
+}
+
+/// CR 603.4: Donatello's intervening "if" is rechecked on resolution, so
+/// losing the artifact in response to the trigger draws nothing.
+#[test]
+fn donatello_turtle_techie_loses_the_draw_when_the_artifact_leaves_in_response() {
+    let mut s = five_color_setup(&["Donatello, Turtle Techie", "Buzz Bots"]);
+    let bots = s.force_permanent_on_battlefield(0, "Buzz Bots");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let donatello = library_card(&s, 0, "Donatello, Turtle Techie");
+    move_card(&mut s, donatello, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+    let bots = card_of(&s, bots);
+    // Exile, not the graveyard: Buzz Bots draws when it dies.
+    move_card(&mut s, bots, ZoneType::Exile);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "trigger still waits");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no artifact, no draw");
 }
 
 /// Donatello, Way with Machines grows when an artifact enters under your
@@ -782,7 +851,8 @@ fn sneaked_turncoat_kunoichi_exiles_permanently() {
 /// counter, so Michelangelo, Mutant BFF's restriction cannot unblock it.
 #[test]
 fn a_blocked_creature_stays_blocked_after_gaining_a_counter() {
-    let mut s = combat_priority_setup(&["Gray Ogre"]);
+    let mut s = combat_priority_setup(&["Gray Ogre", "Michelangelo, Mutant BFF"]);
+    s.force_permanent_on_battlefield(0, "Michelangelo, Mutant BFF");
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     clear_summoning_sickness(&mut s, mine);
@@ -794,6 +864,44 @@ fn a_blocked_creature_stays_blocked_after_gaining_a_counter() {
     let life = s.life(1);
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), life, "still blocked");
+}
+
+/// Michelangelo, Mutant BFF: a creature you control with a counter can't be
+/// blocked by more than one creature, so a second blocker is offered no block
+/// of it; without him, or without the counter, it can be double-blocked.
+#[test]
+fn michelangelo_mutant_bff_limits_blockers_of_creatures_with_counters() {
+    for (bff, counter, second_block_offered) in [
+        (true, true, false),
+        (false, true, true),
+        (true, false, true),
+    ] {
+        let mut s = combat_priority_setup(&["Michelangelo, Mutant BFF", "Gray Ogre"]);
+        if bff {
+            s.force_permanent_on_battlefield(0, "Michelangelo, Mutant BFF");
+        }
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, mine);
+        if counter {
+            set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
+        }
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, mine);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        assert_eq!(offered, second_block_offered, "bff {bff} counter {counter}");
+    }
 }
 
 /// Donatello, Gadget Master copies the artifact's printed characteristics, not
