@@ -2939,7 +2939,12 @@ fn granted_source_history_reader_distinguishes_combat_damage() {
         predicate::CardPredicate,
     };
 
-    let entries = [("Mountain", 24), ("Gray Ogre", 16)];
+    // Include a source-history reader in the roster for the injected grant.
+    let entries = [
+        ("Mountain", 24),
+        ("Gray Ogre", 15),
+        ("Ruric Thar, Magecrusher", 1),
+    ];
     let mut game = position(&["Mountain"], &entries, "Gray Ogre");
     let player = PlayerId(0);
     let first = game

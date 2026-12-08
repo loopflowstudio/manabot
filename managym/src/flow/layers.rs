@@ -425,6 +425,7 @@ pub(super) struct EvaluatedBoard<'a> {
     objects: &'a mut [Option<LayerObject>],
     owned_views: &'a mut [Option<Characteristics>],
     seeds: &'a [Option<Arc<SourceSeed>>],
+    pool_history_reads: HistoryReads,
     /// Whether a live static ability that can reach an entering permanent
     /// removes abilities (a basic land type overwrite, CR 305.7, or an
     /// ability loss), even when nothing on the battlefield matches yet. Entry
@@ -462,7 +463,7 @@ impl<'a> EvaluatedBoard<'a> {
                     || owned.activated_abilities != seed.view.activated_abilities)
             {
                 owned.source_history_reads =
-                    HistoryReads::source_abilities(&owned, HistoryReads::ALL);
+                    HistoryReads::source_abilities(&owned, self.pool_history_reads);
             }
             (Arc::new(owned), shares)
         };
@@ -2199,6 +2200,7 @@ pub(super) fn evaluate_board<T>(
         objects: objects.as_mut_slice(),
         owned_views: owned_views.as_mut_slice(),
         seeds: seeds_slice,
+        pool_history_reads: game.pool_history_reads,
         removes_abilities,
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
