@@ -2759,7 +2759,10 @@ fn spider_man_no_more_keeps_artifact_type_and_grants_defender() {
     };
     use managym::{
         agent::action::ActionSpaceKind,
-        state::{card::{CardType, Keyword}, game_object::Target},
+        state::{
+            card::{CardType, Keyword},
+            game_object::Target,
+        },
     };
     let mut s = five_color_setup(&["Spider-Man No More", "Juggernaut"]);
     let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
@@ -2781,12 +2784,25 @@ fn spider_man_no_more_keeps_artifact_type_and_grants_defender() {
 fn doc_ock_thresholds_are_independent() {
     use crate::support::game::{five_color_setup, plant_in_graveyard};
     use managym::state::card::Keyword;
-    let mut s = five_color_setup(&["Doc Ock, Sinister Scientist", "Beetle, Legacy Criminal", "Gray Ogre", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Doc Ock, Sinister Scientist",
+        "Beetle, Legacy Criminal",
+        "Gray Ogre",
+        "Craw Wurm",
+    ]);
     let ock = s.force_permanent_on_battlefield(0, "Doc Ock, Sinister Scientist");
     assert_eq!(s.game().characteristics(ock).pt(), (4, 5));
-    assert!(!s.game().characteristics(ock).keywords.has(Keyword::Hexproof));
+    assert!(!s
+        .game()
+        .characteristics(ock)
+        .keywords
+        .has(Keyword::Hexproof));
     s.force_permanent_on_battlefield(0, "Beetle, Legacy Criminal");
-    assert!(s.game().characteristics(ock).keywords.has(Keyword::Hexproof));
+    assert!(s
+        .game()
+        .characteristics(ock)
+        .keywords
+        .has(Keyword::Hexproof));
     assert_eq!(s.game().characteristics(ock).pt(), (4, 5));
     for name in ["Gray Ogre", "Craw Wurm"].into_iter().cycle().take(7) {
         plant_in_graveyard(&mut s, 0, name);
@@ -2805,9 +2821,16 @@ fn flying_octobot_triggers_once_each_turn() {
         play::{cast, resolve_top, settle},
     };
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&["Flying Octobot", "Beetle, Legacy Criminal", "Doc Ock, Sinister Scientist"]);
+    let mut s = five_color_setup(&[
+        "Flying Octobot",
+        "Beetle, Legacy Criminal",
+        "Doc Ock, Sinister Scientist",
+    ]);
     let bot = s.force_permanent_on_battlefield(0, "Flying Octobot");
-    for (villain, mana) in [("Beetle, Legacy Criminal", "3U"), ("Doc Ock, Sinister Scientist", "4U")] {
+    for (villain, mana) in [
+        ("Beetle, Legacy Criminal", "3U"),
+        ("Doc Ock, Sinister Scientist", "4U"),
+    ] {
         s.set_player_mana_pool(0, mana);
         cast(&mut s, villain);
         resolve_top(&mut s);
@@ -2859,7 +2882,10 @@ fn hide_on_the_ceiling_returns_exiled_cards_at_end_step() {
             .state
             .permanents
             .iter()
-            .filter(|p| p.as_ref().is_some_and(|p| s.game().state[p.object].name == "Gray Ogre"))
+            .filter(|p| {
+                p.as_ref()
+                    .is_some_and(|p| s.game().state[p.object].name == "Gray Ogre")
+            })
             .count()
     };
     assert_eq!(ogres(&s), 0);
@@ -3061,4 +3087,60 @@ fn amazing_acrobatics_both_modes_counter_and_tap() {
     settle(&mut s);
     assert!(s.game().state.permanents[wurm].as_ref().unwrap().tapped);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Web-Shooters' equipped creature gets +1/+1, reach, and taps a creature an
+/// opponent controls whenever it attacks.
+#[test]
+fn web_shooters_grant_stats_reach_and_attack_tap() {
+    use crate::support::{
+        inspect::{keywords, tapped},
+        play::{activate, attack_with, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Web-Shooters", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let shooters = s.force_permanent_on_battlefield(0, "Web-Shooters");
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, shooters, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 3));
+    assert!(keywords(&s, ogre).has(managym::state::card::Keyword::Reach));
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert!(tapped(&s, wurm));
+}
+
+/// Friendly Neighborhood creates three Citizens on entering.
+#[test]
+fn friendly_neighborhood_creates_three_citizens() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Friendly Neighborhood"]);
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Friendly Neighborhood");
+    assert!(s.choose_target(Target::Permanent(land)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let names: Vec<_> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .map(|p| s.game().state[p.object].name.clone())
+        .collect();
+    assert_eq!(
+        names.iter().filter(|n| n.contains("Citizen")).count(),
+        3,
+        "{names:?}"
+    );
 }

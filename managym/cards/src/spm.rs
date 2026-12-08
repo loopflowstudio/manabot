@@ -2207,7 +2207,7 @@ fn thwip() -> CardDefinition {
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate::subtype("Spider")),
+                    condition: Condition::target_matches(CardPredicate::subtype("Spider")),
                     then: vec![Effect::gain_life(2)],
                     otherwise: vec![],
                 },
