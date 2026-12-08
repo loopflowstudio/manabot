@@ -16,6 +16,7 @@ use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        bombard(),
         brasss_bounty(),
         ghalta_primal_hunger(),
         fanatical_firebrand(),
@@ -339,6 +340,25 @@ fn silverclad_ferocidons() -> CardDefinition {
                 .into(),
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bombard() -> CardDefinition {
+    CardDefinition {
+        key: "rix.bombard",
+        scryfall_id: "0a605abc-78e8-47ba-9022-0fad9006fd05",
+        printed: PrintedCharacteristics {
+            name: "Bombard".into(),
+            types: CardTypes::new([CardType::Instant]),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            spell_effects: vec![Effect::deal_damage(
+                4,
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
+            text_box: "Bombard deals 4 damage to target creature.".into(),
             ..Default::default()
         },
         ..Default::default()

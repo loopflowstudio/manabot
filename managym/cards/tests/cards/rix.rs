@@ -827,3 +827,24 @@ fn silverclad_ferocidons_killed_with_its_blockers_still_makes_the_opponent_sacri
     settle(&mut s);
     assert_eq!(zone_of(&s, bystander), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn bombard_deals_four_only_to_a_target_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_targets, permanent},
+        play::{cast, pay_rest, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Bombard", "Wall of Stone", "Lumen-Class Frigate"]);
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
+    s.force_permanent_on_battlefield(1, "Lumen-Class Frigate");
+    cast(&mut s, "Bombard");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(wall)]);
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(permanent(&s, wall).damage, 4);
+    s.assert_life(1, 20);
+}
