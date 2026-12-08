@@ -6731,7 +6731,7 @@ impl TriggerCondition {
         };
         if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
             predicate.source_relation = None;
-            predicate.named = Some(name.to_owned());
+            predicate.named = Some(name.into());
         }
     }
 

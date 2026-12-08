@@ -4,7 +4,7 @@
 //! conditioned on its charge counters.
 use std::sync::Arc;
 
-use managym_state::cost_modification::{CostModification, CostSubject};
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Modes, ObjectClause,
@@ -37,6 +37,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         starfighter_pilot(),
         cloudsculpt_technician(),
         drill_too_deep(),
+        dark_endurance(),
         gravblade_heavy(),
         gravkill(),
         gravpack_monoist(),
@@ -1566,6 +1567,36 @@ fn drill_too_deep() -> CardDefinition {
                 ..Default::default()
             })],
             text_box: "Choose one —\n• Put five charge counters on target Spacecraft or Planet you control.\n• Destroy target artifact.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dark_endurance() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.dark_endurance",
+        scryfall_id: "fac87b49-a0cd-42d5-b30a-efc6d5526fc3",
+        printed: PrintedCharacteristics {
+            name: "Dark Endurance".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate {
+                        blocking: true,
+                        ..CardPredicate::creature()
+                    },
+                    per_counter: None,
+                })
+                .into()],
+            spell_effects: Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature()),
+                2,
+                0,
+                Keyword::Indestructible,
+            ),
+            text_box: "This spell costs {1} less to cast if it targets a blocking creature.\nTarget creature gets +2/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)".into(),
             ..Default::default()
         },
         ..Default::default()

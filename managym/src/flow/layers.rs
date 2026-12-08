@@ -4825,6 +4825,10 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn blocking(&self) -> bool {
+        matches!(self, Self::Live { game, id, .. } if game.permanent_is_blocking(*id))
+    }
+
     fn attacking_alone(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.is_attacking_alone(*id),
@@ -4923,6 +4927,7 @@ impl CharacteristicView<'_> {
                 && (!p.no_abilities || !self.derived.has_abilities(self.statics_present))
                 && (!p.no_counters || self.counters.is_empty())
                 && (!p.in_combat || self.derived.in_combat())
+                && (!p.blocking || self.derived.blocking())
                 && (!p.attacking_alone || self.derived.attacking_alone())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))

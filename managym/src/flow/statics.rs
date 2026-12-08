@@ -2207,11 +2207,14 @@ impl Game {
         self.state.permanents[permanent_id]
             .as_ref()
             .is_some_and(|permanent| permanent.attacking)
-            || self
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.is_blocking(permanent_id))
+            || self.permanent_is_blocking(permanent_id)
+    }
+
+    pub(crate) fn permanent_is_blocking(&self, permanent_id: PermanentId) -> bool {
+        self.state
+            .combat
+            .as_deref()
+            .is_some_and(|combat| combat.is_blocking(permanent_id))
     }
 
     /// The permanent an Aura or Equipment is attached to, if that exact

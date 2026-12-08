@@ -5423,7 +5423,7 @@ impl Game {
                     _ => return Vec::new(),
                 };
                 let named = CardPredicate {
-                    named: Some(self.layer_view(target).name.clone()),
+                    named: Some(self.layer_view(target).name.as_str().into()),
                     ..Default::default()
                 };
                 std::iter::once(target)

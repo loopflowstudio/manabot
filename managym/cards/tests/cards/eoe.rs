@@ -3509,3 +3509,140 @@ fn composition_shattered_wings_illegal_target_stops_surveil() {
     assert!(s.game().state.suspended_decision.is_none());
     assert_eq!(library_top(&s, 0), top);
 }
+
+#[test]
+fn eoe2_blocking_target_price_tracks_committed_membership() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{attack_with, cast_card, castable, command, pass_until, pay_rest},
+    };
+    use managym::{
+        agent::action::{ActionSpaceKind, ActionType},
+        state::target::Target,
+    };
+
+    const SPELL: &str = "Dark Endurance";
+    for active in [0, 1] {
+        let mut s = five_color_unfunded_setup(&[SPELL, "Hill Giant", "Gray Ogre"]);
+        s.game_mut().skip_trivial = false;
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let attacker = s.force_permanent_on_battlefield(active, "Hill Giant");
+        let blocker = s.force_permanent_on_battlefield(1 - active, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(active, StepKind::DeclareAttackers);
+        attack_with(&mut s, attacker);
+        if active == 1 {
+            s.pass_priority();
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, SPELL);
+        s.set_player_mana_pool(0, "B");
+        assert!(!castable(&mut s, spell), "no blocking creature yet");
+
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        if active == 1 {
+            s.pass_priority();
+        }
+        let mut full = s.clone();
+        full.set_player_mana_pool(0, "1B");
+        cast_card(&mut full, spell);
+        let mut discounted = full.clone();
+        assert!(full.choose_target(Target::Permanent(attacker)));
+        assert_eq!(top_spell(&full).spent.mana().len(), 2);
+        assert!(discounted.choose_target(Target::Permanent(blocker)));
+        assert_eq!(top_spell(&discounted).spent.mana().len(), 1);
+
+        s.set_player_mana_pool(0, "B");
+        let mut removed = s.clone();
+        let object = card_of(&removed, blocker);
+        move_card(&mut removed, object, ZoneType::Exile);
+        assert!(
+            !castable(&mut removed, spell),
+            "blocked attacker isn't blocking"
+        );
+
+        for (orphaned, skip_trivial) in [(false, false), (true, false), (true, true)] {
+            let mut branch = s.clone();
+            branch.game_mut().skip_trivial = skip_trivial;
+            if skip_trivial {
+                // Keep a response window without funding any other target.
+                branch.force_permanent_on_battlefield(1, "Mountain");
+                branch.allow_priority_floats();
+            }
+            if orphaned {
+                let object = card_of(&branch, attacker);
+                move_card(&mut branch, object, ZoneType::Exile);
+            }
+            let resume = |branch: &mut crate::support::game::Scenario| {
+                if branch.action_space().kind == ActionSpaceKind::ChooseTarget {
+                    let observation = Observation::for_player(branch.game(), PlayerId(0));
+                    let blocker_id = branch.game().state.permanents[blocker].as_ref().unwrap().id;
+                    let targets: Vec<_> = observation
+                        .action_space
+                        .actions
+                        .iter()
+                        .filter(|option| option.action_type == ActionType::ChooseTarget)
+                        .map(|option| option.focus.as_slice())
+                        .collect();
+                    assert_eq!(targets, [&[blocker_id.0 as i32][..]]);
+                    assert!(!branch.choose_target(Target::Permanent(attacker)));
+                    command(
+                        branch,
+                        |action| matches!(action, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == blocker),
+                    );
+                }
+                pay_rest(branch);
+                assert_eq!(top_spell(branch).spent.mana().len(), 1);
+            };
+            cast_card(&mut branch, spell);
+            assert_eq!(
+                branch.action_space().kind == ActionSpaceKind::ChooseTarget,
+                !skip_trivial,
+            );
+            branch.assert_exact_restore(resume);
+            settle(&mut branch);
+            let view = branch.game().characteristics(blocker);
+            assert_eq!(view.pt(), (4, 2));
+            assert!(view.keywords.has(Keyword::Indestructible));
+            branch.game_mut().skip_trivial = false;
+            branch.advance_to_active_step(1 - active, StepKind::Main);
+            let view = branch.game().characteristics(blocker);
+            assert_eq!(view.pt(), (2, 2));
+            assert!(!view.keywords.has(Keyword::Indestructible));
+        }
+    }
+}
+
+#[test]
+fn eoe2_blocking_discount_applies_after_tax_without_changing_mana_value() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{attack_with, cast_card, pass_until, pay_rest},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::target::Target};
+
+    const TAX: &str = "Thalia, Guardian of Thraben";
+    const SPELL: &str = "Dark Endurance";
+    let mut s = five_color_unfunded_setup(&[SPELL, "Hill Giant", TAX]);
+    s.game_mut().skip_trivial = false;
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let blocker = s.force_permanent_on_battlefield(1, TAX);
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+
+    let spell = force_new_card_in_hand(&mut s, 0, SPELL);
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(blocker)));
+    s.assert_exact_restore(|s| {
+        pay_rest(s);
+        let spell = top_spell(s);
+        assert_eq!(spell.spent.mana().len(), 2);
+        assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
+    });
+}

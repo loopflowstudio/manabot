@@ -170,7 +170,7 @@ pub struct CardPredicate {
     /// "named [name]": the object's name as it is (or last was) equals this
     /// one (CR 201.2). An empty name names nothing (CR 201.2a).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub named: Option<String>,
+    pub named: Option<Box<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<Keyword>,
     /// "with no counters on it". Only battlefield permanents carry counters,
@@ -181,6 +181,9 @@ pub struct CardPredicate {
     /// permanents are in combat, so card-only matching ignores it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub in_combat: bool,
+    /// A creature still blocking this combat, even if its attacker left (CR 509.1g).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
     /// "attacking alone" (CR 506.5): the only creature still attacking.
     /// Battlefield-only, like `in_combat`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -338,6 +341,7 @@ impl CardPredicate {
                 keyword: None,
                 no_counters: false,
                 in_combat: false,
+                blocking: false,
                 attacking_alone: false,
                 token: false,
                 with_counter: None,
@@ -691,6 +695,7 @@ impl CardPredicate {
         let has_color = |color: Color| object.color_bits() & color.bit() != 0;
         self.matches(source, |p| {
             p.with_counter.is_none()
+                && !p.blocking
                 && !p.attacking
                 && !p.attacking_alone
                 && !p.attacked_this_turn

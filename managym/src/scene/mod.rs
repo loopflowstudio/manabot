@@ -575,7 +575,7 @@ impl Projection<'_> {
                     damage: perm.damage,
                     tapped: perm.tapped.into(),
                     attacking: perm.attacking.into(),
-                    blocking: combat.is_some_and(|combat| combat.is_blocking(id)).into(),
+                    blocking: game.permanent_is_blocking(id).into(),
                     blocked: blocked.contains(&id).into(),
                     viewer_owns: (object.owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),

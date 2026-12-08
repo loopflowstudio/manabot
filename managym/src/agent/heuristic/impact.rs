@@ -1159,6 +1159,7 @@ fn observed_predicate_atoms(
         keyword,
         no_counters,
         in_combat,
+        blocking,
         attacking_alone,
         token,
         with_counter,
@@ -1198,6 +1199,8 @@ fn observed_predicate_atoms(
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
         || *modified
+        // A missing attacker reference does not rule out an orphaned blocker.
+        || (*blocking && permanent.is_none_or(|p| p.blocking.is_none()))
         || *attacking_alone
         || source_relation.is_some()
         || subtype.is_some()
@@ -1224,6 +1227,7 @@ fn observed_predicate_atoms(
         let type_only = named.is_none()
             && keyword.is_none()
             && !in_combat
+            && !blocking
             && !attacking_alone
             && !token
             && !attacking

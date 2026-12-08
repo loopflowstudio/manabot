@@ -381,11 +381,7 @@ fn snapshot(
         tapped = permanent.tapped;
         ready = game.permanent_can_tap(id);
         attacking = permanent.attacking;
-        blocking = game
-            .state
-            .combat
-            .as_ref()
-            .is_some_and(|combat| combat.is_blocking(id));
+        blocking = game.permanent_is_blocking(id);
         printed.name = view.name.clone();
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
