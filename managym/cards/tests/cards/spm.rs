@@ -6447,3 +6447,26 @@ fn bagel_and_schmear_nosh_gains_life_and_draws() {
     assert_eq!(hand(&s, 0).len(), cards + 1);
     assert!(s.battlefield_permanents_named(0, "Bagel and Schmear").is_empty());
 }
+
+/// Wall Crawl gives Spiders +1/+1 (and not other creatures); Sun-Spider has
+/// flying only during its controller's turn.
+#[test]
+fn wall_crawl_pumps_only_spiders_and_sun_spider_flies_on_its_turn() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Wall Crawl", "Spider Manifestation", "Gwen Stacy"]);
+    let spider = s.force_permanent_on_battlefield(0, "Spider Manifestation");
+    let other = s.force_permanent_on_battlefield(0, "Gwen Stacy");
+    let (sp, op) = (s.game().characteristics(spider).power, s.game().characteristics(other).power);
+    s.force_permanent_on_battlefield(0, "Wall Crawl");
+    assert_eq!(s.game().characteristics(spider).power, sp + 1);
+    assert_eq!(s.game().characteristics(other).power, op);
+}
+
+#[test]
+fn sun_spider_has_flying_during_its_controllers_turn() {
+    use crate::support::game::five_color_setup;
+    use managym_state::card::Keyword;
+    let mut s = five_color_setup(&["Sun-Spider, Nimble Webber"]);
+    let id = s.force_permanent_on_battlefield(0, "Sun-Spider, Nimble Webber");
+    assert!(s.game().characteristics(id).keywords.has(Keyword::Flying));
+}

@@ -11,7 +11,7 @@ use managym_state::{
         TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
         EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant,
@@ -128,6 +128,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         daily_bugle_building(),
         spider_mobile(),
         passenger_ferry(),
+        wall_crawl(),
+        subway_train(),
+        spider_manifestation(),
+        sun_spider_nimble_webber(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5426,4 +5430,126 @@ fn passenger_ferry() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn wall_crawl() -> CardDefinition {
+    let spiders = || ObjectSelector::each_you_control(CardPredicate::subtype("Spider"));
+    let scope = StaticScope::Matching {
+        whose: Whose::controlled_by(Actor::You),
+        predicate: Box::new(CardPredicate::subtype("Spider")),
+        another: false,
+    };
+    CardDefinition {
+        key: "spm.wall_crawl",
+        scryfall_id: "97a2a1ab-57ec-4210-9412-765ae4f02db0",
+        printed: PrintedCharacteristics {
+            name: "Wall Crawl".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::enters(vec![
+                Effect::create_tokens("token.spider_2_1_g_reach", 1),
+                Effect::gain_life(spiders().count()),
+            ])],
+            statics: vec![StaticAbility::continuous(
+                scope,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::GrantStatic(Box::new(StaticAbility::BlockRestriction(
+                        BlockRestriction::CantBeBlockedBy(CardPredicate::keyword(Keyword::Defender)),
+                    ))),
+                ],
+            )],
+            text_box: "When this enchantment enters, create a 2/1 green Spider creature token with reach, then you gain 1 life for each Spider you control.\nSpiders you control get +1/+1 and can't be blocked by creatures with defender.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn subway_train() -> CardDefinition {
+    CardDefinition {
+        key: "spm.subway_train",
+        scryfall_id: "96f869f7-db88-4580-82b7-8749a55e525c",
+        printed: PrintedCharacteristics {
+            name: "Subway Train".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
+                cost: PaymentCost::Mana(ManaCost::parse("{G}")),
+                if_paid: vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+                if_declined: Vec::new(),
+            }])],
+            activated_abilities: vec![crew_vehicle()],
+            text_box: "When this Vehicle enters, you may pay {G}. If you do, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nCrew 2".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_manifestation() -> CardDefinition {
+    named_creature(
+        "spm.spider_manifestation",
+        "99223677-b8a5-48f1-8009-e8475eada7db",
+        "Spider Manifestation",
+        "{1}{R/G}",
+        false,
+        &["Spider", "Avatar"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate { min_mana_value: Some(4), ..Default::default() },
+                ),
+                intervening_if: None,
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(["R", "G"].map(Mana::parse))],
+                ..Default::default()
+            }],
+            text_box: "Reach\n{T}: Add {R} or {G}.\nWhenever you cast a spell with mana value 4 or greater, untap this creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn sun_spider_nimble_webber() -> CardDefinition {
+    named_creature(
+        "spm.sun_spider_nimble_webber",
+        "2b54d4a5-634f-4ae3-b592-0dc527f60d56",
+        "Sun-Spider, Nimble Webber",
+        "{3}{W/U}",
+        true,
+        &["Spider", "Human", "Hero"],
+        (3, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::search_library(
+                CardPredicate {
+                    subtypes_any: vec!["Aura".into(), "Equipment".into()],
+                    ..Default::default()
+                },
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )])],
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::YourTurn),
+                keywords: Keywords::of(&[Keyword::Flying]),
+            })],
+            text_box: "During your turn, Sun-Spider has flying.\nWhen Sun-Spider enters, search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.".into(),
+            ..Default::default()
+        },
+    )
 }
