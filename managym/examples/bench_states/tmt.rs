@@ -19,6 +19,11 @@ pub(super) const STATES: &[State] = &[
     State::new("tmt-mutagen-board", "Mutagen Man discounts N Mutagens with four other creatures and no mana; search allocation per rollout grows with the token count"),
     State::new("tmt-weirdness-combat", "Weirdness to 11 adds a counter and Mutant BFF limits blocks on N attackers facing two blockers; search allocation per rollout grows at both block decisions"),
     State::new("tmt-ooze-wipe", "Jennika's Technique kills N counter-bearing Savannah Lions beside The Ooze, producing N Mutagens"),
+    State::new("tmt-improvised-arsenal-copies", "N Improvised Arsenal copies and N Bears at main-phase priority with seven Mountains; equip and copy offers plus the per-artifact power recomputation grow with both counts"),
+    State::new("tmt-don-raph-affinity", "Don & Raph with N Mutagens and N Lightning Bolts in hand under one stacked next-spell affinity grant; cost and affordability per hand spell grow with artifacts"),
+    State::sized("tmt-michelangelo-technique-select", "Michelangelo's Technique choosing up to two of the top eight creatures with total mana value six or less", &[8]),
+    State::new("tmt-rat-king-sac-three", "Rat King, Verminister with N Rat tokens and N graveyard creatures; the three-Rat sacrifice cost enumerates Rat triples"),
+    State::new("tmt-prehistoric-pet-skulk", "N Prehistoric Pets of distinct powers face N Bears of distinct powers at declare-blockers; each block offer reads both layered powers"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
@@ -47,6 +52,31 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.add("Savannah Lions", n);
             seat.add("Mountain", 3);
             seat.hand.push(JENNIKA.into());
+        }
+        "tmt-improvised-arsenal-copies" => {
+            seat.add("Improvised Arsenal", n);
+            seat.add(BEAR, n);
+            seat.add("Mountain", 7);
+        }
+        "tmt-don-raph-affinity" => {
+            seat.add("Don & Raph, Hard Science", 1);
+            seat.add("Mountain", 2);
+            seat.cycle(&["token.mutagen"], n);
+            seat.hand.extend(std::iter::repeat_n("Lightning Bolt".to_string(), n));
+        }
+        "tmt-michelangelo-technique-select" => {
+            seat.add("Forest", 5);
+            seat.hand.push("Michelangelo's Technique".into());
+            seat.library_top = super::hob::vanilla_creatures(8);
+        }
+        "tmt-rat-king-sac-three" => {
+            seat.add("Rat King, Verminister", 1);
+            seat.cycle(&["token.rat"], n);
+            seat.graveyard.extend(super::hob::vanilla_creatures(n));
+        }
+        "tmt-prehistoric-pet-skulk" => {
+            seat.add("Prehistoric Pet", n);
+            opp.add(BEAR, n);
         }
         _ => unreachable!(),
     }
@@ -77,6 +107,14 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 p.change_counters(CounterKind::PlusOnePlusOne, 3 * index as i32 + 1);
             }
             ("tmt-weirdness-combat", BFF | WEIRDNESS) => p.summoning_sick = true,
+            // Pet powers 1,3,5,…; Bear powers 3,5,7,…: Bear j blocks Pet i only when j < i.
+            ("tmt-prehistoric-pet-skulk", "Prehistoric Pet") => {
+                p.change_counters(CounterKind::PlusOnePlusOne, 2 * index as i32);
+            }
+            ("tmt-prehistoric-pet-skulk", BEAR) => {
+                let bear = (index - recipe.size) as i32;
+                p.change_counters(CounterKind::PlusOnePlusOne, 2 * bear + 1);
+            }
             _ => {}
         }
     }
@@ -200,6 +238,21 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 ("order-departures".into(), order),
                 ("resolution-entry".into(), first_token),
             ]
+        }
+        "tmt-improvised-arsenal-copies" | "tmt-rat-king-sac-three" => {
+            vec![("priority".into(), env)]
+        }
+        "tmt-don-raph-affinity" => vec![("priority".into(), env)],
+        "tmt-michelangelo-technique-select" => {
+            cast(&mut env, "Michelangelo's Technique");
+            vec![(
+                "look-and-select".into(),
+                advance_to(env, ActionSpaceKind::LookAndSelect),
+            )]
+        }
+        "tmt-prehistoric-pet-skulk" => {
+            let blockers = combat(root, true).unwrap();
+            vec![("declare-blockers".into(), blockers)]
         }
         _ => unreachable!(),
     }
