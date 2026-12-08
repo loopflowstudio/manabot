@@ -1092,6 +1092,13 @@ impl TrackedState {
             .map(|player| &mut player.life)
     }
 
+    /// Speed (CR 702.179) shares the `life` read slot.
+    pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
+        self.note_write();
+        self.revisions.life += 1;
+        &mut self.state.players[player.0].speed
+    }
+
     /// Record a committed life change in turn history. Returns the turn's
     /// 1-based gain ordinal when life increased.
     pub(crate) fn record_life_change(

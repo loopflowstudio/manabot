@@ -750,6 +750,7 @@ impl Game {
         }
         game.refresh_control();
         game.sync_enduring_story();
+        game.sync_start_your_engines();
 
         if method == "chooseSpellAbilityToPlay" {
             for (index, option) in options.iter().enumerate() {

@@ -589,6 +589,9 @@ pub(super) struct LayerBoard {
     /// Which controllers have a phased-in storied permanent (CR 702.195a):
     /// the only players the enduring story check counts permanents for.
     pub(super) storied: [bool; 2],
+    /// Which controllers have a phased-in permanent with start your engines!
+    /// (CR 702.179a): the only players that gain speed from the state check.
+    pub(super) engines: [bool; 2],
     /// The legend rule can only apply when at least two layered views are legendary.
     pub(super) multiple_legends: bool,
     /// Any layered view with the Aura subtype (including an unattached Aura).
@@ -973,6 +976,7 @@ impl Game {
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
+            let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
             let mut final_chapters = Vec::new();
@@ -1042,6 +1046,9 @@ impl Game {
                 }
                 if entry.view.keywords.has(Keyword::Storied) && !self.is_phased_out(id) {
                     storied[entry.controller.0] = true;
+                }
+                if entry.view.keywords.has(Keyword::StartYourEngines) && !self.is_phased_out(id) {
+                    engines[entry.controller.0] = true;
                 }
                 legends += usize::from(entry.view.is_legendary);
                 if !entry.view.triggered_abilities.is_empty() {
@@ -1114,6 +1121,7 @@ impl Game {
                 play_rules,
                 day_night_bound,
                 storied,
+                engines,
                 multiple_legends: legends >= 2,
                 has_auras,
                 final_chapters,
