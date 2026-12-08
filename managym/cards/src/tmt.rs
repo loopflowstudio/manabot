@@ -12,13 +12,13 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
         StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TriggeredManaAbility,
         TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::{CopyException, Modification},
-    mana::{Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
+    mana::{Color, Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
     permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
@@ -42,6 +42,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         brilliance_unleashed(),
         the_last_ronin(),
         the_cloning_of_shredder(),
+        april_oneil_hacktivist(),
+        mondo_gecko(),
+        tokka_and_rahzar_terrible_twos(),
         pizza_face_gastromancer(),
         the_neutrinos(),
         wingnut_bat_on_the_belfry(),
@@ -5894,4 +5897,116 @@ fn the_cloning_of_shredder() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn april_oneil_hacktivist() -> CardDefinition {
+    let castable = [
+        CardType::Artifact,
+        CardType::Battle,
+        CardType::Creature,
+        CardType::Enchantment,
+        CardType::Instant,
+        CardType::Kindred,
+        CardType::Planeswalker,
+        CardType::Sorcery,
+    ];
+    // One draw per distinct card type among the spells cast this turn.
+    legendary(creature_card(
+        "tmt.april_oneil_hacktivist",
+        "f0147f6d-b797-4d5e-aca2-a9d309896eca",
+        "April O'Neil, Hacktivist",
+        "{3}{U}",
+        &["Human", "Scientist"],
+        (1, 5),
+        "At the beginning of your end step, draw a card for each card type among spells you've cast this turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: castable
+                    .into_iter()
+                    .map(|card_type| Effect::If {
+                        condition: Condition::CastThisTurn(CardPredicate::card_type(card_type)),
+                        then: vec![Effect::draw_cards(1.into())],
+                        otherwise: Vec::new(),
+                    })
+                    .collect::<Vec<_>>()
+                    .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mondo_gecko() -> CardDefinition {
+    let becomes_color = |color: Color| {
+        vec![
+            Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::SetColors([color].into_iter().collect()),
+            ),
+            Effect::until_end_of_turn(
+                ObjectSelector::This,
+                Modification::GrantStatic(Box::new(StaticAbility::HexproofFrom(
+                    SourceQuality::Color(color),
+                ))),
+            ),
+        ]
+    };
+    legendary(creature_card(
+        "tmt.mondo_gecko",
+        "665e44f9-bc0d-40aa-83a4-f7fe64f2506d",
+        "Mondo Gecko",
+        "{1}{U}{U}",
+        &["Lizard", "Mutant"],
+        (2, 3),
+        "{1}, Discard a card: Until end of turn, Mondo Gecko becomes the color of your choice and gains hexproof from that color.\nWhenever Mondo Gecko deals combat damage to a player, draw a card for each color among permanents you control.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::draw_cards(
+                ObjectSelector::each_you_control(CardPredicate::default())
+                    .property(ObjectProperty::Colors, Aggregate::Distinct),
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                costs: vec![PaymentCost::Discard],
+                effects: vec![Effect::choose_one(
+                    Color::COLORS.into_iter().map(becomes_color).collect(),
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn tokka_and_rahzar_terrible_twos() -> CardDefinition {
+    let spell = ObjectSelector::Triggering;
+    legendary(creature_card(
+        "tmt.tokka_and_rahzar_terrible_twos",
+        "284f9012-a58d-41da-be7c-962dca052711",
+        "Tokka & Rahzar, Terrible Twos",
+        "{B/R}{B/R}",
+        &["Turtle", "Wolf", "Mutant"],
+        (3, 2),
+        "This spell can't be countered.\nMenace\nWhenever a player casts a spell, if the amount of mana spent to cast it was less than its mana value, Tokka & Rahzar deal 3 damage to that player.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::CantBeCountered],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::AnyPlayer, CardPredicate::default()),
+                intervening_if: Some(Condition::compare(
+                    spell.clone().property(ObjectProperty::ManaSpent, Aggregate::Sum),
+                    CompareOp::Lt,
+                    spell.property(ObjectProperty::ManaValue, Aggregate::Sum),
+                )),
+                program: vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::TriggeringPlayer,
+                    amount: 3.into(),
+                    by: None,
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
 }

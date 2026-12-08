@@ -4938,3 +4938,25 @@ fn super_shredder_grows_per_departure_and_splinter_doubles_it() {
         assert_eq!(counters(&s, shredder), expected, "splinter: {splinter}");
     }
 }
+
+/// Brilliance Unleashed's second mode returns a noncreature artifact card as
+/// a 3/3 flying Robot creature.
+#[test]
+fn brilliance_unleashed_returns_a_noncreature_artifact_as_a_flying_robot() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Brilliance Unleashed", "Skateboard"]);
+    let board = library_card(&s, 0, "Skateboard");
+    let board = move_card(&mut s, board, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "4UR");
+    cast(&mut s, "Brilliance Unleashed");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, board))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let robot = s.game().state.permanent_of(now(&s, board)).expect("returned");
+    let robot = s.game().characteristics(robot);
+    assert!(robot.is_creature());
+    assert_eq!((robot.power, robot.toughness), (3, 3));
+    assert!(robot.keywords.has(Keyword::Flying));
+}
