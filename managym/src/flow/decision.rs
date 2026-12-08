@@ -3231,16 +3231,22 @@ impl Game {
                     .collect(),
                 focus: self.object_focus(&[*aura]),
             },
-            Decision::EachPlayerMay { player, .. } => ActionSpace {
+            Decision::EachPlayerMay {
+                player, effects, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: vec![
-                    Action::ChooseMode {
-                        player: *player,
-                        mode: 0,
-                    },
-                    Action::Decline { player: *player },
-                ],
+                // A player who cannot discard cannot choose to (CR 608.2d), so
+                // "each player who doesn't" still catches them.
+                actions: (!(effects.iter().any(|e| matches!(e, Effect::Discard { .. }))
+                    && self.state.zones.zone_objects(ZoneType::Hand, *player).is_empty()))
+                .then_some(Action::ChooseMode {
+                    player: *player,
+                    mode: 0,
+                })
+                .into_iter()
+                .chain(std::iter::once(Action::Decline { player: *player }))
+                .collect(),
                 focus: source_focus(),
             },
             Decision::Proliferate {

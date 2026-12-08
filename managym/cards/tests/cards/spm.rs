@@ -7262,6 +7262,38 @@ fn the_death_of_gwen_stacy_chapter_two_punishes_only_the_player_who_declines() {
     );
 }
 
+/// A player with no cards in hand cannot choose to discard (CR 608.2d), so
+/// they cannot dodge the 3 life loss by accepting.
+#[test]
+fn the_death_of_gwen_stacy_chapter_two_cannot_be_accepted_with_an_empty_hand() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, set_counters},
+        play::{resolve_top, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["The Death of Gwen Stacy"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Death of Gwen Stacy");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    resolve_top(&mut s);
+    for _ in 0..2 {
+        let actions = s.action_space().actions.clone();
+        assert!(
+            !actions.is_empty()
+                && actions
+                    .iter()
+                    .all(|action| matches!(action, Action::Decline { .. })),
+            "only a decline is offered: {actions:?}"
+        );
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (17, 17));
+}
+
 /// The Death of Gwen Stacy I destroys the target creature.
 #[test]
 fn the_death_of_gwen_stacy_chapter_one_destroys_the_target_creature() {
