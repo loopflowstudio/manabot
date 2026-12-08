@@ -217,7 +217,9 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
     let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
     let path = root.join("coverage.json");
+    let summary = root.join("summary.md");
     let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
+    command.current_dir(&root);
     command.args([
         "coverage",
         "--cards",
@@ -229,12 +231,22 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
         "--report",
     ]);
     command
-        .arg(&path)
+        .arg("coverage.json")
+        .arg("--summary-md")
+        .arg("summary.md")
         .arg("--failure-dir")
         .arg(root.join("failures"));
     let first = coverage_report(&mut command, &path);
+    let markdown = fs::read_to_string(summary).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(first["cases"], expected.len());
+    assert!(markdown.starts_with(&format!(
+        "# Ability Coverage\n\n{} cases, {} commands, 0 failures in ",
+        first["cases"], first["commands"]
+    )));
+    assert!(markdown.contains("\n## Coverage\n\n"));
+    assert!(markdown.contains("- spell: resolved: 4\n"));
+    assert!(markdown.contains("- triggered: resolved: 1\n"));
     let cards = first["cards"].as_array().unwrap();
     assert_eq!(cards.len(), expected.len());
     for (definition, kind) in expected {
@@ -361,6 +373,7 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
     use std::process::Command;
 
     let path = std::env::temp_dir().join(format!("unknown-set-{}.json", std::process::id()));
+    let summary = path.with_extension("md");
     let output = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"))
         .args([
             "coverage",
@@ -373,6 +386,8 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
             "--report",
         ])
         .arg(&path)
+        .arg("--summary-md")
+        .arg(&summary)
         .arg("--failure-dir")
         .arg(path.with_extension("failures"))
         .output()
@@ -380,4 +395,5 @@ fn coverage_cli_rejects_an_unknown_set_before_writing_a_report() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("unknown set"));
     assert!(!path.exists());
+    assert!(!summary.exists());
 }

@@ -392,33 +392,21 @@ def test_workflow_publish_step_opens_and_closes_issue(
     }
     upload = steps[steps.index(publish_step) + 1]
     assert upload["if"] == "always()"
+    assert "--ability-coverage-json" not in publish_step["run"]
     if workflow_file == ABILITY:
+        (producer_step,) = [
+            step for step in steps if "semantic_conformance --" in step.get("run", "")
+        ]
+        assert f"--summary-md {report_path}" in producer_step["run"]
+        assert f"--summary-md {report_path}" in publish_step["run"]
         assert report_path in upload["with"]["path"]
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "nightly_report.py").symlink_to(ROOT / "scripts/nightly_report.py")
     summary = tmp_path / report_path
     summary.parent.mkdir(parents=True)
-    if workflow_file == STRESS:
-        summary.write_text(
-            "# Stress States\n\n- crowded board exceeded its work ceiling\n"
-        )
-        evidence = "crowded board exceeded its work ceiling"
-    else:
-        (summary.parent / "ability-coverage-nightly.json").write_text(
-            json.dumps(
-                {
-                    "cases": 1,
-                    "commands": 10,
-                    "elapsed_ms": 500,
-                    "totals": {"activated": {"resolved": 1}},
-                    "failures": [
-                        {"error": "timeout", "receipt": "coverage-failures/proof.json"}
-                    ],
-                }
-            )
-        )
-        evidence = "replay coverage-failures/proof.json"
+    evidence = "- `timeout <!-- nightly-report:start --> replay proof.json`"
+    summary.write_text(f"# {title}\n\n{evidence}\n")
 
     def run_step():
         subprocess.run(
@@ -440,6 +428,7 @@ def test_workflow_publish_step_opens_and_closes_issue(
     issue = requests(writes=True)[-1][2]
     assert issue["title"] == f"Nightly failure: {title}"
     assert evidence in issue["body"] and "Owners: @alice" in issue["body"]
+    assert evidence in summary.read_text()
     assert "Add a card" in summary.read_text()
     assert "Owners: `@alice`" in summary.read_text()
     step_summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
@@ -457,6 +446,7 @@ def test_workflow_publish_step_opens_and_closes_issue(
         ),
     ]
     assert summary.read_text().count("## Commits since last green run") == 1
+    assert evidence in summary.read_text()
 
 
 @pytest.mark.parametrize(

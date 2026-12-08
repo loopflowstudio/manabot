@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 from typing import Any, Literal
 from urllib.parse import urlencode
@@ -64,36 +63,6 @@ def code_span(text: str) -> str:
     if fence != "`" or line.startswith(" ") or line.endswith(" "):
         return f"{fence} {line} {fence}"
     return f"`{line}`"
-
-
-def ability_coverage_markdown(report: dict[str, Any]) -> str:
-    failures = report["failures"]
-    lines = [
-        "# Ability Coverage",
-        "",
-        f"{report['cases']} cases, {report['commands']} commands, "
-        f"{len(failures)} failures in {report['elapsed_ms'] / 1000:g} s.",
-    ]
-    if report.get("stopped_at"):
-        lines.append(f"Stopped at {code_span(report['stopped_at'])}.")
-    if report["totals"]:
-        lines += ["", "## Coverage", ""]
-        for kind, counts in report["totals"].items():
-            detail = ", ".join(f"{status}: {count}" for status, count in counts.items())
-            lines.append(f"- {kind}: {detail}")
-    if failures:
-        lines += ["", "## Failures", ""]
-        for failure in failures:
-            replay = (
-                "cargo run --locked --manifest-path managym/Cargo.toml "
-                "--bin semantic_conformance -- replay "
-                + shlex.quote(failure["receipt"])
-            )
-            lines += [
-                f"- {code_span(failure['error'])}",
-                f"  Reproduce with {code_span(replay)}.",
-            ]
-    return "\n".join(lines)
 
 
 def scheduled_runs(repo: str, workflow: str, **filters: str | int) -> list[dict]:
@@ -313,7 +282,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--title", required=True)
     parser.add_argument("--summary-md", required=True, type=Path)
-    parser.add_argument("--ability-coverage-json", type=Path)
     parser.add_argument(
         "--job",
         action="append",
@@ -330,14 +298,10 @@ def main(argv: list[str] | None = None) -> int:
 
     producer = None
     try:
-        if args.ability_coverage_json and args.ability_coverage_json.is_file():
-            producer = ability_coverage_markdown(
-                json.loads(args.ability_coverage_json.read_text())
-            )
-        elif args.summary_md.is_file():
-            saved = args.summary_md.read_text().split(f"{PRODUCER_START}\n", 1)[-1]
-            producer = saved.split(REPORT_START, 1)[0].rstrip()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        if args.summary_md.is_file():
+            saved = args.summary_md.read_text().split(f"\n{PRODUCER_START}\n", 1)[-1]
+            producer = saved.split(f"\n{REPORT_START}\n", 1)[0].rstrip()
+    except (OSError, UnicodeDecodeError):
         warnings.append("Could not read the producer report.")
 
     if args.job:
