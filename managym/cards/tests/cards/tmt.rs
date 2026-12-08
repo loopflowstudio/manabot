@@ -1575,3 +1575,53 @@ fn dark_leo_and_shredder_halves_life_with_five_ninjas() {
     let after_damage = before - 1;
     assert_eq!(s.life(1), after_damage - (after_damage + 1) / 2);
 }
+
+/// The Ooze's tap ability exiles a card from any graveyard and makes a
+/// Mutagen.
+#[test]
+fn the_ooze_exiles_a_graveyard_card_and_creates_a_mutagen() {
+    let mut s = five_color_setup(&["The Ooze", "Lightning Bolt"]);
+    let ooze = s.force_permanent_on_battlefield(0, "The Ooze");
+    clear_summoning_sickness(&mut s, ooze);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    move_card(&mut s, bolt, ZoneType::Graveyard);
+    let bolt = now(&s, bolt);
+    activate(&mut s, ooze, 0);
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+    assert!(tapped(&s, ooze));
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+}
+
+/// Ray Fillet makes a Mutagen on entering; {2} and a +1/+1 counter removed
+/// from a creature you control draws a card.
+#[test]
+fn ray_fillet_makes_a_mutagen_and_trades_a_counter_for_a_card() {
+    let mut s = five_color_setup(&["Ray Fillet, Man Ray", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    enter_and_settle(&mut s, "Ray Fillet, Man Ray");
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+    let ray = s.battlefield_permanents_named(0, "Ray Fillet, Man Ray")[0];
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ray, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Guac & Marshmallow Pizza's enter trigger gives +2/+2 and untaps its
+/// target.
+#[test]
+fn guac_and_marshmallow_pizza_pumps_and_untaps_its_target() {
+    let mut s = five_color_setup(&["Guac & Marshmallow Pizza", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    enter_until_target(&mut s, "Guac & Marshmallow Pizza");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert_eq!(crate::support::inspect::pt_modifications(&s, ogre), (2, 2));
+}
