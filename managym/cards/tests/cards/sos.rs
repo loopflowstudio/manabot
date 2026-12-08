@@ -7782,3 +7782,190 @@ fn surveil_cohort_wild_hypothesis_checks_zero_toughness_after_surveil() {
         );
     }
 }
+
+#[test]
+fn lorehold_charm_three_modes_and_graveyard_x_mv_zero() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{keywords, now, offered_cards, offered_targets},
+        play::{choose_mode, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&[
+        "Lorehold Charm",
+        "Slumbering Trudge",
+        "Gray Ogre",
+        "Sol Ring",
+        "Wishclaw Talisman",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Lorehold Charm");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let talisman = s.force_permanent_on_battlefield(1, "Wishclaw Talisman");
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
+    let trudge = move_from_library(&mut s, 0, "Slumbering Trudge", ZoneType::Graveyard);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Slumbering Trudge", ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "RW");
+    cast_card(&mut s, spell);
+
+    let mut sacrifice = s.clone();
+    choose_mode(&mut sacrifice, 0);
+    resolve_top(&mut sacrifice);
+    assert_eq!(sacrifice.action_space().player, Some(PlayerId(1)));
+    let ring = card_of(&sacrifice, ring);
+    let talisman = card_of(&sacrifice, talisman);
+    let choices = offered_cards(&sacrifice);
+    assert_eq!(choices.len(), 2);
+    assert!(choices.contains(&ring) && choices.contains(&talisman));
+    select_card(&mut sacrifice, talisman);
+    settle(&mut sacrifice);
+    assert_eq!(zone_of(&sacrifice, talisman), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&sacrifice, ring), Some(ZoneType::Battlefield));
+    assert_eq!(
+        zone_of(&sacrifice, card_of(&sacrifice, token)),
+        Some(ZoneType::Battlefield)
+    );
+
+    let mut reanimate = s.clone();
+    choose_mode(&mut reanimate, 1);
+    let target = Target::GraveyardCard(now(&reanimate, trudge));
+    assert_eq!(offered_targets(&reanimate), [target]);
+    assert!(reanimate.choose_target(target));
+    resolve_top(&mut reanimate);
+    assert_eq!(zone_of(&reanimate, trudge), Some(ZoneType::Battlefield));
+
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (3, 3));
+    assert!(keywords(&s, mine).has(Keyword::Trample));
+    assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+    assert!(!keywords(&s, theirs).has(Keyword::Trample));
+}
+
+#[test]
+fn prismari_charm_surveils_before_draw_and_resolves_each_damage_target() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library_top, offered_targets},
+        play::{choose, choose_mode, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&["Prismari Charm", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Prismari Charm");
+    let [top, second, third] = pin_top(&mut s, &["Forest", "Mountain", "Island"])[..] else {
+        unreachable!()
+    };
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "UR");
+    cast_card(&mut s, spell);
+
+    let mut surveil = s.clone();
+    choose_mode(&mut surveil, 0);
+    resolve_top(&mut surveil);
+    assert_eq!(zone_of(&surveil, top), Some(ZoneType::Library));
+    select_card(&mut surveil, top);
+    choose(&mut surveil, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut surveil);
+    assert_eq!(zone_of(&surveil, top), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&surveil, second), Some(ZoneType::Hand));
+    assert_eq!(library_top(&surveil, 0), third);
+
+    for two in [false, true] {
+        let mut damage = s.clone();
+        let life = damage.life(1);
+        choose_mode(&mut damage, 1);
+        let player = Target::Player(PlayerId(1));
+        assert!(damage.choose_target(player));
+        assert!(!offered_targets(&damage).contains(&player));
+        if two {
+            assert!(damage.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut damage, |a| matches!(a, Action::Decline { .. }));
+        }
+        resolve_top(&mut damage);
+        assert_eq!(damage.life(1), life - 1);
+        assert_eq!(permanent(&damage, ogre).damage, i32::from(two));
+    }
+
+    choose_mode(&mut s, 2);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
+#[test]
+fn quandrix_charm_modes_and_layer_7b_interaction() {
+    use managym::state::permanent::CounterKind;
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, set_counters},
+        inspect::now,
+        play::{choose, choose_mode, resolve_top},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Quandrix Charm",
+        "Gray Ogre",
+        "Honor of the Pure",
+        "Savannah Lions",
+    ]);
+    s.game_mut().skip_trivial = false;
+    s.advance_to_active_step(1, StepKind::Main);
+    let incoming = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    let charm = move_to_hand(&mut s, "Quandrix Charm");
+    let creature = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let anthem = s.force_permanent_on_battlefield(0, "Honor of the Pure");
+    let enchantment = card_of(&s, anthem);
+    let affected = s.game().affected_permanent(creature).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [affected],
+        Modification::SetBasePt {
+            power: Some(2),
+            toughness: Some(3),
+        },
+        EffectDuration::EndOfTurn,
+    );
+    set_counters(&mut s, creature, CounterKind::PlusOnePlusOne, 2);
+    assert_eq!(s.game().characteristics(creature).pt(), (5, 6));
+
+    s.set_player_mana_pool(1, "4R");
+    s.set_player_mana_pool(0, "GU");
+    cast_card(&mut s, incoming);
+    s.pass_priority();
+    cast_card(&mut s, charm);
+
+    let mut tax = s.clone();
+    choose_mode(&mut tax, 0);
+    assert!(tax.choose_target(Target::StackSpell(now(&tax, incoming))));
+    resolve_top(&mut tax);
+    assert_eq!(tax.action_space().player, Some(PlayerId(1)));
+    let mut decline = tax.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    assert_eq!(zone_of(&decline, incoming), Some(ZoneType::Graveyard));
+    choose(&mut tax, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut tax);
+    assert_eq!(zone_of(&tax, incoming), Some(ZoneType::Battlefield));
+
+    let mut destroy = s.clone();
+    choose_mode(&mut destroy, 1);
+    assert!(destroy.choose_target(Target::Permanent(anthem)));
+    resolve_top(&mut destroy);
+    assert_eq!(zone_of(&destroy, enchantment), Some(ZoneType::Graveyard));
+
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(creature)));
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(creature).pt(), (8, 8));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().characteristics(creature).pt(), (5, 4));
+}

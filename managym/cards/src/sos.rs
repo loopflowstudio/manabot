@@ -59,6 +59,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         imperious_inkmage(),
         muses_encouragement(),
         wild_hypothesis(),
+        lorehold_charm(),
+        prismari_charm(),
+        quandrix_charm(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4886,6 +4889,114 @@ Effect::create_tokens("token.fractal", 1),
 Effect::put_counters(ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne, EffectValue::X),
 Effect::surveil(2),
 ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lorehold_charm() -> CardDefinition {
+    let nontoken_artifact =
+        CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::token());
+    let grave_card = TargetSpec::graveyard_card_you_own(CardPredicate {
+        max_mana_value: Some(2),
+        ..artifact_or_creature()
+    });
+    let creatures = ObjectSelector::each_you_control(CardPredicate::creature());
+    CardDefinition {
+        key: "sos.lorehold_charm",
+        scryfall_id: "5fe70295-e550-4577-a341-dab6c25aabfd",
+        printed: PrintedCharacteristics {
+            name: "Lorehold Charm".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Each opponent sacrifices a nontoken artifact of their choice.\n• Return target artifact or creature card with mana value 2 or less from your graveyard to the battlefield.\n• Creatures you control get +1/+1 and gain trample until end of turn.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::EachPlayerChooses {
+                    from: ObjectSelector::each(ObjectClause::permanent(nontoken_artifact)),
+                    own: true,
+                    starting_with_you: false,
+                    chooser: Some(PlayerSelector::EachOpponent),
+                    per_chooser: false,
+                    min: 1.into(),
+                    max: Some(1.into()),
+                    max_total_power: None,
+                    effects: vec![Effect::Sacrifice {
+                        who: PlayerSelector::EachOpponent,
+                        what: ObjectSelector::Selected,
+                        optional: false,
+                        exploit: false,
+                    }],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(grave_card),
+                    effects: vec![Effect::move_to(ObjectSelector::ClauseTarget(0), ZoneType::Battlefield)],
+                }],
+                Effect::pump_and_grant_until_end_of_turn(creatures, 1, 1, Keyword::Trample),
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn prismari_charm() -> CardDefinition {
+    let damage = TargetSpec::any_target();
+    CardDefinition {
+        key: "sos.prismari_charm",
+        scryfall_id: "8f6c2a5e-fe13-407c-aadd-c9caf2884ff1",
+        printed: PrintedCharacteristics {
+            name: "Prismari Charm".into(),
+            mana_cost: Some(ManaCost::parse("{U}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Surveil 2, then draw a card.\n• Prismari Charm deals 1 damage to each of one or two targets.\n• Return target nonland permanent to its owner's hand.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::surveil(2), Effect::draw_cards(1.into())],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement { max: 2, ..TargetRequirement::one(damage.clone()) },
+                    effects: vec![Effect::deal_damage(1, ObjectSelector::Targets(damage))],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::nonland())),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::ClauseTarget(0))],
+                }],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn quandrix_charm() -> CardDefinition {
+    CardDefinition {
+        key: "sos.quandrix_charm",
+        scryfall_id: "318486e0-f255-40f5-8150-dc272eec9d7d",
+        printed: PrintedCharacteristics {
+            name: "Quandrix Charm".into(),
+            mana_cost: Some(ManaCost::parse("{G}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Counter target spell unless its controller pays {2}.\n• Destroy target enchantment.\n• Target creature has base power and toughness 5/5 until end of turn.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::spell()),
+                    effects: vec![Effect::CounterUnlessPays {
+                        x: None,
+                        cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                        exile_if: None,
+                    }],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::card_type(CardType::Enchantment))),
+                    effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::ClauseTarget(0),
+                        Modification::SetBasePt { power: Some(5.into()), toughness: Some(5.into()) },
+                    )],
+                }],
+            ])],
             ..Default::default()
         },
         ..Default::default()
