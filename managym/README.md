@@ -1253,13 +1253,18 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
-Costs chosen while casting use the kicker choice: bargain
-(`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
-marks the spell kicked, and a conditional alternative
-(`AdditionalCost::AlternativeMana`) replaces the mana cost while its condition
-holds. `PrintedCharacteristics::cast_option` says which of these a card's
-choice is, so the instruction, the offer label and the text observation say
-"bargained" or "cast for its alternative cost" where the flag says `kicked`.
+Temporary free-cast grants (`Modification::NextSpellFree`) open their own
+`PendingChoice::FreeCastChoice` before X announcement and before kicker, so a
+free cast composes with kicker and other optional additional costs (CR 118.9d)
+while staying mutually exclusive with other alternative costs through
+`permits_alternative_cost` (CR 118.9a). Other costs chosen while casting use
+the kicker choice: bargain (`AdditionalCost::Bargain`) adds a `Sacrifice`
+component toward `Bargain` and marks the spell kicked, and a conditional
+alternative (`AdditionalCost::AlternativeMana`) replaces the mana cost while
+its condition holds. `PrintedCharacteristics::cast_option` says which of these
+a card's choice is, so the instruction, the offer label and the text
+observation say "bargained" or "cast for its alternative cost" where the flag
+says `kicked`.
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
 an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
 is `Discard` (every card in hand but the spell being cast), "waterbend {X}"
