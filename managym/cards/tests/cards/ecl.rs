@@ -1746,3 +1746,43 @@ fn squawkroaster_ignores_colorless_permanents() {
     s.force_permanent_on_battlefield(0, "Sol Ring");
     assert_eq!(s.game().characteristics(roaster).power, 1);
 }
+
+/// Prismabasher caps its targets when it enters but reads X again on resolution (CR 608.2h).
+#[test]
+fn prismabasher_rereads_the_color_count_on_resolution() {
+    let mut s = five_color_unfunded_setup(&["Prismabasher", "Hill Giant", "Savannah Lions"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    crate::support::play::enter_until_target(&mut s, "Prismabasher");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    // A third color arrives while the trigger waits: X was 2, is now 3.
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(giant).power, 3 + 3);
+    assert_eq!(s.game().characteristics(giant).toughness, 3 + 3);
+}
+
+/// Rime Chill whose only target became illegal fizzles, so it draws nothing.
+#[test]
+fn rime_chill_with_every_target_illegal_draws_no_card() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Rime Chill", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let chill = force_new_card_in_hand(&mut s, 0, "Rime Chill");
+    s.set_player_mana_pool(0, "UUUUUUU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, chill);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    let hand = s.zone_size(0, ZoneType::Hand);
+    move_card(&mut s, ogre_card, ZoneType::Hand);
+    resolve_everything(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
