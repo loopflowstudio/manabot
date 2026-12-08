@@ -2633,6 +2633,36 @@ fn electro_leaving_pays_x_for_x_damage_to_a_player() {
     }
 }
 
+/// Scorpion's end-step connive needs a creature to have died this turn.
+#[test]
+fn scorpion_connives_at_end_step_only_after_a_creature_died() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{counters_of, permanent_named},
+        play::{bolt, settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for died in [true, false] {
+        let mut s = five_color_setup(&["Scorpion, Seething Striker", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Scorpion, Seething Striker");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if died {
+            bolt(&mut s, ogre);
+            s.pass_priority();
+            settle(&mut s);
+        }
+        pin_top(&mut s, &["Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        let scorpion = permanent_named(&s, "Scorpion, Seething Striker");
+        assert_eq!(
+            counters_of(&s, scorpion, CounterKind::PlusOnePlusOne),
+            i32::from(died),
+            "died={died}"
+        );
+    }
+}
+
 /// Spider-Man Noir's alone-attack trigger surveils for every counter kind on
 /// the attacker, not only +1/+1 counters.
 #[test]
