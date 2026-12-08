@@ -1399,16 +1399,18 @@ impl CoupledSearch<'_, '_> {
             }
         }
         let cost = if profile.stateful_delve() {
-            helped.cost.clone()
+            Cow::Borrowed(&helped.cost)
         } else {
             game.cost_after_delve(player, &helped.cost, helped.permissions.help)
         };
         if game.pooled_mana(player).can_pay(&cost) {
             let mut after_spend: Vec<_> = Obligation::life(helped.life).into_iter().collect();
             after_spend.extend_from_slice(&obligations[1..]);
-            if let Some(path) = self.spend(fork_for_payment(game), cost, &mut |search, game| {
-                search.visit(game, &after_spend, None)
-            }) {
+            if let Some(path) = self.spend(
+                fork_for_payment(game),
+                cost.into_owned(),
+                &mut |search, game| search.visit(game, &after_spend, None),
+            ) {
                 return Some(prepend(PaymentStep::Spend, path));
             }
         }

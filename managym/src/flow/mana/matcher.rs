@@ -79,7 +79,8 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     remaining.phyrexian_any = remaining
         .phyrexian_any
         .saturating_sub(surplus.min(255) as u8);
-    remaining.reduced_generic(generic as u8)
+    remaining.set_generic(remaining.generic() - generic as u8);
+    remaining
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
