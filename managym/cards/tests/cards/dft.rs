@@ -793,6 +793,25 @@ mod mobility {
         assert_eq!(s.game().characteristics(ace).power, 0);
     }
 
+    /// Interface Ace's untap triggers only once each turn: a second tap in the
+    /// same turn (crewing another Vehicle) leaves it tapped.
+    #[test]
+    fn interface_ace_second_tap_in_a_turn_stays_tapped() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Interface Ace"]);
+        let first = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let ace = s.force_permanent_on_battlefield(0, "Interface Ace");
+        clear_summoning_sickness(&mut s, ace);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, first, CREW);
+        settle(&mut s);
+        assert!(!tapped(&s, ace), "the first tap untaps it");
+        let second = s.force_permanent_on_battlefield(0, "Rover Blades");
+        assert_ne!(second, first, "needs a second Vehicle");
+        activate(&mut s, second, CREW);
+        settle(&mut s);
+        assert!(tapped(&s, ace), "once each turn: the second tap sticks");
+    }
+
     /// Canyon Vaulter gives the crewed Vehicle flying only in a main phase of
     /// its controller's turn.
     #[test]
