@@ -1847,6 +1847,17 @@ impl Observation {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
+        let resolution_counts = |abilities| {
+            let counts = &game.state.turn.ability_resolutions_this_turn;
+            if counts.is_empty() {
+                Vec::new()
+            } else {
+                counts
+                    .range(abilities)
+                    .map(|(key, count)| (key.index, *count))
+                    .collect()
+            }
+        };
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let activated_abilities = AbilityKey::activated(permanent.object, face, 0)
@@ -2061,23 +2072,8 @@ impl Observation {
                 chosen.sort_unstable();
                 chosen
             },
-            ability_resolutions: if game.state.turn.ability_resolutions_this_turn.is_empty() {
-                Vec::new()
-            } else {
-                game.state
-                    .turn
-                    .ability_resolutions_this_turn
-                    .range(printed_abilities)
-                    .map(|(key, count)| (key.index, *count))
-                    .collect()
-            },
-            activation_resolutions: game
-                .state
-                .turn
-                .ability_resolutions_this_turn
-                .range(activated_abilities)
-                .map(|(key, count)| (key.index, *count))
-                .collect(),
+            ability_resolutions: resolution_counts(printed_abilities),
+            activation_resolutions: resolution_counts(activated_abilities),
             used_abilities: characteristics
                 .activated_abilities
                 .iter()

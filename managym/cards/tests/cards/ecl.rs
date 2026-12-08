@@ -1342,6 +1342,34 @@ fn soulbright_seeker_adds_nothing_on_the_fourth_resolution_and_uses_the_stack() 
     }
 }
 
+fn assert_seeker_resolution_count(s: &Scenario, seeker: PermanentId, expected: &[(usize, u32)]) {
+    use managym::agent::{
+        observation_encoder::ObservationEncoderConfig, observation_layout::configured_arrays,
+        observation_rows::PackedRows,
+    };
+
+    let viewer = PlayerId(0);
+    let view = Observation::for_player(s.game(), viewer);
+    let seeker_id = s.game().state.permanents[seeker].as_ref().unwrap().id;
+    let permanent = view
+        .agent_permanents
+        .iter()
+        .find(|p| p.id == seeker_id.0 as i32)
+        .unwrap();
+    assert_eq!(permanent.activation_resolutions, expected);
+    assert!(permanent.ability_resolutions.is_empty());
+
+    let config = ObservationEncoderConfig::default();
+    let arrays = configured_arrays(&config.layout).unwrap();
+    let mut scalar = PackedRows::new(&arrays);
+    let mut packed = PackedRows::new(&arrays);
+    scalar.append(&view, &config).unwrap();
+    packed.append_game(s.game(), viewer, &config).unwrap();
+    let (scalar, packed) = (scalar.table("facts"), packed.table("facts"));
+    assert_eq!(packed.offsets, scalar.offsets);
+    assert_eq!(packed.values, scalar.values);
+}
+
 /// A counted activated ability projects its resolution count on its own
 /// channel, apart from the triggered-ability counts that share its index.
 #[test]
@@ -1350,26 +1378,17 @@ fn soulbright_seeker_resolution_count_is_observed_on_permanent_and_stack() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
     s.set_player_mana_pool(0, "RRRR");
-    let observe = |s: &Scenario| Observation::for_player(s.game(), PlayerId(0));
-    for round in 1..=2 {
+    assert_seeker_resolution_count(&s, seeker, &[]);
+    for round in 1..=3 {
         activate(&mut s, seeker, 0);
         if s.action_space().kind == ActionSpaceKind::ChooseTarget {
             assert!(s.choose_target(Target::Permanent(seeker)));
         }
         spend_colorless(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(view.stack_objects[0].ability_resolutions, round - 1);
         resolve_everything(&mut s);
-        let view = observe(&s);
-        let data = view
-            .agent_permanents
-            .iter()
-            .find(|permanent| !permanent.activation_resolutions.is_empty())
-            .expect("the seeker is on the battlefield");
-        assert_eq!(
-            data.activation_resolutions,
-            vec![(0, round)],
-            "round {round}"
-        );
-        assert!(data.ability_resolutions.is_empty());
+        assert_seeker_resolution_count(&s, seeker, &[(0, round)]);
     }
 }
 
@@ -1402,13 +1421,7 @@ fn soulbright_seeker_fizzled_activation_does_not_count() {
     assert_eq!(view.stack_objects[0].ability_resolutions, 1);
     move_card(&mut s, giant_card, ZoneType::Hand);
     resolve_everything(&mut s);
-    let view = Observation::for_player(s.game(), PlayerId(0));
-    let data = view
-        .agent_permanents
-        .iter()
-        .find(|permanent| !permanent.activation_resolutions.is_empty())
-        .expect("the seeker is on the battlefield");
-    assert_eq!(data.activation_resolutions, vec![(0, 1)]);
+    assert_seeker_resolution_count(&s, seeker, &[(0, 1)]);
 }
 
 /// Firdoch Core's base-P/T effect overwrites earlier setters, and pumps apply
