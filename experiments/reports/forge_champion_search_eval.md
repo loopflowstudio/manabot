@@ -233,7 +233,9 @@ same 50 search pairs. It delivered `tla-search-forge.json` with SHA-256
 original revision and delivered `tla-search-control.json` with SHA-256
 `5a4fd7e656189fe6618a6a31dbcc10dbd93985621d11e2bd75063c3d63383966`.
 Etude confirmed deletion of `rp-l4-s2-edc2f59d0a68` at 05:23:26 UTC
-on December 8. The machine record included the failed Forge search and
-showed $1.5160 billed plus an estimated $0.2677 at the post-deletion read.
-Etude's experiment limit showed about $4.59 committed before the
-random-pool jobs.
+on December 8. The settled charge of $2.0838 includes the failed Forge search.
+Etude reported $10.15 committed against the $15 limit after reserving $5.25
+for the random-pool jobs.
+Both random-pool jobs use the recovered scoring revision. RunPod had no L4
+capacity at admission, so Etude moved the queued runs to the shared L40S
+template before either attempted to score.
