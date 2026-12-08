@@ -1978,6 +1978,11 @@ impl Observation {
             face_down,
             dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             attacked_this_turn: game.state.turn.attack_count(permanent.object) > 0,
+            kicked: !face_down
+                && permanent
+                    .spell_entry
+                    .as_deref()
+                    .is_some_and(|entry| entry.kicked),
             entered_this_turn: permanent.entered_this_turn(game.state.turn.turn_number),
             combat_damage_to_players: game
                 .state

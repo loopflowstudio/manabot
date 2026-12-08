@@ -660,6 +660,7 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     attacked_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
+    kicked: bool = Field(default=False, exclude_if=lambda value: not value)
     entered_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     dealt_damage_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value

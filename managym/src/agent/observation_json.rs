@@ -1099,6 +1099,8 @@ pub(super) struct WirePermanentData {
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1263,6 +1265,7 @@ impl From<WirePermanentData> for PermanentData {
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
+            kicked: w.kicked,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1353,6 +1356,7 @@ impl Serialize for PermanentData {
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
+            kicked: self.kicked,
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,

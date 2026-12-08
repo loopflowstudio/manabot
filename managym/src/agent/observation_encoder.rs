@@ -568,6 +568,7 @@ pub(super) fn encode_board_rows(
             row[permanent::ATTACHED_TO_ME] = flag(permanent.attached_to == Some(obs.agent.id));
             row[permanent::ATTACHED_TO_OPPONENT] =
                 flag(permanent.attached_to == Some(obs.opponent.id));
+            row[permanent::KICKED] = flag(permanent.kicked);
             row[permanent::BLOCKING] = link(permanent.blocking);
             row[permanent::TIMESTAMP] = Integer(rank(permanent.timestamp()).ok_or(
                 ObservationEncodeError::InvalidShared("missing permanent timestamp"),

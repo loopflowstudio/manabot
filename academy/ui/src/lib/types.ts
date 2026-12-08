@@ -187,6 +187,8 @@ export interface PermanentState {
   first_strike_participant?: boolean;
   dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
+  /** Cast with its additional cost paid (kicker, Sneak). */
+  kicked?: boolean;
   /** The attacking permanent this one blocks. */
   blocking?: number;
   /** It has lost all abilities. */

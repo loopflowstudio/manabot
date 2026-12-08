@@ -2157,6 +2157,10 @@ impl PyPermanent {
         self.data.attacked_this_turn
     }
     #[getter]
+    fn kicked(&self) -> bool {
+        self.data.kicked
+    }
+    #[getter]
     fn entered_this_turn(&self) -> bool {
         self.data.entered_this_turn
     }

@@ -1385,6 +1385,8 @@ class _Renderer:
             parts.append(f"used-up abilities {used}")
         if permanent.attacked_this_turn:
             parts.append("attacked this turn")
+        if permanent.kicked:
+            parts.append("kicked")
         if permanent.entered_this_turn:
             parts.append("entered this turn")
         for seat in permanent.combat_damage_to_players:

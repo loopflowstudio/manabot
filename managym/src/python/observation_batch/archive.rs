@@ -123,8 +123,15 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // Counter-put facts were appended after every earlier writer's schema.
+    // The permanent kicked column was appended after every earlier writer's schema.
     let mut layout = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut layout, key, permanent::KICKED)?;
+    }
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // Counter-put facts were appended after every earlier writer's schema.
     let facts = layout.arrays.get_mut("facts").unwrap();
     facts
         .row_kinds

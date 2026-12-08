@@ -128,7 +128,12 @@ DAY_NIGHT = {
     "agent_player": ("is_day", "is_night", "enduring_story"),
     "opponent_player": ("is_day", "is_night", "enduring_story"),
 }
-ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent")
+PERMANENT_KICKED = ("kicked",)
+KICKED = {
+    "agent_permanents": PERMANENT_KICKED,
+    "opponent_permanents": PERMANENT_KICKED,
+}
+ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent", *PERMANENT_KICKED)
 PERMANENT_SUFFIXES = {
     "agent_permanents": ATTACHED_PLAYER,
     "opponent_permanents": ATTACHED_PLAYER,
@@ -155,27 +160,31 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
     [
         pytest.param(
             "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
-            {},
+            KICKED,
             id="pre-counter-put-facts",
         ),
         pytest.param(
             "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
-            {"player_turn_state": ("flipped_coin",)},
+            {**KICKED, "player_turn_state": ("flipped_coin",)},
             id="pre-flipped-coin",
         ),
         pytest.param(
             "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
-            {"relations": ("mana_remaining",)},
+            {**KICKED, "relations": ("mana_remaining",)},
             id="pre-mana-remaining",
         ),
         pytest.param(
             "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
-            {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
+            {
+                **KICKED,
+                "relations": ("mana_remaining",),
+                "player_turn_state": ("flipped_coin",),
+            },
             id="pre-coin-and-mana-remaining",
         ),
         before_occurrences(
             "881f44c61f973f89aa400d3c4c2db8dfdfa15b742ddf53bb9f6caa7b2eccfee2",
-            {},
+            KICKED,
             id="pre-turn-occurrences",
         ),
         before_occurrences(
@@ -204,6 +213,11 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
                 ),
             },
             id="pre-fra",
+        ),
+        pytest.param(
+            "8b99b46c7667ac831d0db12f167c5adac56c66349333080f27f3e2978d2973b7",
+            KICKED,
+            id="pre-kicked",
         ),
         before_occurrences(
             "3861acf3b93fba8c636de929181cb0274297711e532fe0fc002419846e0eae28",
@@ -253,7 +267,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
         ),
         before_occurrences(
             "d211a69815147b61a304fc10cb0d208de911448765f3f76b02acaa252284ee0d",
-            {**STORY, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            {**STORY, **KICKED, "player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
             id="pre-combat-damage",
         ),
         before_occurrences(

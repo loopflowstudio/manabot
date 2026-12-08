@@ -434,6 +434,8 @@ columns! { permanent {
     // An Aura enchanting a player (CR 303.4, 702.5d), relative to the viewer.
     64: ATTACHED_TO_ME => ("attached_to_me", ValueLayout::FLAG),
     65: ATTACHED_TO_OPPONENT => ("attached_to_opponent", ValueLayout::FLAG),
+    // Cast with its additional cost paid (kicker, Sneak); CR 400.7d.
+    66: KICKED => ("kicked", ValueLayout::FLAG),
 } }
 
 // One row per spell or ability on the stack, top first (input v11). The
@@ -1218,7 +1220,7 @@ mod tests {
             for (key, width, abi) in [
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
-                ("agent_permanents", permanent::WIDTH, 66),
+                ("agent_permanents", permanent::WIDTH, 67),
                 ("player_turn_state", turn_state::WIDTH, 34),
                 ("actions", action::WIDTH, 31),
                 (

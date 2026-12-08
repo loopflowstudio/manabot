@@ -2369,4 +2369,9 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     };
     assert_eq!(cast(sneaked), (1, 2));
     assert_eq!(cast(plain), (0, 0));
+
+    // The Observation record and its tensor row keep the same choice.
+    let obs = crate::agent::observation::Observation::new(&game, &[]);
+    let kicked = obs.agent_permanents.iter().filter(|p| p.kicked).count();
+    assert_eq!(kicked, 1);
 }

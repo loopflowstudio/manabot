@@ -1387,6 +1387,7 @@ class Permanent:
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool
+    kicked: bool
     dealt_damage_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
