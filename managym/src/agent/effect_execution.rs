@@ -3332,7 +3332,7 @@ mod tests {
                 inherited_from: None,
                 id,
                 controller: viewer,
-                source_identity: AbilitySource::exact(object),
+                source_identity: Some(AbilitySource::exact(object)),
                 source_lki: None,
                 source_face: Some(Arc::new(PrintedCharacteristics {
                     abilities: vec![Ability::Triggered {
@@ -3346,7 +3346,7 @@ mod tests {
                     }],
                     ..Default::default()
                 })),
-                source_definition_id: definition,
+                source_definition_id: Some(definition),
                 ability_index: 0,
                 program: false,
                 triggering_amount: 3,

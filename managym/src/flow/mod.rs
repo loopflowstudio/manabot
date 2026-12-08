@@ -12,7 +12,6 @@ pub mod decision;
 pub mod decision_group;
 pub mod effects;
 mod enduring_story;
-mod speed;
 pub mod event;
 #[cfg(any(test, feature = "python"))]
 #[doc(hidden)]
@@ -41,6 +40,7 @@ pub mod scenario;
 pub mod search;
 pub(crate) mod selection_sampling;
 pub mod setup;
+mod speed;
 pub mod stabilization;
 pub mod state_edit;
 pub mod statics;

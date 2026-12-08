@@ -1104,7 +1104,8 @@ impl ReadSet {
                 ..
             } => self.state.hand = true,
             EffectValue::Player {
-                quantity: PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife | PlayerQuantity::Speed,
+                quantity:
+                    PlayerQuantity::LifeTotal | PlayerQuantity::StartingLife | PlayerQuantity::Speed,
                 ..
             } => self.state.life = true,
             EffectValue::TurnHistory { .. }

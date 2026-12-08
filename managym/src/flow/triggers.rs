@@ -1149,6 +1149,7 @@ impl Game {
                         self.check_triggers_for_event(event, &sources, None);
                     }
                 }
+                self.speed_triggers(event);
                 self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
@@ -2615,16 +2616,19 @@ impl Game {
     /// a battlefield object.
     pub(crate) fn enqueue_inline_trigger(
         &mut self,
-        source: AbilitySource,
+        source: impl Into<Option<AbilitySource>>,
         controller: PlayerId,
         inline: InlineTrigger,
         context: Option<Target>,
     ) -> &mut PendingTrigger {
-        let source_lki = source.reference().and_then(|object| {
-            self.object_lki(object)
-                .cloned()
-                .or_else(|| self.snapshot_current_permanent(object))
-        });
+        let source = source.into();
+        let source_lki = source
+            .and_then(AbilitySource::reference)
+            .and_then(|object| {
+                self.object_lki(object)
+                    .cloned()
+                    .or_else(|| self.snapshot_current_permanent(object))
+            });
         let id = self.next_trigger_id();
         self.state.pending_triggers_mut().push(PendingTrigger {
             source_lki: source_lki.map(Arc::new),
@@ -2752,6 +2756,45 @@ impl Game {
 
     /// "When you cast this spell" abilities of the spell just cast; the spell
     /// is the source and its caster controls the trigger.
+    /// CR 702.179d: whenever an opponent loses life during a player's turn, if
+    /// that player has speed less than 4, they increase their speed by 1; this
+    /// triggers only once each turn. The ability belongs to the player, so the
+    /// trigger has no source object. Speed 0 means the player has no speed and
+    /// no such ability.
+    fn speed_triggers(&mut self, event: &GameEvent) {
+        let GameEvent::LifeChanged {
+            player, old, new, ..
+        } = event
+        else {
+            return;
+        };
+        let active = self.active_player();
+        if new >= old || *player == active {
+            return;
+        }
+        let speed = self.state.players[active.0].speed;
+        if !(1..crate::state::player::MAX_SPEED).contains(&speed)
+            || self.state.turn.history[active.0].speed_trigger_fired
+        {
+            return;
+        }
+        self.state.turn_history_mut(active).speed_trigger_fired = true;
+        let mut speed_trigger = InlineTrigger::new(
+            TriggerEvent::Condition(TriggerCondition::LosesLife {
+                who: Actor::Opponent,
+            }),
+            vec![Effect::ChangeSpeed {
+                player: crate::state::ability::PlayerSelector::You,
+                delta: 1,
+                floor: 0,
+            }],
+        );
+        speed_trigger.body.intervening_if = Some(crate::state::ability::Condition::not(
+            crate::state::ability::Condition::HasMaxSpeed,
+        ));
+        self.enqueue_inline_trigger(None, active, speed_trigger, None);
+    }
+
     fn cast_triggers(&mut self, event: &GameEvent) {
         let GameEvent::SpellCast {
             object_id: object,

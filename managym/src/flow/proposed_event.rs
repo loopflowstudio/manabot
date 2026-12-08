@@ -4969,7 +4969,7 @@ mod tests {
                         game.state
                             .pending_triggers
                             .iter()
-                            .any(|trigger| trigger.source_object() == watcher),
+                            .any(|trigger| trigger.source_object() == Some(watcher)),
                         matches,
                         "{context:?}"
                     );
@@ -5797,7 +5797,7 @@ mod tests {
             assert_eq!(triggers.len(), gains.len());
             assert!(triggers
                 .iter()
-                .all(|trigger| trigger.source_object() == mate_object));
+                .all(|trigger| trigger.source_object() == Some(mate_object)));
             if distinct {
                 let first = triggers[0].id;
                 assert!(game.flush_triggers().is_some());

@@ -60,7 +60,9 @@ pub(crate) fn pending_trigger_description(
     let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
     Some(trigger_description(
         game.pending_trigger_face(trigger),
-        trigger.source_object().map_or("Player", |source| game.unnamed_label(source)),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         game.pending_trigger_rule(trigger)?,
         chosen.then_some(trigger.chosen_modes.as_slice()),
         trigger.x,
@@ -74,7 +76,9 @@ pub(super) fn stacked_trigger_description(
 ) -> String {
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
-        trigger.source_object().map_or("Player", |source| game.unnamed_label(source)),
+        trigger
+            .source_object()
+            .map_or("Player", |source| game.unnamed_label(source)),
         crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
@@ -99,7 +103,9 @@ fn trigger_description(
     };
     let (event, triggering) = match rule.event {
         TriggerEvent::Condition(condition) => {
-            let attached = if object.is_some_and(|object| object.subtypes.iter().any(|subtype| subtype == "Equipment")) {
+            let attached = if object
+                .is_some_and(|object| object.subtypes.iter().any(|subtype| subtype == "Equipment"))
+            {
                 "equipped creature"
             } else {
                 "enchanted creature"
@@ -4539,7 +4545,9 @@ mod tests {
             let description = face
                 .abilities
                 .iter()
-                .map(|ability| trigger_description(face, "", ability.trigger_rule(), None, 0, 0))
+                .map(|ability| {
+                    trigger_description(Some(face), "", ability.trigger_rule(), None, 0, 0)
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             let expected = format!(
@@ -4658,7 +4666,14 @@ mod tests {
             }],
             ..Default::default()
         };
-        let text = trigger_description(&object, "", object.abilities[0].trigger_rule(), None, 0, 0);
+        let text = trigger_description(
+            Some(&object),
+            "",
+            object.abilities[0].trigger_rule(),
+            None,
+            0,
+            0,
+        );
         assert!(text.contains("Exile that spell"), "{text}");
         assert!(
             text.contains("Return that permanent to its owner's hand"),

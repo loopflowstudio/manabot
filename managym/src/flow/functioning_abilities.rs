@@ -741,7 +741,7 @@ mod tests {
         game.draw_cards(PlayerId(0), 1);
         game.collect_waiting_triggers();
         assert_eq!(game.state.pending_triggers.len(), 1);
-        assert_eq!(game.state.pending_triggers[0].source_object(), emblem);
+        assert_eq!(game.state.pending_triggers[0].source_object(), Some(emblem));
 
         game.apply_immediate_event(ProposedEvent::Damage {
             source: Some(peer_obj),
@@ -893,7 +893,7 @@ mod tests {
         game.draw_cards(PlayerId(0), 1);
         game.collect_waiting_triggers();
         assert_eq!(game.state.pending_triggers.len(), 1);
-        assert_eq!(game.state.pending_triggers[0].source_object(), gy_obj);
+        assert_eq!(game.state.pending_triggers[0].source_object(), Some(gy_obj));
     }
 
     #[test]

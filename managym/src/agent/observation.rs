@@ -2259,7 +2259,9 @@ impl Observation {
             },
             controller_id: game.state.players[stack_object.controller().0].id.0 as i32,
             source_card_registry_key: if shown_source {
-                stack_object.source_card_registry_key().map_or(-1, |key| key.0 as i32)
+                stack_object
+                    .source_card_registry_key()
+                    .map_or(-1, |key| key.0 as i32)
             } else {
                 -1
             },

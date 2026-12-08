@@ -198,7 +198,10 @@ pub struct TriggeredAbilityOnStack {
     #[serde(flatten)]
     pub source_identity: Option<AbilitySource>,
     pub source_lki: Option<std::sync::Arc<ObjectLki>>,
-    #[serde(rename = "source_card_registry_key", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "source_card_registry_key",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub source_definition_id: Option<CardDefId>,
     pub ability_index: usize,
     pub targets: Vec<Target>,

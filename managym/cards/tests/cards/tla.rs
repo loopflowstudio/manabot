@@ -15417,7 +15417,11 @@ fn countering_an_ability_emits_ability_countered() {
     });
     assert_eq!(
         countered,
-        Some((card_of(&s, weapon), PlayerId(1), Some(card_of(&s, swarm))))
+        Some((
+            Some(card_of(&s, weapon)),
+            PlayerId(1),
+            Some(card_of(&s, swarm))
+        ))
     );
     assert!(!events
         .iter()
@@ -18608,7 +18612,7 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     let pair = entries
         .iter()
         .filter_map(|entry| match entry {
-            StackObject::TriggeredAbility(t) if t.source_object() == koh_object => Some(t),
+            StackObject::TriggeredAbility(t) if t.source_object() == Some(koh_object) => Some(t),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -18618,7 +18622,7 @@ fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution
     assert_ne!(original.id, copy.id);
     assert_eq!(original.ability_key(), copy.ability_key());
     for t in pair {
-        assert_eq!(t.source_definition_id, koh_definition);
+        assert_eq!(t.source_definition_id, Some(koh_definition));
         assert_eq!(t.controller, PlayerId(0));
         assert_eq!(t.ability_index, 1);
         assert_eq!(t.inherited_from, Some(donor));
@@ -22111,7 +22115,7 @@ fn oracle_ember_island_copies_entry_triggers_and_replacements() {
             assert_eq!(hand(&s, 0).len(), hand_before);
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                card_of(&s, token)
+                Some(card_of(&s, token))
             );
             resolve_top(&mut s);
             assert_eq!(hand(&s, 0).len(), hand_before + 1);

@@ -553,7 +553,10 @@ impl<'a> VisibleObjects<'a> {
             Target::StackSpell(_) | Target::StackAbility(_) => match stack {
                 Some(entry) => VisibleReference {
                     object: Some(entry.id().0 as i32),
-                    definition: entry.source_definition_id().and_then(|id| id.catalog_id()).map(|id| id.0),
+                    definition: entry
+                        .source_definition_id()
+                        .and_then(|id| id.catalog_id())
+                        .map(|id| id.0),
                     player: None,
                 },
                 // A departed spell keeps its public definition (CR 608.2h).

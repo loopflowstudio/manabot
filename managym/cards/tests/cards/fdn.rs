@@ -1430,7 +1430,7 @@ fn second_draw_listeners_share_the_ordinal_and_resolve_independently() {
                 .state
                 .stack_objects
                 .iter()
-                .find(|entry| entry.source_object() == clone)
+                .find(|entry| entry.source_object() == Some(clone))
                 .unwrap()
                 .id();
             s.pass_priority(); // the caster holds priority until they pass (CR 117.3c)
@@ -7691,7 +7691,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
         }
         while let Some(trigger) = s.game().state.stack_objects.last() {
             assert_eq!(trigger.controller(), PlayerId(0));
-            let source = trigger.source_object();
+            let source = trigger.source_object().unwrap();
             assert!(tokens.remove(&source));
             resolve_top(&mut s);
             assert!(permanent_of(&s, source).is_none());
@@ -7804,7 +7804,10 @@ fn check_both_trigger_orders(s: &mut Scenario, check: impl Fn(&mut Scenario, [Ob
         let [bottom, top] = s.game().state.stack_objects.as_slice() else {
             panic!("expected both ordered triggers on the stack");
         };
-        let sources = [bottom.source_object(), top.source_object()];
+        let sources = [
+            bottom.source_object().unwrap(),
+            top.source_object().unwrap(),
+        ];
         check(s, sources);
         sources
     });
@@ -7874,7 +7877,7 @@ fn copy_sacrifice_remembers_clones_ability_after_it_returns_to_hand() {
             }
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                *source
+                Some(*source)
             );
             let waiting = s.game().state.stack_objects.len();
             resolve_top(s);
@@ -8055,7 +8058,7 @@ fn check_coil_sacrifices(
             if source == grantee {
                 assert_eq!(
                     s.game().state.stack_objects.last().unwrap().source_object(),
-                    grantee
+                    Some(grantee)
                 );
                 resolve_top(s);
             }
@@ -10691,7 +10694,7 @@ fn spinner_of_souls_counts_other_nontoken_deaths_in_its_own_batch() {
         .state
         .stack_objects
         .iter()
-        .all(|entry| entry.source_object() == source));
+        .all(|entry| entry.source_object() == Some(source)));
     let before = hand(&s, 0);
     for _ in 0..2 {
         pass_until(&mut s, ActionSpaceKind::Modal);
