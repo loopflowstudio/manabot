@@ -1254,8 +1254,9 @@ matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
 A temporary `NextSpellFree` grant opens `FreeCastChoice` before X and kicker.
-The kicker choice handles bargain
-(`AdditionalCost::Bargain`) and conditional alternative mana
+The kicker choice handles printed and granted web-slinging costs (asked
+sequentially when a spell has more than one), bargain
+(`AdditionalCost::Bargain`), and conditional alternative mana
 (`AdditionalCost::AlternativeMana`) too. `PrintedCharacteristics::cast_option`
 names the choice for instructions, offer labels, and text observations.
 Bargaining adds a `Sacrifice` component toward `Bargain` and marks the spell
@@ -1540,6 +1541,18 @@ treat as interchangeable. Each physical source keeps its place in the
 offers or their aliases. Reserving one Clone for another cost or redirecting
 its death to exile keeps it separate. Executable payment plans keep their
 canonical order.
+
+A post-mana tapped-creature return (such as web-slinging) uses the same joint
+feasibility check. Cast admission, mana-ability and modal color choices,
+life substitution, convoke/waterbend taps, and pre-mana sacrifices all verify
+that mana, life, and sacrifice obligations can finish while still leaving an
+unreserved tapped creature to return. For example, a lone tapped creature
+cannot both be sacrificed to Phyrexian Altar or bargain and returned for
+web-slinging; a modal land such as Suburban Sanctuary hides any color choice
+that would leave no creature able to tap; and an untapped creature can satisfy
+the return by tapping for mana, convoke, or waterbend during payment. When an
+already-tapped, non-competing creature is already available on an ordinary
+board, the check takes the pure solver directly without forking.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine reserves one Druid’s tap and matches its possible outputs and
