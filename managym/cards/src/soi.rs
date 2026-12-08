@@ -123,11 +123,7 @@ fn fevered_visions() -> CardDefinition {
                                 ),
                                 4,
                             ),
-                            then: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::You,
-                                amount: EffectValue::Fixed(2),
-                            }],
+                            then: vec![Effect::deal_damage(2, ObjectSelector::you())],
                             otherwise: vec![],
                         }])],
                     },

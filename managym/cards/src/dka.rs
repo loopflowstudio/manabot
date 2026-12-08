@@ -201,11 +201,10 @@ fn afflicted_deserter() -> CardDefinition {
                                         CompareOp::Gt,
                                         0,
                                     ),
-                                    then: vec![Effect::DealDamageToPlayer {
-                                        by: None,
-                                        player: PlayerSelector::TargetController,
-                                        amount: 3.into(),
-                                    }],
+                                    then: vec![Effect::deal_damage(
+                                        3,
+                                        ObjectSelector::Players(PlayerSelector::TargetController),
+                                    )],
                                     otherwise: vec![],
                                 },
                             ],

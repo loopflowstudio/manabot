@@ -96,11 +96,7 @@ fn tarnished_citadel() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
                     Effect::any_color_mana(),
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::You,
-                        amount: EffectValue::Fixed(3),
-                    },
+                    Effect::deal_damage(3, ObjectSelector::you()),
                 ],
                 ..Default::default()
             }],

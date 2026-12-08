@@ -4213,8 +4213,8 @@ impl Game {
             suffix,
             [Effect::GainLife {
                 amount: EffectValue::Fixed(_)
-            }] | [Effect::DealDamageToPlayer {
-                player: PlayerSelector::You,
+            }] | [Effect::DealDamage {
+                what: ObjectSelector::Players(PlayerSelector::You),
                 amount: EffectValue::Fixed(_),
                 by: None,
             }]

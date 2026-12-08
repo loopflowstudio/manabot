@@ -588,11 +588,10 @@ fn noncreature_spell_pings(amount: i32) -> Ability {
     Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
         intervening_if: None,
-        program: vec![Effect::DealDamageToPlayer {
-            player: PlayerSelector::EachOpponent,
-            amount: EffectValue::Fixed(amount),
-            by: None,
-        }]
+        program: vec![Effect::deal_damage(
+            amount,
+            ObjectSelector::Players(PlayerSelector::EachOpponent),
+        )]
         .into(),
     }
 }
@@ -1937,11 +1936,7 @@ fn graf_reaver() -> CardDefinition {
             Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::You,
-                    amount: 1.into(),
-                }].into(),
+                program: vec![Effect::deal_damage(1, ObjectSelector::you())].into(),
             },
         ],
         format!("{EXPLOIT}\nWhen this creature exploits a creature, destroy target planeswalker.\nAt the beginning of your upkeep, this creature deals 1 damage to you."),
@@ -3815,11 +3810,7 @@ fn voldaren_epicure() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             abilities: vec![Ability::enters(vec![
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                },
+                Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 Effect::create_tokens(BLOOD, 1),
             ])],
             text_box: text_box.into(),
@@ -6622,11 +6613,10 @@ fn rending_flame() -> CardDefinition {
                 ),
                 Effect::If {
                     condition: Condition::target_matches(CardPredicate::subtype("Spirit")),
-                    then: vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TargetController,
-                        amount: 2.into(),
-                        by: None,
-                    }],
+                    then: vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Players(PlayerSelector::TargetController),
+                    )],
                     otherwise: Vec::new(),
                 },
             ],
@@ -7358,11 +7348,7 @@ fn cemetery_gatekeeper() -> CardDefinition {
                 Ability::enters(vec![exile_from_a_graveyard(None, Vec::new())]),
                 plays_sharing_exiled_type(
                     Actor::AnyPlayer,
-                    vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TriggeringPlayer,
-                        amount: 2.into(),
-                        by: None,
-                    }],
+                    vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::TriggeringPlayer))],
                 ),
             ],
             ..creature(
@@ -9318,21 +9304,15 @@ fn end_the_festivities() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{R}")),
             types: CardTypes::new([CardType::Sorcery]),
             // One damage event to the players and permanents (CR 120.2).
-            spell_effects: vec![Effect::Simultaneously {
-                effects: vec![
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(1),
-                        by: None,
-                    },
-                    Effect::deal_damage(
-                        1,
-                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
-                            CardPredicate::creature_or_planeswalker(),
-                        )),
-                    ),
-                ],
-            }],
+            spell_effects: vec![Effect::deal_damage(
+                1,
+                ObjectSelector::Union(vec![
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                        CardPredicate::creature_or_planeswalker(),
+                    )),
+                ]),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
