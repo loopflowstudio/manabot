@@ -485,9 +485,8 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             casts,
             history: _,
-            graveyard_arrivals: _,  // gated in `same_object_pair_cheap`
-            entered_this_turn: _,   // gated in `same_permanent_state_cheap`
-            discarded_this_turn: _, // gated in `same_object_pair_cheap`
+            graveyard_arrivals: _, // gated in `same_object_pair_cheap`
+            entered_this_turn: _,  // gated in `same_permanent_state_cheap`
             damage_pairs,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -1173,6 +1172,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::FreeCastChoice {
+                player: _,
+                object,
+                cast,
+            }
             | PendingChoice::KickerChoice {
                 player: _,
                 object,
@@ -1227,7 +1231,11 @@ impl<'a> ReferenceCensus<'a> {
             stage: _,
         } = payment;
         match operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: _,
+            } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
             }
@@ -2715,15 +2723,7 @@ impl Game {
         } else {
             let turn = &self.state.turn;
             let reads = self.history_reads();
-            if reads.reads(HistoryReads::GRAVEYARD_ARRIVAL)
-                && turn.graveyard_arrival_from_battlefield(left)
-                    != turn.graveyard_arrival_from_battlefield(right)
-            {
-                return false;
-            }
-            if reads.reads(HistoryReads::DISCARDED)
-                && turn.discarded_into_graveyard(left) != turn.discarded_into_graveyard(right)
-            {
+            if reads.visible_arrival(turn, left) != reads.visible_arrival(turn, right) {
                 return false;
             }
             self.state
@@ -2849,6 +2849,7 @@ impl Game {
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
+                | PendingChoice::FreeCastChoice { .. }
                 | PendingChoice::KickerChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }

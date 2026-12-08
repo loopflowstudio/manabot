@@ -48,7 +48,7 @@ impl Projection<'_> {
             }
             if zone == ZoneType::Graveyard {
                 runtime_facts::graveyard_card_programs(
-                    game,
+                    &game.state.turn,
                     object,
                     self.reads,
                     &mut self.nodes[node].programs,

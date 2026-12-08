@@ -493,7 +493,7 @@ catalog and Oracle text checks.
 
 `Env.state_digest()`, `GameSnapshot.state_digest`, and
 `VectorEnv.state_digests()` all emit canonical match state hashes
-(`MATCH_STATE_HASH_VERSION = 53`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 54`), which serialize stable card keys and bind
 only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
@@ -1253,13 +1253,13 @@ life on `PaymentReceipt.life` when payment completes. A creature of the
 matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
-Costs chosen while casting use the kicker choice: bargain
-(`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
-marks the spell kicked, and a conditional alternative
-(`AdditionalCost::AlternativeMana`) replaces the mana cost while its condition
-holds. `PrintedCharacteristics::cast_option` says which of these a card's
-choice is, so the instruction, the offer label and the text observation say
-"bargained" or "cast for its alternative cost" where the flag says `kicked`.
+A temporary `NextSpellFree` grant opens `FreeCastChoice` before X and kicker.
+The kicker choice handles bargain
+(`AdditionalCost::Bargain`) and conditional alternative mana
+(`AdditionalCost::AlternativeMana`) too. `PrintedCharacteristics::cast_option`
+names the choice for instructions, offer labels, and text observations.
+Bargaining adds a `Sacrifice` component toward `Bargain` and marks the spell
+kicked. [Casting rules](../docs/engine.md#zone-changes)
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
 an activation uses: "sacrifice a creature" is `Sacrifice`, "discard a card"
 is `Discard` (every card in hand but the spell being cast), "waterbend {X}"

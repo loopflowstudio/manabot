@@ -177,13 +177,19 @@ impl Game {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
+                let Some(cast) = self.settle_free_cast_choice(player, *object, cast) else {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose whether to cast without paying the mana cost before previewing payment.",
+                    ));
+                };
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
                     ));
                 }
-                let Some(cast) = self.fixed_cast_cost_choices(player, *object, cast) else {
+                let Some(cast) = self.fixed_kicker_cost_choices(player, *object, cast) else {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose the optional or alternative cost before previewing payment.",

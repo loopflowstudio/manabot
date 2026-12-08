@@ -34,7 +34,7 @@ use managym::{
     state::{
         ability::{Actor, CopyTargets, Effect, ObjectSelector, TargetRequirement, TargetSpec},
         card::{CardType, Keyword, Keywords},
-        effect::{EffectDuration, Modification},
+        effect::{Affected, EffectDuration, Modification},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         mana::{Color, Colors, Mana, SpendingContext},
         permanent::CounterKind,
@@ -13352,6 +13352,90 @@ fn absolute_virtue_does_not_stop_self_damage() {
     s.force_permanent_on_battlefield(0, "Absolute Virtue");
     bolt_at(&mut s, Target::Player(PlayerId(0)));
     s.assert_life(0, 17);
+}
+
+fn attack_into_absolute_virtue(s: &mut Scenario) {
+    let sloth = s.force_permanent_on_battlefield(1, "Aardvark Sloth");
+    clear_summoning_sickness(s, sloth);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(s, sloth);
+    s.advance_until(
+        |s| {
+            s.action_space().kind == ActionSpaceKind::Modal
+                || s.current_step() == StepKind::EndOfCombat
+        },
+        "combat should reach damage replacement or finish".into(),
+    );
+}
+
+#[test]
+fn absolute_virtue_and_adamantoise_let_the_defender_order_prevention_and_redirection() {
+    let mut s = five_color_setup(&["Absolute Virtue", "Ancient Adamantoise", "Aardvark Sloth"]);
+    s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+    attack_into_absolute_virtue(&mut s);
+
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|s| &s.decision),
+        Some(Decision::OrderReplacement {
+            player: PlayerId(0),
+            ..
+        })
+    ));
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    s.assert_life(0, 20);
+    s.assert_life(1, 20);
+    assert_eq!(permanent(&s, turtle).damage, 0);
+    let labels = mode_labels(&s);
+    assert_eq!(labels.len(), 2);
+    for (label, damage) in [
+        ("Absolute Virtue: Prevent all damage", 0),
+        ("Ancient Adamantoise: Redirect the damage to this", 3),
+    ] {
+        let mut branch = s.clone();
+        branch.assert_exact_restore(|branch| {
+            assert_eq!(mode_labels(branch), labels);
+            let mode = labels.iter().position(|offer| offer == label).unwrap();
+            command(branch, |action| {
+                matches!(action, Action::ChooseMode { mode: offered, .. } if *offered == mode)
+            });
+            assert_eq!(permanent(branch, turtle).damage, damage);
+            branch.assert_life(0, 20);
+            branch.assert_life(1, 20 + damage);
+        });
+    }
+}
+
+#[test]
+fn absolute_virtue_yields_to_unpreventable_damage_and_adamantoise_can_redirect_it() {
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&["Absolute Virtue", "Ancient Adamantoise", "Aardvark Sloth"]);
+        s.force_permanent_on_battlefield(0, "Absolute Virtue");
+        let turtle = redirect.then(|| s.force_permanent_on_battlefield(0, "Ancient Adamantoise"));
+        s.advance_to_active_step(1, StepKind::Main);
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [Affected::Player(PlayerId(1))],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+        attack_into_absolute_virtue(&mut s);
+
+        assert_eq!(s.current_step(), StepKind::EndOfCombat);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        s.assert_life(1, 23);
+        if let Some(turtle) = turtle {
+            assert_eq!(permanent(&s, turtle).damage, 3);
+            s.assert_life(0, 20);
+        } else {
+            s.assert_life(0, 17);
+        }
+    }
 }
 
 /// Zack Fair with no Equipment attached still moves his counter and grants

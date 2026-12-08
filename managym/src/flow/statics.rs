@@ -449,14 +449,23 @@ pub(crate) struct FlashPermission {
     pub condition: Option<Condition>,
 }
 
-/// A player rule a battlefield static gives the player it affects ("You
+/// A player rule a functioning static gives the player it affects ("You
 /// have hexproof", "you may play an additional land"). Its condition is
 /// the source's, asked whenever the rule is read.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PlayerRule {
     pub modification: Modification,
     pub source: ObjectId,
-    pub when: Option<(Condition, PlayerId)>,
+    pub slot: usize,
+    when: Option<(Condition, PlayerId)>,
+}
+
+impl PlayerRule {
+    pub(super) fn applies(&self, game: &Game) -> bool {
+        self.when.as_ref().is_none_or(|(condition, controller)| {
+            game.check_source_condition(condition, *controller, self.source)
+        })
+    }
 }
 
 /// Sources with a static ability that functions in their current zone. Runtime
@@ -859,6 +868,7 @@ impl Game {
                                 modification => player_modifications[seat].push(PlayerRule {
                                     modification: modification.clone(),
                                     source: object_id,
+                                    slot,
                                     when,
                                 }),
                             }
@@ -1780,16 +1790,11 @@ impl Game {
         &self,
         object: ObjectId,
         reads_arrival: bool,
-    ) -> GraveyardArrival {
+    ) -> Option<GraveyardArrival> {
         if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
-            let arrival = self.state.turn.graveyard_arrival_from_battlefield(object);
-            GraveyardArrival {
-                from_battlefield_this_turn: arrival == Some(true),
-                put_into_graveyard_this_turn: arrival.is_some(),
-                discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
-            }
+            self.state.turn.graveyard_arrival(object)
         } else {
-            GraveyardArrival::default()
+            None
         }
     }
 
@@ -1957,7 +1962,7 @@ impl Game {
                     .as_ref()
                     .map_or(0, |cost| cost.mana_value),
                 power,
-                GraveyardArrival::default(),
+                None,
                 source,
             )
         })

@@ -397,7 +397,7 @@ pub struct CardData {
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     pub put_into_graveyard_this_turn: bool,
-    /// This graveyard appearance was discarded into the graveyard this turn.
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     pub discarded_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
@@ -866,7 +866,7 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::NextSpellCost(_) => {
+            Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::You);
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
@@ -941,7 +941,6 @@ impl ContinuousEffectData {
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
-            | Modification::SpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)
@@ -1146,6 +1145,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::FreeCastChoice { object, .. }
             | Self::KickerChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
@@ -2120,9 +2120,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(id),
             cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: card.arrival.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.arrival.put_into_graveyard_this_turn,
-            discarded_this_turn: card.arrival.discarded_this_turn,
+            from_battlefield_this_turn: card.arrival == Some(GraveyardArrival::Battlefield),
+            put_into_graveyard_this_turn: card.arrival.is_some(),
+            discarded_this_turn: card.arrival == Some(GraveyardArrival::Discarded),
             counters: card.counters,
         }
     }
@@ -3505,7 +3505,7 @@ pub(super) struct VisibleCard {
     pub power_toughness: (i32, i32),
     pub is_token: bool,
     pub cast_permissions: Vec<CastPermissionData>,
-    pub arrival: GraveyardArrival,
+    pub arrival: Option<GraveyardArrival>,
     pub counters: BTreeMap<String, i32>,
 }
 

@@ -6,7 +6,11 @@ use crate::{
         content_pack::default_content_pack,
         tokens::{name_value, TokenKind},
     },
-    flow::{cast_permission::PlayRoute, event::GameEvent, proposed_event::EventCause},
+    flow::{
+        cast_permission::PlayRoute,
+        event::GameEvent,
+        proposed_event::{DiscardCause, EventBinding, EventCause},
+    },
     state::{
         ability::{Aggregate, DayNight, Effect, ObjectProperty, ObjectSelector, TargetSpec},
         card::{CardDefId, CardTypes, Keyword, Keywords, Restriction},
@@ -2570,12 +2574,11 @@ fn brynhildr_scene_carries_put_lore_counter_on_source() {
     );
 }
 
-/// A World War Hulk free-cast grant asks one yes-or-no cost choice whose
-/// two answers price the spell at `{0}` and at its full mana cost.
 #[test]
-fn scene_reads_the_free_cast_choice_with_both_prices() {
+fn scene_reads_free_cast_then_kicker_prices() {
+    use crate::flow::game::PendingChoice;
     let player = PlayerId(0);
-    let mut game = priority_fixture(&["World War Hulk", "Gray Ogre"]);
+    let mut game = priority_fixture(&["World War Hulk", "Goblin Bushwhacker"]);
     game.state.players[player.0]
         .mana_pool
         .add(&Mana::parse("3GG"), None);
@@ -2590,17 +2593,48 @@ fn scene_reads_the_free_cast_choice_with_both_prices() {
     }
     game.state.players[player.0]
         .mana_pool
-        .add(&Mana::parse("2R"), None);
-    let ogre = hand_card(&mut game, player, "Gray Ogre");
+        .add(&Mana::parse("RR"), None);
+    let goblin = hand_card(&mut game, player, "Goblin Bushwhacker");
     game.scenario_refresh_priority().unwrap();
+    let mana_value = |offer: &Edge| {
+        offer
+            .literal
+            .windows(2)
+            .find_map(|words| (words[0] == field("mana_value")).then_some(words[1].1))
+    };
+    let priority_quote = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        let offer = offers(&scene)
+            .find(|edge| matches!(actions[edge.offered.unwrap()], Action::CastSpell { object, .. } if object == goblin))
+            .unwrap();
+        mana_value(offer)
+    };
+    assert_eq!(priority_quote(&game), None);
+    let mut forced_free = game.clone();
+    forced_free.state.players[player.0].mana_pool = Default::default();
+    forced_free.scenario_refresh_priority().unwrap();
+    assert_eq!(priority_quote(&forced_free), Some(0));
+
     step_offer(
         &mut game,
-        |a| matches!(a, Action::CastSpell { object, .. } if *object == ogre),
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == goblin),
     );
-    let scene = project(&game).unwrap().admit().unwrap();
-    let literals: Vec<_> = offers(&scene).map(|offer| offer.literal.clone()).collect();
-    assert_eq!(literals.len(), 2, "pay or decline");
-    assert_ne!(literals[0], literals[1], "free and full prices differ");
+    let mana_values = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        offers(&scene).map(mana_value).collect::<Vec<_>>()
+    };
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::FreeCastChoice { .. })
+    ));
+    assert_eq!(mana_values(&game), [Some(0), Some(1)]);
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::KickerChoice { .. })
+    ));
+    assert_eq!(mana_values(&game), [Some(1), Some(0)]);
 }
 
 #[test]
@@ -2795,8 +2829,8 @@ fn scene_folds_graveyard_history_when_the_roster_cannot_read_it() {
             ZoneType::Graveyard,
         );
         let card = hand_card(&mut game, player, "Gray Ogre");
-        let discarded = game.move_object(card, ZoneType::Graveyard);
-        game.state.turn.discarded_this_turn.push(discarded);
+        let discard = game.discard_batch(EventBinding::None, DiscardCause::Cost(player), [card]);
+        assert!(game.complete_immediate_batch(discard)[0].committed);
         game.refresh_priority_actions(player);
 
         for card_frames in [false, true] {

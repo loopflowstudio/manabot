@@ -312,7 +312,7 @@ impl<'a> GameValueEnv<'a> {
                 ObjectKind::Card,
                 mana_value,
                 printing.power.unwrap_or(0),
-                Default::default(),
+                None,
                 None,
             )
         })
@@ -1119,13 +1119,13 @@ impl Game {
         &self,
         value: &EffectValue,
         controller: PlayerId,
-        source: ObjectId,
+        source: Option<ObjectId>,
         spell: &PrintedCharacteristics,
     ) -> i32 {
         evaluate_value(
             &GameValueEnv {
                 cast_spell: Some(spell),
-                ..GameValueEnv::bound(self, controller, Some(source), None)
+                ..GameValueEnv::bound(self, controller, source, None)
             },
             value,
         )

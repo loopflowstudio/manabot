@@ -223,6 +223,27 @@ pub enum Modification<N = i32> {
 }
 
 impl<N> Modification<N> {
+    /// Whether this rule grants protection to a player.
+    pub fn is_player_protection(&self) -> bool {
+        matches!(
+            self,
+            Self::ProtectionFromEverything | Self::ProtectionFromOpponents
+        )
+    }
+
+    /// Whether this rule protects the player from the source (CR 702.16j–k).
+    pub fn protects_player_from(
+        &self,
+        player: PlayerId,
+        source_controller: Option<PlayerId>,
+    ) -> bool {
+        match self {
+            Self::ProtectionFromEverything => true,
+            Self::ProtectionFromOpponents => source_controller.is_some_and(|c| c != player),
+            _ => false,
+        }
+    }
+
     /// The flat observation name of the rule carried by this record.
     pub fn record_name(&self) -> &'static str {
         match self {
@@ -762,8 +783,8 @@ pub struct ContinuousEffect {
     pub affected: Affected,
     pub modification: Modification,
     pub duration: EffectDuration,
-    /// The exact source object for a source-bound duration or a replacement
-    /// record on a player.
+    /// The exact source object for a source-bound duration or a player
+    /// replacement or prevention record.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
     pub source_object: Option<ObjectId>,
@@ -933,6 +954,10 @@ impl EffectRecords {
 
     pub fn has_spell_cost(&self, player: PlayerId, kind: SpellCostRecord) -> bool {
         self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
+    }
+
+    pub fn has_spell_costs(&self, player: PlayerId) -> bool {
+        (self.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0
     }
 
     /// Whether any record phases a permanent out.

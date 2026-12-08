@@ -2590,7 +2590,11 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let (object, cast) = game
         .announce_spell_on_stack(player, hunter_card, Default::default())
         .unwrap();
-    let operation = Operation::Spell { object, cast };
+    let operation = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &operation).unwrap(),
@@ -2672,7 +2676,11 @@ fn mana_ability_actions_deduplicates_equivalent_sources_and_keeps_convoke_colors
     let (object, cast) = convoke_game
         .announce_spell_on_stack(player, spell, Default::default())
         .unwrap();
-    let op = Operation::Spell { object, cast };
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let pay = Payment {
         stage: Default::default(),
         owed: convoke_game.cost_components(player, &op).unwrap(),
@@ -2761,7 +2769,11 @@ fn indexed_filter_fees_and_useful_tap_offers_preserve_exact_semantics() {
     let (object, cast) = game
         .announce_spell_on_stack(player, hunter, Default::default())
         .unwrap();
-    let op = Operation::Spell { object, cast };
+    let op = Operation::Spell {
+        object,
+        cast,
+        next_spell_costs: Vec::new(),
+    };
     let payment = Payment {
         stage: Default::default(),
         owed: game.cost_components(player, &op).unwrap(),

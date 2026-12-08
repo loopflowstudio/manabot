@@ -29,7 +29,7 @@ use crate::{
             BattlefieldFacts, CardId, CopiableValues, Object, ObjectId, ObjectKind, ObjectLki,
             PermanentId, PlayerId, PublicId,
         },
-        mana::{Colors, Mana, SpendingContext, SpendingObject},
+        mana::{Colors, Mana, ManaCost, SpendingContext, SpendingObject},
         permanent::{CounterKind, Counters, EntryChoice, Permanent},
         predicate::{CardPredicate, GraveyardArrival, PredicateSource, SourceRelation},
         subtype::{is_creature_type, subtype_category, subtype_corresponds_to, CreatureTypes},
@@ -344,7 +344,7 @@ pub(super) enum GraveyardCardKey<'a> {
         pt: Option<(i32, i32)>,
         kind: Option<ObjectKind>,
         mana_value: Option<u8>,
-        arrival: GraveyardArrival,
+        arrival: Option<GraveyardArrival>,
     },
 }
 
@@ -960,6 +960,7 @@ impl ReadSet {
             )
         );
         if changes_on_delve {
+            self.state.graveyard.any |= p.has_mana_symbol.is_some();
             self.state.graveyard.fields |= fields;
             if p.token {
                 self.state.graveyard.fields |= OBJECT_KIND;
@@ -4713,6 +4714,15 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn mana_cost(&self) -> Option<&ManaCost> {
+        match self {
+            Self::Entering { entry, .. } => entry.record.mana_cost.as_ref(),
+            Self::Live { game, object, .. } => game.copiable_printed(*object).mana_cost.as_ref(),
+            // The departed ManaSymbols property reads zero.
+            Self::Departed { .. } => None,
+        }
+    }
+
     fn modified(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_modified(*id),
@@ -4859,6 +4869,7 @@ impl CharacteristicView<'_> {
                 && p.subtype.as_ref().is_none_or(|s| self.has_subtype(s))
                 && (p.subtypes_any.is_empty() || p.subtypes_any.iter().any(|s| self.has_subtype(s)))
                 && (p.colors_any.is_empty() || p.colors_any.iter().any(|c| self.colors.contains(c)))
+                && p.matches_mana_symbols(|| self.derived.mana_cost())
                 && p.min_power.is_none_or(|min| self.power >= min)
                 && p.min_toughness
                     .is_none_or(|min| self.toughness >= i32::from(min))

@@ -10,7 +10,7 @@ use managym::{
     flow::turn::StepKind,
     state::{
         game_object::PlayerId,
-        mana::Color,
+        mana::{Color, Colors},
         payment::{How, Toward},
         player::ManaPayment,
     },
@@ -10091,6 +10091,18 @@ fn armor_wars_discounts_artifact_spells_for_the_turn_and_draws_only_if_you_do() 
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let grant = observation
+        .agent
+        .effects
+        .iter()
+        .find(|effect| effect.modification == "SpellCost")
+        .expect("Armor Wars II projects its active spell discount");
+    assert_eq!(
+        grant.description.as_deref(),
+        Some("artifact spells you cast cost {1} less")
+    );
+    assert!(!grant.program.is_empty());
     s.set_player_mana_pool(0, "");
     let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
     let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
@@ -10187,6 +10199,135 @@ fn world_war_hulk_free_cast_of_an_x_creature_fixes_x_at_zero() {
         settle(&mut s);
         let permanent = permanent_named(&s, "The Ruinous Wrecking Crew");
         assert_eq!(counters(&s, permanent), if free { 0 } else { 3 });
+    }
+}
+
+#[test]
+fn world_war_hulk_free_cast_and_kicker_are_independent() {
+    use crate::support::play::{command, enter_and_settle};
+
+    for (pool, free, kicked, spent) in [
+        ("RR", Some(true), Some(true), 1),
+        ("RR", Some(true), Some(false), 0),
+        ("RR", Some(false), Some(true), 2),
+        ("RR", Some(false), Some(false), 1),
+        ("R", Some(false), None, 1),
+        ("", None, None, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["World War Hulk", "Goblin Bushwhacker"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let goblin = hand_card(&mut s, "Goblin Bushwhacker", pool);
+
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            free.is_some(),
+            "pool={pool}"
+        );
+        if let Some(free) = free {
+            let before = s.snapshot();
+            let (_, answer) = command(&mut s, |a| {
+                if free {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            let next = s.snapshot();
+            s.restore(&before);
+            s.game_mut().execute_semantic_command(&answer).unwrap();
+            assert_eq!(s.snapshot().state_digest(), next.state_digest());
+        }
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            kicked.is_some(),
+            "pool={pool}, free={free:?}"
+        );
+        if let Some(kicked) = kicked {
+            choose(&mut s, |a| {
+                if kicked {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+        }
+
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, kicked.unwrap_or(false));
+        assert_eq!(spell.spent.total(), spent);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, goblin),
+            Some(managym::state::zone::ZoneType::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn world_war_hulk_free_cast_can_pay_a_kicker_costlier_than_the_printed_cost() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["World War Hulk", "Gnarlid Colony"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "World War Hulk");
+    hand_card(&mut s, "Gnarlid Colony", "2G");
+
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(top_spell(&s).kicked);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+#[test]
+fn world_war_hulk_free_cast_and_web_slinging_are_exclusive() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{enter_and_settle, pay_rest},
+    };
+    use managym::state::zone::ZoneType;
+    for (pool, free) in [("RG", true), ("RG", false), ("1RG", false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "World War Hulk",
+            "Scarlet Spider, Ben Reilly",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+
+        hand_card(&mut s, "Scarlet Spider, Ben Reilly", pool);
+        assert!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "the free cast is a choice with pool={pool}"
+        );
+        choose(&mut s, |a| {
+            if free {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        // With only RG, declining the free cast forces web-slinging.
+        let can_choose_web = !free && pool == "1RG";
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            can_choose_web
+        );
+        if can_choose_web {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), if free { 0 } else { 2 });
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(if free {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            }),
+        );
     }
 }
 
@@ -11446,38 +11587,33 @@ fn speed_young_avenger_blocker_restriction_follows_the_payment() {
     }
 }
 
-/// Namor makes one Merfolk per blue symbol in a noncreature spell's cost; the
-/// token raises his power, and a spell with no blue symbols makes none.
+/// A colorless spell with a blue symbol makes a Merfolk, raising Namor's power.
 #[test]
-fn namor_makes_a_merfolk_per_blue_symbol_in_a_noncreature_spell() {
-    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt", "Lightning Bolt"]);
+fn namor_counts_blue_symbols_in_a_colorless_noncreature_spell() {
+    let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Opt"]);
     let namor = s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
     assert_eq!(observed(&s, namor).characteristics.power, 1);
-    hand_card(&mut s, "Lightning Bolt", "R");
-    choose(&mut s, |a| {
-        matches!(
-            a,
-            Action::ChooseTarget {
-                target: Target::Player(PlayerId(1)),
-                ..
-            }
-        )
-    });
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 0);
-    hand_card(&mut s, "Opt", "U");
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    s.game_mut().state[opt].color_override = Some(Default::default());
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, opt);
+    assert!(s.game().state[top_spell(&s).object].colors().is_empty());
+    assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
     assert_eq!(observed(&s, namor).characteristics.power, 2);
 }
 
-/// Namor's trigger filters on blue noncreature spells: a red spell puts nothing
-/// on the stack, so no trigger is left to resolve.
+/// A blue spell without a blue symbol leaves no trigger on the stack.
 #[test]
-fn namor_ignores_a_spell_without_a_blue_symbol() {
+fn namor_ignores_a_blue_spell_without_a_blue_symbol() {
     let mut s = five_color_unfunded_setup(&["Namor the Sub-Mariner", "Lightning Bolt"]);
     s.force_permanent_on_battlefield(0, "Namor the Sub-Mariner");
-    hand_card(&mut s, "Lightning Bolt", "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let blue = Colors::from([Color::Blue]);
+    s.game_mut().state[bolt].color_override = Some(blue.clone());
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
     choose(&mut s, |a| {
         matches!(
             a,
@@ -11487,6 +11623,7 @@ fn namor_ignores_a_spell_without_a_blue_symbol() {
             }
         )
     });
+    assert_eq!(s.game().state[top_spell(&s).object].colors(), blue);
     assert_eq!(
         s.game().state.stack_objects.len(),
         1,

@@ -501,7 +501,9 @@ impl Projection<'_> {
             Some(Decision::Payment(payment)) => Some(payment.player),
             None => match game.pending_choice.as_ref() {
                 Some(
-                    PendingChoice::Pay { player, .. } | PendingChoice::KickerChoice { player, .. },
+                    PendingChoice::Pay { player, .. }
+                    | PendingChoice::FreeCastChoice { player, .. }
+                    | PendingChoice::KickerChoice { player, .. },
                 ) => Some(*player),
                 _ => None,
             },

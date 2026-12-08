@@ -9178,7 +9178,7 @@ fn namor_the_sub_mariner() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::casts(
                     Actor::You,
-                    CardPredicate { colors_any: vec![Color::Blue], ..CardPredicate::noncreature() },
+                    CardPredicate { has_mana_symbol: Some(Color::Blue), ..CardPredicate::noncreature() },
                 ),
                 vec![Effect::create_tokens(
                     "token.merfolk_1_1_u",

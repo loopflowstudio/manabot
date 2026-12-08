@@ -37,31 +37,19 @@ fn flag(programs: &mut Vec<Program>, enabled: bool, term: TextTerm) {
 }
 
 pub(super) fn graveyard_card_programs(
-    game: &Game,
+    turn: &TurnState,
     object: ObjectId,
     reads: HistoryReads,
     programs: &mut Vec<Program>,
 ) {
-    let reads_arrival = reads.reads(HistoryReads::GRAVEYARD_ARRIVAL);
-    let reads_discard = reads.reads(HistoryReads::DISCARDED);
-    let arrival = game.graveyard_arrival(object, reads_arrival || reads_discard);
-    if reads_arrival {
-        flag(
-            programs,
-            arrival.put_into_graveyard_this_turn,
-            TextTerm::PutIntoGraveyardThisTurn,
-        );
-        flag(
-            programs,
-            arrival.from_battlefield_this_turn,
-            TextTerm::FromBattlefieldThisTurn,
-        );
-    }
+    let (arrived, from_battlefield, discarded) = reads.visible_arrival(turn, object);
+    flag(programs, arrived, TextTerm::PutIntoGraveyardThisTurn);
     flag(
         programs,
-        reads_discard && arrival.discarded_this_turn,
-        TextTerm::DiscardedThisTurn,
+        from_battlefield,
+        TextTerm::FromBattlefieldThisTurn,
     );
+    flag(programs, discarded, TextTerm::DiscardedThisTurn);
 }
 
 pub(super) fn source_power_program(
