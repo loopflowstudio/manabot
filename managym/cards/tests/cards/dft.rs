@@ -772,4 +772,55 @@ mod mobility {
         assert!(s.game().characteristics(blades).keywords.has(Keyword::Flying));
         assert!(!s.game().characteristics(vaulter).keywords.has(Keyword::Flying));
     }
+
+    /// Cloudspire Captain anthems Vehicles once, and counts as 4 power for crew.
+    #[test]
+    fn cloudspire_captain_pumps_vehicles_and_crews_as_though_power_were_two_greater() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Cloudspire Captain"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let captain = s.force_permanent_on_battlefield(0, "Cloudspire Captain");
+        clear_summoning_sickness(&mut s, captain);
+        let power = |s: &crate::support::game::Scenario, id| s.game().characteristics(id).power;
+        assert_eq!(s.game().characteristics(blades).toughness, 3);
+        assert_eq!(power(&s, blades), 3);
+        // Shrunk to power 0, the Captain still contributes 2 and crews Crew 2.
+        crate::support::game::set_counters(
+            &mut s,
+            captain,
+            managym::state::permanent::CounterKind::MinusOneMinusOne,
+            2,
+        );
+        assert_eq!(power(&s, captain), 0);
+        assert!(offers_ability(&mut s, blades, CREW));
+    }
+
+    /// Reckless Velocitaur pumps the crewed Vehicle; Guidelight Matrix's own
+    /// animation pays no crew cost, so neither Pilot triggers.
+    #[test]
+    fn reckless_velocitaur_pumps_what_it_crews_but_guidelight_matrix_does_not_crew() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Reckless Velocitaur", "Guidelight Matrix"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let velocitaur = s.force_permanent_on_battlefield(0, "Reckless Velocitaur");
+        clear_summoning_sickness(&mut s, velocitaur);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, blades, CREW);
+        settle(&mut s);
+        let view = s.game().characteristics(blades);
+        assert_eq!((view.power, view.toughness), (4, 2));
+        assert!(view.keywords.has(Keyword::Trample));
+
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Reckless Velocitaur", "Guidelight Matrix"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        s.force_permanent_on_battlefield(0, "Reckless Velocitaur");
+        let matrix = s.force_permanent_on_battlefield(0, "Guidelight Matrix");
+        clear_summoning_sickness(&mut s, matrix);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, matrix, 1);
+        settle(&mut s);
+        let view = s.game().characteristics(blades);
+        assert!(view.is_creature());
+        assert_eq!((view.power, view.toughness), (2, 2));
+        assert!(!view.keywords.has(Keyword::Trample));
+    }
 }
