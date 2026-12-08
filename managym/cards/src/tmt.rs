@@ -12,7 +12,7 @@ use managym_state::{
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
@@ -60,6 +60,27 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         michelangelo_weirdness_to_11(),
         mutagen_man_living_ooze(),
         the_ooze(),
+        dimension_x(),
+        foot_headquarters(),
+        illegitimate_business(),
+        mutant_town(),
+        tcri_building(),
+        anchovy_and_banana_pizza(),
+        spicy_oatmeal_pizza(),
+        guac_and_marshmallow_pizza(),
+        agent_bishop_man_in_black(),
+        east_wind_avatar(),
+        hamato_guardian_stance(),
+        mighty_mutanimals(),
+        buzz_bots(),
+        donatello_turtle_techie(),
+        donatello_way_with_machines(),
+        utrom_scientists(),
+        armaggon_future_shark(),
+        death_in_the_family(),
+        dream_beavers(),
+        squirrelanoids(),
+        mutant_town_musicians(),
     ]
 }
 
@@ -1231,4 +1252,457 @@ fn the_ooze() -> CardDefinition {
         ..Default::default()
     }];
     legendary(card)
+}
+
+/// A land of the cycle: enters tapped, gains 1 life on entering and taps for
+/// either of two colors.
+fn gain_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let text_box = format!(
+        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
+        colors[0], colors[1]
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dimension_x() -> CardDefinition {
+    gain_land("tmt.dimension_x", "1c244fc2-70f0-4149-b0d2-d49fc6bac2b0", "Dimension X", ["R", "W"])
+}
+
+fn foot_headquarters() -> CardDefinition {
+    gain_land("tmt.foot_headquarters", "45e68113-3f05-4547-947d-4cb9ebfa73c7", "Foot Headquarters", ["W", "B"])
+}
+
+fn illegitimate_business() -> CardDefinition {
+    gain_land("tmt.illegitimate_business", "71597acf-1ce6-46a8-b6c0-88755c8a377c", "Illegitimate Business", ["B", "G"])
+}
+
+fn mutant_town() -> CardDefinition {
+    gain_land("tmt.mutant_town", "c6eac43d-08b6-45a4-803b-10a321a241d7", "Mutant Town", ["G", "U"])
+}
+
+fn tcri_building() -> CardDefinition {
+    gain_land("tmt.tcri_building", "8817a1d6-ef39-4e7c-8277-74aea012803b", "TCRI Building", ["U", "R"])
+}
+
+/// A Food artifact whose enter trigger is `enters` (the Food ability is
+/// shared with the Food token).
+fn pizza(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    flash: bool,
+    rules: &str,
+    enters: Vec<Effect>,
+) -> CardDefinition {
+    let mut card = spell_card(
+        key,
+        scryfall_id,
+        name,
+        cost,
+        CardType::Artifact,
+        &format!("{rules}\n{{2}}, {{T}}, Sacrifice this artifact: You gain 3 life."),
+        Vec::new(),
+    );
+    card.printed.subtypes = vec!["Food".into()];
+    if flash {
+        card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    }
+    card.printed.abilities = vec![Ability::enters(enters)];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::gain_life(3)],
+        ..Default::default()
+    }];
+    card
+}
+
+fn anchovy_and_banana_pizza() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    pizza(
+        "tmt.anchovy_and_banana_pizza",
+        "44443ad2-ef8c-4106-ba1b-ee3fb6fd8b17",
+        "Anchovy & Banana Pizza",
+        "{2}{B}{B}",
+        false,
+        "When this artifact enters, destroy target creature.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+        }],
+    )
+}
+
+fn spicy_oatmeal_pizza() -> CardDefinition {
+    let spec = TargetSpec::any_target();
+    pizza(
+        "tmt.spicy_oatmeal_pizza",
+        "c4aeb45b-13ed-43ad-a366-7be10dec6222",
+        "Spicy Oatmeal Pizza",
+        "{2}{R}",
+        false,
+        "When this artifact enters, it deals 4 damage to any target and 3 damage to you.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![
+                Effect::deal_damage(4, ObjectSelector::Target(spec)),
+                Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::You,
+                    amount: 3.into(),
+                },
+            ],
+        }],
+    )
+}
+
+fn guac_and_marshmallow_pizza() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    pizza(
+        "tmt.guac_and_marshmallow_pizza",
+        "a5405de0-16c9-4e5a-8ceb-00508e212f12",
+        "Guac & Marshmallow Pizza",
+        "{G}",
+        true,
+        "Flash\nWhen this artifact enters, target creature gets +2/+2 until end of turn. Untap it.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(target.clone(), Modification::pump(2, 2)),
+                Effect::untap(target),
+            ],
+        }],
+    )
+}
+
+/// "Alliance — Whenever another creature you control enters, ..."
+fn alliance(effects: Vec<Effect>) -> Ability {
+    Ability::when_enters(
+        TriggerSubject::another_you_control(CardPredicate::creature()),
+        effects,
+    )
+}
+
+fn alliance_pump_self() -> Ability {
+    alliance(vec![Effect::until_end_of_turn(
+        ObjectSelector::This,
+        Modification::pump(1, 0),
+    )])
+}
+
+fn agent_bishop_man_in_black() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.agent_bishop_man_in_black",
+        "9c769202-178c-442a-a9e2-aa08b5ae5c9a",
+        "Agent Bishop, Man in Black",
+        "{2}{W}",
+        &["Human", "Soldier"],
+        (1, 2),
+        "At the beginning of combat on your turn, put a +1/+1 counter on each of up to two target creatures.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(spec),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn east_wind_avatar() -> CardDefinition {
+    creature_card(
+        "tmt.east_wind_avatar",
+        "c9d5b56c-ad2a-4958-8783-4eceb8733610",
+        "East Wind Avatar",
+        "{3}{W}",
+        &["Bird", "Spirit", "Avatar"],
+        (2, 4),
+        "Flying, vigilance\nAlliance — Whenever another creature you control enters, this creature gets +1/+0 until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![alliance_pump_self()],
+            ..Default::default()
+        },
+    )
+}
+
+fn hamato_guardian_stance() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let mut effects =
+        Effect::pump_and_grant_until_end_of_turn(ObjectSelector::Target(spec.clone()), 1, 3, Keyword::Flying);
+    effects.push(Effect::Scry { count: 1 });
+    spell_card(
+        "tmt.hamato_guardian_stance",
+        "735b540b-b472-46fa-a232-d444cabf6c4c",
+        "Hamato Guardian Stance",
+        "{W}",
+        CardType::Instant,
+        "Target creature gets +1/+3 and gains flying until end of turn. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects,
+        }],
+    )
+}
+
+fn mighty_mutanimals() -> CardDefinition {
+    let spec = TargetSpec::creature_you_control();
+    creature_card(
+        "tmt.mighty_mutanimals",
+        "5dd5369c-174c-450b-b776-553866787f8f",
+        "Mighty Mutanimals",
+        "{2}{W}{W}",
+        &["Mutant", "Rebel"],
+        (2, 1),
+        "When this creature enters, create a 2/2 red Mutant creature token.\nAlliance — Whenever another creature you control enters, put a +1/+1 counter on target creature you control.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.mutant_2_2_r", 1)]),
+                alliance(vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(spec.clone()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(spec),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                }]),
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn buzz_bots() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.buzz_bots",
+        "7c375190-f81b-4ab1-a1b6-fe432796821f",
+        "Buzz Bots",
+        "{1}{U}",
+        &["Robot", "Insect"],
+        (1, 1),
+        "Flying, vigilance\nWhen this creature dies, draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn donatello_turtle_techie() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.donatello_turtle_techie",
+        "683cfef0-f164-4db8-b83f-79eb804e50ae",
+        "Donatello, Turtle Techie",
+        "{3}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (3, 4),
+        "When Donatello enters, if you control an artifact, draw a card.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: Some(Condition::compare(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    CompareOp::Ge,
+                    1,
+                )),
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn donatello_way_with_machines() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.donatello_way_with_machines",
+        "14ff6944-fc47-4c90-b577-cad3a1355165",
+        "Donatello, Way with Machines",
+        "{2}{U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 2),
+        "Flying\nWhenever an artifact you control enters, put a +1/+1 counter on Donatello.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn utrom_scientists() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    let mut card = creature_card(
+        "tmt.utrom_scientists",
+        "6da89625-5278-49d4-813b-a1a631f114f5",
+        "Utrom Scientists",
+        "{2}{U}",
+        &["Utrom", "Robot", "Scientist"],
+        (2, 2),
+        "When this creature enters, tap up to one target creature and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec),
+                effects: vec![
+                    Effect::tap(target.clone()),
+                    Effect::put_counters(target, CounterKind::Stun, 1),
+                ],
+            }])],
+            ..Default::default()
+        },
+    );
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn armaggon_future_shark() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    legendary(creature_card(
+        "tmt.armaggon_future_shark",
+        "00436b30-d342-4c1d-81af-8f305bf53c86",
+        "Armaggon, Future Shark",
+        "{6}{B}{B}",
+        &["Shark", "Horror", "Mutant"],
+        (9, 6),
+        "Flash\nWhen Armaggon enters, destroy up to three target creatures.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(3, spec.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn death_in_the_family() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        max_mana_value: Some(3),
+        ..CardPredicate::creature()
+    });
+    spell_card(
+        "tmt.death_in_the_family",
+        "2e4f2148-d398-4f3d-9c59-81c87b6a4588",
+        "Death in the Family",
+        "{1}{B}",
+        CardType::Instant,
+        "Exile target creature with mana value 3 or less.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![Effect::exile(ObjectSelector::Target(spec))],
+        }],
+    )
+}
+
+fn dream_beavers() -> CardDefinition {
+    creature_card(
+        "tmt.dream_beavers",
+        "600e3bc1-9777-4057-a11e-4f61582636c6",
+        "Dream Beavers",
+        "{B}",
+        &["Beaver", "Nightmare"],
+        (1, 1),
+        "Flying\nWhen this creature enters, each opponent loses 1 life and you gain 1 life. Scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                },
+                Effect::gain_life(1),
+                Effect::Scry { count: 1 },
+            ])],
+            ..Default::default()
+        },
+    )
+}
+
+fn squirrelanoids() -> CardDefinition {
+    creature_card(
+        "tmt.squirrelanoids",
+        "be08d2b0-375b-434f-9e6d-060809e0ed34",
+        "Squirrelanoids",
+        "{B}",
+        &["Squirrel", "Mutant"],
+        (1, 1),
+        "Deathtouch",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            ..Default::default()
+        },
+    )
+}
+
+fn mutant_town_musicians() -> CardDefinition {
+    creature_card(
+        "tmt.mutant_town_musicians",
+        "2dbe9207-06e8-4837-8227-0f960490771b",
+        "Mutant Town Musicians",
+        "{2}{R}",
+        &["Mutant", "Bard", "Performer"],
+        (2, 4),
+        "Trample\nAlliance — Whenever another creature you control enters, this creature gets +1/+0 until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![alliance_pump_self()],
+            ..Default::default()
+        },
+    )
 }

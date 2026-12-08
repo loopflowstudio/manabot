@@ -6,7 +6,9 @@ use crate::support::{
         move_card, set_counters,
     },
     inspect::{counters, tapped},
-    play::{attack_with, cast_card, castable, choose, settle},
+    play::{
+        attack_with, cast_card, castable, choose, enter_and_settle, enter_until_target, settle,
+    },
 };
 use managym::{
     agent::action::Action,
@@ -247,9 +249,10 @@ fn zoo_escapees_and_genghis_frog_create_mutagens() {
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, bolt);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == zoo)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == zoo),
+    );
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
 
@@ -301,9 +304,10 @@ fn the_ooze_creates_a_mutagen_per_plus_counter_when_a_creature_leaves() {
         let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, bolt);
-        choose(&mut s, |a| {
-            matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+        );
         settle(&mut s);
     }
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
@@ -319,9 +323,77 @@ fn the_ooze_ignores_creatures_without_counters() {
     let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, bolt);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ogre),
+    );
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Mutagen Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Mutagen Token")
+        .is_empty());
+}
+
+/// The gain-lands enter tapped and gain 1 life.
+#[test]
+fn gain_lands_enter_tapped_and_gain_one_life() {
+    let mut s = five_color_setup(&["Dimension X"]);
+    let before = s.life(0);
+    enter_and_settle(&mut s, "Dimension X");
+    assert_eq!(s.life(0), before + 1);
+    assert!(tapped(
+        &s,
+        s.battlefield_permanents_named(0, "Dimension X")[0]
+    ));
+}
+
+/// Spicy Oatmeal Pizza deals 4 to the chosen target and 3 to its controller.
+#[test]
+fn spicy_oatmeal_pizza_hurts_target_and_you() {
+    let mut s = five_color_setup(&["Spicy Oatmeal Pizza"]);
+    let (me, them) = (s.life(0), s.life(1));
+    enter_until_target(&mut s, "Spicy Oatmeal Pizza");
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), them - 4);
+    assert_eq!(s.life(0), me - 3);
+}
+
+/// Donatello, Turtle Techie draws only if you control an artifact (checked on
+/// entering and on resolution, CR 603.4).
+#[test]
+fn donatello_turtle_techie_draws_only_with_an_artifact() {
+    for (artifact, draws) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&["Donatello, Turtle Techie", "Buzz Bots"]);
+        if artifact {
+            s.force_permanent_on_battlefield(0, "Buzz Bots");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Donatello, Turtle Techie");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + draws,
+            "artifact {artifact}"
+        );
+    }
+}
+
+/// Donatello, Way with Machines grows when an artifact enters under your
+/// control, an artifact creature included.
+#[test]
+fn donatello_way_with_machines_grows_on_artifacts() {
+    let mut s = five_color_setup(&["Donatello, Way with Machines", "Buzz Bots", "Gray Ogre"]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Way with Machines");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, donatello), 0);
+    enter_and_settle(&mut s, "Buzz Bots");
+    assert_eq!(counters(&s, donatello), 1);
+}
+
+/// Dream Beavers drains each opponent for 1.
+#[test]
+fn dream_beavers_drains_one() {
+    let mut s = five_color_setup(&["Dream Beavers"]);
+    let (me, them) = (s.life(0), s.life(1));
+    enter_and_settle(&mut s, "Dream Beavers");
+    assert_eq!((s.life(0), s.life(1)), (me + 1, them - 1));
 }
