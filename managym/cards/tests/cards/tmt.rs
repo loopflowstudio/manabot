@@ -4960,3 +4960,22 @@ fn brilliance_unleashed_returns_a_noncreature_artifact_as_a_flying_robot() {
     assert_eq!((robot.power, robot.toughness), (3, 3));
     assert!(robot.keywords.has(Keyword::Flying));
 }
+
+/// Fugitive Droid sacrifices itself to counter a spell that targets a
+/// creature its controller controls.
+#[test]
+fn fugitive_droid_counters_a_spell_aimed_at_your_creature() {
+    let mut s = five_color_setup(&["Fugitive Droid", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let droid = s.force_permanent_on_battlefield(0, "Fugitive Droid");
+    s.set_player_mana_pool(0, "RU");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let bolt = top_spell(&s).object;
+    activate(&mut s, droid, 0);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Fugitive Droid").is_empty());
+}

@@ -4261,6 +4261,12 @@ pub struct TargetSpec {
     /// (CR 607.2a); the exile branch of `objects` carries their predicate.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exiled_with_source: bool,
+    /// Admit a stack spell only if at least one of its current targets is a
+    /// battlefield permanent matching this clause ("spell that targets an
+    /// artifact or creature you control"). Reads live presence and control,
+    /// not whether the target is still legal for the spell itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub targets_permanent: Option<Box<ObjectClause>>,
 }
 
 impl From<ObjectClause> for TargetSpec {

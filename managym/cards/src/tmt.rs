@@ -120,6 +120,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mutant_town_musicians(),
         april_oneil_kunoichi_trainee(),
         mouser_mark_iii(),
+        fugitive_droid(),
         technodrome(),
         rocksteady_crash_courser(),
         raphael_ninja_destroyer(),
@@ -2038,6 +2039,48 @@ fn april_oneil_kunoichi_trainee() -> CardDefinition {
 fn artifact_creature(mut card: CardDefinition) -> CardDefinition {
     card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
     card
+}
+
+fn fugitive_droid() -> CardDefinition {
+    let aimed = TargetSpec {
+        objects: ObjectClause::spell_matching(CardPredicate::default()),
+        targets_permanent: Some(Box::new(ObjectClause::any_of(vec![
+            ObjectClause::permanent_you_control(CardPredicate::card_type(CardType::Artifact)),
+            ObjectClause::permanent_you_control(CardPredicate::creature()),
+        ]))),
+        ..Default::default()
+    };
+    artifact_creature(creature_card(
+        "tmt.fugitive_droid",
+        "50c4e65f-00dc-4fc5-bd5c-8482c2848f4c",
+        "Fugitive Droid",
+        "{U}",
+        &["Robot", "Scientist"],
+        (1, 1),
+        "This creature can't be blocked if an artifact entered the battlefield under your control this turn.\n{U}, Sacrifice this creature: Counter target spell that targets an artifact or creature you control.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::PermanentEnteredThisTurn(
+                    CardPredicate::card_type(CardType::Artifact),
+                ))),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{U}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(aimed.clone()),
+                    effects: vec![Effect::Counter {
+                        what: ObjectSelector::Target(aimed),
+                        exile_if: None,
+                    }],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
 }
 
 fn mouser_mark_iii() -> CardDefinition {

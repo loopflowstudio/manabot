@@ -5739,17 +5739,30 @@ impl Game {
                 // Copies are not cast (CR 707.10). A hand belongs to the card's owner (CR 400.3).
                 let cast_from_owners_hand =
                     spell.cast_from == ZoneType::Hand && self.state.card_of(object).is_some();
-                spec.spell_predicates(
-                    controller,
-                    spell.controller,
-                    self.state[object].owner,
-                    spell.targets.len(),
-                    Some(cast_from_owners_hand),
-                )
-                .any(|predicate| {
-                    predicate.is_default()
-                        || self.object_matches_predicate(object, predicate, asker)
-                })
+                spec.targets_permanent.as_deref().is_none_or(|clause| {
+                    self.with_layer_board(|board| {
+                        spell.targets.iter().any(|target| match *target {
+                            Target::Permanent(id) => {
+                                self.state.permanents.get(id.0).is_some_and(|slot| slot.is_some())
+                                    && self.permanent_matches_clause_on_board(
+                                        id, clause, controller, asker, board,
+                                    )
+                            }
+                            _ => false,
+                        })
+                    })
+                }) && spec
+                    .spell_predicates(
+                        controller,
+                        spell.controller,
+                        self.state[object].owner,
+                        spell.targets.len(),
+                        Some(cast_from_owners_hand),
+                    )
+                    .any(|predicate| {
+                        predicate.is_default()
+                            || self.object_matches_predicate(object, predicate, asker)
+                    })
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
