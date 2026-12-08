@@ -78,7 +78,6 @@ FORWARD_SOURCE_FILES: tuple[str, ...] = (
 )
 
 _ACTIVE_KEYS: dict[str, tuple[CacheKey, int]] = {}
-_ATEXIT_REGISTERED = False
 
 
 @dataclass(frozen=True)
@@ -353,13 +352,6 @@ def _artifact_count(info: Any) -> int:
     return 0
 
 
-def _ensure_atexit() -> None:
-    global _ATEXIT_REGISTERED
-    if not _ATEXIT_REGISTERED:
-        atexit.register(flush_compile_caches)
-        _ATEXIT_REGISTERED = True
-
-
 def load_cache(key: CacheKey) -> int:
     """Warm Inductor's cache from local disk, else R2 (caching locally on R2 hit).
 
@@ -368,53 +360,43 @@ def load_cache(key: CacheKey) -> int:
     """
     if not cache_enabled():
         return 0
-    if key.digest in _ACTIVE_KEYS:
-        return _ACTIVE_KEYS[key.digest][1]
+    if key.digest not in _ACTIVE_KEYS:
+        count = _load_artifacts(key)
+        if not _ACTIVE_KEYS:
+            atexit.register(flush_compile_caches)
+        _ACTIVE_KEYS[key.digest] = (key, count)
+    return _ACTIVE_KEYS[key.digest][1]
 
+
+def _load_artifacts(key: CacheKey) -> int:
     local_path = local_cache_dir() / key.filename
-    raw: bytes | None = None
-    from_remote = False
-
     if local_path.is_file():
         try:
-            raw = local_path.read_bytes()
-            header, payload = unpack_envelope(raw, key.digest)
+            header, payload = unpack_envelope(local_path.read_bytes(), key.digest)
         except Exception as exc:
             logger.warning(
                 "discarding invalid local compile cache %s: %s", local_path, exc
             )
             local_path.unlink(missing_ok=True)
-            raw = None
         else:
             return _install_payload(key, header, payload, source="local")
 
-    if raw is None and (uri := remote_cache_uri()) is not None:
-        storage = _remote_storage(uri)
-        if storage is not None:
-            try:
-                raw = storage.get(key.filename)
-                header, payload = unpack_envelope(raw, key.digest)
-                from_remote = True
-            except Exception as exc:
-                logger.debug(
-                    "remote compile cache miss for %s/%s: %s", uri, key.filename, exc
-                )
-                raw = None
-
-    if raw is not None and from_remote:
-        try:
-            _atomic_write(local_path, raw)
-        except OSError as exc:
-            logger.warning(
-                "failed to persist remote compile cache locally (%s): %s",
-                local_path,
-                exc,
-            )
-        return _install_payload(key, header, payload, source="remote")
-
-    _ACTIVE_KEYS[key.digest] = (key, 0)
-    _ensure_atexit()
-    return 0
+    uri = remote_cache_uri()
+    if uri is None or (storage := _remote_storage(uri)) is None:
+        return 0
+    try:
+        raw = storage.get(key.filename)
+        header, payload = unpack_envelope(raw, key.digest)
+    except Exception as exc:
+        logger.debug("remote compile cache miss for %s/%s: %s", uri, key.filename, exc)
+        return 0
+    try:
+        _atomic_write(local_path, raw)
+    except OSError as exc:
+        logger.warning(
+            "failed to persist remote compile cache locally (%s): %s", local_path, exc
+        )
+    return _install_payload(key, header, payload, source="remote")
 
 
 def _install_payload(
@@ -432,8 +414,6 @@ def _install_payload(
                 source,
                 key.filename,
             )
-        _ACTIVE_KEYS[key.digest] = (key, loaded_count)
-        _ensure_atexit()
         logger.info(
             "loaded %d compile cache artifacts from %s (%s)",
             loaded_count,
@@ -447,8 +427,6 @@ def _install_payload(
         )
         if source == "local":
             (local_cache_dir() / key.filename).unlink(missing_ok=True)
-        _ACTIVE_KEYS[key.digest] = (key, 0)
-        _ensure_atexit()
         return 0
 
 
@@ -511,3 +489,4 @@ def reset_cache_state() -> None:
     """Clear in-process cache tracking state (for tests)."""
     _installed_source_sha256.cache_clear()
     _ACTIVE_KEYS.clear()
+    atexit.unregister(flush_compile_caches)

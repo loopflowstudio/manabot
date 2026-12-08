@@ -7,7 +7,8 @@ that evidence is thin and both families still trailed the heuristic.
 The later Blackwell follow-up measured compiled BF16 collection and a
 faster host preparer for w384l8 Scene. On Blackwell and L40S, compiling
 Transformer programs in both collection and learning cut steady-state active
-time by 29–60%, but fresh-process MegaCache replay still had cache misses.
+time per row by 29–60%. Saving MegaCache once at exit let a fresh Blackwell
+process replay all six fixed-input lookups.
 [December 8 results](#december-8-compile-transformer-programs)
 
 We separated two questions. First, how much does it cost to process a row

@@ -9,7 +9,7 @@ block one, never the Inductor or Triton cache directories.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
 import json
@@ -121,29 +121,19 @@ def run_reading(config: Reading) -> None:
     import torch
     from torch._dynamo.utils import counters
 
+    from manabot.backends.torch.compile import eager_forward
     from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops import self_play as execution
 
-    original = ScenePolicy._run_compiled_program_tokens
+    encode_tokens = ScenePolicy.encode_program_tokens
     original_collect = execution.collect
     original_step = execution.step
     u1_collection: dict[str, int] = {}
 
-    def gated(self: ScenePolicy, table, schedule):  # type: ignore[no-untyped-def]
-        learner_pass = torch.is_grad_enabled()
-        eager = config.arm == "board-only" or (
-            config.arm == "collection" and learner_pass
-        )
-        if not eager:
-            return original(self, table, schedule)
-        return self._encode_jagged_program_tokens(
-            table.words,
-            table.numbers,
-            schedule.gather,
-            schedule.offsets,
-            schedule.positions,
-            max(schedule.lengths),
-        )
+    def gated(self: ScenePolicy, table, *, compiled=False):  # type: ignore[no-untyped-def]
+        eager = config.arm == "board-only" or torch.is_grad_enabled()
+        with eager_forward() if eager else nullcontext():
+            return encode_tokens(self, table, compiled=compiled)
 
     def collect(*args, **kwargs):  # type: ignore[no-untyped-def]
         if u1_collection:
@@ -166,9 +156,9 @@ def run_reading(config: Reading) -> None:
         if config.settings.device == "cuda":
             stack.enter_context(patch.object(execution, "collect", collect))
             stack.enter_context(patch.object(execution, "step", step))
-            if config.arm != "v11":
+            if config.arm in ("board-only", "collection"):
                 stack.enter_context(
-                    patch.object(ScenePolicy, "_run_compiled_program_tokens", gated)
+                    patch.object(ScenePolicy, "encode_program_tokens", gated)
                 )
         with track(clocks=execution.CLOCKS, config=config) as run:
             execution.self_play(config.settings, run, updates=config.updates)
@@ -192,9 +182,7 @@ def summarize(rows: list[UpdateRow]) -> dict[str, object]:
         else None,
         "phase_ms_per_row": {
             k: median(1000 * r[k] / r["rows"] for r in warm if k in r) for k in phases
-        }
-        if warm
-        else {},
+        },
         "nonfinite": sum(int(r.get("numerical/nonfinite_count", 0)) for r in rows),
         "rejected_steps": sum(int(r.get("numerical/rejected_steps", 0)) for r in rows),
     }
@@ -203,13 +191,13 @@ def summarize(rows: list[UpdateRow]) -> dict[str, object]:
 def train_probe(config: ProbeConfig) -> None:
     import torch
 
-    receipt: dict[str, object] = {
+    readings: list[dict[str, object]] = []
+    receipt = {
         "host": socket.gethostname(),
         "gpu": torch.cuda.get_device_name() if config.device == "cuda" else "cpu",
         "source_commit": source_commit([__file__]),
-        "readings": [],
+        "readings": readings,
     }
-    readings: list[dict[str, object]] = receipt["readings"]  # type: ignore[assignment]
     with (
         track(clocks=["readings"], config=config) as run,
         TemporaryDirectory(prefix="scene-program-compile-") as temporary,

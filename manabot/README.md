@@ -1462,53 +1462,15 @@ The learner packs each minibatch's card rules on the host, then encodes them
 in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
 
-On CUDA BF16, Torch Inductor compiles Scene's dynamic-shape collection and
-Transformer program-encoding passes automatically during self-play:
-
-```python
-from manabot.backends.torch.collection import CollectionSession
-from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.scene_policy import ScenePolicy
-
-policy = ScenePolicy(256, 4, depth=8, program_depth=4, mlp_mult=4).to("cuda")
-learner = Learner(policy, "cuda", minibatch_rows=64, precision="bf16")
-session = CollectionSession(device="cuda", seed=0, precision="bf16")
-
-with session.scope(policy) as collection:
-    collection.inference.compiled  # True: compiles board scoring and Transformer programs
-
-with learner.forward_precision():
-    # Compiles Transformer program encoding (runtime + card-rules batches) with gradients;
-    # learner board scoring stays eager.
-    logits, value = policy.forward_distribution(prepared)
-
-with eager_forward(), learner.forward_precision():
-    # Runs both board scoring and program encoding eagerly for parity checks or timing.
-    eager_logits, eager_value = policy.forward_distribution(prepared)
-```
-
-Board scoring compiles only during CUDA BF16 collection
-(`SceneInference(policy, compiled=True)`) and stays eager on the learner.
-Program compilation activates only under CUDA BF16 autocast for Transformer
-`ProgramBlock` work (programs longer than two tokens); short-only tables (at
-most two tokens per program), GRU encoders, and program pooling stay eager.
-CPU, MPS, float32 forwards (including float32 critic roundoff checks),
-standalone `policy.scene_inference()` evaluation, `eager_forward()`,
-`Learner(..., compile_forward=False)`, and `MANABOT_TORCH_COMPILE=0` run both
-eagerly. Program encoding traces single-program dense attention and
-multi-program jagged attention. The replay gate allows two program graphs
-in learning and four in collection, where freshly transferred card rules
-and packed runtime programs have different storage offsets. The fixed CUDA
-inputs traced one learner and two collection program graphs, with no new
-graphs on later row counts.
-Compiled callables live outside the module tree, leaving `state_dict()`,
-checkpoints, EMA, and optimizer parameter identities unchanged.
-Portable MegaCache artifacts (`~/.cache/manabot/torch-compile/` or
-`MANABOT_COMPILE_CACHE_DIR`, plus R2 via `MANABOT_COMPILE_CACHE_URI`) share
-one Scene key across the board and program paths at the same architecture,
-runtime, and inference mode. A normal process exit exports one snapshot,
-including graphs from later calls, for the next process to load.
+CUDA BF16 self-play compiles Scene board scoring during collection and
+Transformer program encoding during both collection and learning. This
+includes runtime programs, card-rules cache misses and learner card batches.
+Learner board scoring, tables containing only programs of at most two tokens,
+GRU encoding and pooling stay eager. Use `Learner(..., compile_forward=False)`
+for an eager learner, `eager_forward()` for a scoped comparison, or
+`MANABOT_TORCH_COMPILE=0` to disable compilation across the process.
+The policy owns its parameters and keeps compiled callables outside the module
+tree. [Torch backend and cache settings](backends/README.md#scene-compile-cache)
 
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for

@@ -318,14 +318,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(
-            scene.width,
-            scene.heads,
-            depth=scene.depth,
-            encoder=scene.encoder,
-            card_frames=scene.card_frames,
-            program_depth=scene.program_depth,
-        )
+        model = create_scene_policy(SceneSpace(card_frames=scene.card_frames), scene)
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
         )
@@ -476,112 +469,68 @@ def report_critic_roundoff[T](
     )
 
 
-# Program tokens are bf16 activations: compiled fusion rounds one bf16 ULP (~0.008
-# at |x| in [1, 2]) differently from eager. Blackwell measured 0.0080-0.0090 over
-# w160, w256 and w384; log-prob and value parity stay at 1e-5.
+# Under BF16 autocast, eager and compiled program tokens differed by up to
+# 0.009 on Blackwell at widths 160, 256 and 384.
 PROGRAM_TOKEN_ATOL = 2e-2
 
 
-@torch.no_grad()
 def _assert_compiled_programs(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
 ) -> None:
-    """Compare eager and compiled program-token encoding on the same program table."""
+    """Compare collection tokens and learner gradients on the same program table."""
     inference = collection.inference
     assert isinstance(inference, SceneInference)
-    if not inference.compiled:
-        return
+    model = inference.policy
+    assert inference.compiled and model._compile_programs
     obs = collection._prepare(rows)
     assert isinstance(obs, PreparedScene)
-    table, model = obs.programs, inference.policy
-    schedule = table.schedule
-    if not isinstance(schedule, JaggedPrograms):
-        return
-    with forward_precision(collection.session.precision, collection.session.device):
-        with patch.object(
-            model,
-            "_run_compiled_program_tokens",
-            wraps=model._run_compiled_program_tokens,
-        ) as run:
-            compiled = model.encode_program_tokens(table, compiled=True)
-        assert run.called, f"{label}: program tokens did not take the compiled path"
-        eager = model._encode_jagged_program_tokens(
-            table.words,
-            table.numbers,
-            schedule.gather,
-            schedule.offsets,
-            schedule.positions,
-            max(schedule.lengths),
-        )
-    print(
-        f"{label} program tokens max error="
-        f"{(eager.float() - compiled.float()).abs().max().item():.8g}",
-        flush=True,
-    )
-    torch.testing.assert_close(
-        compiled.float(), eager.float(), atol=PROGRAM_TOKEN_ATOL, rtol=0
-    )
-
-
-def _assert_compiled_program_gradients(
-    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
-) -> None:
-    """Compare eager and compiled program encoding under autograd on one table."""
-    inference = collection.inference
-    assert isinstance(inference, SceneInference)
-    if not inference.compiled:
-        return
-    obs = collection._prepare(rows)
-    assert isinstance(obs, PreparedScene)
-    table, model = obs.programs, inference.policy
-    if not isinstance(table.schedule, JaggedPrograms):
-        return
-    assert model._compile_programs
+    table = obs.programs
+    assert isinstance(table.schedule, JaggedPrograms)
     watched = {"words": model.words.weight, "number": model.number.weight}
     for index in (0, -1):
         watched[f"transformer[{index}].qkv"] = model.transformer[index].qkv.weight
 
-    def run(compiled: bool) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        for weight in watched.values():
-            weight.grad = None
+    def encode(*, learner: bool) -> dict[str, torch.Tensor]:
         with forward_precision(collection.session.precision, collection.session.device):
-            if compiled:
-                with patch.object(
-                    model,
-                    "_run_compiled_program_tokens",
-                    wraps=model._run_compiled_program_tokens,
-                ) as taken:
-                    tokens = model.encode_program_tokens(table)
-                assert taken.called, f"{label}: gradient run left the compiled path"
-            else:
-                with eager_forward():
-                    tokens = model.encode_program_tokens(table)
-        tokens.float().square().mean().backward()
-        grads = {}
-        for name, weight in watched.items():
-            assert weight.grad is not None, f"{label}: {name} has no gradient"
-            grads[name] = weight.grad.detach().clone()
-            weight.grad = None
-        return tokens.detach(), grads
+            tokens = model.encode_program_tokens(table, compiled=not learner)
+        outputs = {"tokens": tokens.detach()}
+        if learner:
+            grads = torch.autograd.grad(
+                tokens.float().square().mean(), tuple(watched.values())
+            )
+            outputs.update(zip(watched, grads, strict=True))
+        return outputs
 
-    compiled_tokens, compiled_grads = run(True)
-    eager_tokens, eager_grads = run(False)
-    errors = {"tokens": (eager_tokens.float() - compiled_tokens.float()).abs().max()}
-    for name, grad in eager_grads.items():
-        errors[name] = (grad.float() - compiled_grads[name].float()).abs().max()
-    print(
-        f"{label} program backward max error "
-        + " ".join(f"{name}={error.item():.8g}" for name, error in errors.items()),
-        flush=True,
-    )
-    torch.testing.assert_close(
-        compiled_tokens.float(), eager_tokens.float(), atol=PROGRAM_TOKEN_ATOL, rtol=0
-    )
-    for name, grad in eager_grads.items():
-        assert compiled_grads[name].isfinite().all(), f"{label}: {name} not finite"
-        torch.testing.assert_close(
-            compiled_grads[name].float(), grad.float(), atol=atol, rtol=0
-        )
+    for learner in (False, True):
+        with (
+            torch.set_grad_enabled(learner),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as taken,
+        ):
+            compiled = encode(learner=learner)
+            taken.assert_called_once()
+            taken.reset_mock()
+            with eager_forward():
+                eager = encode(learner=learner)
+            taken.assert_not_called()
+        path = "learner" if learner else "collection"
+        for name, tensor in compiled.items():
+            actual, expected = tensor.float(), eager[name].float()
+            metric = f"{label} {path} {name}"
+            print(
+                f"{metric} max error={(actual - expected).abs().max().item():.8g}",
+                flush=True,
+            )
+            assert actual.isfinite().all(), f"{metric} not finite"
+            torch.testing.assert_close(
+                actual,
+                expected,
+                atol=PROGRAM_TOKEN_ATOL if name == "tokens" else atol,
+                rtol=0,
+            )
 
 
 @torch.no_grad()
@@ -688,9 +637,6 @@ def _assert_collection_learner_parity(
                 _assert_compiled_board(
                     collection, subset, label=f"{label} regrouped", atol=atol
                 )
-                _assert_compiled_programs(
-                    collection, rows, label=f"{label} cold", atol=atol
-                )
         with (
             session.scope(model) as collection,
             patch.object(
@@ -719,8 +665,8 @@ def _assert_collection_learner_parity(
             if require_compiled:
                 assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
-            if encoder == "transformer":
-                _assert_compiled_program_gradients(
+            if compiled and encoder == "transformer":
+                _assert_compiled_programs(
                     collection, rows, label=f"{label} warm", atol=atol
                 )
         admitted = on_device(model.prepare_admitted(rows), device)

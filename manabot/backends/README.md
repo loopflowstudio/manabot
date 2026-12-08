@@ -310,21 +310,6 @@ float32 under autocast. On CUDA the node column projections also use float32
 so the learner can regroup the same decisions into batches with different
 numbers of rows per node kind.
 
-On CUDA BF16, `CollectionSession.scope` opens `SceneInference(policy, compiled=True)`
-to compile both Scene board scoring and Transformer `ProgramBlock` encoding
-(runtime programs and card-rules cache misses), and
-`Learner(..., precision="bf16", compile_forward=True)` compiles Transformer
-`ProgramBlock` encoding on the learner while keeping learner board scoring
-eager. Short-only program tables (`<= 2` tokens), GRU encoders, program
-pooling, standalone `policy.scene_inference()`, non-BF16/non-CUDA forwards,
-`eager_forward()`, and `MANABOT_TORCH_COMPILE=0` run eagerly. Scene's board
-scorer and program encoder share a `scene_cache_key` per architecture,
-runtime and inference mode, including learner program gradients when
-collection and learning run in the same mode. Manabot loads the key from
-local disk (`MANABOT_COMPILE_CACHE_DIR`) or R2 (`MANABOT_COMPILE_CACHE_URI`)
-on first use, then serializes MegaCache once at normal process exit and
-writes the same snapshot under each used key if it has more artifacts.
-
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"`, and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32.
@@ -342,6 +327,15 @@ w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_through
 The reusable pieces in `rl.py`, `learner.py`, and `arrays.py` depend only on
 PyTorch, the shared host returns, and the profiler at runtime; they load neither
 the policy network nor the training configuration.
+
+### Scene compile cache
+
+Scene's board scorer and Transformer program encoder share a MegaCache key for
+the same architecture, runtime and inference mode. On first use Manabot checks
+local disk (`~/.cache/manabot/torch-compile/` or `MANABOT_COMPILE_CACHE_DIR`),
+then R2 (`MANABOT_COMPILE_CACHE_URI`). Normal process exit takes one snapshot
+of the accumulated artifacts, including any learner backward graphs. Each used
+key gets that snapshot if its local file is missing or contains fewer artifacts.
 
 ## Policy checkpoints
 
