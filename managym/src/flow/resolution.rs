@@ -1715,13 +1715,7 @@ impl Game {
                 }
                 true
             }
-            TargetsTogether::DistinctNames => {
-                let mut seen = std::collections::HashSet::new();
-                targets
-                    .filter_map(|target| self.last_known_name(target))
-                    .filter(|name| !name.is_empty())
-                    .all(|name| seen.insert(name))
-            }
+            TargetsTogether::DistinctNames => self.distinct_target_names(targets).is_some(),
             TargetsTogether::SameGraveyard => {
                 let mut owners = targets.map(|target| match target {
                     Target::GraveyardCard(id) => {
@@ -1748,20 +1742,37 @@ impl Game {
         )
     }
 
-    /// A target's name: a permanent's current one, else as it last existed on
-    /// the battlefield (CR 608.2h); a card's own name elsewhere.
-    fn last_known_name(&self, target: Target) -> Option<String> {
-        match target {
-            Target::Permanent(id) => self.with_permanent_or_lki(
-                id,
-                |_| self.layer_view(id).name.clone(),
-                |lki| lki.battlefield.name.clone(),
-            ),
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
-                self.state.object(object).ok().map(|card| card.name.clone())
+    /// The nonempty names of a legal prefix, or None if two already coincide.
+    pub(super) fn distinct_target_names(
+        &self,
+        targets: impl Iterator<Item = Target>,
+    ) -> Option<Vec<Cow<'_, str>>> {
+        let mut names = Vec::new();
+        for name in targets.filter_map(|target| self.last_known_name(target)) {
+            if names.contains(&name) {
+                return None;
             }
-            _ => None,
+            names.push(name);
         }
+        Some(names)
+    }
+
+    /// A target's nonempty name. A live permanent uses its layered name and a
+    /// departed permanent uses its last battlefield name (CR 608.2h).
+    pub(super) fn last_known_name(&self, target: Target) -> Option<Cow<'_, str>> {
+        let name = match target {
+            Target::Permanent(id) if self.state.permanents[id].is_some() => {
+                Cow::Owned(self.layer_view(id).name.clone())
+            }
+            Target::Permanent(id) => {
+                Cow::Borrowed(self.departed_permanent_lki(id)?.battlefield.name.as_str())
+            }
+            Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                Cow::Borrowed(self.state.object(object).ok()?.name.as_str())
+            }
+            _ => return None,
+        };
+        (!name.is_empty()).then_some(name)
     }
 
     /// A target's card types as a [`card_type_bit`] mask: a permanent's

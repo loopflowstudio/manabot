@@ -331,6 +331,41 @@ fn fixture(controller: PlayerId) -> (Game, PermanentId, PermanentId) {
 }
 
 #[test]
+fn distinct_names_checks_the_retained_slots_and_ignores_missing_names() {
+    use crate::state::ability::TargetsTogether::DistinctNames;
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let object = game.permanent_object(first).unwrap();
+    let graveyard = game.move_object(object, ZoneType::Graveyard);
+    let exile = game.move_object(graveyard, ZoneType::Exile);
+    game.state[exile].name.clear();
+    let departed = Target::Permanent(first);
+    let live = Target::Permanent(second);
+    let nameless = Target::ExiledCard(exile);
+    let stale = Target::GraveyardCard(graveyard);
+    let requirement = TargetRequirement {
+        together: Some(DistinctNames),
+        ..TargetRequirement::one(TargetSpec::creature())
+    };
+
+    for (prefix, candidate, legal) in [
+        (vec![departed], live, false),
+        (vec![departed, live], nameless, false),
+        (vec![departed, nameless], stale, true),
+        (vec![nameless, stale], live, true),
+    ] {
+        let chosen = prefix.iter().copied();
+        let can_add = game.clause_target_filter(&requirement, player, 0, chosen.clone());
+        assert_eq!(can_add(candidate), legal);
+        assert_eq!(
+            game.targets_hold_together(DistinctNames, chosen.chain([candidate])),
+            legal
+        );
+    }
+}
+
+#[test]
 fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
     use crate::flow::trigger::TriggerPlacement;
     use crate::state::game_object::AbilitySource;
