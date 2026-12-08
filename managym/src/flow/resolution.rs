@@ -3936,7 +3936,9 @@ impl Game {
             } => Some(
                 PaymentProgress::new(
                     frame.controller,
-                    CostComponent::resolving(cost),
+                    CostComponent::resolving(
+                        &cost.with_life_read(&mut |value| self.effect_value(value, frame)),
+                    ),
                     if_paid.clone(),
                     if_declined.clone(),
                 )

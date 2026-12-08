@@ -7,16 +7,16 @@ use managym_state::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd,
         LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
         PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep, Whose,
+        TriggerSubject, TurnStep, Whose, DamageKind,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
-        EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        BlockRestriction, EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
         SacrificeCost, StaticAbility, StaticRestriction, StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
-    mana::ManaCost,
+    mana::{Mana, ManaCost, ManaExpiry},
     payment::How,
     permanent::CounterKind,
     permission::{PlayScope, PlayTerms, StaticPlay},
@@ -91,6 +91,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dream_beavers(),
         squirrelanoids(),
         mutant_town_musicians(),
+        april_oneil_kunoichi_trainee(),
+        mouser_mark_iii(),
+        technodrome(),
+        rocksteady_crash_courser(),
+        raphael_ninja_destroyer(),
+        madame_null_power_broker(),
     ]
 }
 
@@ -1871,4 +1877,190 @@ fn mutant_town_musicians() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn april_oneil_kunoichi_trainee() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.april_oneil_kunoichi_trainee",
+        "8b1982ea-686b-4acd-b677-47571430efb0",
+        "April O'Neil, Kunoichi Trainee",
+        "{1}{W}",
+        &["Human", "Ninja"],
+        (2, 2),
+        "When April O'Neil enters, scry 2. (Look at the top two cards of your library, then put any number of them on the bottom and the rest on top in any order.)\nApril O'Neil can't be blocked by creatures with power 3 or greater.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::Scry { count: 2 }])],
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBeBlockedBy(CardPredicate {
+                    min_power: Some(3),
+                    ..Default::default()
+                }),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn artifact_creature(mut card: CardDefinition) -> CardDefinition {
+    card.printed.types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    card
+}
+
+fn mouser_mark_iii() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.mouser_mark_iii",
+        "608a13b4-0b94-4be5-ac4b-e939901e8419",
+        "Mouser Mark III",
+        "{1}{U/R}",
+        &["Robot"],
+        (2, 3),
+        "This creature can't attack unless you control another artifact.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttack,
+                unless: Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::card_type(
+                        CardType::Artifact,
+                    ))
+                    .count(),
+                    1,
+                )),
+            })],
+            ..Default::default()
+        },
+    ))
+}
+
+fn technodrome() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.technodrome",
+        "287f5ab0-b15b-4507-8a24-585f9a9841ad",
+        "Technodrome",
+        "{2}",
+        &["Construct"],
+        (3, 3),
+        "Reach, trample\nThis creature can't attack or block unless its power is 6 or greater.\n{T}, Sacrifice another artifact: Draw a card. Put a +1/+1 counter on this creature.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantAttackOrBlock,
+                unless: Some(Condition::compare(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    CompareOp::Ge,
+                    6,
+                )),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::Sacrifice(SacrificeCost {
+                        count: 1,
+                        predicate: CardPredicate::card_type(CardType::Artifact),
+                        another: true,
+                        attached_to_source: false,
+                    }),
+                ],
+                effects: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn rocksteady_crash_courser() -> CardDefinition {
+    let one_blocker = |scope| {
+        StaticAbility::Restriction(StaticRestriction {
+            scope,
+            kind: Restriction::CantBeBlockedByMoreThanOne,
+            unless: None,
+        })
+    };
+    legendary(creature_card(
+        "tmt.rocksteady_crash_courser",
+        "ebbb5756-80fa-406f-8daa-be1f5a6c3c80",
+        "Rocksteady, Crash Courser",
+        "{4}{G}{G}",
+        &["Rhino", "Mutant"],
+        (7, 7),
+        "Rocksteady can't be blocked by more than one creature.\nBoars you control can't be blocked by more than one creature.\nForestcycling {2} ({2}, Discard this card: Search your library for a Forest card, reveal it, put it into your hand, then shuffle.)",
+        PrintedCharacteristics {
+            statics: vec![
+                one_blocker(StaticScope::This),
+                one_blocker(StaticScope::you_control(CardPredicate::subtype("Boar"))),
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition::typecycling(
+                ManaCost::parse("{2}"),
+                CardPredicate::subtype("Forest"),
+            )],
+            ..Default::default()
+        },
+    ))
+}
+
+fn raphael_ninja_destroyer() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.raphael_ninja_destroyer",
+        "183c6c8d-3e5c-4a7b-bd5a-cbaa0a781a58",
+        "Raphael, Ninja Destroyer",
+        "{2}{R}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Raphael must be blocked if able.\nEnrage — Whenever Raphael is dealt damage, add that much {R}. Until end of turn, you don't lose this mana as steps and phases end.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::MustBeBlocked,
+                unless: None,
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::IsDealtDamage {
+                    subject: TriggerSubject::This,
+                    kind: DamageKind::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::AddMana {
+                    mana: Mana::parse("R").with_expiry(ManaExpiry::EndOfTurn),
+                    amount: EffectValue::TriggeringAmount,
+                    until_end_of_combat: false,
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn madame_null_power_broker() -> CardDefinition {
+    let power = || ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum);
+    legendary(creature_card(
+        "tmt.madame_null_power_broker",
+        "4e712d5c-d6fe-40bb-b8e5-5f50c6ea8d4f",
+        "Madame Null, Power Broker",
+        "{2}{B}",
+        &["Demon", "Advisor"],
+        (1, 3),
+        "Deathtouch\nWhenever another creature you control enters, you may pay life equal to its power. If you do, put that many +1/+1 counters on it.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::LifeValue(Box::new(power())),
+                    if_paid: vec![Effect::put_counters(
+                        ObjectSelector::Triggering,
+                        CounterKind::PlusOnePlusOne,
+                        power(),
+                    )],
+                    if_declined: vec![],
+                }],
+            )],
+            ..Default::default()
+        },
+    ))
 }

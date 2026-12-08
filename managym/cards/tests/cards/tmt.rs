@@ -1939,3 +1939,170 @@ fn leonardo_sewer_samurai_casts_small_creatures_from_graveyard_with_finality() {
     let entered = crate::support::inspect::permanent_of(&s, elves).expect("Elves entered");
     assert_eq!(counters_of(&s, entered, CounterKind::Finality), 1);
 }
+
+/// Whether `id` is among the declare-attacker offers (all offers are declined).
+fn offers_attack(
+    s: &mut crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> bool {
+    let mut offered = false;
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        offered |= s.action_space().actions.iter().any(|action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == id)
+        });
+        s.decline_attack();
+    }
+    offered
+}
+
+/// Mouser Mark III cannot count itself as the other artifact (CR 508.1c).
+#[test]
+fn mouser_mark_iii_attacks_only_beside_another_artifact() {
+    for (others, attacks) in [(0, false), (1, true)] {
+        let mut s = five_color_setup(&["Mouser Mark III", "Technodrome"]);
+        let mouser = s.force_permanent_on_battlefield(0, "Mouser Mark III");
+        clear_summoning_sickness(&mut s, mouser);
+        for _ in 0..others {
+            s.force_permanent_on_battlefield(0, "Technodrome");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, mouser), attacks, "{others}");
+    }
+}
+
+/// Technodrome attacks and blocks only at power 6 or greater; its own
+/// counters count, and its ability sacrifices another artifact.
+#[test]
+fn technodrome_needs_power_six_and_grows_by_sacrificing_artifacts() {
+    for (counters, attacks) in [(2, false), (3, true)] {
+        let mut s = five_color_setup(&["Technodrome"]);
+        let drome = s.force_permanent_on_battlefield(0, "Technodrome");
+        clear_summoning_sickness(&mut s, drome);
+        set_counters(&mut s, drome, CounterKind::PlusOnePlusOne, counters);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, drome), attacks, "{counters}");
+    }
+    let mut s = five_color_setup(&["Technodrome", "Technodrome"]);
+    let drome = s.force_permanent_on_battlefield(0, "Technodrome");
+    let fodder = s.force_permanent_on_battlefield(0, "Technodrome");
+    clear_summoning_sickness(&mut s, drome);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, drome, 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[fodder].is_none(),
+        "the other artifact was sacrificed"
+    );
+    assert!(s.game().state.permanents[drome].is_some());
+    assert_eq!(counters_of(&s, drome, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// April O'Neil is blocked by power 2 but not power 3 (CR 509.1b).
+#[test]
+fn april_oneil_cannot_be_blocked_by_power_three() {
+    for (blocker, blocked) in [("Gray Ogre", true), ("Hill Giant", false)] {
+        let mut s = five_color_setup(&["April O'Neil, Kunoichi Trainee", blocker]);
+        let april = s.force_permanent_on_battlefield(0, "April O'Neil, Kunoichi Trainee");
+        let other = s.force_permanent_on_battlefield(1, blocker);
+        clear_summoning_sickness(&mut s, april);
+        clear_summoning_sickness(&mut s, other);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == april),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        while s.action_space().kind != ActionSpaceKind::DeclareBlocker {
+            s.step_action(0);
+        }
+        let can_block = s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == other)
+        });
+        assert_eq!(can_block, blocked, "{blocker}");
+    }
+}
+
+/// Raphael's enrage mana equals the damage and lasts through the turn.
+#[test]
+fn raphael_ninja_destroyer_adds_that_much_red_until_end_of_turn() {
+    let mut s = five_color_setup(&["Raphael, Ninja Destroyer", "Lightning Bolt"]);
+    let raphael = s.force_permanent_on_battlefield(0, "Raphael, Ninja Destroyer");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == raphael),
+    );
+    settle(&mut s);
+    let pool = &s.game().state.players[0].mana_pool;
+    assert_eq!(pool.total(), 3);
+    assert_eq!(
+        pool.expiry_total(managym::state::mana::ManaExpiry::EndOfTurn),
+        3
+    );
+}
+
+/// Rocksteady's Forestcycling fetches a Forest from the library.
+#[test]
+fn rocksteady_forestcycles_for_a_forest() {
+    let mut s = five_color_setup(&["Rocksteady, Crash Courser", "Forest"]);
+    let rocksteady = force_new_card_in_hand(&mut s, 0, "Rocksteady, Crash Courser");
+    s.set_player_mana_pool(0, "2");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == rocksteady),
+    );
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before,
+        "discarded one, fetched one"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 0);
+}
+
+/// Madame Null: paying life equal to the entering creature's power puts that
+/// many counters on it; declining changes nothing.
+#[test]
+fn madame_null_pays_life_for_counters() {
+    for pay in [true, false] {
+        let mut s = five_color_setup(&["Madame Null, Power Broker", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Madame Null, Power Broker");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, ogre);
+        settle_choosing(&mut s, pay);
+        let entered = crate::support::inspect::permanent_of(&s, ogre).expect("Ogre entered");
+        assert_eq!(
+            counters_of(&s, entered, CounterKind::PlusOnePlusOne),
+            if pay { 2 } else { 0 }
+        );
+        assert_eq!(s.life(0), if pay { 18 } else { 20 });
+    }
+}
+
+fn settle_choosing(s: &mut crate::support::game::Scenario, pay: bool) {
+    for _ in 0..50 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => choose(s, |a| match a {
+                Action::PayCost { .. } => pay,
+                Action::Decline { .. } => !pay,
+                _ => false,
+            }),
+            ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+            _ => s.step_action(0),
+        }
+    }
+}
