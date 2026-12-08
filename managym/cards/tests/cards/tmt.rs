@@ -4825,3 +4825,15 @@ fn casey_jones_vigilante_discards_three_at_next_upkeep() {
     let after = crate::support::inspect::hand(&s, 0).len();
     assert_eq!(after, hand - 3, "hand {hand} -> {after}");
 }
+
+/// Paramecia Coloniex mills three cards from its controller's library when
+/// it enters.
+#[test]
+fn paramecia_coloniex_mills_three_on_entering() {
+    let mut s = five_color_setup(&["Paramecia Coloniex"]);
+    let library = s.zone_size(0, ZoneType::Library);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Paramecia Coloniex");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
+    assert!(s.zone_size(0, ZoneType::Library) <= library - 3);
+}

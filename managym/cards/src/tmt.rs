@@ -173,6 +173,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         sewer_veillance_cam(),
         manhole_missile(),
         tainted_treats(),
+        paramecia_coloniex(),
         courier_of_comestibles(),
         everything_pizza(),
         go_ninja_go(),
@@ -4622,6 +4623,54 @@ fn tainted_treats() -> CardDefinition {
                 },
             ],
         }],
+    )
+}
+
+fn paramecia_coloniex() -> CardDefinition {
+    creature_card(
+        "tmt.paramecia_coloniex",
+        "654e2646-78ac-4b08-bed1-3c71355d55fc",
+        "Paramecia Coloniex",
+        "{1}{B}",
+        &["Zombie", "Worm"],
+        (2, 2),
+        "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\nWhen this creature dies, you may exile it. When you do, put target creature card from your graveyard on top of your library.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::MillCards {
+                    count: 3.into(),
+                    target: None,
+                    player: Some(PlayerSelector::You),
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: None,
+                    program: vec![Effect::select_cards(
+                        ObjectSelector::This,
+                        CardPredicate::default(),
+                        0,
+                        1.into(),
+                        vec![
+                            Effect::exile(ObjectSelector::Selected),
+                            Effect::if_you_do(vec![Effect::select_cards(
+                                ObjectSelector::Zone(ZoneType::Graveyard),
+                                CardPredicate::creature(),
+                                1,
+                                1.into(),
+                                vec![Effect::put_in_library(
+                                    ObjectSelector::Selected,
+                                    LibraryEnd::Top,
+                                )],
+                                Vec::new(),
+                            )]),
+                        ],
+                        Vec::new(),
+                    )]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
     )
 }
 
