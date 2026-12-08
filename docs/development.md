@@ -722,12 +722,12 @@ and `$GITHUB_STEP_SUMMARY`. On scheduled `main` runs it also maintains one open
 GitHub Issue per failing workflow and closes it on recovery.
 
 Preview what a failing run writes without touching GitHub using `--dry-run`
-(requires an authenticated `gh` CLI):
+(requires an authenticated `gh` CLI). Replace `alice` with your GitHub login.
 
 ```bash
 GITHUB_REPOSITORY=manabot-community/manabot GITHUB_SHA=$(git rev-parse origin/main) \
 GITHUB_EVENT_NAME=schedule GITHUB_RUN_ID=0 GITHUB_SERVER_URL=https://github.com \
-GITHUB_TRIGGERING_ACTOR=<github-login> NIGHTLY_JOB_STATUS=failure \
+GITHUB_TRIGGERING_ACTOR=alice NIGHTLY_JOB_STATUS=failure \
 uv run --no-project --python 3.13 python scripts/nightly_report.py \
   --workflow ability-coverage-nightly.yml --title "Ability Coverage" \
   --ability-coverage-json target/semantic-conformance/ability-coverage-nightly.json \
@@ -737,7 +737,6 @@ uv run --no-project --python 3.13 python scripts/nightly_report.py \
 ```text
 action: create
 title: Nightly failure: Ability Coverage
-owners: @alice
 body:
 <!-- nightly-alert:ability-coverage-nightly.yml -->
 Run: https://github.com/manabot-community/manabot/actions/runs/0
@@ -767,11 +766,11 @@ caps returned commit lists at 250). Commit subjects are single-lined and wrapped
 so `@` and `#` inside commit messages cannot trigger mentions or cross-links.
 When a run fails before writing its producer summary (for example a build
 failure), the reporter writes a one-line pre-report failure notice and still
-appends the commit range.
+appends the commit range. A failed run also shows the resolved owners.
 
-**Failure-owner alerts (`schedule` runs only).** Manual `workflow_dispatch` runs
-and `cancelled` runs never open, edit, or close issues. Scheduled runs follow
-one issue per workflow, labeled `nightly-failure`, titled
+**Failure-owner alerts (`schedule` runs only).** Manual `workflow_dispatch` runs,
+cancelled runs, and reruns of older scheduled runs only publish summaries.
+Scheduled runs maintain one issue per workflow, labeled `nightly-failure`, titled
 `Nightly failure: <Title>`, and matched by `<!-- nightly-alert:<workflow> -->`:
 
 - **First failure (no open issue):** ensures the `nightly-failure` label exists
