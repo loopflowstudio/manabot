@@ -4228,7 +4228,10 @@ fn does_machines() -> CardDefinition {
 /// a 0/0 [subtype] creature in addition to its other types."
 fn counters_and_animate(spec: &TargetSpec, subtype: &str) -> Vec<Effect> {
     let target = ObjectSelector::Target(spec.clone());
+    // CR 608.2c: the counters go on first, so a noncreature target is not yet
+    // a creature when creature-only counter triggers and replacements look.
     vec![
+        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 3),
         Effect::If {
             condition: Condition::not(Condition::TargetMatches {
                 whose: Whose::ANY,
@@ -4245,7 +4248,6 @@ fn counters_and_animate(spec: &TargetSpec, subtype: &str) -> Vec<Effect> {
             .collect(),
             otherwise: Vec::new(),
         },
-        Effect::put_counters(target, CounterKind::PlusOnePlusOne, 3),
     ]
 }
 

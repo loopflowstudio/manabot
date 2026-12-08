@@ -4646,7 +4646,11 @@ fn ninja_teen_level_three_offers_granted_and_printed_sneak() {
             .count()
     };
     assert_eq!(casts(&mut s, "3B"), 2, "granted and printed sneak");
-    assert_eq!(casts(&mut s, "3W"), 1, "only the printed {{3}}{{W/B}} is payable");
+    assert_eq!(
+        casts(&mut s, "3W"),
+        1,
+        "only the printed {{3}}{{W/B}} is payable"
+    );
 }
 
 /// Leader's Talent level 2: a creature with a counter leaving gains 2 life;
@@ -6004,6 +6008,30 @@ fn mikey_and_leo_draws_when_a_counter_lands_on_your_creature() {
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// CR 608.2c: Donatello's counters land before its "if it isn't a creature"
+/// check, so Mikey & Leo's creature-only draw does not see a noncreature
+/// artifact receive them.
+#[test]
+fn counters_land_on_a_noncreature_artifact_before_it_animates() {
+    let mut s = five_color_setup(&[
+        "Donatello, Mutant Mechanic",
+        "Mikey & Leo, Chaos & Order",
+        "Skateboard",
+    ]);
+    let donatello = s.force_permanent_on_battlefield(0, "Donatello, Mutant Mechanic");
+    clear_summoning_sickness(&mut s, donatello);
+    s.force_permanent_on_battlefield(0, "Mikey & Leo, Chaos & Order");
+    let board = s.force_permanent_on_battlefield(0, "Skateboard");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::activate(&mut s, donatello, 0);
+    s.choose_target_named("Skateboard");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "no creature got them");
+    let animated = s.game().state.permanents[board].as_ref().unwrap();
+    assert!(s.game().characteristics(board).is_creature());
+    assert_eq!(animated.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
 /// Casey Jones looks at four cards and may take the artifact among them; the
