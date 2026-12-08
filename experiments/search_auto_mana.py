@@ -164,6 +164,8 @@ def live_job(
     deployment: SearchDeployment,
     positions: range,
 ) -> EvalJob:
+    from experiments.search_auto_mana import play_live as canonical_play_live
+
     def player(mode: ManaPayment) -> CheckpointPlayer:
         return CheckpointPlayer(
             name=mode, checkpoint=deployment.checkpoint, config={"mana_payment": mode}
@@ -193,7 +195,7 @@ def live_job(
         player(second) if second is not None else trophy_heuristic(HEURISTIC_VERSION),
     )
     return EvalJob(
-        play_batch=play_live,
+        play_batch=canonical_play_live,
         workers=1,
         tournament=Benchmark(
             name=name,
