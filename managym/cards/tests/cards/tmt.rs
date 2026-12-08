@@ -2442,3 +2442,133 @@ fn uneasy_alliance_sacrifice_exiles_the_enchanted_creature() {
     assert!(s.game().state.permanents[aura].is_none());
     assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 1);
 }
+
+/// Improvised Arsenal counts every artifact you control, itself and its
+/// token copies included.
+#[test]
+fn improvised_arsenal_scales_with_artifacts_and_copies_itself() {
+    let mut s = five_color_setup(&["Improvised Arsenal", "Skateboard", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let arsenal = s.force_permanent_on_battlefield(0, "Improvised Arsenal");
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, arsenal, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2), "one artifact");
+    s.force_permanent_on_battlefield(0, "Skateboard");
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2), "two artifacts");
+    s.set_player_mana_pool(0, "4R");
+    activate(&mut s, arsenal, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Improvised Arsenal")
+            .len(),
+        2
+    );
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 2),
+        "three artifacts"
+    );
+}
+
+/// Quintessential Katana: +1/+1, and an entering Ninja may take it.
+#[test]
+fn quintessential_katana_follows_an_entering_ninja_when_accepted() {
+    for accept in [true, false] {
+        let mut s = five_color_setup(&["Quintessential Katana", "Jennika, Bad Apple Big Sister"]);
+        let katana = s.force_permanent_on_battlefield(0, "Quintessential Katana");
+        let jennika = force_new_card_in_hand(&mut s, 0, "Jennika, Bad Apple Big Sister");
+        s.set_player_mana_pool(0, "4W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, jennika);
+        settle_choosing(&mut s, accept);
+        let jennika = s.battlefield_permanents_named(0, "Jennika, Bad Apple Big Sister")[0];
+        let attached = s.game().state.permanents[katana]
+            .as_ref()
+            .unwrap()
+            .attached_object();
+        assert_eq!(attached.is_some(), accept, "accept {accept}");
+        if accept {
+            assert_eq!(s.game().characteristics(jennika).pt(), (4, 4));
+        }
+    }
+}
+
+/// Novel Nunchaku attaches on entering, then the reflexive trigger makes the
+/// equipped creature fight; the +1/+1 is already counted.
+#[test]
+fn novel_nunchaku_attaches_then_fights() {
+    let mut s = five_color_setup(&["Novel Nunchaku", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let id = crate::support::inspect::library_card(&s, 0, "Novel Nunchaku");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == theirs),
+    );
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[theirs].is_none(),
+        "fought and died"
+    );
+    assert_eq!(s.game().characteristics(mine).pt(), (3, 3));
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Shredder's Armor: attaches on entering; equipping by sacrificing another
+/// nonland permanent works once each turn.
+#[test]
+fn shredders_armor_equips_by_sacrifice_once_each_turn() {
+    let mut s = five_color_setup(&["Shredder's Armor", "Gray Ogre", "Hill Giant", "Skateboard"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Shredder's Armor");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).pt(), (4, 3));
+    let second = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let fodder = s.force_permanent_on_battlefield(0, "Skateboard");
+    let armor = s.battlefield_permanents_named(0, "Shredder's Armor")[0];
+    activate(&mut s, armor, 0);
+    assert!(s.choose_target(Target::Permanent(second)));
+    let fodder_object = s.game().permanent_object(fodder).expect("fodder object");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == fodder_object),
+    );
+    settle(&mut s);
+    assert!(s.game().state.permanents[fodder].is_none(), "sacrificed");
+    assert_eq!(s.game().characteristics(second).pt(), (5, 4));
+    s.force_permanent_on_battlefield(0, "Skateboard");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == armor)),
+        "once each turn"
+    );
+}
+
+/// The Katana's granted trigger fires on any combat damage, including damage
+/// dealt to a blocker: the creature untaps and its controller gains 2 life.
+#[test]
+fn quintessential_katana_untaps_and_gains_life_on_combat_damage() {
+    let mut s = five_color_setup(&["Quintessential Katana", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let katana = s.force_permanent_on_battlefield(0, "Quintessential Katana");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, katana, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(0, 22);
+    assert!(!tapped(&s, ogre), "untapped by its own trigger");
+}

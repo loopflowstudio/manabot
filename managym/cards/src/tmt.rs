@@ -110,6 +110,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         dimensional_exile(),
         retro_mutation(),
         uneasy_alliance(),
+        improvised_arsenal(),
+        quintessential_katana(),
+        novel_nunchaku(),
+        shredders_armor(),
     ]
 }
 
@@ -2461,5 +2465,148 @@ fn uneasy_alliance() -> CardDefinition {
             }],
             ..Default::default()
         },
+    )
+}
+
+fn improvised_arsenal() -> CardDefinition {
+    equipment(
+        "tmt.improvised_arsenal",
+        "003265d9-b2fc-4916-afc8-53ed2d6aa053",
+        "Improvised Arsenal",
+        "{1}{R}",
+        "Equipped creature gets +1/+0 for each artifact you control.\n{4}{R}: Create a token that's a copy of this Equipment.\nEquip {R}",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::ModifyPt {
+                    power: ObjectSelector::each_you_control(CardPredicate::card_type(
+                        CardType::Artifact,
+                    ))
+                    .count(),
+                    toughness: 0.into(),
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{R}"),
+                effects: vec![Effect::create_token_copies(ObjectSelector::This, 1)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{R}")),
+    )
+}
+
+fn quintessential_katana() -> CardDefinition {
+    equipment(
+        "tmt.quintessential_katana",
+        "ef9e227e-c581-479c-a962-2f191352b07f",
+        "Quintessential Katana",
+        "{W}",
+        "Equipped creature gets +1/+1 and has \"Whenever this creature deals combat damage, untap it and you gain 2 life.\"\nWhenever a Ninja you control enters, you may attach this Equipment to it.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::DealsCombatDamage {
+                            subject: TriggerSubject::This,
+                            to: None,
+                            per: Per::Object,
+                        },
+                        intervening_if: None,
+                        program: vec![
+                            Effect::untap(ObjectSelector::This),
+                            Effect::gain_life(2),
+                        ]
+                        .into(),
+                    })),
+                ],
+            )],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::subtype("Ninja")),
+                vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![Effect::attach(ObjectSelector::Triggering)],
+                    if_declined: vec![],
+                }],
+            )],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+    )
+}
+
+fn novel_nunchaku() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control();
+    let theirs = TargetSpec::creature_opponent_controls();
+    equipment(
+        "tmt.novel_nunchaku",
+        "f37ef012-c566-4d16-acf8-6079244907be",
+        "Novel Nunchaku",
+        "{2}{G}",
+        "When this Equipment enters, attach it to target creature you control. When you do, equipped creature fights up to one target creature an opponent controls. (Each deals damage equal to its power to the other.)\nEquipped creature gets +1/+1 and has trample.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(mine.clone()),
+                effects: vec![
+                    Effect::attach(ObjectSelector::Target(mine)),
+                    Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, theirs.clone()),
+                            effects: vec![Effect::Fight {
+                                first: ObjectSelector::Attached,
+                                second: ObjectSelector::Target(theirs),
+                            }],
+                        }]
+                        .into(),
+                    },
+                ],
+            }])],
+            statics: vec![
+                StaticAbility::continuous(StaticScope::Attached, None, vec![Modification::pump(1, 1)]),
+                equipped_keywords(&[Keyword::Trample]),
+            ],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition::equip(ManaCost::parse("{3}")),
+    )
+}
+
+fn shredders_armor() -> CardDefinition {
+    let mut equip = ActivatedAbilityDefinition::equip(ManaCost::default());
+    equip.costs = vec![PaymentCost::Sacrifice(SacrificeCost {
+        count: 1,
+        predicate: CardPredicate::nonland(),
+        another: true,
+        attached_to_source: false,
+    })];
+    equip.restrictions = ActivationRestrictions {
+        sorcery_timing: true,
+        once_each_turn: true,
+        ..Default::default()
+    };
+    equipment(
+        "tmt.shredders_armor",
+        "d2cbe512-725f-4884-ac49-a98a78e7d14e",
+        "Shredder's Armor",
+        "{1}{B}",
+        "Equipped creature gets +2/+1.\nWhen this Equipment enters, attach it to target creature you control.\nEquip—Sacrifice another nonland permanent. Activate only once each turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::attach(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::pump(2, 1)],
+            )],
+            ..Default::default()
+        },
+        equip,
     )
 }
