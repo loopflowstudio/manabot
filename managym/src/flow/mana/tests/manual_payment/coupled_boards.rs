@@ -19,7 +19,7 @@ use crate::{
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardType,
             DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, ManaAbility,
-            ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+            ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{ObjectId, PermanentId, PlayerId},
@@ -396,7 +396,7 @@ fn coupled_delve_counts_only_sacrifices_that_reach_the_graveyard() {
                 None,
                 PAYER,
                 [game.affected_permanent(source).unwrap()],
-                Modification::ExileIfWouldDie,
+                Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
                 EffectDuration::Indefinite,
             );
         }
@@ -830,7 +830,7 @@ fn graveyard_shortfall_offers_only_sources_whose_sacrifice_can_finish_payment() 
         None,
         PAYER,
         [game.affected_permanent(redirected).unwrap()],
-        Modification::ExileIfWouldDie,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
         EffectDuration::Indefinite,
     );
     put_in_graveyard(&mut game, "Forest");
@@ -1561,7 +1561,7 @@ fn coupled_waterbend_shortfall_counts_a_dual_use_source_once() {
         Some(object),
         PAYER,
         [affected],
-        Modification::DoesntUntap,
+        Modification::Restriction(Restriction::DoesntUntap),
         EffectDuration::WhileYouControlSource,
     );
     let states = game.payment_cache.borrow().coupled.states;

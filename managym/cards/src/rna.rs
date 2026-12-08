@@ -6,7 +6,7 @@ use managym_state::{
     },
     card::{
         BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, StaticAbility,
+        PrintedCharacteristics, Restriction, StaticAbility,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
@@ -101,7 +101,7 @@ fn gateway_sneak() -> CardDefinition {
                     TriggerSubject::you_control(CardPredicate::subtype("Gate")),
                     vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                 ),
                 Ability::Triggered {

@@ -293,10 +293,34 @@ ORACLE_LEDGER = RustCheck(
     },
 )
 ORACLE_INPUTS = {
-    "managym/cards/src/oracle_ids.tsv",
-    "managym/tests/fixtures/oracle_rulings.jsonl",
-    "managym/tests/fixtures/oracle_rulings_none.txt",
+    "managym/tests/fixtures/oracle_rulings",
     "managym/tests/rules/oracle_rulings_ledger.rs",
+}
+PRINTING_INPUTS = {"managym/cards/src/printings", "managym/cards/src/printings.rs"}
+PRINTING_CHECK = RustCheck(
+    "managym-cards",
+    ("--lib",),
+    "test(printings::tests::printing_records_)",
+    {
+        "managym-cards": (
+            "printings::tests::printing_records_cover_the_catalog_and_all_shards",
+        )
+    },
+)
+MECHANIC_LEDGER = RustCheck(
+    "managym",
+    ("--test", "rules_tests"),
+    "test(rules::mechanic_rulings_ledger::)",
+    {
+        "managym::rules_tests": (
+            "rules::mechanic_rulings_ledger::mechanic_rulings_ledger_is_valid",
+            "rules::mechanic_rulings_ledger::mechanic_rulings_reject_unknown_fields",
+        )
+    },
+)
+MECHANIC_INPUTS = {
+    "managym/tests/fixtures/mechanic_rulings",
+    "managym/tests/rules/mechanic_rulings_ledger.rs",
 }
 PYTHON_WITHOUT_EXTENSION = {
     CONTEXT_DOCS,
@@ -304,16 +328,31 @@ PYTHON_WITHOUT_EXTENSION = {
     RULINGS_CENSUS,
     "tests/infra/test_ci_selection.py",
     "tests/infra/test_release.py",
+    "tests/infra/test_refresh_collation.py",
     "tests/infra/test_verify_plan.py",
 }
 SCRYFALL_CHECK = "tests/infra/test_check_scryfall.py"
+COVERAGE_AUDIT = "tests/infra/test_card_coverage_audit.py"
+COLLATION_REFRESH = "tests/infra/test_refresh_collation.py"
 PYTHON_CHECKS = {
     "scripts/external_census.py": (EXTERNAL_CENSUS, RULINGS_CENSUS),
     "scripts/rulings_census.py": (RULINGS_CENSUS,),
+    "scripts/cards/coverage.py": (COVERAGE_AUDIT,),
+    "scripts/cards/printing_records.py": (
+        COVERAGE_AUDIT,
+        COLLATION_REFRESH,
+        RULINGS_CENSUS,
+        SCRYFALL_CHECK,
+    ),
+    "scripts/cards/refresh_printings.py": (COVERAGE_AUDIT,),
+    "scripts/cards/refresh_collation.py": (COLLATION_REFRESH,),
     "managym/cards/tests/cards/check_scryfall.py": (SCRYFALL_CHECK,),
     "managym/tests/fixtures/scryfall_exceptions.json": (SCRYFALL_CHECK,),
     "scripts/refresh_card_fixture.py": (SCRYFALL_CHECK,),
-    "managym/academy/card_faces.py": (SCRYFALL_CHECK, "tests/academy/test_card_faces.py"),
+    "managym/academy/card_faces.py": (
+        SCRYFALL_CHECK,
+        "tests/academy/test_card_faces.py",
+    ),
     "managym/src/python/bindings.rs": (VECTOR_SNAPSHOTS, GAME_SNAPSHOTS),
     "managym/src/python/layout_bindings.rs": OBSERVATION_PYTHON,
     "manabot/env/observation.py": ("tests/env/test_observation.py", NAMED_LAYOUT),
@@ -455,7 +494,9 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
                 and path not in PYTHON_CHECKS
             )
             for path in changed_inputs
-            if path not in ALLOCATION_TARGET.inputs and path not in ORACLE_INPUTS
+            if path not in ALLOCATION_TARGET.inputs
+            and ORACLE_INPUTS.isdisjoint(changed_inputs[path])
+            and MECHANIC_INPUTS.isdisjoint(changed_inputs[path])
         )
     ):
         cargo_metadata = Command(CARGO_CWD, card_tests.CARGO_METADATA_ARGS)
@@ -476,13 +517,17 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     active_roots = set(card_sources.values())
     for path in ordinary_paths:
         file = Path(path)
+        if not PRINTING_INPUTS.isdisjoint(changed_inputs[path]):
+            rust.update((PRINTING_CHECK, ORACLE_LEDGER))
         if path in PYTHON_CHECKS:
             python.update(PYTHON_CHECKS[path])
-        elif path == "managym/tests/fixtures/scryfall_cards.json":
+        elif file.parent == Path("managym/tests/fixtures/scryfall_cards"):
             rust.add(rust_binary("conformance_tests"))
             python.add(SCRYFALL_CHECK)
-        elif path in ORACLE_INPUTS:
+        elif not ORACLE_INPUTS.isdisjoint(changed_inputs[path]):
             rust.add(ORACLE_LEDGER)
+        elif not MECHANIC_INPUTS.isdisjoint(changed_inputs[path]):
+            rust.add(MECHANIC_LEDGER)
         elif file.is_relative_to(card_tests.CARD_ROOT) or root / file in active_roots:
             cards.append(file)
         elif path in {

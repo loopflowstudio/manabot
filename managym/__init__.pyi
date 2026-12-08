@@ -1289,10 +1289,8 @@ class ContinuousEffect:
     program: list[tuple[int, int]]
     description: str | None
 
-    # Modification variant: ModifyPt, SetBasePt, AddKeywords, AddSubtypes,
-    # BecomeCreature, Nonlegendary, LoseAllAbilities, Firebending,
-    # CantBeBlocked, CantBlock, ExileIfWouldDie, KeepUnspentMana or
-    # NoMaximumHandSize.
+    # Rule name, including the inner kind of a restriction or replacement
+    # (e.g. ModifyPt, CantBlock, GraveyardInstead, ModifyDamage).
     modification: str
     power: int | None
     toughness: int | None
@@ -1359,6 +1357,7 @@ class Permanent:
     first_strike_participant: bool
     dealt_combat_damage: bool
     exhausted_abilities: int
+    power_up_activations: int
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
     counters_put_this_turn: list[str]

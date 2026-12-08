@@ -86,8 +86,10 @@ export interface RestrictedMana {
 
 /** One continuous-effect record on a permanent or player (CR 611, 613). */
 export interface ContinuousEffect {
-  /** The engine's `Modification` variant (`ModifyPt`, `AddKeywords`, ...). */
+  /** The rule variant, including the inner name of a restriction or replacement. */
   modification: string;
+  /** Display text for the rule. */
+  description?: string;
   power?: number;
   toughness?: number;
   amount?: number;
@@ -123,11 +125,13 @@ export type PermanentRestriction =
   | 'must_attack'
   | 'cant_attack_alone'
   | 'cant_attack'
-  | 'cant_become_untapped';
+  | 'cant_become_untapped'
+  | 'min_blockers';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
   source?: string;
+  amount?: number;
 }
 
 export interface PermanentState {
@@ -147,6 +151,8 @@ export interface PermanentState {
   /** Exhaust abilities this object has used. */
   transforms?: number;
   exhausted_abilities?: number;
+  /** Power-up activations this object has used. */
+  power_up_activations?: number;
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */

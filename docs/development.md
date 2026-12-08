@@ -156,7 +156,8 @@ diff. The common Rust routes appear below.
 | --- | --- |
 | Card source or behavior test | Its module in the owning Cargo test binary |
 | Card test root, set registration or bucket manifest | The owning binary |
-| Printing and collation data (`reprints.tsv`, `boosters.tsv`, `collation/*.json`) | Catalog tests |
+| Printing records (`printings/*.tsv`) | Printing and catalog tests and Oracle rulings guard |
+| Collation data (`collation/*.json`) | Catalog tests |
 | Rules, game state, shared card or token code, test support | All card targets, plus representative Rust or Python checks where CI selects them |
 | Observation rows, encoding, history, effects or vocabulary | Native observation and card observability tests, named-layout and capacity checks. Effect projection and vocabulary also select Python effect-token and admission tests. |
 | Vector or snapshot handling | Vector slot-load or replay-divergence tests and the corresponding Python checks |
@@ -482,9 +483,8 @@ Add new checks here when they enumerate a whole vocabulary.
 Rebuild and atomically install the native extension for the current catalog
 ([extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)).
 When cards, meld results, or printed tokens were added, refresh printing
-metadata (`reprints.tsv`, `boosters.tsv` for uncollated sets, and
-`oracle_ids.tsv`) and the printing-ID-keyed Scryfall snapshot
-(`managym/tests/fixtures/scryfall_cards.json`) before running the catalog,
+records (`managym/cards/src/printings/<set>.tsv`) and the line-per-printing Scryfall snapshot
+(`managym/tests/fixtures/scryfall_cards/<set>.jsonl`) before running the catalog,
 Scryfall, and rulings checks:
 
 ```bash
@@ -493,12 +493,19 @@ uv run python scripts/refresh_card_fixture.py --bulk <default-cards.jsonl.gz>
 ```
 
 (Omit `--bulk` on `refresh_card_fixture.py` to fetch live via batched Scryfall
-`/cards/collection`.)
+`/cards/collection`.) Printing records, the Scryfall snapshot and rulings
+ledgers use per-set files. The printing refresh appends newly admitted cards.
+Local `lf sync` union-merges additions within a set. GitHub can require
+that sync when two PRs insert into the same gap. Readers accept any line order
+and reject duplicate keys. Adding unrelated cards leaves Academy fixtures,
+conformance receipts, tactics admissions, and `.lf/wave/coverage/review.jsonl`
+untouched.
 
 Run the Rust commands in `managym/` so Cargo picks up the workspace configuration.
 
 ```bash
 (cd managym && cargo test --test conformance_tests)
+(cd managym && cargo test -p managym-cards --lib printings::)
 (cd managym && cargo test -p managym-cards --test catalog scryfall::)
 (cd managym && cargo test --test rules_tests oracle_rulings)
 (cd managym && cargo test --test rules_tests mechanic_rulings -- --nocapture)
@@ -509,7 +516,7 @@ For an `admitted_untested` failure, see the [card coverage guide](../managym/car
 
 **Mechanic closure.** A mechanic (and so a set) is closed only when every
 ruling in its Wizards release-notes section is `tested` or `out-of-scope` in
-`managym/tests/fixtures/mechanic_rulings.jsonl` (known rules bugs stay `tested`
+`managym/tests/fixtures/mechanic_rulings/<set>.jsonl` (known rules bugs stay `tested`
 with `#[ignore = "<bug task ID>: …"]` and do not block playable cards). For a newly
 closing set, add its `(set, url, count)` row to `SETS` in
 `managym/tests/rules/mechanic_rulings_ledger.rs`. A PR that closes a mechanic
@@ -526,7 +533,7 @@ fixed or filed. [Release-note mechanic rulings ledger](../managym/README.md#rele
    `uv run python scripts/cards/coverage.py refresh --bulk <default-cards.jsonl.gz>`
    to generate its booster worklist and
    `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>`
-   to remove the host from `boosters.tsv`.
+   to remove the host from uncollated booster membership in the printing records.
 3. Run `uv run python scripts/cards/coverage.py report --set <set> --close <set>`.
    An exit code of 0 clears the collation gates. Add the set to
    `CLOSED_LIMITED_SETS` in `scripts/cards/coverage.py` and `CLOSED_COLLATIONS`
@@ -653,8 +660,10 @@ neither skipped nor succeeded.
 | Change | Selected jobs |
 |---|---|
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
-| `managym/tests/fixtures/scryfall_cards.json` | Rust, Python unit, semantic conformance |
+| `managym/cards/src/printings/` | Rust, Integration |
+| `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
+| `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
 | `managym/.config/nextest.toml` | Rust |
@@ -1039,11 +1048,12 @@ and `benchmark_payments.rs`. They exist only in `benchmark` builds, never in
 wheels. *ms* is the median of repeated runs and is comparable only between two
 builds on one machine. The closing digest folds every state's legal actions and
 first payment witnesses, so an optimization that changes behavior shows as a
-changed digest beside its faster numbers. It also folds engine state digests,
-which hash the serialized game, card definition ids included, so adding cards or
-changing a rules type moves every state's digest without changing behavior;
-across such a change, compare the rows' `work` (witness digests included)
-instead.
+changed digest beside its faster numbers. It also folds engine state digests
+(`MATCH_STATE_HASH_VERSION = 51`), which serialize stable card keys and bind
+only the definitions referenced by the state, so adding unrelated cards leaves
+unaffected state digests unchanged; changing a referenced card, a rules type,
+or the hash format still moves digests, in which case compare the rows' `work`
+(witness digests included) instead.
 
 Use `--allocations` with the same state, size and layer arguments for a separate
 allocation diagnostic. It runs each operation once and reports `allocations`
@@ -1075,12 +1085,17 @@ Preserve legal actions, first payment witnesses and the `bench_steps` and
 `bench_search` digests, and validate in debug: debug builds recompute cached
 views and assert they match.
 
-A mechanic that no state reaches gets a state: add a recipe to
-`managym/examples/bench_states.rs` from defined cards, with the shape that
-makes it expensive. A large constructed board is a workload, not induced load
-([TESTING.md](../TESTING.md)); keep sizes small enough that the whole harness
-finishes in about a minute, and stop a state at the size where its cost is
-already clear.
+A mechanic that no state reaches gets a state: add a cohort recipe under
+`managym/examples/bench_states/` from defined cards, with the shape that
+makes it expensive. Keep the descriptions, default sizes, setup, checkpoints,
+and directed tests in the cohort file. Append one entry to `cohorts!` in
+`managym/examples/bench_states/cohorts.rs` for a new cohort. Local Git merges
+keep independent additions through `merge=union`. Keep existing entries in
+order so combined workload digests stay comparable.
+
+A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
+and keep sizes small enough that the whole harness finishes in about a
+minute. Stop a state at the size where its cost is already clear.
 
 The harness is not a CI job and asserts no ceiling. Nothing fails when a
 number grows; the table is read by whoever changes the code under it.

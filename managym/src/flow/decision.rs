@@ -1795,9 +1795,24 @@ impl Game {
             let player = walk.waiting.remove(0);
             // "A card from their hand": each chooser's own zone, never the
             // resolving player's.
-            let hand = walk.own && walk.from == ObjectSelector::Zone(ZoneType::Hand);
-            let pool: Vec<ObjectId> = if hand {
+            let hand_filter = match &walk.from {
+                ObjectSelector::Zone(ZoneType::Hand) => Some(CardPredicate::default()),
+                ObjectSelector::Matching { of, predicate }
+                    if **of == ObjectSelector::Zone(ZoneType::Hand) =>
+                {
+                    Some(predicate.clone())
+                }
+                _ => None,
+            }
+            .filter(|_| walk.own);
+            let hand = hand_filter.is_some();
+            let pool: Vec<ObjectId> = if let Some(predicate) = &hand_filter {
                 self.selection_zone_objects(player, ZoneType::Hand)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.object_matches_predicate(object, predicate, Asker::Frame(frame))
+                    })
+                    .collect()
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
@@ -1832,7 +1847,7 @@ impl Game {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
                             zone: ZoneType::Hand,
-                            predicate: CardPredicate::default(),
+                            predicate: hand_filter.clone().unwrap_or_default(),
                         }))
                     }),
                     candidates: pool.clone(),
@@ -2349,7 +2364,7 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let (profile, cast_from, extra_entry_counters) = {
+                            let (profile, cast_from, extra_entry_counters, sneak_defender) = {
                                 let spell = self
                                     .spell_on_stack(object)
                                     .expect("resolving spell on stack");
@@ -2357,6 +2372,7 @@ impl Game {
                                     spell.profile,
                                     self.state[object].is_card().then_some(spell.cast_from),
                                     spell.extra_entry_counters.clone(),
+                                    spell.sneak_defender,
                                 )
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
@@ -2372,6 +2388,17 @@ impl Game {
                                     ZoneEntry {
                                         attached_to: attach_to,
                                         cast_from,
+                                        // CR 702.190b, 508.4a: tapped and attacking
+                                        // the returned creature's defender if it is
+                                        // still there to be attacked.
+                                        tapped: sneak_defender.is_some(),
+                                        attack_target: sneak_defender.filter(|&defender| {
+                                            self.state.combat.is_some()
+                                                && self.is_active_player(frame.controller)
+                                                && self
+                                                    .attack_targets(frame.controller)
+                                                    .any(|target| target == defender)
+                                        }),
                                         face: EntryFace::played_as(profile, &self.state[object]),
                                         ..ZoneEntry::from_spell(
                                             frame.controller,
@@ -2904,6 +2931,12 @@ impl Game {
                         tail_payable && self.can_pay_life(player, *life)
                     }
                     Some(CostComponent::GetCounters(..)) => tail_payable,
+                    Some(CostComponent::Source(How::Tapped)) => {
+                        tail_payable
+                            && self
+                                .resolving_tap_source(payment, &suspended.frame)
+                                .is_some()
+                    }
                     Some(CostComponent::Mana { cost, help }) => {
                         let permissions = crate::flow::payment::CostPermissionContext::for_receipt(
                             *help,
@@ -3906,6 +3939,19 @@ impl Game {
                             return Err(AgentError("cannot pay life cost".into()));
                         }
                         self.pay_life_cost(player, life, &mut payment.receipt);
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(CostComponent::Source(How::Tapped)) => {
+                        let Some(permanent) = self.resolving_tap_source(payment, &suspended.frame)
+                        else {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("cannot tap the source".into()));
+                        };
+                        self.tap_permanent(permanent, false);
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
                         };

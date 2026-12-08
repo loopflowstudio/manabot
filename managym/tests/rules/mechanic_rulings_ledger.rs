@@ -3,10 +3,9 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::ledger_guard::{
-    registered_modules, rule_number, slug_part, valid_slug, valid_summary, Status,
+    read_shards, registered_modules, rule_number, slug_part, valid_slug, valid_summary, Status,
 };
 
-const LEDGER: &str = include_str!("../fixtures/mechanic_rulings.jsonl");
 const SETS: &[(&str, &str, usize)] = &[
     (
         "fdn",
@@ -79,9 +78,23 @@ impl Counts {
 fn mechanic_rulings_ledger_is_valid() {
     let modules = registered_modules();
     let mut sections = BTreeMap::<(String, String), Counts>::new();
-    for (line, source) in LEDGER.lines().enumerate() {
-        let ruling: Ruling = serde_json::from_str(source)
-            .unwrap_or_else(|error| panic!("ledger line {}: {error}: {source}", line + 1));
+    let mut rows = Vec::new();
+    for (set, path, text) in read_shards("mechanic_rulings", ".jsonl") {
+        for (line, row) in text.lines().enumerate() {
+            let ruling: Ruling = serde_json::from_str(row)
+                .unwrap_or_else(|error| panic!("{}:{}: {error}", path.display(), line + 1));
+            assert_eq!(
+                ruling.set,
+                set,
+                "{}:{}: misplaced ruling",
+                path.display(),
+                line + 1
+            );
+            rows.push(ruling);
+        }
+    }
+    rows.sort_by(|a, b| (&a.set, &a.mechanic, a.n).cmp(&(&b.set, &b.mechanic, b.n)));
+    for ruling in rows {
         let label = format!("{}/{} #{}", ruling.set, ruling.mechanic, ruling.n);
         assert!(
             slug_part(&ruling.set) && valid_slug(&ruling.mechanic),
@@ -101,18 +114,12 @@ fn mechanic_rulings_ledger_is_valid() {
         );
 
         let key = (ruling.set, ruling.mechanic);
-        assert!(
-            sections
-                .last_key_value()
-                .is_none_or(|(prev, _)| *prev <= key),
-            "{label}: sections are out of order"
-        );
         let counts = sections.entry(key).or_default();
         let expected = counts.total() + 1;
         assert_eq!(
             usize::from(ruling.n),
             expected,
-            "{label}: expected ordinal {expected}"
+            "{label}: expected ordinal {expected}, duplicate or missing ruling"
         );
 
         let ignored = ruling

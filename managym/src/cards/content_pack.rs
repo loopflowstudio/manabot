@@ -1,6 +1,6 @@
 //! The world's one immutable card catalog.
 //!
-//! A [`ContentPack`] maps card names and token and emblem keys to stable [`CardDefId`]s
+//! A [`ContentPack`] maps card names and token and emblem keys to dense [`CardDefId`]s
 //! and their [`ObjectDefinition`] rows. A process holds one ([`default_content_pack`]):
 //! every card, token and emblem definition in `managym-cards` plus the rules fixtures, in
 //! name order, with each double-faced card's back face right after its front and meld results
@@ -79,6 +79,7 @@ pub struct ContentPack {
     emblems_by_key: BTreeMap<&'static str, CardDefId>,
     tokens_by_key: BTreeMap<&'static str, CardDefId>,
     rows: Vec<CatalogRow>,
+    definition_digests: Vec<OnceLock<blake3::Hash>>,
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
@@ -257,6 +258,42 @@ impl ContentPack {
             .clone()
     }
 
+    /// Catalog-independent identity for a definition. Back faces and rules
+    /// fixtures without an assigned key use their registry name.
+    pub(crate) fn stable_key(&self, id: CardDefId) -> Option<&str> {
+        self.definition(id).map(|definition| {
+            if definition.key.is_empty() {
+                definition.registry_name()
+            } else {
+                definition.key
+            }
+        })
+    }
+
+    /// Fingerprint just these definitions, in key order across catalog builds.
+    pub(crate) fn definitions_digest(&self, ids: &BTreeSet<CardDefId>) -> String {
+        let mut definitions: Vec<_> = ids
+            .iter()
+            .map(|&id| {
+                let key = self.stable_key(id).expect("registered definition");
+                let digest = self.definition_digests[id.0 as usize].get_or_init(|| {
+                    let bytes = serde_json::to_vec(&self.rows[id.0 as usize].definition)
+                        .expect("card definition is serializable");
+                    blake3::hash(&bytes)
+                });
+                (key, digest)
+            })
+            .collect();
+        definitions.sort_unstable_by_key(|(key, _)| *key);
+        let mut digest = blake3::Hasher::new();
+        for (key, definition) in definitions {
+            digest.update(&(key.len() as u64).to_le_bytes());
+            digest.update(key.as_bytes());
+            digest.update(definition.as_bytes());
+        }
+        digest.finalize().to_hex().to_string()
+    }
+
     /// Read-only descriptor for binding derived consumers to the catalog.
     ///
     /// Keys and registry names are used only at the adapter boundary. Runtime
@@ -310,6 +347,7 @@ impl Default for ContentPack {
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
+            definition_digests: Vec::with_capacity(rows.len()),
         };
         for row in rows {
             match row {
@@ -451,6 +489,7 @@ impl ContentPack {
             kind,
             fixture,
         });
+        self.definition_digests.push(OnceLock::new());
     }
 
     pub(crate) fn back_face_row(&self, front: CardDefId) -> Option<(CardDefId, &ObjectDefinition)> {

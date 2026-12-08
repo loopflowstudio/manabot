@@ -674,6 +674,7 @@ impl CastAim {
                 SpellTargetFilter::Matches {
                     player, permanent, ..
                 },
+            ..
         } = trigger
         else {
             return None;
@@ -784,8 +785,7 @@ impl CastWindow {
         // The prop is one unrestricted cast, with no matching target or
         // earlier cast required.
         matches!(event.as_ref(), TriggerCondition::Casts { owner: _,
-            who: Actor::You, predicate, nth: None, targets,
-        } if *predicate == CardPredicate::default() && targets.is_any())
+            who: Actor::You, predicate, nth: None, targets, .. } if *predicate == CardPredicate::default() && targets.is_any())
         .then_some(window)
     }
 }
@@ -1612,6 +1612,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     predicate,
                     nth: None,
                     targets,
+                    ..
                 } if from == Some(ZoneType::Exile)
                     && !who.is_opponent()
                     && *predicate == CardPredicate::default()
@@ -1734,6 +1735,7 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     predicate,
                     nth: None,
                     targets,
+                    ..
                 } if from.is_none() && targets.is_any() => {
                     needs.extend(
                         characteristic_prop(front, predicate, |card| card.types.is_castable())

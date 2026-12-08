@@ -1,6 +1,7 @@
 //! The Hobbit cards, expressed in the engine's shared rules vocabulary.
 use managym_state::ability::TriggerProgram;
 use managym_state::ability::{CastFrom, CastWindow, SpellTargetFilter, TurnCount};
+use managym_state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym_state::cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget};
 use managym_state::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
@@ -553,7 +554,8 @@ fn thranduils_company() -> CardDefinition {
         &["Elf", "Soldier"],
         (3, 4),
         PrintedCharacteristics {
-            statics: vec![StaticAbility::ControllerHas {
+            statics: vec![StaticAbility::PlayerHas {
+                who: Actor::You,
                 modification: Box::new(Modification::AdditionalLandPlay),
                 condition: Some(Condition::at_least(
                     ObjectSelector::each_other_you_control(CardPredicate::subtype("Elf")).count(),
@@ -2350,7 +2352,7 @@ fn elvenkings_harper() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}{U}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],
@@ -3591,7 +3593,12 @@ fn old_fat_spider_cant_see_me() -> CardDefinition {
                     2,
                     while_here(
                         TargetRequirement::up_to(1, TargetSpec::creature()),
-                        Modification::PreventDamageDealtBy,
+                        Modification::replacement(ReplacementEffect::ModifyDamage {
+                            source: DamageSource::This,
+                            recipient: DamageRecipient::any(),
+                            combat: None,
+                            transform: DamageTransform::PreventAll,
+                        }),
                     ),
                 ),
                 Ability::chapter(3, vec![Effect::draw_cards(EffectValue::Fixed(1))]),
@@ -3828,7 +3835,7 @@ fn enters_or_attacks(effects: Vec<Effect>) -> Vec<Ability> {
 fn exile_if_it_dies(creature: TargetSpec) -> Effect {
     Effect::until_end_of_turn(
         ObjectSelector::Target(creature),
-        Modification::ExileIfWouldDie,
+        Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
     )
 }
 
@@ -5191,7 +5198,7 @@ fn key_to_the_side_door() -> CardDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
                     effects: vec![Effect::until_end_of_turn(
                         ObjectSelector::Target(TargetSpec::creature()),
-                        Modification::CantBeBlocked,
+                        Modification::Restriction(Restriction::CantBeBlocked),
                     )],
                     ..Default::default()
                 },
@@ -5515,6 +5522,7 @@ fn the_queen_of_dale() -> CardDefinition {
                     predicate: CardPredicate::noncreature(),
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
+                    cast_from: None,
                 },
                 intervening_if: None,
                 program: recruit().into(),

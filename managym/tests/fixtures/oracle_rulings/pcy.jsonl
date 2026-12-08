@@ -1,0 +1,2 @@
+{"card":"pcy.rhystic_study","published_at":"2023-09-01","ruling_hash":"638130a71834","status":"tested","test":"cards::pcy::rhystic_study_draws_unless_the_caster_pays_one","summary":"The draw decision comes after the caster decides whether to pay."}
+{"card":"pcy.rhystic_study","published_at":"2023-09-01","ruling_hash":"a6568c87b972","status":"tested","test":"cards::pcy::rhystic_study_trigger_resolves_before_the_spell_that_caused_it","summary":"Rhystic Study's trigger resolves before, and regardless of, the spell that caused it."}

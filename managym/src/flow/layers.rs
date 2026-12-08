@@ -20,8 +20,7 @@ use crate::{
         },
         card::{
             AbilityGrant, ActivatedAbilityDefinition, ActivationZone, AttachedGrant, CardType,
-            CardTypes, InheritedAbilitySource, Keyword, Keywords, StateBasedAction, StaticAbility,
-            StaticScope,
+            CardTypes, InheritedAbilitySource, Keyword, Keywords, StaticAbility, StaticScope,
         },
         effect::Modification,
         game_object::{
@@ -1015,6 +1014,7 @@ impl ReadSet {
             ObjectProperty::Counters(_)
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
+            | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };
         self.state.counters |= matches!(property, ObjectProperty::Counters(_));
@@ -1501,7 +1501,6 @@ enum Operation<N = EffectValue> {
     LandType(String),
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
-    ExemptStateBasedAction(StateBasedAction),
     AttachedActivated {
         ability: Box<ActivatedAbilityDefinition>,
         index: usize,
@@ -1533,7 +1532,6 @@ impl<N> Operation<N> {
             Self::LandType(_) => SUBTYPES | ABILITIES | KEYWORDS,
             Self::Inherit
             | Self::CatalogTrigger(_)
-            | Self::ExemptStateBasedAction(_)
             | Self::AttachedActivated { .. }
             | Self::InheritedActivated { .. } => 0,
             Self::Modify(m) => match m {
@@ -1545,7 +1543,7 @@ impl<N> Operation<N> {
                 | Modification::AllCreatureTypes => SUBTYPES,
                 Modification::AddTypes(_) | Modification::BecomeCreature => CARD_TYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
-                Modification::Nonlegendary => SUPERTYPES,
+                Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
                 Modification::SetColors(_) | Modification::AddColors(_) => COLORS,
                 Modification::LoseKeywords(keywords) if keywords.has(Keyword::Hexproof) => {
                     ABILITIES | KEYWORDS
@@ -1561,7 +1559,8 @@ impl<N> Operation<N> {
                 Modification::Firebending(_)
                 | Modification::GrantActivated(_)
                 | Modification::GrantTriggered(_)
-                | Modification::HasAbilitiesOfSource => 0,
+                | Modification::HasAbilitiesOfSource
+                | Modification::StateBasedActionDoesntApply(_) => 0,
                 // Future rules payloads remain conservative until classified.
                 _ => u16::MAX,
             },
@@ -1754,7 +1753,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::AddTypes(_)
         | Modification::SetTypes { .. }
         | Modification::BecomeCreature
-        | Modification::Nonlegendary => Layer::Type,
+        | Modification::Nonlegendary
+        | Modification::Legendary => Layer::Type,
         Modification::SetColors(_) | Modification::AddColors(_) => Layer::Color,
         Modification::AddKeywords(_)
         | Modification::LoseNonManaAbilities
@@ -1764,7 +1764,8 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
         | Modification::GrantStatic(_)
-        | Modification::HasAbilitiesOfSource => Layer::Ability,
+        | Modification::HasAbilitiesOfSource
+        | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,
         Modification::ModifyPt { .. } => Layer::ModifyPower,
         Modification::SwitchPt => Layer::SwitchPower,
@@ -2599,6 +2600,17 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .filter(|&id| eval.get(id).is_some() && eval.input.phased_in(id))
                     .into_iter()
                     .for_each(|id| visit(eval.input.permanent(id).object, Some(id)));
+            }
+            ObjectSelector::AttachedTo(of) if matches!(**of, ObjectSelector::This) => {
+                // "Each Equipment attached to this": the permanents whose
+                // host is the source, whoever controls them.
+                let host = self.source.and_then(|source| source.permanent);
+                for &id in eval.live {
+                    if host.is_some() && eval.input.attached(id) == host && eval.input.phased_in(id)
+                    {
+                        visit(eval.input.permanent(id).object, Some(id));
+                    }
+                }
             }
             ObjectSelector::Each {
                 clause,
@@ -3785,12 +3797,12 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         program: false,
                     });
             }
-            Operation::ExemptStateBasedAction(action) => {
-                if !self.view(id).exempt_sbas.contains(*action) {
-                    self.view_mut(id).exempt_sbas.insert(*action);
-                }
-            }
             Operation::Modify(modification) => match modification {
+                Modification::StateBasedActionDoesntApply(action) => {
+                    if !self.view(id).exempt_sbas.contains(*action) {
+                        self.view_mut(id).exempt_sbas.insert(*action);
+                    }
+                }
                 Modification::SetName(name) => {
                     let view = self.view_mut(id);
                     view.name_set = true;
@@ -3914,6 +3926,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::Nonlegendary => {
                     if self.view(id).is_legendary {
                         self.view_mut(id).is_legendary = false;
+                    }
+                }
+                Modification::Legendary => {
+                    if !self.view(id).is_legendary {
+                        self.view_mut(id).is_legendary = true;
                     }
                 }
                 Modification::SetColors(colors) => {
@@ -4244,11 +4261,6 @@ fn build_source_plan(
                     predicate: predicate.clone(),
                 },
             ));
-        }
-        StaticAbility::StateBasedActionDoesntApply { action, scope } => {
-            plan.scope = scope.clone();
-            plan.parts
-                .push((Layer::Ability, Operation::ExemptStateBasedAction(*action)));
         }
         _ => return None,
     }

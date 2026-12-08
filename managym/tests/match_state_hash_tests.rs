@@ -7,6 +7,7 @@ use managym::{
     cards::content_pack::{default_content_pack, ContentPack},
     flow::turn::RecordedCast,
     state::{
+        ability::AbilityKey,
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
         },
@@ -268,7 +269,7 @@ fn meaningful_mutable_facts_change_the_hash() {
 }
 
 #[test]
-fn content_schema_and_content_change_the_hash() {
+fn content_schema_and_referenced_definitions_change_the_hash() {
     let game = make_game(19);
     let baseline = game.state.deterministic_hash();
 
@@ -276,15 +277,74 @@ fn content_schema_and_content_change_the_hash() {
     schema_pack.schema_version += 1;
     assert_ne!(baseline, game.state.deterministic_hash_over(&schema_pack));
 
-    let mut content_pack = default_content_pack().clone();
-    content_pack.register_card(CardDefinition {
+    let unrelated = CardDefinition {
         printed: PrintedCharacteristics {
             name: "State Hash Test Definition".to_string(),
             ..Default::default()
         },
         ..Default::default()
-    });
-    assert_ne!(baseline, game.state.deterministic_hash_over(&content_pack));
+    };
+    let mut extended = default_content_pack().clone();
+    extended.register_card(unrelated.clone());
+    assert_eq!(baseline, game.state.deterministic_hash_over(&extended));
+
+    let referenced = CardDefinition {
+        key: "fixture.reference",
+        printed: PrintedCharacteristics {
+            name: "State Hash Reference".to_string(),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut original = default_content_pack().clone();
+    original.register_card(referenced.clone());
+    extended.register_card(referenced.clone());
+    let original_id = original.definition_id(&referenced.name).unwrap();
+    let shifted_id = extended.definition_id(&referenced.name).unwrap();
+    assert_ne!(original_id, shifted_id);
+
+    let object = game.state.zones.latest().next().unwrap();
+    let mut state = game.state.clone();
+    state[object].definition_id = original_id;
+    let reference_hash = state.deterministic_hash_over(&original);
+    state[object].definition_id = shifted_id;
+    assert_eq!(reference_hash, state.deterministic_hash_over(&extended));
+
+    let mut changed = default_content_pack().clone();
+    changed.register_card(unrelated);
+    let mut revised = referenced;
+    revised.printed.power = Some(3);
+    changed.register_card(revised);
+    assert_ne!(reference_hash, state.deterministic_hash_over(&changed));
+
+    // Check references that occur only in a map key or in an exact-id tuple.
+    let mut original_state = game.state.clone();
+    let mut shifted_state = game.state.clone();
+    original_state.players[0].known_hand.insert(original_id, 1);
+    shifted_state.players[0].known_hand.insert(shifted_id, 1);
+    let hand_hash = original_state.deterministic_hash_over(&original);
+    assert_eq!(hand_hash, shifted_state.deterministic_hash_over(&extended));
+    assert_ne!(hand_hash, shifted_state.deterministic_hash_over(&changed));
+
+    original_state.players[0].known_hand.remove(&original_id);
+    shifted_state.players[0].known_hand.remove(&shifted_id);
+    original_state
+        .turn
+        .ability_triggers_this_turn
+        .insert(AbilityKey::printed(object, original_id, 0), 1);
+    shifted_state
+        .turn
+        .ability_triggers_this_turn
+        .insert(AbilityKey::printed(object, shifted_id, 0), 1);
+    let trigger_hash = original_state.deterministic_hash_over(&original);
+    assert_eq!(
+        trigger_hash,
+        shifted_state.deterministic_hash_over(&extended)
+    );
+    assert_ne!(
+        trigger_hash,
+        shifted_state.deterministic_hash_over(&changed)
+    );
 }
 
 #[test]
@@ -319,6 +379,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         spent: Default::default(),
         extra_entry_counters: None,
         chosen_modes: Vec::new(),
+        sneak_defender: None,
     };
     let stack_object = StackObject::Spell(spell.clone());
 

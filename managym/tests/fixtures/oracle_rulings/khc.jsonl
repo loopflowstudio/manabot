@@ -1,0 +1,1 @@
+{"card":"khc.lathril_blade_of_the_elves","published_at":"2021-02-05","ruling_hash":"dd51bcc1b46d","status":"tested","summary":"Lathril's tap symbol requires it to be ready. The ten other untapped Elves may include Elves its controller just acquired.","test":"cards::khc::lathril_makes_elves_from_combat_damage_and_drains_by_tapping_ten"}
