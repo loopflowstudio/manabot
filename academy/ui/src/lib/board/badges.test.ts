@@ -70,16 +70,16 @@ describe('effective battlefield state', () => {
   it('shows one blocker chip per threshold, with source and duration in Inspect', () => {
     const p = creature({ restrictions: [
       { kind: 'min_blockers', amount: 3 },
-      { kind: 'min_blockers', amount: 3, source: 'Static source' },
-      { kind: 'min_blockers', amount: 3, source: 'Resolved spell' },
+      { kind: 'min_blockers', amount: 3, source: 'Granting permanent' },
+      { kind: 'min_blockers', amount: 4 },
     ], effects: [
-      { modification: 'MinBlockers', amount: 3, duration: 'EndOfTurn', source: 'Resolved spell', timestamp: 1 },
+      { modification: 'MinBlockers', amount: 3, duration: 'EndOfTurn', source: 'Granting permanent', timestamp: 1 },
       { modification: 'MinBlockers', amount: 4, duration: 'EndOfTurn', timestamp: 2 },
     ] });
     const badges = board(p);
     expect(badges.map(b => b.shortLabel)).toEqual(['3+ blockers', '4+ blockers']);
     expect(badges.map(badgeReading)).toEqual([
-      "Can't be blocked except by 3 or more creatures · Static source · Resolved spell, until end of turn",
+      "Can't be blocked except by 3 or more creatures · Granting permanent · Granting permanent, until end of turn",
       "Can't be blocked except by 4 or more creatures · An effect, until end of turn",
     ]);
   });

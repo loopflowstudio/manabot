@@ -133,9 +133,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   for (const rule of p.restrictions ?? []) {
     if (rule.kind === 'min_blockers') {
       if (rule.amount === undefined) continue;
-      const fromEffect = effects.some(effect => effect.modification === 'MinBlockers' &&
-        effect.amount === rule.amount && effect.source === rule.source);
-      addMinBlockers(rule.amount, fromEffect ? undefined : rule.source);
+      addMinBlockers(rule.amount, rule.source);
     } else {
       addStatus(restrictions[rule.kind], rule.source);
     }

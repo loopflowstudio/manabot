@@ -19247,13 +19247,15 @@ fn relentless_x_atm092_reports_printed_and_continuous_blocker_thresholds() {
     let ogre_id = permanent(&s, ogre).id.0;
     let affected = s.game().affected_permanent(robot).unwrap();
     let source = s.game().permanent_object(ogre).unwrap();
-    s.game_mut().apply_continuous(
-        Some(source),
-        player,
-        [affected],
-        Modification::Restriction(Restriction::MinBlockers(4)),
-        EffectDuration::EndOfTurn,
-    );
+    for count in [4, 3, 4] {
+        s.game_mut().apply_continuous(
+            Some(source),
+            player,
+            [affected],
+            Modification::Restriction(Restriction::MinBlockers(count)),
+            EffectDuration::EndOfTurn,
+        );
+    }
 
     let details = s.game().permanent_details(player);
     assert!(details[&ogre_id].restrictions.is_empty());
@@ -19262,7 +19264,7 @@ fn relentless_x_atm092_reports_printed_and_continuous_blocker_thresholds() {
         [
             RestrictionView {
                 kind: PermanentRestriction::MinBlockers,
-                source: Some("Gray Ogre".into()),
+                source: None,
                 amount: Some(4),
             },
             RestrictionView {
@@ -19272,6 +19274,15 @@ fn relentless_x_atm092_reports_printed_and_continuous_blocker_thresholds() {
             },
         ]
     );
+    let observation = Observation::for_player(s.game(), player);
+    assert!(observation
+        .shared_effects
+        .unwrap_or_default()
+        .iter()
+        .any(|shared| shared.effect.modification == "MinBlockers"
+            && shared.effect.amount == Some(4)
+            && shared.effect.duration == "EndOfTurn"
+            && shared.effect.source_name.as_deref() == Some("Gray Ogre")));
 }
 
 #[test]

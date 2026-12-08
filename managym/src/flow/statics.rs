@@ -26,7 +26,7 @@ use crate::{
             PaymentCost, ValueNeeds, Whose,
         },
         card::{
-            ActivatedAbilityDefinition, CardDefId, CardTypes, CombatRule, Keyword, Keywords,
+            ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
             StaticScope,
         },
@@ -45,12 +45,6 @@ use std::{
     ops::Deref,
     sync::{Arc, OnceLock},
 };
-
-#[derive(Clone, Copy)]
-pub(crate) enum RestrictionSource {
-    Static(PermanentId),
-    Effect(Option<CardDefId>),
-}
 
 /// The ability or rules operation asking whether a candidate matches.
 #[derive(Clone, Copy)]
@@ -2269,7 +2263,7 @@ impl Game {
             .unwrap_or(0)
     }
 
-    pub(crate) fn min_blocker_sources(&self, target: PermanentId) -> Vec<(RestrictionSource, u8)> {
+    pub(crate) fn min_blocker_sources(&self, target: PermanentId) -> Vec<(PermanentId, u8)> {
         let kind = Restriction::MinBlockers(0);
         if !self.state.effects.has_restriction(kind)
             && !self.with_layer_board(|board| board.has_restriction(kind))
@@ -2284,7 +2278,7 @@ impl Game {
         &'a self,
         board: &'a LayerBoard,
         target: PermanentId,
-    ) -> impl Iterator<Item = (RestrictionSource, u8)> + 'a {
+    ) -> impl Iterator<Item = (PermanentId, u8)> + 'a {
         let kind = Restriction::MinBlockers(0);
         self.restriction_sources_where(board, target, kind, |rule| {
             matches!(rule, Restriction::MinBlockers(_))
@@ -2315,21 +2309,19 @@ impl Game {
         kind: Restriction,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         self.restriction_sources_where(board, target, kind, move |rule| rule == kind)
-            .map(move |(source, _)| match source {
-                RestrictionSource::Static(source) => source,
-                RestrictionSource::Effect(_) => target,
-            })
+            .map(|(source, _)| source)
     }
 
     /// Sources of restrictions on `target` whose kind satisfies `matches`
     /// (parameterized kinds such as `MinBlockers(n)`).
+    /// Continuous effects use `target` here and carry their provenance on the effect record.
     fn restriction_sources_where<'a>(
         &'a self,
         board: &'a LayerBoard,
         target: PermanentId,
         kind: Restriction,
         matches: impl Fn(Restriction) -> bool + Copy + 'a,
-    ) -> impl Iterator<Item = (RestrictionSource, Restriction)> + 'a {
+    ) -> impl Iterator<Item = (PermanentId, Restriction)> + 'a {
         let records = self
             .state
             .effects
@@ -2338,9 +2330,7 @@ impl Game {
             .into_iter()
             .flatten()
             .filter_map(move |record| match record.modification {
-                Modification::Restriction(rule) if matches(rule) => {
-                    Some((RestrictionSource::Effect(record.source), rule))
-                }
+                Modification::Restriction(rule) if matches(rule) => Some((target, rule)),
                 _ => None,
             });
         let printed = if board.has_restriction(kind) {
@@ -2355,7 +2345,7 @@ impl Game {
                     (matches(rule.kind)
                         && !self.restriction_excepted(rule, *source, *controller)
                         && self.static_scope_applies(&rule.scope, *source, *controller, target))
-                    .then_some((RestrictionSource::Static(*source), rule.kind))
+                    .then_some((*source, rule.kind))
                 }),
         )
     }

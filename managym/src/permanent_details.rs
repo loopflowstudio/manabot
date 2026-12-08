@@ -5,12 +5,10 @@ use std::{collections::BTreeMap, sync::LazyLock};
 
 use crate::{
     agent::ability_description::cost_description,
-    cards::content_pack::default_content_pack,
     experience::{
         AbilityGrantView, KeywordAbilityView, PermanentDetails, PermanentRestriction,
         RestrictionView,
     },
-    flow::statics::RestrictionSource,
     state::{
         ability::{
             Ability, AbilityOrigin, Condition, Effect, EffectValue, PaymentCost, Per,
@@ -205,7 +203,7 @@ impl Game {
                     })
                     .collect();
                 let mut block_prohibitions = self.unconditional_block_prohibitions(id);
-                let restrictions = [
+                let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
@@ -262,25 +260,17 @@ impl Game {
                         amount: None,
                     })
                 })
-                .chain(
-                    self.min_blocker_sources(id)
-                        .into_iter()
-                        .map(|(source, count)| {
-                            let source = match source {
-                                RestrictionSource::Static(source) => (source != id)
-                                    .then(|| self.characteristics(source).name.clone()),
-                                RestrictionSource::Effect(definition) => definition
-                                    .and_then(|id| default_content_pack().definition(id))
-                                    .map(|definition| definition.name.clone()),
-                            };
-                            RestrictionView {
-                                kind: PermanentRestriction::MinBlockers,
-                                source,
-                                amount: Some(u32::from(count)),
-                            }
-                        }),
-                )
                 .collect();
+                for (source, count) in self.min_blocker_sources(id) {
+                    let rule = RestrictionView {
+                        kind: PermanentRestriction::MinBlockers,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: Some(u32::from(count)),
+                    };
+                    if !restrictions.contains(&rule) {
+                        restrictions.push(rule);
+                    }
+                }
                 (
                     permanent.id.0,
                     PermanentDetails {
@@ -306,6 +296,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cards::content_pack::default_content_pack;
 
     #[test]
     fn permanent_details_recognize_keyword_declarations_on_every_face_and_token() {
