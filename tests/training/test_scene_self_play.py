@@ -26,6 +26,7 @@ from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionScope, CollectionSession
+from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
@@ -503,6 +504,66 @@ def _assert_compiled_programs(
     torch.testing.assert_close(compiled.float(), eager.float(), atol=atol, rtol=0)
 
 
+def _assert_compiled_program_gradients(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare eager and compiled program encoding under autograd on one table."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    if not inference.compiled:
+        return
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    table, model = obs.programs, inference.policy
+    if not isinstance(table.schedule, JaggedPrograms):
+        return
+    watched = {"words": model.words.weight, "number": model.number.weight}
+    for index in (0, -1):
+        watched[f"transformer[{index}].qkv"] = model.transformer[index].qkv.weight
+
+    def run(compiled: bool) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        for weight in watched.values():
+            weight.grad = None
+        with forward_precision(collection.session.precision, collection.session.device):
+            if compiled:
+                with patch.object(
+                    model,
+                    "_run_compiled_program_tokens",
+                    wraps=model._run_compiled_program_tokens,
+                ) as taken:
+                    tokens = model.encode_program_tokens(table, compiled=True)
+                assert taken.called, f"{label}: gradient run left the compiled path"
+            else:
+                with eager_forward():
+                    tokens = model.encode_program_tokens(table)
+        tokens.float().square().mean().backward()
+        grads = {}
+        for name, weight in watched.items():
+            assert weight.grad is not None, f"{label}: {name} has no gradient"
+            grads[name] = weight.grad.detach().clone()
+            weight.grad = None
+        return tokens.detach(), grads
+
+    compiled_tokens, compiled_grads = run(True)
+    eager_tokens, eager_grads = run(False)
+    errors = {"tokens": (eager_tokens.float() - compiled_tokens.float()).abs().max()}
+    for name, grad in eager_grads.items():
+        errors[name] = (grad.float() - compiled_grads[name].float()).abs().max()
+    print(
+        f"{label} program backward max error "
+        + " ".join(f"{name}={error.item():.8g}" for name, error in errors.items()),
+        flush=True,
+    )
+    torch.testing.assert_close(
+        compiled_tokens.float(), eager_tokens.float(), atol=atol, rtol=0
+    )
+    for name, grad in eager_grads.items():
+        assert compiled_grads[name].isfinite().all(), f"{label}: {name} not finite"
+        torch.testing.assert_close(
+            compiled_grads[name].float(), grad.float(), atol=atol, rtol=0
+        )
+
+
 @torch.no_grad()
 def _assert_compiled_board(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
@@ -638,14 +699,27 @@ def _assert_collection_learner_parity(
             if require_compiled:
                 assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
+            if encoder == "transformer":
+                _assert_compiled_program_gradients(
+                    collection, rows, label=f"{label} warm", atol=atol
+                )
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
             schedule = admitted.programs.schedule
             assert isinstance(schedule, JaggedPrograms)
             assert len(set(schedule.lengths)) > 1
-        with learner.forward_precision():
+        with (
+            learner.forward_precision(),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as learner_programs,
+        ):
             logits, values = model.forward_distribution(admitted)
+        if compiled and encoder == "transformer":
+            assert learner_programs.called, "learner forward left compiled programs"
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
         label = (
