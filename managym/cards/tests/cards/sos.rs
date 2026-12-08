@@ -8134,3 +8134,152 @@ fn modal_cohort_witherbloom_charm_sacrifice_receipt_life_and_battlefield_x() {
     resolve_top(&mut s);
     assert_eq!(zone_of(&s, trudge), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn heated_argument_optional_exile_damage_and_fizzle() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::offered_cards,
+        play::{choose, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = response_priority_setup(&["Heated Argument", "Hill Giant", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let target = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let target_card = card_of(&s, target);
+    let spell = move_to_hand(&mut s, "Heated Argument");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+    let other = move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    let enemy_card = move_from_library(&mut s, 1, "Forest", ZoneType::Graveyard);
+    let (ours, theirs) = (s.life(0), s.life(1));
+    only_pool(&mut s, "CCCCR");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(target)));
+
+    let mut fizzled = s.clone();
+    fizzled.pass_priority();
+    cast_card(&mut fizzled, bounce);
+    assert!(fizzled.choose_target(Target::Permanent(target)));
+    resolve_top(&mut fizzled);
+    resolve_top(&mut fizzled);
+    assert_eq!(fizzled.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(zone_of(&fizzled, spell), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&fizzled, target_card), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&fizzled, land), Some(ZoneType::Graveyard));
+    assert_eq!(fizzled.life(1), theirs);
+
+    resolve_top(&mut s);
+    assert_eq!(permanent(&s, target).damage, 6);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.life(1), theirs);
+
+    let mut decline = s.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    assert_eq!(zone_of(&decline, target_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&decline, land), Some(ZoneType::Graveyard));
+    assert_eq!(decline.life(1), theirs);
+
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    assert!(offered.contains(&land) && offered.contains(&other));
+    select_card(&mut s, land);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, enemy_card), Some(ZoneType::Graveyard));
+    assert_eq!((s.life(0), s.life(1)), (ours, theirs - 2));
+}
+
+#[test]
+fn splatter_technique_draw_or_damage_each_creature_and_planeswalker() {
+    use crate::support::{
+        game::{move_to_hand, pin_top, put_onto_battlefield},
+        play::{choose_mode, resolve_top},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Splatter Technique",
+        "Gray Ogre",
+        "Slumbering Trudge",
+        "Chandra, Torch of Defiance",
+        "Sol Ring",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Splatter Technique");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Slumbering Trudge");
+    let walker = put_onto_battlefield(&mut s, 1, "Chandra, Torch of Defiance");
+    let rock = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let (ally_card, walker_card, rock_card) =
+        (card_of(&s, ally), card_of(&s, walker), card_of(&s, rock));
+    let tops = pin_top(&mut s, &["Island", "Swamp", "Forest", "Mountain"]);
+    let life = (s.life(0), s.life(1));
+    only_pool(&mut s, "CUURR");
+    cast_card(&mut s, spell);
+
+    let mut draw = s.clone();
+    choose_mode(&mut draw, 0);
+    resolve_top(&mut draw);
+    assert!(
+        tops.iter()
+            .all(|&id| zone_of(&draw, id) == Some(ZoneType::Hand))
+    );
+    for card in [ally_card, walker_card, rock_card] {
+        assert_eq!(zone_of(&draw, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(permanent(&draw, enemy).damage, 0);
+
+    choose_mode(&mut s, 1);
+    resolve_top(&mut s);
+    assert!(
+        tops.iter()
+            .all(|&id| zone_of(&s, id) == Some(ZoneType::Library))
+    );
+    assert_eq!(zone_of(&s, ally_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, walker_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, rock_card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, enemy).damage, 4);
+    assert_eq!((s.life(0), s.life(1)), life);
+}
+
+#[test]
+fn heated_argument_damages_controller_not_owner_after_exile() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Heated Argument",
+        "Act of Treason",
+        "Ghalta, Primal Hunger",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let target = s.force_permanent_on_battlefield(1, "Ghalta, Primal Hunger");
+    let target_card = card_of(&s, target);
+    let theft = move_to_hand(&mut s, "Act of Treason");
+    only_pool(&mut s, "CCR");
+    cast_card(&mut s, theft);
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    assert_eq!(permanent(&s, target).controller, PlayerId(0));
+
+    let spell = move_to_hand(&mut s, "Heated Argument");
+    let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+    let (ours, theirs) = (s.life(0), s.life(1));
+    only_pool(&mut s, "CCCCR");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    select_card(&mut s, land);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, target_card), Some(ZoneType::Battlefield));
+    assert_eq!(permanent(&s, target).damage, 6);
+    assert_eq!((s.life(0), s.life(1)), (ours - 2, theirs));
+}

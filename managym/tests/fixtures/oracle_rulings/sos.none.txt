@@ -27,3 +27,4 @@ sos.wild_hypothesis
 sos.prismari_charm
 sos.artistic_process
 sos.silverquill_charm
+sos.splatter_technique

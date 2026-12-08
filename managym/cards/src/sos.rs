@@ -65,6 +65,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         witherbloom_charm(),
         silverquill_charm(),
         artistic_process(),
+        heated_argument(),
+        splatter_technique(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -5086,6 +5088,60 @@ fn witherbloom_charm() -> CardDefinition {
                     max_mana_value: Some(2),
                     ..CardPredicate::nonland()
                 })))],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn heated_argument() -> CardDefinition {
+    CardDefinition {
+        key: "sos.heated_argument",
+        scryfall_id: "0038d212-3d95-4f98-8c2e-7b2404d0ced7",
+        printed: PrintedCharacteristics {
+            name: "Heated Argument".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Heated Argument deals 6 damage to target creature. You may exile a card from your graveyard. If you do, Heated Argument also deals 2 damage to that creature's controller.".into(),
+            spell_effects: vec![
+                Effect::deal_damage(6, ObjectSelector::Target(TargetSpec::creature())),
+                Effect::OptionalPayment {
+                    cost: PaymentCost::ExileFromGraveyard {
+                        predicate: CardPredicate::default(),
+                        count: 1,
+                    },
+                    if_paid: vec![Effect::DealDamageToPlayer {
+                        by: None,
+                        player: PlayerSelector::TargetController,
+                        amount: 2.into(),
+                    }],
+                    if_declined: vec![],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn splatter_technique() -> CardDefinition {
+    CardDefinition {
+        key: "sos.splatter_technique",
+        scryfall_id: "969b6657-c3b9-47e1-a42e-95bbcccf452d",
+        printed: PrintedCharacteristics {
+            name: "Splatter Technique".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}{R}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Choose one —\n• Draw four cards.\n• Splatter Technique deals 4 damage to each creature and planeswalker.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::draw_cards(4.into())],
+                vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::each(ObjectClause::permanent(
+                        CardPredicate::creature_or_planeswalker(),
+                    )),
+                )],
             ])],
             ..Default::default()
         },
