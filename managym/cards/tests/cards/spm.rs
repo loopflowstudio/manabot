@@ -3362,3 +3362,30 @@ fn morlun_enters_with_x_counters_and_deals_x_damage() {
     assert_eq!((c.power, c.toughness), (4, 3));
     s.assert_life(1, 18);
 }
+
+/// Risky Research: surveil 2, draw two, lose 2 life.
+#[test]
+fn risky_research_draws_two_and_loses_two_life() {
+    use crate::support::play::{cast, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Risky Research"]);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Risky Research");
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 18);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 2);
+}
+
+/// Angry Rabble pings each opponent when you cast a spell with mana value 4+.
+#[test]
+fn angry_rabble_pings_on_a_big_cast_only() {
+    use crate::support::play::{cast, resolve_top, settle};
+    let mut s = five_color_unfunded_setup(&["Angry Rabble", "Shocker, Unshakable"]);
+    s.force_permanent_on_battlefield(0, "Angry Rabble");
+    s.set_player_mana_pool(0, "4RR");
+    cast(&mut s, "Shocker, Unshakable");
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
