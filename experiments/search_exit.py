@@ -185,7 +185,7 @@ class Config(tla_trophy.Config):
     )
     teacher: SearchTeacher = TEACHER
     search_probability: float = Field(default=0.50, gt=0, le=1)
-    search_streams: int = Field(default=64, ge=1)
+    search_streams: int = Field(default=128, ge=1)
     forward_rows: int = Field(default=1024, ge=1)
     batch_roots: int | None = Field(default=2048, ge=1)
     target_beta: float = Field(default=0.1, gt=0, allow_inf_nan=False)
