@@ -31,7 +31,6 @@ from manabot.scene.input import (
     JaggedPrograms,
     PreparedScene,
     ProgramTable,
-    RecurrentPrograms,
     SceneBatch,
     SceneGraph,
     SceneInput,
@@ -430,32 +429,31 @@ class ScenePolicy(nn.Module):
         self, table: ProgramTable[Tensor], *, compiled: bool = False
     ) -> Tensor:
         schedule = table.schedule
-        if isinstance(schedule, JaggedPrograms) and (
-            (compiled or self._compile_programs)
-            and table.words.is_cuda
-            and torch.is_autocast_enabled("cuda")
-            and torch.get_autocast_dtype("cuda") == torch.bfloat16
-            and compilation_allowed()
-        ):
-            return self._run_compiled_program_tokens(table, schedule)
+        if isinstance(schedule, JaggedPrograms):
+            if (
+                (compiled or self._compile_programs)
+                and table.words.is_cuda
+                and torch.is_autocast_enabled("cuda")
+                and torch.get_autocast_dtype("cuda") == torch.bfloat16
+                and compilation_allowed()
+            ):
+                return self._run_compiled_program_tokens(table, schedule)
+            return self._encode_jagged_program_tokens(
+                table.words,
+                table.numbers,
+                schedule.gather,
+                schedule.offsets,
+                schedule.positions,
+                max(schedule.lengths),
+                schedule.lengths if table.words.device.type == "mps" else (),
+            )
         numbers = table.numbers.to(self.number.weight.dtype)
         tokens = self.words(table.words) + self.number(numbers.unsqueeze(-1))
         if schedule is None:
             return tokens
-        hidden = tokens[schedule.gather]
-        if isinstance(schedule, RecurrentPrograms):
-            assert self.gru is not None
-            hidden, _ = packed_gru(self.gru, hidden, schedule.sizes)
-            return tokens.index_copy(0, schedule.gather, hidden)
-        return self._encode_jagged_program_tokens(
-            table.words,
-            table.numbers,
-            schedule.gather,
-            schedule.offsets,
-            schedule.positions,
-            max(schedule.lengths),
-            schedule.lengths if tokens.device.type == "mps" else (),
-        )
+        assert self.gru is not None
+        hidden, _ = packed_gru(self.gru, tokens[schedule.gather], schedule.sizes)
+        return tokens.index_copy(0, schedule.gather, hidden)
 
     def _encode_jagged_program_tokens(
         self,

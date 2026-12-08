@@ -99,7 +99,13 @@ def test_transformer_packs_long_programs_with_independent_rotary_positions() -> 
         pooled[first], model.encode_programs(singleton.table(torch.from_numpy))[only]
     )
     assert not torch.allclose(pooled[first], pooled[swapped], atol=1e-5, rtol=0)
-    states = model.encode_program_tokens(table)[jagged.gather]
+    with (
+        patch.object(model.words, "forward", wraps=model.words.forward) as words,
+        patch.object(model.number, "forward", wraps=model.number.forward) as number,
+    ):
+        states = model.encode_program_tokens(table, compiled=True)[jagged.gather]
+        words.assert_called_once()
+        number.assert_called_once()
     torch.testing.assert_close(
         states.mean(-1), torch.zeros(len(states)), atol=1e-6, rtol=0
     )
