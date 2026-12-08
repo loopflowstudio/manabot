@@ -137,6 +137,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vulture_scheming_scavenger(),
         spider_woman_stunning_savior(),
         eerie_gravestone(),
+        mechanical_mobster(),
+        pumpkin_bombardment(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5710,6 +5712,60 @@ fn eerie_gravestone() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "When this artifact enters, draw a card.\n{1}{B}, Sacrifice this artifact: Mill four cards. You may put a creature card from among them into your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mechanical_mobster() -> CardDefinition {
+    let graveyard = TargetSpec::graveyard_card(CardPredicate::default());
+    let creature = TargetSpec::creature_you_control();
+    CardDefinition {
+        key: "spm.mechanical_mobster",
+        scryfall_id: "6c6d9ecc-2dd1-471a-8678-a2461b1084fa",
+        printed: PrintedCharacteristics {
+            name: "Mechanical Mobster".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Human".into(), "Robot".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, graveyard.clone()),
+                    effects: vec![Effect::exile(ObjectSelector::Target(graveyard))],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(creature.clone()),
+                    effects: vec![Effect::connive(ObjectSelector::Target(creature))],
+                },
+            ])],
+            text_box: "When this creature enters, exile up to one target card from a graveyard. Target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pumpkin_bombardment() -> CardDefinition {
+    CardDefinition {
+        key: "spm.pumpkin_bombardment",
+        scryfall_id: "b64074c0-5fa5-4d6c-b3ef-9a9f69ca385c",
+        printed: PrintedCharacteristics {
+            name: "Pumpkin Bombardment".into(),
+            mana_cost: Some(ManaCost::parse("{B/R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::Discard,
+                PaymentCost::Mana(ManaCost::parse("{2}")),
+            ]))],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            spell_effects: vec![Effect::deal_damage(
+                3,
+                ObjectSelector::Target(TargetSpec::creature()),
+            )],
+            text_box: "As an additional cost to cast this spell, discard a card or pay {2}.\nPumpkin Bombardment deals 3 damage to target creature.".into(),
             ..Default::default()
         },
         ..Default::default()
