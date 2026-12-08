@@ -476,6 +476,12 @@ def report_critic_roundoff[T](
     )
 
 
+# Program tokens are bf16 activations: compiled fusion rounds one bf16 ULP (~0.008
+# at |x| in [1, 2]) differently from eager. Blackwell measured 0.0080-0.0090 over
+# w160, w256 and w384; log-prob and value parity stay at 1e-5.
+PROGRAM_TOKEN_ATOL = 2e-2
+
+
 @torch.no_grad()
 def _assert_compiled_programs(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
@@ -512,7 +518,9 @@ def _assert_compiled_programs(
         f"{(eager.float() - compiled.float()).abs().max().item():.8g}",
         flush=True,
     )
-    torch.testing.assert_close(compiled.float(), eager.float(), atol=atol, rtol=0)
+    torch.testing.assert_close(
+        compiled.float(), eager.float(), atol=PROGRAM_TOKEN_ATOL, rtol=0
+    )
 
 
 def _assert_compiled_program_gradients(
@@ -566,7 +574,7 @@ def _assert_compiled_program_gradients(
         flush=True,
     )
     torch.testing.assert_close(
-        compiled_tokens.float(), eager_tokens.float(), atol=atol, rtol=0
+        compiled_tokens.float(), eager_tokens.float(), atol=PROGRAM_TOKEN_ATOL, rtol=0
     )
     for name, grad in eager_grads.items():
         assert compiled_grads[name].isfinite().all(), f"{label}: {name} not finite"
