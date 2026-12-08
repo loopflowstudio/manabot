@@ -1610,7 +1610,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
-            cast_from: None,
+            cast_from: None, cast_outside_hand: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1622,7 +1622,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 player: None,
                 permanent: Some(TriggerSubject::This),
             },
-            cast_from: None,
+            cast_from: None, cast_outside_hand: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -2876,7 +2876,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 false,
             )),
         },
-        cast_from: None,
+        cast_from: None, cast_outside_hand: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [
