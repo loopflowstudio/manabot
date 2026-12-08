@@ -24,6 +24,7 @@ from manabot.scene.config import Backbone, SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
+from tests.fixtures.scene_nodes import word
 from tests.model.scene_reference import reference_catalog
 
 
@@ -105,13 +106,31 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     metadata["hypers"] = json.dumps(legacy)
     metadata["architecture"] = json.dumps(architecture)
     catalog = json.loads(metadata["writer_catalog"])
-    catalog["words"].reverse()
-    arrays["words.weight"] = arrays["words.weight"][::-1].copy()
+    added_words = {
+        word("field", "entered_this_turn"),
+        word("field", "power_up_activations"),
+    }
+    saved_rows = [
+        i
+        for i, key in reversed(list(enumerate(catalog["words"])))
+        if tuple(key) not in added_words
+    ]
+    assert len(saved_rows) == len(catalog["words"]) - len(added_words)
+    catalog["words"] = [catalog["words"][i] for i in saved_rows]
+    arrays["words.weight"] = arrays["words.weight"][saved_rows]
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     rebound, rebound_space = BACKEND.load_policy(path)
     assert isinstance(rebound, ScenePolicy)
     assert rebound_space == space
+    assert (
+        torch.count_nonzero(
+            rebound.words.weight[
+                [rebound.vocabulary.catalog.words[key] for key in added_words]
+            ]
+        )
+        == 0
+    )
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
     columns = catalog["columns"]
