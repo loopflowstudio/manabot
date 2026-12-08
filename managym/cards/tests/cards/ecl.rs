@@ -1723,6 +1723,31 @@ fn kithkeeper_creates_a_token_per_color() {
     );
 }
 
+/// Kithkeeper's ability taps three untapped creatures as a cost; it pumps +3/+0 and grants flying.
+#[test]
+fn kithkeeper_taps_three_creatures_for_power_and_flying() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Kithkeeper", "Hill Giant", "Savannah Lions", "Gray Ogre"]);
+    let keeper = s.force_permanent_on_battlefield(0, "Kithkeeper");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for p in [keeper, giant, lions, ogre] {
+        clear_summoning_sickness(&mut s, p);
+    }
+    let base = s.game().characteristics(keeper).power;
+    activate(&mut s, keeper, 0);
+    for p in [giant, lions, ogre] {
+        let c = card_of(&s, p);
+        select_card(&mut s, c);
+    }
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(keeper).power, base + 3);
+    assert!(keywords(&s, keeper).has(Keyword::Flying));
+    assert!(tapped(&s, giant) && tapped(&s, lions) && tapped(&s, ogre));
+}
+
 /// Rime Chill's discount reads the colors you control as it is cast.
 #[test]
 fn rime_chill_costs_less_per_color() {
