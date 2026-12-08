@@ -2352,7 +2352,8 @@ fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
         .spell_entry = Some(Arc::new(SpellEntry {
         kicked: true,
         x: 2,
-        payment: None,
+        payment: Some(Default::default()),
+        cast_from: Some(ZoneType::Hand),
     }));
     game.scenario_refresh_priority().unwrap();
     let scene = project(&game).unwrap().admit().unwrap();
