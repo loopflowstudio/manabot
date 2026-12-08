@@ -3629,6 +3629,15 @@ fn continuous_description_in(
         Modification::SpellCost(_) => {
             format!("spells {subject} cast cost a different amount{until}")
         }
+        Modification::NextSpellCost(modifier) => {
+            let spells = match &modifier.subject {
+                crate::state::cost_modification::CostSubject::Spells { predicate, .. } => {
+                    predicate_description(predicate, "spell")
+                }
+                _ => "spell".into(),
+            };
+            format!("the next {spells} {subject} cast costs a different amount{until}")
+        }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");
             format!(

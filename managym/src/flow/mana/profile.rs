@@ -221,6 +221,7 @@ impl BoardArithmeticProfile {
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)
+            | NextSpellCost(_)
             | NextSpellFree(_)
             | CombatRule(_)
             | CantBeBlockedBy(_)

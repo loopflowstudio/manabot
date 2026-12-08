@@ -4,15 +4,16 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, LibraryEnd,
-        LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep, Whose, DamageKind,
+        Ability, Actor, Aggregate, CompareOp, Condition, DamageKind, Effect, EffectValue,
+        LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
+        Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition, CardType, CardTypes,
-        BlockRestriction, EntryScope, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-        SacrificeCost, StaticAbility, StaticRestriction, StaticScope,
+        ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
+        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
+        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticRestriction,
+        StaticScope,
     },
     cost_modification::{CostModification, CostSubject},
     effect::Modification,
@@ -98,6 +99,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         raphael_ninja_destroyer(),
         madame_null_power_broker(),
         prehistoric_pet(),
+        don_and_raph_hard_science(),
     ]
 }
 
@@ -1964,6 +1966,37 @@ fn prehistoric_pet() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn don_and_raph_hard_science() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.don_and_raph_hard_science",
+        "3a74a878-7fc4-44a6-ac4a-0eb964a56e77",
+        "Don & Raph, Hard Science",
+        "{1}{U/R}{U/R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (2, 4),
+        "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever Don & Raph attack, the next noncreature spell you cast this turn has affinity for artifacts. (It costs {1} less to cast for each artifact you control.)",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::You,
+                    Modification::NextSpellCost(Arc::new(CostModification::reduce(
+                        CostSubject::spells(CardPredicate::noncreature()),
+                        ObjectSelector::each_you_control(CardPredicate::card_type(
+                            CardType::Artifact,
+                        ))
+                        .count(),
+                    ))),
+                )]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
 }
 
 fn technodrome() -> CardDefinition {

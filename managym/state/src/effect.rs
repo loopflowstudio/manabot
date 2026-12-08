@@ -143,6 +143,10 @@ pub enum Modification<N = i32> {
     /// without paying its mana cost (World War Hulk). Casting any matching
     /// spell ends every such record, whether or not the cost was waived.
     NextSpellFree(Box<super::predicate::CardPredicate>),
+    /// The next spell the player casts that the modifier's subject matches is
+    /// priced by it (Don & Raph's affinity). Casting any matching spell ends
+    /// every such record, even when the change reduced nothing.
+    NextSpellCost(std::sync::Arc<super::cost_modification::CostModification>),
     /// Rules effect on a player: an exception to attack declaration or combat
     /// damage assignment for the creatures they control (CR 611.2c), read as
     /// a record so it survives ability loss and covers creatures entering
@@ -306,6 +310,7 @@ impl<N> Modification<N> {
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
+            Self::NextSpellCost(modifier) => Modification::NextSpellCost(modifier.clone()),
             Self::CombatRule(rule) => Modification::CombatRule(*rule),
             Self::CantBeBlockedBy(p) => Modification::CantBeBlockedBy(p.clone()),
             Self::SpellCost(modifier) => Modification::SpellCost(modifier.clone()),

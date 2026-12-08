@@ -188,16 +188,43 @@ impl Game {
     ) -> impl Iterator<Item = &CostModification> {
         self.player_effects(player)
             .filter_map(|effect| match &effect.modification {
-                crate::state::effect::Modification::SpellCost(modifier) => Some(&**modifier),
+                crate::state::effect::Modification::SpellCost(modifier)
+                | crate::state::effect::Modification::NextSpellCost(modifier) => Some(&**modifier),
                 _ => None,
             })
-            .filter(move |modifier| {
-                let CostSubject::Spells { predicate, origin } = &modifier.subject else {
-                    return false;
-                };
-                (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
-                    && cast.matches_spell(self, object, predicate, Asker::Source(object))
+            .filter(move |modifier| self.recorded_spell_modifier_applies(modifier, object, cast))
+    }
+
+    fn recorded_spell_modifier_applies(
+        &self,
+        modifier: &CostModification,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> bool {
+        let CostSubject::Spells { predicate, origin } = &modifier.subject else {
+            return false;
+        };
+        (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
+            && cast.matches_spell(self, object, predicate, Asker::Source(object))
+    }
+
+    /// The one-shot price records on `player` that casting `object` spends.
+    pub(super) fn spent_next_spell_costs(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<std::sync::Arc<CostModification>> {
+        self.player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                crate::state::effect::Modification::NextSpellCost(modifier)
+                    if self.recorded_spell_modifier_applies(modifier, object, cast) =>
+                {
+                    Some(modifier.clone())
+                }
+                _ => None,
             })
+            .collect()
     }
 
     /// Usually either half leaves the same total cost. A colored reduction

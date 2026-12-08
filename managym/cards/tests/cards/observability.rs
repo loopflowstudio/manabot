@@ -388,6 +388,13 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 1,
             ))),
         ),
+        (
+            true,
+            Modification::NextSpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(Default::default()),
+                1,
+            ))),
+        ),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantGainLife),

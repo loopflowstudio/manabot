@@ -2159,3 +2159,77 @@ fn settle_choosing(s: &mut crate::support::game::Scenario, pay: bool) {
         }
     }
 }
+
+/// Don & Raph's attack trigger lets the next noncreature spell cost {1} less
+/// per artifact (CR 702.41a); only that spell is discounted, and a grant with
+/// nothing to reduce is still spent by it.
+#[test]
+fn don_and_raph_grants_affinity_to_only_the_next_noncreature_spell() {
+    for (artifacts, first_cheap) in [(2, true), (0, false)] {
+        let mut s = combat_priority_setup(&[
+            "Don & Raph, Hard Science",
+            "Technodrome",
+            "Think Twice",
+            "Think Twice",
+            "Gray Ogre",
+        ]);
+        let don = s.force_permanent_on_battlefield(0, "Don & Raph, Hard Science");
+        clear_summoning_sickness(&mut s, don);
+        // Menace needs two potential blockers for a declare blockers step.
+        for _ in 0..2 {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        for _ in 0..artifacts {
+            s.force_permanent_on_battlefield(0, "Technodrome");
+        }
+        let copies: Vec<_> = s
+            .game()
+            .state
+            .latest_objects()
+            .filter(|(index, object)| {
+                object.owner == PlayerId(0)
+                    && object.name == "Think Twice"
+                    && matches!(
+                        s.game().state.zones.zone_of(*index),
+                        Some(ZoneType::Hand | ZoneType::Library)
+                    )
+            })
+            .map(|(index, _)| index)
+            .take(2)
+            .collect();
+        let [first, second] = copies[..] else {
+            panic!("two Think Twice copies: {copies:?} artifacts={artifacts}")
+        };
+        for copy in [first, second] {
+            if s.game().state.zones.zone_of(copy) == Some(ZoneType::Library) {
+                s.game_mut()
+                    .state
+                    .place_object(copy, PlayerId(0), ZoneType::Hand);
+            }
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, don);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareBlocker { attacker: None, .. })
+        });
+        // Remove the fixture's Mountain so only floating mana pays.
+        let mountain = s.battlefield_permanents_named(0, "Mountain")[0];
+        let mountain = s.game().state.permanents[mountain].as_ref().unwrap().object;
+        s.game_mut().move_object(mountain, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "U");
+        assert_eq!(
+            castable(&mut s, first),
+            first_cheap,
+            "{artifacts} artifacts"
+        );
+        if !first_cheap {
+            s.set_player_mana_pool(0, "1U");
+            assert!(castable(&mut s, first));
+        }
+        cast_card(&mut s, first);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "U");
+        assert!(!castable(&mut s, second), "the grant was spent");
+    }
+}
