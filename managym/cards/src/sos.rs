@@ -14,12 +14,12 @@ use managym_state::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
         CardType, CardTypes, EntryScope, InsetSpell, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticContinuous,
-        StaticScope,
+        StaticScope, TapCost,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
     mana::{Mana, ManaCost},
-    payment::How,
+    payment::{How, Toward},
     permanent::CounterKind,
     permission::PlayDuration,
     predicate::CardPredicate,
@@ -38,6 +38,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vicious_rivalry(),
         orysa_tide_choreographer(),
         witherbloom_the_balancer(),
+        group_project(),
+        molten_note(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3714,6 +3716,57 @@ fn witherbloom_the_balancer() -> CardDefinition {
                 )
                 .into(),
             ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn group_project() -> CardDefinition {
+    CardDefinition {
+        key: "sos.group_project",
+        scryfall_id: "e8abc1eb-6225-4b18-8502-b5324b818aed",
+        printed: PrintedCharacteristics {
+            name: "Group Project".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Create a 2/2 red and white Spirit creature token.\nFlashback—Tap three untapped creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            spell_effects: vec![Effect::create_tokens("token.red_white_spirit", 1)],
+            statics: vec![StaticAbility::flashback_with_extra(
+                ManaCost::parse("{0}"),
+                vec![PaymentCost::Tap(
+                    TapCost {
+                        predicate: CardPredicate::creature(),
+                        count: 3,
+                    },
+                    Toward::Printed,
+                )],
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn molten_note() -> CardDefinition {
+    CardDefinition {
+        key: "sos.molten_note",
+        scryfall_id: "506f69aa-7dc4-4dd7-990a-7371fc1762c0",
+        printed: PrintedCharacteristics {
+            name: "Molten Note".into(),
+            mana_cost: Some(ManaCost::parse("{X}{R}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Molten Note deals damage to target creature equal to the amount of mana spent to cast this spell. Untap all creatures you control.\nFlashback {6}{R}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
+            spell_effects: vec![
+                Effect::deal_damage(
+                    EffectValue::ManaSpentToCast { color: None },
+                    ObjectSelector::Target(TargetSpec::creature()),
+                ),
+                Effect::Untap {
+                    what: ObjectSelector::each_you_control(CardPredicate::creature()),
+                },
+            ],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}{W}"))],
             ..Default::default()
         },
         ..Default::default()

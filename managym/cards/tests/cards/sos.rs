@@ -5707,3 +5707,118 @@ fn witherbloom_the_balancer_affinity_and_stacking_instances_keep_mv() {
     assert_eq!(spell.spent.total(), 1);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
 }
+
+#[test]
+fn group_project_flashback_taps_summoning_sick_creatures_and_exiles() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{now, top_spell},
+        play::{resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&["Group Project", "Runeclaw Bear"]);
+    let project = move_to_hand(&mut s, "Group Project");
+    let bears = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+    s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    s.set_player_mana_pool(0, "CW");
+    cast_card(&mut s, project);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, project), Some(ZoneType::Graveyard));
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 1);
+    let project_now = now(&s, project);
+
+    s.set_player_mana_pool(0, "");
+    s.game_mut().state.permanents[bears[0]]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    assert!(
+        !castable(&mut s, project_now),
+        "the opponent's Bear cannot pay"
+    );
+    s.game_mut().state.permanents[bears[0]]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let helpers = [bears[0], bears[1], spirits[0]];
+    assert!(helpers.iter().all(|&p| permanent(&s, p).summoning_sick));
+
+    s.game_mut().skip_trivial = false;
+    cast_card(&mut s, project_now);
+    for helper in helpers {
+        let object = s.game().permanent_object(helper).unwrap();
+        select_card(&mut s, object);
+    }
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 0);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 2);
+    assert!(helpers.iter().all(|&p| permanent(&s, p).tapped));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, project), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
+}
+
+#[test]
+fn molten_note_uses_mana_spent_flashback_and_fizzle() {
+    use crate::support::{
+        game::{move_to_hand, set_counters},
+        inspect::top_spell,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+
+    for (flashback, fizzle) in [(false, false), (true, false), (true, true)] {
+        let mut s = response_priority_setup(&[
+            "Molten Note",
+            "Runeclaw Bear",
+            "Thalia, Guardian of Thraben",
+            "Unsummon",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let own = [(); 2].map(|_| s.force_permanent_on_battlefield(0, "Runeclaw Bear"));
+        let target = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        set_counters(&mut s, target, CounterKind::PlusOnePlusOne, 8);
+        if !flashback {
+            s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        }
+        let note = if flashback {
+            move_from_library(&mut s, 0, "Molten Note", ZoneType::Graveyard)
+        } else {
+            move_to_hand(&mut s, "Molten Note")
+        };
+        only_pool(&mut s, if flashback { "CCCCCCRW" } else { "CCCRW" });
+        cast_card(&mut s, note);
+        if !flashback {
+            choose_mode(&mut s, 2);
+        }
+        assert!(s.choose_target(Target::Permanent(target)));
+        let spell = top_spell(&s);
+        let expected = if flashback { 8 } else { 5 };
+        assert_eq!(spell.spent.total(), expected);
+        assert_eq!(spell.x, if flashback { 0 } else { 2 });
+
+        if fizzle {
+            let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+            s.set_player_mana_pool(1, "U");
+            s.pass_priority();
+            cast_card(&mut s, bounce);
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_top(&mut s);
+        }
+        resolve_top(&mut s);
+        assert!(own.iter().all(|&p| permanent(&s, p).tapped == fizzle));
+        assert_eq!(
+            zone_of(&s, note),
+            Some(if flashback {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        if !fizzle {
+            assert_eq!(permanent(&s, target).damage, i32::from(expected));
+            assert!(permanent(&s, target).tapped, "only your creatures untap");
+        }
+    }
+}
