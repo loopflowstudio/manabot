@@ -512,6 +512,7 @@ impl CardPredicate {
         self.min_power.is_some()
             || self.max_power.is_some()
             || self.toughness_greater_than_power
+            || self.source_relation == Some(SourceRelation::PowerGreaterThanSource)
             || self.children().any(Self::reads_power)
     }
 

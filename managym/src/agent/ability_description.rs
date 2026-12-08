@@ -1869,10 +1869,17 @@ fn describe_selector(
         ObjectSelector::Affected => "the affected object".into(),
         ObjectSelector::Target(target) => target_description(target),
         ObjectSelector::Targets(target) => format!("each chosen {}", target_description(target)),
-        ObjectSelector::TargetAndSameName(target) => format!(
-            "{} and all other permanents with the same name as that permanent",
-            target_description(target)
-        ),
+        ObjectSelector::TargetAndSameName(target) => {
+            let (noun, that) = if target.permanent_clause().is_some() {
+                ("permanents", "permanent")
+            } else {
+                ("cards", "card")
+            };
+            format!(
+                "{} and all other {noun} with the same name as that {that}",
+                target_description(target)
+            )
+        }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
         ObjectSelector::TriggeringPlayer => "that player".into(),

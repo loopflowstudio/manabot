@@ -2592,7 +2592,7 @@ fn novel_nunchaku() -> CardDefinition {
                 requirement: TargetRequirement::one(mine.clone()),
                 effects: vec![
                     Effect::attach(ObjectSelector::Target(mine)),
-                    Effect::WhenYouDo {
+                    Effect::if_you_do(vec![Effect::WhenYouDo {
                         x: None,
                         program: vec![Effect::TargetClause {
                             requirement: TargetRequirement::up_to(1, theirs.clone()),
@@ -2602,7 +2602,7 @@ fn novel_nunchaku() -> CardDefinition {
                             }],
                         }]
                         .into(),
-                    },
+                    }]),
                 ],
             }])],
             statics: vec![
@@ -3728,7 +3728,10 @@ fn mind_transfer_protocol() -> CardDefinition {
             effects: vec![
                 Effect::until_end_of_turn(
                     target.clone(),
-                    Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),
+                    Modification::SetTypes {
+                        types: vec![CardType::Artifact, CardType::Creature],
+                        subtypes: vec![],
+                    },
                 ),
                 Effect::until_end_of_turn(target, Modification::base_pt(Some(4), Some(5))),
                 Effect::draw_cards(1.into()),

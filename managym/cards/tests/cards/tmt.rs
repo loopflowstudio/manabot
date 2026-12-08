@@ -3328,9 +3328,9 @@ fn rat_king_returns_all_same_name_cards_tapped() {
     ]);
     let king = s.force_permanent_on_battlefield(0, "Rat King, Verminister");
     clear_summoning_sickness(&mut s, king);
-    let ogres: Vec<_> = (0..2)
-        .map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre"))
-        .collect();
+    for _ in 0..2 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
     let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
     enter_and_settle(&mut s, "Redcap Gutter-Dweller");
     enter_and_settle(&mut s, "Redcap Gutter-Dweller");
@@ -3891,6 +3891,47 @@ fn novel_nunchaku_chooses_the_fight_target_only_after_attaching() {
     assert!(s.game().state.permanents[theirs].is_some());
     settle(&mut s);
     assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// CR 603.12: the reflexive fight happens only if the attach was done. When
+/// the Nunchaku leaves before its enters trigger resolves, nothing fights.
+#[test]
+fn novel_nunchaku_removed_before_its_trigger_resolves_does_not_fight() {
+    let mut s = five_color_setup(&["Novel Nunchaku", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let id = library_card(&s, 0, "Novel Nunchaku");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == mine),
+    );
+    assert!(!s.game().state.stack_objects.is_empty());
+    move_card(&mut s, id, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.game().state.permanents[theirs].is_some());
+    assert_eq!(s.game().characteristics(mine).pt(), (2, 2));
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// CR 205.1a: "becomes an artifact creature" replaces prior card types, so a
+/// Land Creature stops being a land while its creature types stay.
+#[test]
+fn mind_transfer_protocol_replaces_the_targets_other_card_types() {
+    let mut s = five_color_setup(&["Mind Transfer Protocol", "Dryad Arbor"]);
+    let arbor = s.force_permanent_on_battlefield(0, "Dryad Arbor");
+    cast(&mut s, "Mind Transfer Protocol");
+    assert!(s.choose_target(Target::Permanent(arbor)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(arbor);
+    assert!(c.types.is_creature());
+    assert!(c.types.is_artifact());
+    assert!(!c.types.is_land());
+    assert_eq!((c.power, c.toughness), (4, 5));
 }
 
 /// Ruling 2025-01-27: Leatherhead's destroy ability is reflexive. Its target
