@@ -5,16 +5,16 @@ use crate::support::{
         clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
         move_card, set_counters,
     },
-    inspect::{counters, now, tapped},
+    inspect::{counters, counters_of, now, tapped, top_spell, zone_of},
     play::{
-        activate, attack_with, attack_with_group, pass_until, cast_card, castable, choose, enter_and_settle, enter_until_target,
-        settle,
+        activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
+        enter_and_settle, enter_until_target, pass_until, settle, target_opponent,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
-    state::{permanent::CounterKind, target::Target, zone::ZoneType},
+    state::{game_object::ObjectId, permanent::CounterKind, target::Target, zone::ZoneType},
 };
 
 /// Michelangelo's disappear trigger counts any permanent, a land included,
@@ -469,8 +469,15 @@ fn sneaked_creatures_enter_attacking_without_attack_triggers() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     use managym::state::card::Keyword;
-    assert!(s.game().characteristics(giant).keywords.has(Keyword::Deathtouch));
-    assert!(s.game().state.stack_objects.is_empty(), "no attack trigger queued");
+    assert!(s
+        .game()
+        .characteristics(giant)
+        .keywords
+        .has(Keyword::Deathtouch));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "no attack trigger queued"
+    );
     let shredder = s.battlefield_permanents_named(0, "Shredder, Unrelenting")[0];
     assert!(s
         .game()
@@ -608,7 +615,11 @@ fn donatello_gadget_master_copies_an_artifact_as_a_new_object() {
     s.advance_to_active_step(0, StepKind::CombatDamage);
     assert!(s.choose_target(Target::Permanent(pizza)));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Spicy Oatmeal Pizza").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Spicy Oatmeal Pizza")
+            .len(),
+        2
+    );
 }
 
 /// CR 608.2b: when the only target is illegal on resolution, the whole spell
@@ -655,7 +666,365 @@ fn leonardos_technique_returns_an_x_creature_as_mana_value_two() {
     assert!(s.choose_target(Target::GraveyardCard(man)));
     settle(&mut s);
     assert_eq!(
-        s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze").len(),
+        s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze")
+            .len(),
         1
     );
+}
+
+/// Each Mutagen maker creates exactly one Mutagen as it enters.
+#[test]
+fn mutagen_makers_create_one_mutagen_on_entering() {
+    for name in [
+        "Crustacean Commando",
+        "Ray Fillet, Man Ray",
+        "Michelangelo, Mutant BFF",
+    ] {
+        let mut s = five_color_setup(&[name]);
+        enter_and_settle(&mut s, name);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Mutagen Token").len(),
+            1,
+            "{name}"
+        );
+    }
+}
+
+/// Ooze Spill counters its target spell and still creates a Mutagen.
+#[test]
+fn ooze_spill_counters_a_spell_and_creates_a_mutagen() {
+    let mut s = five_color_setup(&["Ooze Spill", "Lightning Bolt"]);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    let bolt = top_spell(&s).object;
+    let spill = force_new_card_in_hand(&mut s, 0, "Ooze Spill");
+    cast_card(&mut s, spill);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20, "Lightning Bolt was countered");
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+}
+
+/// Return to the Sewers removes its target from the battlefield and creates
+/// a Mutagen for its caster.
+#[test]
+fn return_to_the_sewers_removes_the_creature_and_creates_a_mutagen() {
+    let mut s = five_color_setup(&["Return to the Sewers", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Return to the Sewers");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+}
+
+/// The gain-lands enter tapped and gain 1 life.
+#[test]
+fn illegitimate_business_and_mutant_town_gain_a_life_and_enter_tapped() {
+    for name in ["Illegitimate Business", "Mutant Town", "TCRI Building"] {
+        let mut s = five_color_setup(&[name]);
+        let before = s.life(0);
+        enter_and_settle(&mut s, name);
+        assert_eq!(s.life(0), before + 1, "{name}");
+        assert!(
+            tapped(&s, s.battlefield_permanents_named(0, name)[0]),
+            "{name}"
+        );
+    }
+}
+
+/// Lord Dregg makes a flying Insect Warrior at your end step after a
+/// departure; Insectoid Exterminator's scry fires only then too.
+#[test]
+fn lord_dregg_and_insectoid_exterminator_disappear_at_end_step() {
+    for left in [false, true] {
+        let mut s = five_color_setup(&["Lord Dregg, Insect Invader", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Lord Dregg, Insect Invader");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if left {
+            let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::Cleanup);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Insect Warrior Token")
+                .len(),
+            usize::from(left),
+            "left {left}"
+        );
+    }
+    for left in [false, true] {
+        let mut s = five_color_setup(&["Insectoid Exterminator", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Insectoid Exterminator");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if left {
+            let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            usize::from(left),
+            "left {left}"
+        );
+        if left {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+        }
+    }
+}
+
+/// Alliance creatures grow only for another creature entering under their
+/// controller; Mighty Mutanimals puts a counter on a creature instead.
+#[test]
+fn alliance_creatures_react_to_another_creature_entering() {
+    for name in ["Mutant Town Musicians", "East Wind Avatar"] {
+        let mut s = five_color_setup(&[name, "Gray Ogre"]);
+        let creature = s.force_permanent_on_battlefield(0, name);
+        let base = s.game().characteristics(creature).power;
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.game().characteristics(creature).power, base + 1, "{name}");
+        let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let _ = other;
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(creature).power, base + 1, "{name}");
+    }
+    let mut s = five_color_setup(&["Mighty Mutanimals", "Gray Ogre"]);
+    let mutanimals = s.force_permanent_on_battlefield(0, "Mighty Mutanimals");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(counters(&s, mutanimals), 0);
+    enter_until_target(&mut s, "Gray Ogre");
+    assert!(s.choose_target(Target::Permanent(mutanimals)));
+    settle(&mut s);
+    assert_eq!(counters(&s, mutanimals), 1);
+}
+
+/// Cast `name` for its Sneak cost in the declare blockers step, returning an
+/// unblocked Gray Ogre; `extra` fills the rest of the setup.
+fn sneak_in(name: &str, extra: &[&str]) -> (crate::support::game::Scenario, ObjectId) {
+    let mut names = vec![name, "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = combat_priority_setup(&names);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let spell = force_new_card_in_hand(&mut s, 0, name);
+    s.set_player_mana_pool(0, "5WWBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    (s, spell)
+}
+
+/// Sneaked Ninjas that connect: Oroku Saki draws and loses 1; Dark Leo &
+/// Shredder has deathtouch while attacking and makes a Ninja.
+#[test]
+fn oroku_saki_and_dark_leo_and_shredder_trigger_on_combat_damage() {
+    let (mut s, _) = sneak_in("Oroku Saki, Shredder Rising", &["Hill Giant"]);
+    let (hand, life) = (s.zone_size(0, ZoneType::Hand), s.life(0));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.life(0), life - 1);
+
+    use managym::state::card::Keyword;
+    let (mut s, _) = sneak_in("Dark Leo & Shredder", &[]);
+    let dark = s.battlefield_permanents_named(0, "Dark Leo & Shredder")[0];
+    assert!(s
+        .game()
+        .characteristics(dark)
+        .keywords
+        .has(Keyword::Deathtouch));
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Ninja Token").len(), 1);
+}
+
+/// Leonardo, Leader in Blue pumps your creatures only when sneaked; Karai,
+/// Future of the Foot returns a creature to the battlefield when sneaked.
+#[test]
+fn leonardo_leader_in_blue_and_karai_check_their_sneak_payment() {
+    let (s, _) = sneak_in("Leonardo, Leader in Blue", &[]);
+    // The returned Ogre is in hand; Leonardo is 2/1 plus +2/+0.
+    let leo = s.battlefield_permanents_named(0, "Leonardo, Leader in Blue")[0];
+    assert_eq!(s.game().characteristics(leo).power, 4);
+
+    let mut s = five_color_setup(&["Leonardo, Leader in Blue"]);
+    enter_and_settle(&mut s, "Leonardo, Leader in Blue");
+    let leo = s.battlefield_permanents_named(0, "Leonardo, Leader in Blue")[0];
+    assert_eq!(s.game().characteristics(leo).power, 2, "not sneaked");
+
+    let (mut s, _) = sneak_in("Karai, Future of the Foot", &["Hill Giant"]);
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    move_card(&mut s, giant, ZoneType::Graveyard);
+    let giant = now(&s, giant);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    let _ = giant;
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Anchovy & Banana Pizza destroys a creature as it enters, and its Food
+/// ability gains 3 life.
+#[test]
+fn anchovy_and_banana_pizza_destroys_a_creature_then_feeds() {
+    let mut s = five_color_setup(&["Anchovy & Banana Pizza", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Anchovy & Banana Pizza");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let pizza = s.battlefield_permanents_named(0, "Anchovy & Banana Pizza")[0];
+    let life = s.life(0);
+    activate(&mut s, pizza, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Anchovy & Banana Pizza")
+        .is_empty());
+}
+
+/// Armaggon has flash and destroys its chosen creature as it enters.
+#[test]
+fn armaggon_destroys_a_target_creature_on_entering() {
+    let mut s = five_color_setup(&["Armaggon, Future Shark", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Armaggon, Future Shark");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Agent Bishop puts a +1/+1 counter on a chosen creature at the beginning of
+/// combat on your turn.
+#[test]
+fn agent_bishop_adds_counters_at_the_beginning_of_combat() {
+    let mut s = five_color_setup(&["Agent Bishop, Man in Black"]);
+    let bishop = s.force_permanent_on_battlefield(0, "Agent Bishop, Man in Black");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(bishop)));
+    settle(&mut s);
+    assert_eq!(counters(&s, bishop), 1);
+}
+
+/// Hamato Guardian Stance gives +1/+3 and flying, then scries.
+#[test]
+fn hamato_guardian_stance_pumps_and_scries() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Hamato Guardian Stance", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Hamato Guardian Stance");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Scry);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 5));
+    assert!(c.keywords.has(Keyword::Flying));
+    choose(&mut s, |a| matches!(a, Action::ScryCard { .. }));
+}
+
+/// Donatello's Technique draws two; Kitsune's Technique mills half the
+/// opponent's library, rounded up.
+#[test]
+fn donatellos_and_kitsunes_techniques_resolve() {
+    let mut s = five_color_setup(&["Donatello's Technique", "Gray Ogre", "Gray Ogre"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Donatello's Technique");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    let mut s = five_color_setup(&["Kitsune's Technique"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Kitsune's Technique");
+    let library = s.zone_size(1, ZoneType::Library);
+    cast_card(&mut s, spell);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), library / 2);
+}
+
+/// New Generation's Technique puts up to two basic lands onto the
+/// battlefield tapped; Karai's Technique's +3/+3 mode resolves alone.
+#[test]
+fn new_generations_and_karais_techniques_resolve() {
+    let mut s = five_color_setup(&["New Generation's Technique", "Forest", "Forest"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "New Generation's Technique");
+    s.set_player_mana_pool(0, "3G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for _ in 0..2 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(forests.len(), 2);
+    assert!(forests.iter().all(|f| tapped(&s, *f)));
+
+    let mut s = five_color_setup(&["Karai's Technique", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Karai's Technique");
+    s.set_player_mana_pool(0, "1WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 5);
+}
+
+/// Squirrelanoids has deathtouch; Utrom Scientists taps its target and
+/// stuns it; Splinter's Technique tutors any card to hand; West Wind Avatar
+/// draws at end step after a departure.
+#[test]
+fn squirrelanoids_utrom_scientists_splinters_technique_and_west_wind_avatar() {
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Squirrelanoids"]);
+    let squirrel = s.force_permanent_on_battlefield(0, "Squirrelanoids");
+    assert!(s
+        .game()
+        .characteristics(squirrel)
+        .keywords
+        .has(Keyword::Deathtouch));
+
+    let mut s = five_color_setup(&["Utrom Scientists", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Utrom Scientists");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+
+    let mut s = five_color_setup(&["Splinter's Technique", "Hill Giant"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Splinter's Technique");
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+
+    for left in [false, true] {
+        let mut s = five_color_setup(&["West Wind Avatar", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "West Wind Avatar");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if left {
+            let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+            move_card(&mut s, object, ZoneType::Graveyard);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            usize::from(left),
+            "left {left}"
+        );
+    }
 }
