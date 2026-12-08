@@ -133,6 +133,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         spider_manifestation(),
         sun_spider_nimble_webber(),
         cheering_crowd(),
+        spider_girl_legacy_hero(),
+        vulture_scheming_scavenger(),
+        spider_woman_stunning_savior(),
+        eerie_gravestone(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5596,4 +5600,118 @@ fn cheering_crowd() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn spider_girl_legacy_hero() -> CardDefinition {
+    named_creature(
+        "spm.spider_girl_legacy_hero",
+        "d1f3196a-fe48-446f-ab07-00c66b7816c8",
+        "Spider-Girl, Legacy Hero",
+        "{G}{W}",
+        true,
+        &["Spider", "Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::LeavesTheBattlefield {
+                    subject: TriggerSubject::This,
+                    to: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.human_citizen_1_1_gw", 1)].into(),
+            }],
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                condition: Some(Condition::YourTurn),
+                keywords: Keywords::of(&[Keyword::Flying]),
+            })],
+            text_box: "During your turn, Spider-Girl has flying.\nWhen Spider-Girl leaves the battlefield, create a 1/1 green and white Human Citizen creature token.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn vulture_scheming_scavenger() -> CardDefinition {
+    named_creature(
+        "spm.vulture_scheming_scavenger",
+        "e29281be-e722-4149-93a0-6dd3f0f64253",
+        "Vulture, Scheming Scavenger",
+        "{5}{U/B}",
+        true,
+        &["Human", "Artificer", "Villain"],
+        (4, 6),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_other_you_control(CardPredicate::subtype("Villain")),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                )]
+                .into(),
+            }],
+            text_box: "Flying\nWhenever Vulture attacks, other Villains you control gain flying until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spider_woman_stunning_savior() -> CardDefinition {
+    named_creature(
+        "spm.spider_woman_stunning_savior",
+        "bc9b2a76-3cce-4fd0-a4ef-932747cb11b2",
+        "Spider-Woman, Stunning Savior",
+        "{1}{W/U}",
+        true,
+        &["Spider", "Human", "Hero"],
+        (2, 2),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped {
+                on: EntryScope::opponents_control(CardPredicate {
+                    card_types_any: vec![CardType::Artifact, CardType::Creature],
+                    ..Default::default()
+                }),
+            }],
+            text_box: "Flying\nVenom Blast \u{2014} Artifacts and creatures your opponents control enter tapped.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn eerie_gravestone() -> CardDefinition {
+    CardDefinition {
+        key: "spm.eerie_gravestone",
+        scryfall_id: "0d7705e8-b233-4cd0-ad8c-90d900b3cf79",
+        printed: PrintedCharacteristics {
+            name: "Eerie Gravestone".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{B}"),
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                effects: vec![
+                    Effect::MillCards {
+                        count: EffectValue::Fixed(4),
+                        target: None,
+                        player: None,
+                    },
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate::creature(),
+                        0,
+                        EffectValue::Fixed(1),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, draw a card.\n{1}{B}, Sacrifice this artifact: Mill four cards. You may put a creature card from among them into your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

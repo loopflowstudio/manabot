@@ -6496,3 +6496,14 @@ fn cheering_crowd_asks_the_active_player_and_pays_that_player() {
     assert_eq!(s.game().state.players[1].mana_pool.total(), 1);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+#[test]
+fn spider_girl_flies_on_its_controllers_turn_and_vulture_always_flies() {
+    use crate::support::game::five_color_setup;
+    use managym_state::card::Keyword;
+    let mut s = five_color_setup(&["Spider-Girl, Legacy Hero", "Vulture, Scheming Scavenger"]);
+    let girl = s.force_permanent_on_battlefield(0, "Spider-Girl, Legacy Hero");
+    let vulture = s.force_permanent_on_battlefield(0, "Vulture, Scheming Scavenger");
+    assert!(s.game().characteristics(girl).keywords.has(Keyword::Flying));
+    assert!(s.game().characteristics(vulture).keywords.has(Keyword::Flying));
+}
