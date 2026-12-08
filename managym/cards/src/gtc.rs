@@ -102,7 +102,7 @@ fn aurelia_the_warleader() -> CardDefinition {
                     Effect::Untap {
                         what: ObjectSelector::each_you_control(CardPredicate::creature()),
                     },
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false },
                 ]
                 .into(),
             }],

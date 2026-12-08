@@ -3322,6 +3322,10 @@ pub enum Effect {
     AdditionalCombatPhase {
         #[serde(skip_serializing_if = "Option::is_none")]
         attackers: Option<CardPredicate>,
+        /// "...followed by an additional main phase" (Waves of Aggression):
+        /// the combat begins after the current main phase.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        followed_by_main: bool,
     },
     /// "There is an additional end step after this step" (CR 500.8, 513.1).
     AdditionalEndStep,

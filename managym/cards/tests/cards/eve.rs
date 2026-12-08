@@ -145,3 +145,71 @@ fn bloom_tender_payment_uses_a_color_before_sacrificing_its_only_source() {
     assert!(tapped(&s, tender));
     assert!(s.game().state.permanents[treasure].is_none());
 }
+
+#[test]
+fn waves_of_aggression_adds_a_combat_and_main_phase_after_the_main_phase() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::now,
+        play::{pay_rest, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression"]);
+    let waves = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, waves);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.additional_combats.len(), 1);
+    assert!(turn.additional_combats[0].followed_by_main);
+
+    let mut seen = vec![];
+    for _ in 0..60 {
+        if s.active_player() != 0 || s.game().is_game_over() {
+            break;
+        }
+        let step = s.current_step();
+        if seen.last() != Some(&step) {
+            seen.push(step);
+        }
+        s.pass_priority();
+    }
+    use StepKind::*;
+    let combats = seen.iter().filter(|k| **k == BeginningOfCombat).count();
+    assert_eq!(combats, 2, "{seen:?}");
+    let first_main_after_combat = seen.iter().position(|k| *k == PostcombatMain).unwrap();
+    assert!(seen[..first_main_after_combat].contains(&BeginningOfCombat), "{seen:?}");
+    assert_eq!(
+        seen.iter().filter(|k| **k == PostcombatMain).count(),
+        2,
+        "{seen:?}"
+    );
+    let _ = now;
+}
+
+#[test]
+fn waves_of_aggression_retraces_only_by_discarding_a_land() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, waves), "a nonland card cannot pay retrace");
+
+    let forest = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, waves));
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}

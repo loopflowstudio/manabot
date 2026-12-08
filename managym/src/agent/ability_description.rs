@@ -3136,7 +3136,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         WinGame => "You win the game".into(),
         LoseGame => "You lose the game".into(),
         EndTheTurn => "End the turn".into(),
-        AdditionalCombatPhase { attackers } => match attackers {
+        AdditionalCombatPhase { followed_by_main: true, .. } => {
+            "After this main phase, there is an additional combat phase followed by an additional main phase".into()
+        }
+        AdditionalCombatPhase { attackers, .. } => match attackers {
             None => "After this phase, there is an additional combat phase".into(),
             Some(predicate) => format!(
                 "After this phase, there is an additional combat phase. Only {} can attack during that combat phase",

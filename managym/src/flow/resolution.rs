@@ -3099,12 +3099,16 @@ impl Game {
                     *may_keep,
                 )
             }
-            Effect::AdditionalCombatPhase { attackers } => {
+            Effect::AdditionalCombatPhase {
+                attackers,
+                followed_by_main,
+            } => {
                 self.state
                     .turn
                     .additional_combats
                     .push(crate::flow::turn::AdditionalCombat {
                         attackers: attackers.clone(),
+                        followed_by_main: *followed_by_main,
                     });
                 None
             }

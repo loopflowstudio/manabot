@@ -1423,6 +1423,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::EndTheTurn,
         Effect::AdditionalCombatPhase {
             attackers: Some(CardPredicate::creature()),
+            followed_by_main: false,
         },
         Effect::AdditionalEndStep,
         Effect::NameAndExileFromTargetPlayer {
@@ -3474,7 +3475,7 @@ fn turn_history_moves_each_players_named_column() {
                 .push(managym::flow::turn::ExtraTurn::plain(PlayerId(0))),
             "additional_combats" => turn
                 .additional_combats
-                .push(managym::flow::turn::AdditionalCombat { attackers: None }),
+                .push(managym::flow::turn::AdditionalCombat { attackers: None, followed_by_main: false }),
             "additional_end_steps" => turn.additional_end_steps = 1,
             other => panic!("no directed mutation for {other}"),
         }

@@ -2012,6 +2012,7 @@ fn bumi_unleashed() -> CardDefinition {
                         },
                         Effect::AdditionalCombatPhase {
                             attackers: Some(lands()),
+                            followed_by_main: false,
                         },
                     ]
                     .into(),

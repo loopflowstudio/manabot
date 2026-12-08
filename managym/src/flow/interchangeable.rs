@@ -501,6 +501,8 @@ impl<'a> ReferenceCensus<'a> {
             additional_combats: _,
             additional_end_steps: _,
             combat_attackers: _,
+            combat_followed_by_main: _,
+            extra_main_resume: _,
             day_night: _,
             current_phase: _,
             current_step: _,

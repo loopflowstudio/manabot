@@ -5822,7 +5822,7 @@ fn raph_and_leo_sibling_rivals() -> CardDefinition {
                         requirement: TargetRequirement::up_to(2, attacker.clone()),
                         effects: vec![Effect::untap(ObjectSelector::Target(attacker))],
                     },
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false },
                 ]
                 .into(),
             }],

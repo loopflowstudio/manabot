@@ -151,6 +151,10 @@ struct CanonicalTurn<'a> {
     additional_end_steps: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     combat_attackers: Option<crate::state::predicate::CardPredicate>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    combat_followed_by_main: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extra_main_resume: Option<(u8, u8)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     day_night: Option<crate::state::ability::DayNight>,
     current_phase: usize,
@@ -207,6 +211,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             additional_combats: turn.additional_combats.clone(),
             additional_end_steps: turn.additional_end_steps,
             combat_attackers: turn.combat_attackers.as_deref().cloned(),
+            combat_followed_by_main: turn.combat_followed_by_main,
+            extra_main_resume: turn.extra_main_resume,
             day_night: turn.day_night,
             current_phase: turn.current_phase,
             current_step: turn.current_step,
