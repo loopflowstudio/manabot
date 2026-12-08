@@ -12,9 +12,9 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
         CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
-        EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-        ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
-        StaticScope,
+        EntryChoiceKind, EntryCopyScope, EntryScope, EntryUnless, Keyword, Keywords, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant,
+        StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
     effect::{CopyException, Modification},
@@ -101,6 +101,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         black_cat_cunning_thief(),
         jackal_genius_geneticist(),
         spinneret_and_spiderling(),
+        kraven_the_hunter(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4421,6 +4422,37 @@ fn spinneret_and_spiderling() -> CardDefinition {
                 },
             ],
             text_box: "Whenever you attack with two or more Spiders, put a +1/+1 counter on Spinneret and Spiderling.\nWhenever Spinneret and Spiderling deals 4 or more damage, exile the top card of your library. Until the end of your next turn, you may play that card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kraven_the_hunter() -> CardDefinition {
+    CardDefinition {
+        key: "spm.kraven_the_hunter",
+        scryfall_id: "afdab464-3674-449b-be01-1cbd21fced23",
+        printed: PrintedCharacteristics {
+            name: "Kraven the Hunter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Warrior".into(), "Villain".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::GreatestPower(Box::new(
+                    TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),
+                ))),
+                intervening_if: None,
+                program: vec![
+                    Effect::draw_cards(1.into()),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                ]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever a creature an opponent controls with the greatest power among creatures that player controls dies, draw a card and put a +1/+1 counter on Kraven the Hunter.".into(),
             ..Default::default()
         },
         ..Default::default()

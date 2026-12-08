@@ -5831,3 +5831,81 @@ fn spinneret_exiles_a_playable_card_after_dealing_four_damage() {
     s.set_player_mana_pool(0, "RRRGG");
     assert!(castable(&mut s, top), "exiled card is playable");
 }
+
+/// Kraven the Hunter triggers only for the opponent's creature with the
+/// greatest power; a tie for greatest still counts (CR 603.10a).
+#[test]
+fn kraven_the_hunter_triggers_for_greatest_power_and_ties() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand},
+        play::{bolt, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Kraven the Hunter",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let kraven = s.force_permanent_on_battlefield(0, "Kraven the Hunter");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let _ogre2 = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    // Hill Giant is 3/3: the Ogres are not the greatest.
+    let before = hand(&s, 0).len();
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before,
+        "a smaller creature dying draws nothing"
+    );
+    assert_eq!(counters(&s, kraven), 0);
+    bolt(&mut s, giant);
+    settle(&mut s);
+    assert_eq!(counters(&s, kraven), 1);
+    // The last Ogre is now the greatest of its controller's creatures.
+    let last = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    bolt(&mut s, last);
+    settle(&mut s);
+    assert_eq!(counters(&s, kraven), 2);
+}
+
+/// Simultaneous deaths are judged against the board before the wrath:
+/// the greatest creature triggers once, and tied creatures each trigger.
+#[test]
+fn kraven_the_hunter_judges_simultaneous_deaths_before_departure() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::flow::turn::StepKind;
+    for (opponent, draws) in [
+        (&["Gray Ogre", "Hill Giant"][..], 1),
+        (&["Gray Ogre", "Gray Ogre"][..], 2),
+    ] {
+        let mut s = five_color_setup(&[
+            "Kraven the Hunter",
+            "Gray Ogre",
+            "Hill Giant",
+            "Day of Judgment",
+        ]);
+        s.force_permanent_on_battlefield(0, "Kraven the Hunter");
+        for name in opponent {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2WW");
+        let before = hand(&s, 0).len();
+        cast(&mut s, "Day of Judgment");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // The wrath left hand (it was forced in by `cast`), so draws are the difference.
+        assert_eq!(
+            hand(&s, 0).len() as i32 - before as i32,
+            draws,
+            "{opponent:?}"
+        );
+    }
+}

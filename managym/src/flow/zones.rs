@@ -865,7 +865,9 @@ impl Game {
         );
         for modification in [
             Modification::Suspected,
-            Modification::AddKeywords(crate::state::card::Keywords::of(&[crate::state::card::Keyword::Menace])),
+            Modification::AddKeywords(crate::state::card::Keywords::of(&[
+                crate::state::card::Keyword::Menace,
+            ])),
             Modification::GrantStatic(Box::new(cant_block)),
         ] {
             self.apply_continuous(

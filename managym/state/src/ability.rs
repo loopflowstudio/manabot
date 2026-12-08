@@ -1661,6 +1661,12 @@ pub enum TriggerSubject {
     /// "the chosen creature": a permanent this source's linked choosing
     /// ability recorded on it (CR 607.2).
     ChosenBySource,
+    /// "[subject] with the greatest power among creatures its controller
+    /// controls": the dying creature's power, as it last existed, is at least
+    /// every other creature that player controlled immediately before the
+    /// simultaneous deaths (CR 603.10a). Only a `Dies` trigger reads it; the
+    /// batch of deaths supplies the pre-departure board.
+    GreatestPower(Box<TriggerSubject>),
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {

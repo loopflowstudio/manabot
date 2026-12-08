@@ -303,6 +303,10 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
         TriggerCondition::Dies {
             per: Per::Batch, ..
+        }
+        | TriggerCondition::Dies {
+            subject: TriggerSubject::GreatestPower(_),
+            ..
         } => EventKinds::of(EventKind::DeathBatch),
         TriggerCondition::EntersTheBattlefield {
             per: Per::Batch, ..
@@ -1756,6 +1760,31 @@ impl Game {
                         _ => continue,
                     };
                     emit(condition, TriggerMember::Combatant(bound));
+                }
+            }
+            (
+                TriggerCondition::Dies {
+                    subject: TriggerSubject::GreatestPower(subject),
+                    ..
+                },
+                GameEvent::DeathBatch { deaths },
+            ) => {
+                // One trigger per qualifying creature, ties included
+                // (CR 603.10a): each is judged against the board as it was
+                // immediately before the whole batch left.
+                for death in deaths {
+                    if self.greatest_power_before_deaths(death, deaths)
+                        && self.subject_matches_moved(
+                            subject,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (death.arrival, death.controller),
+                            Some(death.departed),
+                        )
+                    {
+                        emit(condition, TriggerMember::Cards(vec![death.arrival]));
+                    }
                 }
             }
             (
@@ -4034,6 +4063,8 @@ impl Game {
                     )
             }
             TriggerSubject::This => is_source,
+            // Needs the whole death batch; `Dies` reads it from `DeathBatch`.
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&departed.unwrap_or(moved_object)),
@@ -4099,6 +4130,34 @@ impl Game {
         }
     }
 
+    /// Whether the dying creature's power was at least that of every other
+    /// creature its controller controlled just before `deaths` left: the
+    /// survivors on the battlefield and the creatures dying with it.
+    fn greatest_power_before_deaths(
+        &self,
+        death: &crate::flow::event::Death,
+        deaths: &[crate::flow::event::Death],
+    ) -> bool {
+        let Some(lki) = self.object_lki(death.departed) else {
+            return false;
+        };
+        if !lki.was_creature() {
+            return false;
+        }
+        let survivors_below = self
+            .iter_battlefield_permanents(death.controller)
+            .map(|id| self.layer_view(id))
+            .filter(|view| view.types.is_creature())
+            .all(|view| view.power <= lki.power);
+        survivors_below
+            && deaths
+                .iter()
+                .filter(|other| other.controller == death.controller)
+                .filter_map(|other| self.object_lki(other.departed))
+                .filter(|other| other.was_creature())
+                .all(|other| other.power <= lki.power)
+    }
+
     /// Whether the object that dealt damage matches the triggering subject.
     fn subject_matches_damage_source(
         &self,
@@ -4132,6 +4191,7 @@ impl Game {
                         Some(damage_source),
                     )
             }
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::Attached
             | TriggerSubject::Remembered
             | TriggerSubject::ChosenBySource
@@ -4234,6 +4294,7 @@ impl Game {
             TriggerSubject::This => permanent.object == source_object,
             // The delayed watcher already admitted only its captured objects.
             TriggerSubject::Remembered => true,
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&permanent.object),

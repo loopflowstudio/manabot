@@ -2904,7 +2904,9 @@ impl Game {
                 let library_top = from.is_library_top();
                 // Whose library the chooser looks into; only a player's own
                 // look is that player's memory of it.
-                let library_owner = self.library_top_owner(from, frame).unwrap_or(frame.controller);
+                let library_owner = self
+                    .library_top_owner(from, frame)
+                    .unwrap_or(frame.controller);
                 if library_top && library_owner == frame.controller {
                     self.remember_library_objects(frame.controller, &pool);
                 }
@@ -3536,11 +3538,12 @@ impl Game {
                 // A card chosen from several looked-at cards, even through a
                 // nested one-card selection, keeps its offset private.
                 match (what, objects.as_slice()) {
-                    (
-                        ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. },
-                        top,
-                    ) if !top.is_empty() => {
-                        let owner = self.library_top_owner(what, frame).unwrap_or(frame.controller);
+                    (ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. }, top)
+                        if !top.is_empty() =>
+                    {
+                        let owner = self
+                            .library_top_owner(what, frame)
+                            .unwrap_or(frame.controller);
                         self.reveal_library_objects(owner, top);
                     }
                     (ObjectSelector::Selected, [object])

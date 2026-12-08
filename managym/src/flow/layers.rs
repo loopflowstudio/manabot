@@ -1006,7 +1006,8 @@ impl ReadSet {
                 self.selector(of);
                 false
             }
-            ObjectSelector::LibraryTop(amount) | ObjectSelector::LibraryTopOf { count: amount, .. } => {
+            ObjectSelector::LibraryTop(amount)
+            | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.value(amount);
                 false
             }
@@ -4445,10 +4446,13 @@ fn build_source_plan(
             let Some(crate::state::permanent::EntryChoice::BasicLandType(name)) = chosen else {
                 return None;
             };
-            plan.parts.push((Layer::Type, Operation::LandType {
+            plan.parts.push((
+                Layer::Type,
+                Operation::LandType {
                     subtype: name.clone(),
                     strips: false,
-                }));
+                },
+            ));
         }
         StaticAbility::TypeGrant(g) => {
             plan.scope = g.scope.clone();
@@ -4464,11 +4468,13 @@ fn build_source_plan(
         StaticAbility::SetsLandType(set) => {
             plan.scope = StaticScope::all(set.predicate.clone());
             plan.condition = Some(set.condition.clone());
-            plan.parts
-                .push((Layer::Type, Operation::LandType {
+            plan.parts.push((
+                Layer::Type,
+                Operation::LandType {
                     subtype: set.subtype.clone(),
                     strips: true,
-                }));
+                },
+            ));
         }
         StaticAbility::AttachedSetsCharacteristics(set) => {
             plan.scope = StaticScope::Attached;

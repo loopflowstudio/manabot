@@ -134,8 +134,7 @@ impl Game {
                     && matches!(
                         modification,
                         Modification::Replacement(_) | Modification::GrantStatic(_)
-                    )
-                {
+                    ) {
                     source_object.or(replacement_source)
                 } else {
                     source_object

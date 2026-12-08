@@ -786,11 +786,17 @@ impl Game {
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
                     }
-                    (EntryChoiceKind::Riot, NameOption::Name(row)) => {
-                        if row == 0 { "Riot: +1/+1 counter" } else { "Riot: haste" }.into()
+                    (EntryChoiceKind::Riot, NameOption::Name(row)) => if row == 0 {
+                        "Riot: +1/+1 counter"
+                    } else {
+                        "Riot: haste"
                     }
+                    .into(),
                     (EntryChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
-                        format!("Choose {:?}", crate::state::card::CardType::NONCREATURE[row])
+                        format!(
+                            "Choose {:?}",
+                            crate::state::card::CardType::NONCREATURE[row]
+                        )
                     }
                     (EntryChoiceKind::BasicLandType, NameOption::Name(row)) => {
                         format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])

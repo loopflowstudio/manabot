@@ -776,6 +776,10 @@ fn subject_phrase(
             quantity[0],
             predicate_description(predicate, objects)
         ),
+        TriggerSubject::GreatestPower(inner) => format!(
+            "{} with the greatest power among creatures its controller controls",
+            subject_phrase(inner, quantity, objects, attached)
+        ),
         TriggerSubject::Attached => attached.into(),
         TriggerSubject::Remembered => "that permanent".into(),
         TriggerSubject::ChosenBySource => "the chosen creature".into(),
