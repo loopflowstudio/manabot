@@ -476,8 +476,9 @@ engine and a warm launch cannot expose serialized startup.
 
 Run these checks on the final card slice. Together they cover registered cards
 against the Scryfall fixture, printings and set tables, admitted-card test
-coverage, card-attached Oracle rulings, release-note mechanic rulings, native
-state edits, decision and field labels in LLM text, and policy input readings.
+coverage, card-attached Oracle rulings, release-note mechanic rulings, Cranial
+Insertion judge Q&A closure, native state edits, decision and field labels in
+LLM text, and policy input readings.
 Add new checks here when they enumerate a whole vocabulary.
 
 Rebuild and atomically install the native extension for the current catalog
@@ -549,6 +550,7 @@ Then run the Python checks from the repository root:
 ```bash
 uv run --extra dev pytest tests/infra/test_check_scryfall.py tests/infra/test_card_coverage_audit.py -q
 uv run --no-project python scripts/rulings_census.py --set <set>
+uv run --no-project python scripts/judge_qa_census.py check
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
 uv run --extra dev pytest tests/model/test_input_scales.py -q
 ```
@@ -558,6 +560,12 @@ snapshot, status counts, ignored witnesses, and divergences fixed or filed in
 the PR. When a set closes, pin its verified ruling count in `CLOSED_SETS`.
 Update the pin when new cards or upstream rulings change the count.
 [Oracle rulings ledger](../managym/README.md#oracle-rulings-ledger)
+
+`judge_qa_census.py check` reads `managym/tests/fixtures/judge_qa_index.json`
+offline and is enforced by CI's Python Unit Tests job
+(`tests/infra/test_judge_qa_census.py`) on card, ledger, and index changes;
+add any newly qualified rows and witnesses in the same PR.
+[Judge rules Q&A ledger](../managym/README.md#judge-rules-qa-ledger)
 
 When Python edit surfaces also changed, run:
 
@@ -663,6 +671,7 @@ neither skipped nor succeeded.
 | `managym/cards/src/printings/` | Rust, Integration |
 | `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
 | `managym/tests/fixtures/scryfall_exceptions.json`, `managym/tests/fixtures/judge_qa_index.json` | Python unit |
+| `managym/tests/fixtures/judge_qa.jsonl` | Rust, Python unit |
 | `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |

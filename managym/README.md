@@ -898,7 +898,7 @@ uv run --no-project python scripts/judge_qa_census.py check
 uv run --no-project python scripts/judge_qa_census.py mine | head -3
 ```
 
-A clean census prints:
+A clean census prints output like:
 
 ```text
 index: 236 columns (4307 questions) since 2021-01-01
@@ -908,6 +908,17 @@ superseded: tested 1, blocked 0, out-of-scope 0
 missing ledger rows: 0
 stale ledger rows: 0
 ```
+
+CI enforces `judge_qa_census.py check` offline in Python Unit Tests via
+`tests/infra/test_judge_qa_census.py` on card, `judge_qa.jsonl`,
+`judge_qa_index.json`, and census script changes. Adding a card that brings a
+question into scope or catalogs a `needs` slug fails Python Unit Tests with
+the exact missing or stale rows until the same PR updates `judge_qa.jsonl`
+(and adds witnesses for `tested` rows). Locally, `scripts/verify_plan.py`
+runs both `judge_qa_ledger_is_valid` and `tests/infra/test_judge_qa_census.py`
+for `judge_qa.jsonl` edits without building the native extension; card-source
+edits stay Rust-only locally, so run `judge_qa_census.py check` before
+publishing a card batch.
 
 If `judge_qa_index.json` is missing or disagrees with the pinned archive counts
 or Comprehensive Rules effective date, `mine` and `check` exit 1 and prompt you
