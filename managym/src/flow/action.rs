@@ -987,6 +987,7 @@ impl Game {
                         || spell
                             .optional_cost()
                             .is_some_and(|cost| cost.mana_value > 0)
+                        || spell.sneak_cost().is_some_and(|cost| cost.mana_value > 0)
                         || spell
                             .payment_costs()
                             .any(crate::state::ability::PaymentCost::may_spend_mana)
@@ -1367,24 +1368,24 @@ impl Game {
         }
         let permission = self.cast_play_permission(object, cast);
         let permission = permission.as_ref();
-        ((self.other_alternative_available(player, object, cast, permission)
+        if self.other_alternative_available(player, object, cast, permission) {
+            let kicked = CastChoices {
+                kicked: true,
+                ..cast
+            };
+            if let Some(cost) = self.payable_spell_cost(player, object, kicked, None) {
+                return Some(cost.mana_value);
+            }
+        }
+        (self.web_slinging_offered(player, object, cast, permission)
             && self.can_pay_cast(
                 player,
                 object,
                 CastChoices {
-                    kicked: true,
+                    web_slinging: Some(true),
                     ..cast
                 },
             ))
-            || (self.web_slinging_offered(player, object, cast, permission)
-                && self.can_pay_cast(
-                    player,
-                    object,
-                    CastChoices {
-                        web_slinging: Some(true),
-                        ..cast
-                    },
-                )))
         .then_some(0)
     }
 

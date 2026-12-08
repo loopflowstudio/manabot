@@ -1389,6 +1389,7 @@ class Permanent:
     used_abilities: list[int]
     entered_this_turn: bool
     attacked_this_turn: bool
+    kicked: bool
     dealt_damage_this_turn: bool
     # Continuous effects on this permanent, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1480,6 +1481,9 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    # The player or permanent id a Sneak spell enters attacking.
+    @property
+    def sneak_defender(self) -> int | None: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

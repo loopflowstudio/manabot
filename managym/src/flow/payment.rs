@@ -1536,6 +1536,7 @@ impl Game {
         player: PlayerId,
         payment: &'a Payment<A>,
         cost: &'a SacrificeCost,
+        selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let chosen: Vec<PermanentId> = payment
             .receipt
@@ -1553,6 +1554,7 @@ impl Game {
             _ => None,
         };
         self.sacrifice_candidates(player, &cost.predicate, Asker::if_present(source))
+            .filter(move |&id| selected.is_none_or(|selected| id == selected))
             .filter(move |id| Some(*id) != excluded && !chosen.contains(id))
             .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
     }
@@ -2397,10 +2399,19 @@ impl Game {
             | CostComponent::Exile { .. }
             | CostComponent::Behold(_)
             | CostComponent::Reveal(_)) => {
-                if !self
-                    .announced_cost_objects(player, &payment, &component)
-                    .contains(&object)
-                {
+                let payable = match &component {
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+                        permanent.is_some_and(|id| {
+                            self.sacrifice_payment_choices(player, &payment, cost, Some(id))
+                                .next()
+                                .is_some()
+                        })
+                    }
+                    _ => self
+                        .announced_cost_objects(player, &payment, &component)
+                        .contains(&object),
+                };
+                if !payable {
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
                 self.pending_choice = None;
