@@ -11,7 +11,7 @@ use crate::support::{
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        enter_and_settle, enter_until_target, pass_until, settle, target_opponent,
+        enter_and_settle, enter_until_target, fork_choosing, pass_until, settle, target_opponent,
     },
 };
 use managym::{
@@ -79,9 +79,16 @@ fn jennikas_technique_is_castable_for_its_sneak_cost_only_with_an_unblocked_atta
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareBlockers);
-    s.set_player_mana_pool(0, "R");
+    // Tap the fixture's Mountain so only floating mana can pay for Sneak.
+    let mut tapped_out = fork_choosing(&s, |a| matches!(a, Action::TapForMana { .. }));
+    tapped_out.set_player_mana_pool(0, "W");
     assert!(
-        castable(&mut s, spell),
+        !castable(&mut tapped_out, spell),
+        "Jennika's Sneak cost still requires {{R}} with an unblocked attacker"
+    );
+    tapped_out.set_player_mana_pool(0, "R");
+    assert!(
+        castable(&mut tapped_out, spell),
         "Sneak {{R}} with an unblocked attacker"
     );
     // With the full cost affordable too, sneak is an optional choice.
