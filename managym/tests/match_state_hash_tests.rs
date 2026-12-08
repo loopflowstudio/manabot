@@ -380,6 +380,7 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         kicked: false,
+        sneaked: false,
         x: 0,
         spent: Default::default(),
         extra_entry_counters: None,
@@ -446,7 +447,10 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     assert_ne!(combat.state.deterministic_hash(), hash);
     combat.state.turn.additional_combats[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());

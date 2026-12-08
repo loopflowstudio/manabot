@@ -1,7 +1,7 @@
 //! Rivals of Ixalan.
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
-    TriggerCondition, TriggerSubject,
+    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         swab_goblin(),
         gleaming_barrier(),
         etali_primal_storm(),
+        silverclad_ferocidons(),
     ]
 }
 
@@ -307,6 +308,37 @@ fn etali_primal_storm() -> CardDefinition {
                 })].into(),
             }],
             text_box: "Whenever Etali attacks, exile the top card of each player's library, then you may cast any number of spells from among those cards without paying their mana costs.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn silverclad_ferocidons() -> CardDefinition {
+    let text_box = "Enrage — Whenever this creature is dealt damage, each opponent sacrifices a permanent of their choice.";
+    CardDefinition {
+        key: "rix.silverclad_ferocidons",
+        scryfall_id: "5f0d0c8d-c057-4a44-bd1e-38e1dd175778",
+        printed: PrintedCharacteristics {
+            name: "Silverclad Ferocidons".into(),
+            mana_cost: Some(ManaCost::parse("{5}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dinosaur".into()],
+            power: Some(8),
+            toughness: Some(5),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::IsDealtDamage {
+                    subject: TriggerSubject::This,
+                    kind: managym_state::ability::DamageKind::Any,
+                },
+                intervening_if: None,
+                program: vec![Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![Effect::sacrifice(CardPredicate::default())],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
