@@ -216,6 +216,39 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
+A graveyard card's `discarded_this_turn` flag distinguishes an appearance
+discarded into the graveyard this turn from other graveyard arrivals. After
+casting Thrill of Possibility and discarding Spider-Islanders while another
+Spider-Islanders was already in the graveyard from an earlier turn:
+
+```python
+graveyard = [c for c in obs.agent_cards if c.zone == managym.ZoneEnum.GRAVEYARD]
+for card in graveyard:
+    print(
+        card.characteristics.name,
+        card.put_into_graveyard_this_turn,
+        card.discarded_this_turn,
+    )
+# Spider-Islanders False False        (in the graveyard from a prior turn)
+# Spider-Islanders True True          (discarded this turn; eligible for Mayhem)
+# Thrill of Possibility True False    (resolved into the graveyard this turn)
+```
+
+Canonical Observation JSON writes `"discarded_this_turn": true` only when set
+and omits the key when `false` (matching `from_battlefield_this_turn` and
+`put_into_graveyard_this_turn`); `Observation.from_json` defaults an absent key
+to `false` on older captures. The flag clears when the turn advances or if the
+card leaves the graveyard and returns as a new object (CR 400.7), and stays
+`false` when a discard is redirected out of the graveyard. Semantic text appends
+`; discarded this turn` after the graveyard-arrival clause, rendering
+`; put into the graveyard this turn; discarded this turn` on the discarded
+Spider-Islanders and `; put into the graveyard this turn` alone on the resolved
+Thrill of Possibility. Scene carries the same fact as `DiscardedThisTurn` when a
+roster card reads it
+([Runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage));
+frozen v11 policy inputs and Academy's `LegacyCardView` omit the graveyard
+arrival flags.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield
