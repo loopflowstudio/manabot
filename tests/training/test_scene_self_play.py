@@ -25,6 +25,7 @@ from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionScope, CollectionSession
+from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.precision import forward_precision
 from manabot.backends.torch.rl import policy_logs
@@ -294,6 +295,15 @@ def test_blackwell_scene_study_parity(
         pytest.param(SceneConfig(384, 6, 4, "gru"), id="w384l4-gru"),
         pytest.param(SceneConfig(384, 6, 8, "gru"), id="w384l8-gru"),
         pytest.param(SceneConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
+        pytest.param(
+            SceneConfig(256, 4, 8, "transformer", program_depth=4), id="w256l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=4), id="w384l8-p4"
+        ),
+        pytest.param(
+            SceneConfig(384, 6, 8, "transformer", program_depth=6), id="w384l8-p6"
+        ),
     ],
 )
 @pytest.mark.parametrize(("device", "precision", "atol"), PARITY_DEVICES)
@@ -308,13 +318,7 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
     backend = TorchBackend()
     with backend.runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(
-            scene.width,
-            scene.heads,
-            depth=scene.depth,
-            encoder=scene.encoder,
-            card_frames=scene.card_frames,
-        )
+        model = create_scene_policy(SceneSpace(card_frames=scene.card_frames), scene)
         _assert_collection_learner_parity(
             backend, model, device, precision, atol, monkeypatch, tmp_path
         )
@@ -465,6 +469,70 @@ def report_critic_roundoff[T](
     )
 
 
+# Under BF16 autocast, eager and compiled program tokens differed by up to
+# 0.009 on Blackwell at widths 160, 256 and 384.
+PROGRAM_TOKEN_ATOL = 2e-2
+
+
+def _assert_compiled_programs(
+    collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
+) -> None:
+    """Compare collection tokens and learner gradients on the same program table."""
+    inference = collection.inference
+    assert isinstance(inference, SceneInference)
+    model = inference.policy
+    assert inference.compiled and model._compile_programs
+    obs = collection._prepare(rows)
+    assert isinstance(obs, PreparedScene)
+    table = obs.programs
+    assert isinstance(table.schedule, JaggedPrograms)
+    watched = {"words": model.words.weight, "number": model.number.weight}
+    for index in (0, -1):
+        watched[f"transformer[{index}].qkv"] = model.transformer[index].qkv.weight
+
+    def encode(*, learner: bool) -> dict[str, torch.Tensor]:
+        with forward_precision(collection.session.precision, collection.session.device):
+            tokens = model.encode_program_tokens(table, compiled=not learner)
+        outputs = {"tokens": tokens.detach()}
+        if learner:
+            grads = torch.autograd.grad(
+                tokens.float().square().mean(), tuple(watched.values())
+            )
+            outputs.update(zip(watched, grads, strict=True))
+        return outputs
+
+    for learner in (False, True):
+        with (
+            torch.set_grad_enabled(learner),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as taken,
+        ):
+            compiled = encode(learner=learner)
+            taken.assert_called_once()
+            taken.reset_mock()
+            with eager_forward():
+                eager = encode(learner=learner)
+            taken.assert_not_called()
+        path = "learner" if learner else "collection"
+        for name, tensor in compiled.items():
+            actual, expected = tensor.float(), eager[name].float()
+            metric = f"{label} {path} {name}"
+            print(
+                f"{metric} max error={(actual - expected).abs().max().item():.8g}",
+                flush=True,
+            )
+            assert actual.isfinite().all(), f"{metric} not finite"
+            torch.testing.assert_close(
+                actual,
+                expected,
+                atol=PROGRAM_TOKEN_ATOL if name == "tokens" else atol,
+                rtol=0,
+            )
+
+
 @torch.no_grad()
 def _assert_compiled_board(
     collection: CollectionScope, rows: SceneRows, *, label: str, atol: float
@@ -472,7 +540,7 @@ def _assert_compiled_board(
     """Compare both board scorers on identical collection programs and graph tensors."""
     inference = collection.inference
     assert isinstance(inference, SceneInference)
-    if not inference.compile_board:
+    if not inference.compiled:
         return
     obs = collection._prepare(rows)
     assert isinstance(obs, PreparedScene)
@@ -593,18 +661,31 @@ def _assert_collection_learner_parity(
                 collected["warm"] = collection.sample(rows, Profiler())
             encode.assert_not_called()
             compiled = scorer.called
-            assert compiled == inference.compile_board
+            assert compiled == inference.compiled
             if require_compiled:
                 assert compiled, "CUDA parity must exercise compiled collection"
             _assert_compiled_board(collection, rows, label=f"{label} warm", atol=atol)
+            if compiled and encoder == "transformer":
+                _assert_compiled_programs(
+                    collection, rows, label=f"{label} warm", atol=atol
+                )
         admitted = on_device(model.prepare_admitted(rows), device)
         assert isinstance(admitted, PreparedScene)
         if encoder == "transformer":
             schedule = admitted.programs.schedule
             assert isinstance(schedule, JaggedPrograms)
             assert len(set(schedule.lengths)) > 1
-        with learner.forward_precision():
+        with (
+            learner.forward_precision(),
+            patch.object(
+                model,
+                "_run_compiled_program_tokens",
+                wraps=model._run_compiled_program_tokens,
+            ) as learner_programs,
+        ):
             logits, values = model.forward_distribution(admitted)
+        if compiled and encoder == "transformer":
+            assert learner_programs.called, "learner forward left compiled programs"
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
         label = (
