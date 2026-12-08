@@ -2864,7 +2864,7 @@ fn runo_stromkirk() -> CardDefinition {
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::another(attacking.clone()),
                     effects: vec![Effect::If {
-                        condition: Condition::TargetMatches(CardPredicate {
+                        condition: Condition::target_matches(CardPredicate {
                             subtypes_any: vec![
                                 "Kraken".into(),
                                 "Leviathan".into(),
@@ -3017,7 +3017,7 @@ fn dominating_vampire() -> CardDefinition {
 
 fn gift_of_fangs() -> CardDefinition {
     let text_box = "Enchant creature\nEnchanted creature gets +2/+2 as long as it's a Vampire. Otherwise, it gets -2/-2.";
-    let is_vampire = Condition::AttachedMatches(vampire());
+    let is_vampire = Condition::attached_matches(vampire());
     CardDefinition {
         key: "vow.gift_of_fangs",
         scryfall_id: "a864375f-99c3-4c68-9440-bc25ff6d0dc0",
@@ -4473,7 +4473,7 @@ fn wedding_invitation() -> CardDefinition {
                         Modification::Restriction(Restriction::CantBeBlocked),
                     ),
                     Effect::If {
-                        condition: Condition::TargetMatches(vampire()),
+                        condition: Condition::target_matches(vampire()),
                         then: vec![Effect::until_end_of_turn(
                             target(),
                             Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
@@ -5037,7 +5037,7 @@ fn dormant_grove() -> CardDefinition {
                             1,
                         ),
                         Effect::If {
-                            condition: Condition::TargetMatches(CardPredicate {
+                            condition: Condition::target_matches(CardPredicate {
                                 min_toughness: Some(6),
                                 ..Default::default()
                             }),
@@ -6612,7 +6612,7 @@ fn rending_flame() -> CardDefinition {
                     )),
                 ),
                 Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate::subtype("Spirit")),
+                    condition: Condition::target_matches(CardPredicate::subtype("Spirit")),
                     then: vec![Effect::DealDamageToPlayer {
                         player: PlayerSelector::TargetController,
                         amount: 2.into(),
@@ -6631,7 +6631,7 @@ fn rending_flame() -> CardDefinition {
 fn natures_embrace() -> CardDefinition {
     let text_box = "Enchant creature or land\nAs long as enchanted permanent is a creature, it gets +2/+2.\nAs long as enchanted permanent is a land, it has \"{T}: Add two mana of any one color.\"";
     let enchanted_is = |card_type| {
-        Some(Condition::AttachedMatches(CardPredicate::card_type(
+        Some(Condition::attached_matches(CardPredicate::card_type(
             card_type,
         )))
     };
@@ -7917,12 +7917,15 @@ fn wedding_attire(
                 ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
-                    Some(Condition::AttachedToYours {
-                        attachment: CardPredicate {
-                            named: Some(partner.into()),
-                            ..CardPredicate::subtype("Equipment")
-                        },
-                        host: CardPredicate::creature(),
+                    Some(Condition::AttachedTo {
+                        attachment: Box::new(ObjectSelector::each(ObjectClause::permanent(
+                            CardPredicate {
+                                named: Some(partner.into()),
+                                ..CardPredicate::subtype("Equipment")
+                            },
+                        ))),
+                        host: Whose::controlled_by(Actor::You),
+                        predicate: CardPredicate::creature(),
                     }),
                     vec![
                         Modification::ModifyPt {

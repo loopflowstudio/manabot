@@ -14164,6 +14164,32 @@ fn earth_rumble_wrestlers_grow_with_a_land_creature_or_a_land_entry_this_turn() 
     assert!(!observed_keywords(&s, wrestlers).has(Keyword::Trample));
 }
 
+#[test]
+fn earth_rumble_wrestlers_read_the_type_as_the_permanent_entered() {
+    for (name, new_type, expected_power) in [
+        ("Forest", CardType::Artifact, 4),
+        ("Gray Ogre", CardType::Land, 3),
+    ] {
+        let mut s = five_color_setup(&["Earth Rumble Wrestlers", name]);
+        let wrestlers = s.force_permanent_on_battlefield(0, "Earth Rumble Wrestlers");
+        let entrant = enter_and_settle(&mut s, name);
+        let entrant = s.game().lookup_current_permanent(entrant).unwrap();
+        until_end_of_turn(
+            &mut s,
+            entrant,
+            Modification::SetTypes {
+                types: vec![new_type],
+                subtypes: Vec::new(),
+            },
+        );
+        assert_eq!(
+            s.game().characteristics(wrestlers).pt(),
+            (expected_power, 4),
+            "{name}"
+        );
+    }
+}
+
 /// Attack with player 0's `attackers`, let player 1 decline to block, and
 /// settle combat damage and its triggers with default choices.
 fn hit_and_settle(s: &mut Scenario, attackers: &[PermanentId]) {

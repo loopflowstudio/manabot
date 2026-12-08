@@ -903,7 +903,7 @@ fn ordinal(n: u32) -> String {
 /// this turn"): one clause per `TurnCount`, with an integer `> k` read as
 /// `>= k + 1`. Thresholds that always hold, and readers without a plain
 /// subject (a chosen target), keep the general comparison.
-fn this_turn_at_least_text(
+fn turn_history_at_least_text(
     left: &EffectValue,
     op: CompareOp,
     right: &EffectValue,
@@ -912,7 +912,7 @@ fn this_turn_at_least_text(
         EffectValue::TurnHistory {
             who,
             count,
-            turn: HistoryTurn::ThisTurn,
+            turn,
             aggregate,
         },
         EffectValue::Fixed(k),
@@ -920,6 +920,9 @@ fn this_turn_at_least_text(
     else {
         return None;
     };
+    if *turn == HistoryTurn::LastTurn && *count != TurnCount::NoncombatDamageTaken {
+        return None;
+    }
     let n = match op {
         CompareOp::Ge => *k,
         CompareOp::Gt => k.checked_add(1)?,
@@ -951,24 +954,18 @@ fn this_turn_at_least_text(
         TurnCount::SpellsCast => return None,
         TurnCount::LifeGained => format!("{subject} gained {}", amount("life", "life")),
         TurnCount::LifeLost => format!("{subject} lost {}", amount("life", "life")),
-        TurnCount::DamageTaken => {
-            let were = if matches!(who, PlayerSelector::You | PlayerSelector::EachPlayer) {
-                "were"
-            } else {
-                "was"
-            };
-            format!("{subject} {were} dealt {}", amount("damage", "damage"))
-        }
-        TurnCount::CombatDamageTaken => {
+        TurnCount::DamageTaken | TurnCount::CombatDamageTaken | TurnCount::NoncombatDamageTaken => {
             let were = if matches!(subject, "you" | "players") {
                 "were"
             } else {
                 "was"
             };
-            format!(
-                "{subject} {were} dealt {}",
-                amount("combat damage", "combat damage")
-            )
+            let damage = match count {
+                TurnCount::CombatDamageTaken => "combat damage",
+                TurnCount::NoncombatDamageTaken => "noncombat damage",
+                _ => "damage",
+            };
+            format!("{subject} {were} dealt {}", amount(damage, damage))
         }
         TurnCount::LoyaltyActivations => format!(
             "{subject} activated {}",
@@ -1011,7 +1008,7 @@ fn this_turn_at_least_text(
             format!("{cards} put into {route}")
         }
     };
-    Some(format!("{clause} this turn"))
+    Some(format!("{clause} {}", history_turn_text(*turn)))
 }
 
 pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> String {
@@ -1051,7 +1048,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
-        Condition::AttackedThisTurn => "you attacked this turn".into(),
+        Condition::AttackedThisTurn(predicate) if predicate.is_default() => {
+            "you attacked this turn".into()
+        }
         Condition::CastThisTurn(predicate) => format!(
             "you've cast {} this turn",
             with_indefinite_article(&predicate_description(predicate, "spell"))
@@ -1060,7 +1059,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "{} entered the battlefield under your control this turn",
             with_indefinite_article(&predicate_description(predicate, "permanent"))
         ),
-        Condition::AttackedWithThisTurn(predicate) => format!(
+        Condition::AttackedThisTurn(predicate) => format!(
             "you attacked with {} this turn",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
@@ -1078,9 +1077,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::WarpedThisTurn { who } => {
             format!("{} cast a spell for warp this turn", actor_noun(*who))
-        }
-        Condition::LandEnteredThisTurn => {
-            "a land entered the battlefield under your control this turn".into()
         }
         Condition::PerformedThisTurn { who, any_of } => format!(
             "{} {} this turn",
@@ -1144,7 +1140,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             )
         }
         Condition::Compare { left, op, right }
-            if let Some(text) = this_turn_at_least_text(left, *op, right) =>
+            if let Some(text) = turn_history_at_least_text(left, *op, right) =>
         {
             text
         }
@@ -1159,12 +1155,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 CompareOp::Lt => "is less than",
             },
             value_description(triggering, right)
-        ),
-        Condition::DealtNoncombatDamage { who, turn } => format!(
-            "{} {} dealt noncombat damage {}",
-            actor_noun(*who),
-            agree(*who, "were", "was"),
-            history_turn_text(*turn)
         ),
         Condition::DealtCombatDamageBy { who, source } => format!(
             "{} {} dealt combat damage by {} this turn",
@@ -1219,23 +1209,28 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             )
         }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
-        Condition::TargetMatches(predicate) => format!(
-            "that target is a {}",
-            predicate_description(predicate, "permanent")
-        ),
-        Condition::TargetIsSource => "that target is this permanent".into(),
+        Condition::TargetMatches {
+            whose,
+            another,
+            predicate,
+        } => {
+            if *whose == Whose::controlled_by(Actor::You) && !another && predicate.is_default() {
+                return "you controlled that target".into();
+            }
+            let kind = predicate_description(predicate, "permanent");
+            let target = if *another {
+                format!("another {kind}")
+            } else {
+                with_indefinite_article(&kind)
+            };
+            format!(
+                "that target is {target}{}",
+                whose_description(*whose, false)
+            )
+        }
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
-        Condition::AttachedMatches(predicate) => format!(
-            "the attached permanent is {}",
-            predicate_description(predicate, "permanent")
-        ),
-        Condition::AttachedToYours { attachment, host } => format!(
-            "{} is attached to {} you control",
-            predicate_description(attachment, "permanent"),
-            predicate_description(host, "permanent")
-        ),
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
@@ -1254,12 +1249,21 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::AttachedTo {
             attachment,
+            host,
             predicate,
-            ..
+        } if attachment.is_this() && host.is_any() => format!(
+            "the attached permanent is {}",
+            predicate_description(predicate, "permanent")
+        ),
+        Condition::AttachedTo {
+            attachment,
+            host,
+            predicate,
         } => format!(
-            "{} is attached to {}",
+            "{} is attached to {}{}",
             selector_description(triggering, attachment),
-            with_indefinite_article(&predicate_description(predicate, "permanent"))
+            with_indefinite_article(&predicate_description(predicate, "permanent")),
+            whose_description(*host, false)
         ),
         Condition::ObjectsShareColor { of } => format!(
             "at least two of {} share a color",
@@ -1280,7 +1284,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Moved => "you do".into(),
         Condition::WonFlip => "you win the flip".into(),
         Condition::CountersPut => "you put counters this way".into(),
-        Condition::TargetControlledByYou => "you controlled that target".into(),
     }
 }
 
@@ -2407,6 +2410,9 @@ fn turn_history_description(
         TurnCount::LifeLost => by_player("life lost"),
         TurnCount::DamageTaken => format!("damage dealt {when} to {prefix}{player}"),
         TurnCount::CombatDamageTaken => format!("combat damage dealt {when} to {prefix}{player}"),
+        TurnCount::NoncombatDamageTaken => {
+            format!("noncombat damage dealt {when} to {prefix}{player}")
+        }
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
         TurnCount::EquipActivations => by_player("equip abilities activated"),
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),

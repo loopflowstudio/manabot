@@ -47,7 +47,7 @@ fn storm_fleet_spy() -> CardDefinition {
                     subject: TriggerSubject::This,
                     per: managym_state::ability::Per::Object,
                 },
-                intervening_if: Some(Condition::AttackedThisTurn),
+                intervening_if: Some(Condition::attacked_this_turn()),
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),

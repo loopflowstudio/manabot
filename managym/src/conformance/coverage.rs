@@ -1085,10 +1085,6 @@ fn static_grants_mana(ability: &StaticAbility) -> bool {
 
 fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Option<Need> {
     match condition {
-        Condition::DealtNoncombatDamage {
-            who: Actor::Opponent,
-            turn: HistoryTurn::ThisTurn,
-        } => return Some(Need::BurnOpponent(BurnTiming::NoncombatDamage)),
         Condition::PerformedThisTurn { who, any_of } => {
             return any_of
                 .iter()
@@ -1109,6 +1105,14 @@ fn threshold_need(condition: &Condition, printed: &PrintedCharacteristics) -> Op
         _ => return None,
     };
     match left.as_ref() {
+        EffectValue::TurnHistory {
+            who: PlayerSelector::EachOpponent,
+            count: TurnCount::NoncombatDamageTaken,
+            turn: HistoryTurn::ThisTurn,
+            ..
+        } if minimum == 1 && *op != CompareOp::Eq => {
+            Some(Need::BurnOpponent(BurnTiming::NoncombatDamage))
+        }
         EffectValue::TurnHistory {
             who: PlayerSelector::You | PlayerSelector::EachPlayer,
             count: TurnCount::CreaturesDied,
@@ -1789,7 +1793,8 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         {
             visit_condition(condition, &mut |condition| {
                 if is_intervening {
-                    if *condition == Condition::AttackedThisTurn {
+                    if matches!(condition, Condition::AttackedThisTurn(predicate) if predicate.is_default())
+                    {
                         needs.push(Need::Raid);
                     }
                     life_gained |= matches!(condition,

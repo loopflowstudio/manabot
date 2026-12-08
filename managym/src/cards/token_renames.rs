@@ -877,6 +877,22 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Structure, "/Condition::CreatureDiedThisTurn", None),
+    // Composed attachment, turn-history and target checks carry these meanings.
+    (Variant, "Condition::AttachedMatches", None),
+    (Structure, "/Condition::AttachedMatches", None),
+    (Variant, "Condition::AttachedToYours", None),
+    (Structure, "/Condition::AttachedToYours", None),
+    (Variant, "Condition::DealtNoncombatDamage", None),
+    (Structure, "/Condition::DealtNoncombatDamage", None),
+    (Variant, "Condition::LandEnteredThisTurn", None),
+    (Variant, "Condition::AttackedWithThisTurn", None),
+    (
+        Structure,
+        "/Condition::AttackedWithThisTurn",
+        Some("/Condition::AttackedThisTurn"),
+    ),
+    (Variant, "Condition::TargetControlledByYou", None),
+    (Variant, "Condition::TargetIsSource", None),
     // Source relations and composed exclusions replace these predicate fields.
     (Field, "namesake", None),
     (Field, "chosen_subtype", None),
@@ -1609,6 +1625,36 @@ mod tests {
         let old = "Condition::TargetDealtDamageThisTurn";
         assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(old))));
         assert!(token_renames().any(|entry| entry == (Variant, old, None)));
+    }
+
+    #[test]
+    fn composed_conditions_keep_retired_checkpoint_tokens_classified() {
+        for (kind, old, successor) in [
+            (Variant, "Condition::AttachedMatches", None),
+            (Structure, "/Condition::AttachedMatches", None),
+            (Variant, "Condition::AttachedToYours", None),
+            (Structure, "/Condition::AttachedToYours", None),
+            (Variant, "Condition::DealtNoncombatDamage", None),
+            (Structure, "/Condition::DealtNoncombatDamage", None),
+            (Variant, "Condition::LandEnteredThisTurn", None),
+            (Variant, "Condition::AttackedWithThisTurn", None),
+            (
+                Structure,
+                "/Condition::AttackedWithThisTurn",
+                Some("/Condition::AttackedThisTurn"),
+            ),
+            (Variant, "Condition::TargetControlledByYou", None),
+            (Variant, "Condition::TargetIsSource", None),
+        ] {
+            assert!(
+                token_renames().any(|entry| entry == (kind, old, successor)),
+                "{old}"
+            );
+            assert!(
+                !PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))),
+                "{old}"
+            );
+        }
     }
 
     #[test]
