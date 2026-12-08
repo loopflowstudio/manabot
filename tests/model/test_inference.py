@@ -28,7 +28,7 @@ from manabot.training.rollout.collection import (
 import managym
 from tests.fixtures.observation_rows import packed_batch
 from tests.fixtures.rollout_arrays import projected_fields, trajectory_rows
-from tests.model.policy_fixture import recipe
+from tests.model.policy_fixture import PolicyInputs, recipe
 from tests.model.prepared_routes import device_input, program_input
 from tests.semantic.test_learn_contract import learn_root  # noqa: F401
 
@@ -68,20 +68,20 @@ def _legal(obs: ObservationSelection) -> torch.Tensor:
     return torch.arange(obs.space.config.max_actions) < counts[:, None]
 
 
-def _policy(
-    *,
-    semantic: bool = True,
-) -> PolicyFixture:
+def _agent(config: PolicyInputs) -> ActorCritic:
     torch.set_num_threads(1)
     torch.manual_seed(819)
-    config = recipe()
     config.agent.value_aggregation = "masked_mean"
+    return ActorCritic(ObservationSpace(config.observation), config.agent).eval()
+
+
+def _policy(*, semantic: bool = True) -> PolicyFixture:
+    config = recipe()
     if not semantic:
         config.agent.world = None
-    space = ObservationSpace(config.observation)
-    agent = ActorCritic(space, config.agent).eval()
+    agent = _agent(config)
     collector = open_collector(
-        space,
+        agent.observation_space,
         Match(config.match),
         Reward(RewardConfig()),
         num_envs=2,
@@ -148,15 +148,12 @@ def test_training_encodes_only_referenced_definitions_without_changing_learning(
     history: bool,
     learn_root: managym.Env,  # noqa: F811
 ) -> None:
-    torch.set_num_threads(1)
-    torch.manual_seed(819)
     config = recipe()
-    config.agent.value_aggregation = "masked_mean"
     if history:
         config.observation.policy_history_version = 1
         config.agent.recent_events = True
-    space = ObservationSpace(config.observation)
-    current = ActorCritic(space, config.agent).eval()
+    current = _agent(config)
+    space = current.observation_space
 
     # Taking a Lesson reveals a card in hand. Pass the forced priority offers
     # to reach the next decision with a choice.

@@ -1786,9 +1786,10 @@ impl Game {
         reads_arrival: bool,
     ) -> GraveyardArrival {
         if reads_arrival && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard) {
+            let arrival = self.state.turn.graveyard_arrival_from_battlefield(object);
             GraveyardArrival {
-                from_battlefield_this_turn: self.state.turn.in_graveyard_from_battlefield(object),
-                put_into_graveyard_this_turn: self.state.turn.in_graveyard_this_turn(object),
+                from_battlefield_this_turn: arrival == Some(true),
+                put_into_graveyard_this_turn: arrival.is_some(),
                 discarded_this_turn: self.state.turn.discarded_into_graveyard(object),
             }
         } else {

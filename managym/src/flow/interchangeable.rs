@@ -2721,17 +2721,14 @@ impl Game {
         } else {
             let turn = &self.state.turn;
             let reads = self.history_reads();
-            if (reads.reads(HistoryReads::GRAVEYARD_ARRIVAL)
-                && !turn.graveyard_arrivals.is_empty()
-                && (
-                    turn.in_graveyard_this_turn(left),
-                    turn.in_graveyard_from_battlefield(left),
-                ) != (
-                    turn.in_graveyard_this_turn(right),
-                    turn.in_graveyard_from_battlefield(right),
-                ))
-                || (reads.reads(HistoryReads::DISCARDED)
-                    && turn.discarded_into_graveyard(left) != turn.discarded_into_graveyard(right))
+            if reads.reads(HistoryReads::GRAVEYARD_ARRIVAL)
+                && turn.graveyard_arrival_from_battlefield(left)
+                    != turn.graveyard_arrival_from_battlefield(right)
+            {
+                return false;
+            }
+            if reads.reads(HistoryReads::DISCARDED)
+                && turn.discarded_into_graveyard(left) != turn.discarded_into_graveyard(right)
             {
                 return false;
             }

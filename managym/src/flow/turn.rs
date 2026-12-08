@@ -805,16 +805,14 @@ impl TurnState {
         self.discarded_this_turn.contains(&object)
     }
 
-    pub fn in_graveyard_this_turn(&self, object: ObjectId) -> bool {
+    /// Whether this graveyard appearance arrived from the battlefield, if it arrived this turn.
+    pub(crate) fn graveyard_arrival_from_battlefield(&self, object: ObjectId) -> Option<bool> {
         self.graveyard_arrivals
             .iter()
-            .any(|(arrival, _)| *arrival == object)
-    }
-
-    pub fn in_graveyard_from_battlefield(&self, object: ObjectId) -> bool {
-        self.graveyard_arrivals
-            .iter()
-            .any(|(arrival, from_battlefield)| *arrival == object && *from_battlefield)
+            .filter_map(|&(arrival, from_battlefield)| {
+                (arrival == object).then_some(from_battlefield)
+            })
+            .max()
     }
 
     pub fn current_phase_kind(&self) -> PhaseKind {

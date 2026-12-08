@@ -5184,9 +5184,9 @@ fn warriors_blades_only_offers_targets_with_payable_equip_costs() {
 #[test]
 fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         inspect::{top_spell, zone_of},
-        play::{cast, cast_card, castable, resolve_top, select_card, settle},
+        play::{cast, cast_card, resolve_top, select_card, settle},
     };
     use managym::agent::observation::Observation;
     use managym::state::{
@@ -5202,11 +5202,9 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     cast_card(&mut s, hand_cast);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
-    let flashback = plant_in_graveyard(&mut s, 0, "Twinned Vision");
     let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     s.set_player_mana_pool(0, "1UR");
-    assert!(castable(&mut s, flashback));
-    cast_card(&mut s, flashback);
+    cast_card(&mut s, hand_cast);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
     let original = top_spell(&s).object;

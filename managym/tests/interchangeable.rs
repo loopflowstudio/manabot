@@ -640,7 +640,7 @@ fn target_three_identical_opponent_tokens_share_one_candidate_address() {
 }
 
 #[test]
-fn foretell_and_graveyard_card_ability_fold_with_aliases() {
+fn foretell_folds_with_aliases() {
     // Two Sozin's Comet in hand -> one Foretell offer with one alias.
     let entries = [("Mountain", 24), ("Sozin's Comet", 16)];
     let mut game = position(&["Mountain", "Mountain"], &entries, "Sozin's Comet");
@@ -669,65 +669,18 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
     assert!(game
         .action_aliases()
         .contains(&(foretell_indices[0], comets[1])));
-
-    // Two Reassembling Skeleton in graveyard -> one ActivateCardAbility with one alias.
-    let gy_entries = [("Swamp", 24), ("Reassembling Skeleton", 16)];
-    let mut gy_game = position(&["Swamp"; 4], &gy_entries, "Swamp");
-    gy_game.scenario_clear_hand(player);
-    let mut skeletons = Vec::new();
-    for _ in 0..2 {
-        gy_game
-            .scenario_force_card_in_hand(player, "Reassembling Skeleton")
-            .unwrap();
-        let card = *gy_game
-            .state
-            .zones
-            .zone_objects(ZoneType::Hand, player)
-            .last()
-            .unwrap();
-        skeletons.push(gy_game.move_object(card, ZoneType::Graveyard));
-    }
-    gy_game.scenario_refresh_priority().unwrap();
-    let card_abil_indices: Vec<usize> = gy_game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
-        .collect();
-    assert_eq!(card_abil_indices.len(), 1);
-    assert!(gy_game
-        .action_aliases()
-        .contains(&(card_abil_indices[0], skeletons[1])));
-
-    // A different graveyard arrival still folds when no card reads it.
-    gy_game
-        .state
-        .turn
-        .graveyard_arrivals
-        .push((skeletons[0], true));
-    gy_game.scenario_refresh_priority().unwrap();
-    let arrival_indices: Vec<usize> = gy_game
-        .action_space()
-        .unwrap()
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| matches!(a, Action::ActivateCardAbility { .. }).then_some(i))
-        .collect();
-    assert_eq!(arrival_indices.len(), 1);
 }
 
 #[test]
-fn discard_history_folds_only_without_a_pool_reader() {
+fn graveyard_activations_fold_only_when_readable_history_matches() {
     let player = PlayerId(0);
     let skeleton = "Reassembling Skeleton";
-    for (extra_card, offers) in [
-        ("Mountain", 1),
-        ("Night Nurse, Healer of Heroes", 1),
-        ("Spider-Islanders", 2),
-        ("Norman Osborn", 2),
+    for (extra_card, other_origin, offers) in [
+        ("Mountain", ZoneType::Battlefield, 1),
+        ("Night Nurse, Healer of Heroes", ZoneType::Battlefield, 2),
+        ("Night Nurse, Healer of Heroes", ZoneType::Library, 1),
+        ("Spider-Islanders", ZoneType::Library, 2),
+        ("Norman Osborn", ZoneType::Library, 2),
     ] {
         let entries = [(extra_card, 1), ("Swamp", 23), (skeleton, 16)];
         let mut game = position(&["Swamp"; 2], &entries, skeleton);
@@ -740,25 +693,33 @@ fn discard_history_folds_only_without_a_pool_reader() {
             .copied()
             .find(|&object| game.state[object].name == skeleton)
             .unwrap();
+        let other = if other_origin == ZoneType::Battlefield {
+            game.move_object(from_library, ZoneType::Battlefield)
+        } else {
+            from_library
+        };
         let discarded = game.move_object(from_hand, ZoneType::Graveyard);
-        let milled = game.move_object(from_library, ZoneType::Graveyard);
-        assert!(game.interchangeable(discarded, milled));
-
+        let other = game.move_object(other, ZoneType::Graveyard);
+        if other_origin == ZoneType::Library {
+            assert!(game.interchangeable(discarded, other));
+        }
         game.state.turn.discarded_this_turn.push(discarded);
-        assert_eq!(
-            game.interchangeable(discarded, milled),
-            offers == 1,
-            "{extra_card}"
-        );
         game.scenario_refresh_priority().unwrap();
-        let activations = game
+
+        let activations: Vec<_> = game
             .action_space()
             .unwrap()
             .actions
             .iter()
-            .filter(|action| matches!(action, Action::ActivateCardAbility { .. }))
-            .count();
-        assert_eq!(activations, offers, "{extra_card}");
+            .enumerate()
+            .filter_map(|(i, action)| {
+                matches!(action, Action::ActivateCardAbility { .. }).then_some(i)
+            })
+            .collect();
+        assert_eq!(activations.len(), offers, "{extra_card} / {other_origin:?}");
+        if offers == 1 {
+            assert!(game.action_aliases().contains(&(activations[0], other)));
+        }
     }
 }
 

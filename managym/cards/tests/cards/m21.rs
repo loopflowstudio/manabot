@@ -101,10 +101,10 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         if tax {
             s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
         }
-        let names = &["Gray Ogre", "Hill Giant"][..returned];
-        for name in names {
-            plant_in_graveyard(&mut s, 0, name);
-        }
+        let creatures: Vec<_> = ["Gray Ogre", "Hill Giant"][..returned]
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
         let spell = force_new_card_in_hand(&mut s, 0, "Sanguine Indulgence");
         if alternate {
             // The reduction must see the tax even when the base cost has no generic mana.
@@ -117,17 +117,8 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);
-        let mut creatures = Vec::new();
-        for &name in names {
-            let card = offered_targets(&s)
-                .into_iter()
-                .find_map(|target| match target {
-                    Target::GraveyardCard(card) if s.game().state[card].name == name => Some(card),
-                    _ => None,
-                })
-                .expect("matching graveyard target");
+        for card in creatures {
             assert!(s.choose_target(Target::GraveyardCard(card)));
-            creatures.push(card);
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
             // Up to two: finish with fewer.
@@ -141,9 +132,14 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.game().state[casting.object].mana_value_with_x(casting.x),
             4
         );
+        let targets = casting.targets.clone();
+        assert_eq!(targets.len(), returned);
         settle(&mut s);
-        for creature in creatures {
-            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        for target in targets {
+            let Target::GraveyardCard(card) = target else {
+                panic!("expected a graveyard target");
+            };
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
         }
     }
 }
