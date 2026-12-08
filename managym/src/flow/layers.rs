@@ -567,7 +567,7 @@ impl EnteringPermanent {
         view: &Characteristics,
     ) -> bool {
         game.with_predicate_source(Asker::Source(source), predicate, |asker| {
-            self.predicate_view(view).matches(predicate, asker)
+            self.predicate_view(view).matches(predicate, asker.as_ref())
         })
     }
 
@@ -714,6 +714,15 @@ struct Eval<'b, 's, I> {
     live: &'b [PermanentId],
     has_attachments: bool,
     reads: StateReads,
+}
+
+/// Predicate inputs shared by all candidates in a layer scan.
+struct LayerPredicate<'a> {
+    predicate: &'a CardPredicate,
+    source: Option<PredicateSource<'a>>,
+    reads_abilities: bool,
+    reads_modified: bool,
+    reads_equipped: bool,
 }
 
 /// Definition-derived static node owned inline by a [`SourceSeed`].
@@ -2915,10 +2924,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         if let (None, Some(predicate)) = (zone, of.as_each_you_control()) {
             let scan = || {
                 let eval = self.eval;
-                let source = eval.predicate_source(predicate, self.source);
-                let reads_abilities = predicate.reads_abilities();
+                let query = eval.layer_predicate(predicate, self.source);
                 eval.controlled(self.controller)
-                    .filter(|&id| eval.matches_in_layer(id, predicate, source, reads_abilities))
+                    .filter(|&id| eval.matches_in_layer(id, &query))
                     .count() as i32
             };
             if let Some(counts) = self.counts.filter(|_| !predicate.reads_source()) {
@@ -3376,11 +3384,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             StaticScope::AttachedToThis(predicate) => {
                 if let Some(src) = source.permanent.filter(|&id| self.get(id).is_some()) {
                     let controller = self.controller_of(source);
-                    let pred_source = self.predicate_source(predicate, Some(source));
-                    let reads_abilities = predicate.reads_abilities();
+                    let query = self.layer_predicate(predicate, Some(source));
                     for &id in self.targets {
-                        if self.input.attached(id) == Some(src)
-                            && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                        if self.input.attached(id) == Some(src) && self.matches_in_layer(id, &query)
                         {
                             push_target(controller, id, out);
                         }
@@ -3441,8 +3447,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         } else {
             None
         };
-        let pred_source = self.predicate_source(predicate, Some(source));
-        let reads_abilities = predicate.reads_abilities();
+        let query = self.layer_predicate(predicate, Some(source));
         for &id in self.targets {
             if (!another || Some(id) != source.permanent)
                 && (whose.is_any()
@@ -3458,7 +3463,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         && ((types.includes_creature_type && view.has_all_creature_types())
                             || view.subtypes.iter().any(|name| types.contains(name)))
                 } else {
-                    self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                    self.matches_in_layer(id, &query)
                 }
             {
                 push_target(controller, id, out);
@@ -3733,31 +3738,34 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         predicate: &CardPredicate,
         source: Option<NodeSource>,
     ) -> bool {
-        self.matches_in_layer(
-            id,
-            predicate,
-            self.predicate_source(predicate, source),
-            predicate.reads_abilities(),
-        )
+        self.matches_in_layer(id, &self.layer_predicate(predicate, source))
     }
 
-    fn matches_in_layer(
-        &self,
-        id: PermanentId,
-        predicate: &CardPredicate,
-        source: Option<PredicateSource<'_>>,
-        reads_abilities: bool,
-    ) -> bool {
+    fn layer_predicate<'a>(
+        &'a self,
+        predicate: &'a CardPredicate,
+        source: Option<NodeSource>,
+    ) -> LayerPredicate<'a> {
+        LayerPredicate {
+            predicate,
+            source: self.predicate_source(predicate, source),
+            reads_abilities: predicate.reads_abilities(),
+            reads_modified: predicate.reads_modified(),
+            reads_equipped: predicate.reads_equipped(),
+        }
+    }
+
+    fn matches_in_layer(&self, id: PermanentId, query: &LayerPredicate<'_>) -> bool {
         let view = self.view(id);
         let subject = match self.input.entry(id) {
             Some(entry) => Some(entry.predicate_view(view)),
             None => live_predicate_view(self.input.game(), id, view),
         };
         subject.is_some_and(|mut view| {
-            if reads_abilities {
+            if query.reads_abilities {
                 view.statics_present = Some(!self.statics(id).is_empty());
             }
-            if predicate.reads_modified() {
+            if query.reads_modified {
                 // Read attachments' in-progress views: a live query would
                 // re-enter this evaluation (CR 613.8).
                 let game = self.input.game();
@@ -3773,7 +3781,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             }),
                 );
             }
-            if predicate.reads_equipped() {
+            if query.reads_equipped {
                 let game = self.input.game();
                 view.equipped = Some(
                     self.has_attachments
@@ -3785,7 +3793,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         }),
                 );
             }
-            view.matches(predicate, source)
+            view.matches(query.predicate, query.source.as_ref())
         })
     }
     fn apply(
@@ -4633,7 +4641,7 @@ pub(super) fn matches_view(
     view: &Characteristics,
     source: Option<PredicateSource<'_>>,
 ) -> bool {
-    live_predicate_view(game, id, view).is_some_and(|view| view.matches(p, source))
+    live_predicate_view(game, id, view).is_some_and(|view| view.matches(p, source.as_ref()))
 }
 
 /// Test the tapped status a mana trigger will see. Layered characteristics
@@ -4647,7 +4655,7 @@ pub(super) fn matches_view_after_tap(
 ) -> bool {
     live_predicate_view(game, id, view).is_some_and(|mut view| {
         view.tapped = true;
-        view.matches(p, source)
+        view.matches(p, source.as_ref())
     })
 }
 
@@ -4880,7 +4888,7 @@ pub(super) fn matches_departure(
         derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
-    .matches(p, source)
+    .matches(p, source.as_ref())
 }
 
 impl CharacteristicView<'_> {
@@ -4889,7 +4897,7 @@ impl CharacteristicView<'_> {
             || (self.all_creature_types && is_creature_type(subtype))
     }
 
-    fn matches(&self, p: &CardPredicate, source: Option<PredicateSource<'_>>) -> bool {
+    fn matches(&self, p: &CardPredicate, source: Option<&PredicateSource<'_>>) -> bool {
         p.matches(source, |p| {
             // A permanent is on the battlefield, never a graveyard card.
             !p.from_battlefield_this_turn
@@ -4953,7 +4961,7 @@ impl CharacteristicView<'_> {
                             && (!p.even_mana_value || mana_value.is_multiple_of(2))
                     })
                 && p.matches_source_relation(
-                    source.as_ref(),
+                    source,
                     self.name,
                     |c| self.colors.contains(&c),
                     |s| self.has_subtype(s),

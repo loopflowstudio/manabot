@@ -272,7 +272,7 @@ impl CastChoices {
         let card = &game.state[object];
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, card.kind(), source)
+            predicate.matches_printed_spell(spell, card.kind(), source.as_ref())
         })
     }
 
@@ -303,7 +303,7 @@ impl CastChoices {
                         mana_value,
                         face.power.unwrap_or(0),
                         None,
-                        source,
+                        source.as_ref(),
                     )
                 },
             )
