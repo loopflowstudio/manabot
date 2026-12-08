@@ -467,7 +467,6 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
-        ObjectSelector::TriggeringPlayer => "ObjectSelector::TriggeringPlayer",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
         ObjectSelector::CanEquip { .. } => "ObjectSelector::CanEquip",
@@ -491,7 +490,6 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
         ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
-        ObjectSelector::You => "ObjectSelector::You",
         ObjectSelector::Players(_) => "ObjectSelector::Players",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
@@ -546,7 +544,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             zone: ZoneType::Hand,
         },
         ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
-        ObjectSelector::You,
+        ObjectSelector::Players(PlayerSelector::You),
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each {
@@ -3144,7 +3142,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             continue;
         }
         let affected = if on_player {
-            ObjectSelector::You
+            ObjectSelector::you()
         } else {
             ObjectSelector::This
         };
@@ -3260,14 +3258,6 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         TokenKind::Variant as u16,
         name_value(selector_token(&affected)),
     )));
-    let opponents = ObjectSelector::Players(PlayerSelector::EachOpponent);
-    let name = selector_token(&opponents);
-    let tokens = tokens_of(&spell(vec![Effect::ApplyContinuous {
-        affected: opponents,
-        modification: Modification::CastOnlyFromHand,
-        duration: EffectDuration::UntilYourNextTurn,
-    }]));
-    assert!(tokens.contains(&(TokenKind::Variant, name_value(name))));
 
     for player in player_selector_witnesses() {
         let name = player_selector_token(&player);

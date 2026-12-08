@@ -1986,7 +1986,6 @@ fn describe_selector(
         }
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::TriggeringSpellTargets => "the creatures it targeted".into(),
-        ObjectSelector::TriggeringPlayer => "that player".into(),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::AttachedTo(of) => format!(
             "the permanents attached to {}",
@@ -2045,7 +2044,6 @@ fn describe_selector(
             .map(|member| describe_selector(triggering, member, collection))
             .collect::<Vec<_>>()
             .join(" or "),
-        ObjectSelector::You => "you".into(),
         ObjectSelector::Players(who) => player_description(triggering, who),
         ObjectSelector::NextSpellYouCast => "the next spell you cast".into(),
         ObjectSelector::Chosen { clause, except } => {
@@ -3145,7 +3143,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
-        Discard { what: ObjectSelector::You, count: EffectValue::Fixed(1) } => "Discard a card".into(),
+        Discard { what: ObjectSelector::Players(PlayerSelector::You), count: EffectValue::Fixed(1) } => "Discard a card".into(),
         Discard { what: ObjectSelector::Selected, .. } => "Discard the chosen cards".into(),
         Discard { what, count: EffectValue::Fixed(1) } => format!("{} discards 1 card", selector_subject(triggering, what)),
         Discard { what, count } => format!("{} discards {} cards", selector_subject(triggering, what), describe_value(count)),
@@ -3819,7 +3817,7 @@ fn continuous_description_in(
         Modification::LoyaltyAtInstantSpeed(predicate) => {
             let permanents = predicate_description(predicate, "permanents");
             match affected {
-                ObjectSelector::You => format!("You may activate loyalty abilities of {permanents} you control any time you could cast an instant{until}"),
+                ObjectSelector::Players(PlayerSelector::You) => format!("You may activate loyalty abilities of {permanents} you control any time you could cast an instant{until}"),
                 ObjectSelector::This => format!("The affected player may activate loyalty abilities of {permanents} they control any time they could cast an instant{until}"),
                 _ => format!("{subject} may activate loyalty abilities of {permanents} they control any time they could cast an instant{until}"),
             }
@@ -3871,7 +3869,7 @@ fn continuous_description_in(
         }
         Modification::CantLoseAndOpponentsCantWin => {
             let possessive = match affected {
-                ObjectSelector::You | ObjectSelector::Players(PlayerSelector::You) => "your",
+                ObjectSelector::Players(PlayerSelector::You) => "your",
                 _ => "their",
             };
             format!("{subject} can't lose the game and {possessive} opponents can't win the game{until}")
@@ -3898,7 +3896,7 @@ fn continuous_description_in(
         Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
         Modification::MaxHandSize(change) => {
             let whose = match affected {
-                ObjectSelector::You => "Your".to_string(),
+                ObjectSelector::Players(PlayerSelector::You) => "Your".to_string(),
                 ObjectSelector::This => "The affected player's".to_string(),
                 _ => format!("{subject}'s"),
             };
@@ -3912,7 +3910,7 @@ fn continuous_description_in(
                     )
                 }
                 MaxHandSize::Unlimited => match affected {
-                    ObjectSelector::You => format!("You have no maximum hand size{until}"),
+                    ObjectSelector::Players(PlayerSelector::You) => format!("You have no maximum hand size{until}"),
                     ObjectSelector::This => format!("no maximum hand size{until}"),
                     _ => format!("{subject} has no maximum hand size{until}"),
                 },
@@ -3921,7 +3919,7 @@ fn continuous_description_in(
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
-            if matches!(affected, ObjectSelector::You) { "you" } else { "the effect's controller" }
+            if affected.is_you() { "you" } else { "the effect's controller" }
         ),
         Modification::NothingCanBeCountered => {
             format!("Spells and abilities can't be countered{until}")
@@ -3936,7 +3934,7 @@ fn continuous_replacement_description(
     subject: &str,
     until: &str,
 ) -> String {
-    let (player, control) = if *affected == ObjectSelector::You {
+    let (player, control) = if affected.is_you() {
         ("you", "you control")
     } else {
         ("that player", "they control")
@@ -3979,7 +3977,7 @@ fn continuous_replacement_description(
                 n => format!("{n} times"),
             };
             let whose = match affected {
-                ObjectSelector::You => "your".to_string(),
+                ObjectSelector::Players(PlayerSelector::You) => "your".to_string(),
                 _ => format!("{subject}'s"),
             };
             let rule = format!("one or more tokens would be created under {whose} control, {times} that many of those tokens are created instead");
@@ -4021,12 +4019,11 @@ mod tests {
                 EffectDuration::EndOfTurn,
             )
         };
-        let you = describe(ObjectSelector::You);
+        let you = describe(ObjectSelector::you());
         assert_eq!(
             you,
             "You can't lose the game and your opponents can't win the game until end of turn"
         );
-        assert_eq!(describe(ObjectSelector::Players(PlayerSelector::You)), you);
         assert_eq!(
             describe(ObjectSelector::Players(PlayerSelector::EachOpponent)),
             "Each opponent can't lose the game and their opponents can't win the game until end of turn"

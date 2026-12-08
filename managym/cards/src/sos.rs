@@ -589,7 +589,7 @@ fn careful_study() -> PrintedCharacteristics {
         spell_effects: vec![
             Effect::draw_cards(2.into()),
             Effect::Discard {
-                what: ObjectSelector::You,
+                what: ObjectSelector::you(),
                 count: 2.into(),
             },
         ],
@@ -679,7 +679,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             abilities: vec![Ability::enters(vec![
                 Effect::draw_cards(2.into()),
                 Effect::Discard {
-                    what: ObjectSelector::You,
+                    what: ObjectSelector::you(),
                     count: 2.into(),
                 },
             ])],
@@ -1494,7 +1494,7 @@ fn transcendent_archaic() -> CardDefinition {
                     Effect::If {
                         condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
                         then: vec![Effect::Discard {
-                            what: ObjectSelector::You,
+                            what: ObjectSelector::you(),
                             count: 2.into(),
                         }],
                         otherwise: vec![],
