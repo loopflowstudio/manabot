@@ -466,7 +466,7 @@ export function possessive(name: string): string {
 
 /** Stack badges for prepare-spell identity and the flashback exit replacement. */
 export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+  return [entry.sneak_defender && 'sneak', entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

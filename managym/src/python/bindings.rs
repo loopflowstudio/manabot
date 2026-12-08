@@ -2634,6 +2634,10 @@ impl PyStackObject {
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
     }
+    #[getter]
+    fn sneak_defender(&self) -> Option<i32> {
+        self.data.sneak_defender
+    }
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared

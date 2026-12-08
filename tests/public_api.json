@@ -4027,6 +4027,9 @@
           "paid_amount": {
             "kind": "attribute"
           },
+          "sneak_defender": {
+            "kind": "property"
+          },
           "source_card_registry_key": {
             "kind": "attribute"
           },

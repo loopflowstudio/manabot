@@ -124,6 +124,18 @@ fn foot_ninjas_sneaks_in_tapped_and_attacking_and_gains_three() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, spell);
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // The spell on the stack names the player it will enter attacking, to both viewers.
+    for viewer in [0, 1] {
+        let observation = managym::agent::observation::Observation::for_player(
+            s.game(),
+            PlayerId(viewer),
+        );
+        assert_eq!(
+            observation.stack_objects[0].sneak_defender,
+            Some(s.game().state.players[1].id.0 as i32),
+            "viewer {viewer}"
+        );
+    }
     settle(&mut s);
     let ninjas = s.battlefield_permanents_named(0, "Foot Ninjas");
     assert_eq!(ninjas.len(), 1);

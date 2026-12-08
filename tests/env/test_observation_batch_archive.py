@@ -129,16 +129,20 @@ DAY_NIGHT = {
     "opponent_player": ("is_day", "is_night", "enduring_story"),
 }
 PERMANENT_KICKED = ("kicked",)
+SNEAK_DEFENDER = {"stack": ("sneak_defender",)}
 KICKED = {
+    **SNEAK_DEFENDER,
     "agent_permanents": PERMANENT_KICKED,
     "opponent_permanents": PERMANENT_KICKED,
 }
 ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent", *PERMANENT_KICKED)
 PERMANENT_SUFFIXES = {
+    **SNEAK_DEFENDER,
     "agent_permanents": ATTACHED_PLAYER,
     "opponent_permanents": ATTACHED_PLAYER,
 }
 FRA_TABLE_SUFFIXES = {
+    **SNEAK_DEFENDER,
     **DAY_NIGHT,
     "name_candidates": ("artifact_only",),
     "agent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
@@ -214,6 +218,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             },
             id="pre-fra",
         ),
+        pytest.param("8befaeb4557e75a508f88c6a88e1f685175470074009b296a310687b65f0b7cf", SNEAK_DEFENDER, id="pre-sneak-defender"),
         pytest.param(
             "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
             KICKED,
@@ -297,7 +302,8 @@ def test_archive_reads_historical_v11_rows(
             stride = dtype.itemsize
             old_stride = dtype.fields[suffix[0]][1]
             rows = np.frombuffer(values, np.uint8).reshape(-1, stride)
-            assert len(rows) > 0
+            # No fixture position has a spell on the stack; the suffix names still pin it.
+            assert len(rows) > 0 or key == "stack"
             prefix = rows[:, :old_stride]
             values = prefix.tobytes()
             expected[key] = (

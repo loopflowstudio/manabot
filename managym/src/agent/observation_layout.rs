@@ -490,6 +490,8 @@ columns! { stack {
     45: PAID_AMOUNT => ("paid_amount", ValueLayout::NUMBER_TENTHS),
     46: CAST_FROM_GRAVEYARD => ("cast_from_graveyard", ValueLayout::FLAG),
     47: PRINTED_LOYALTY => ("printed_loyalty", ValueLayout::COUNT),
+    // The defender a Sneak spell enters attacking (CR 702.190b).
+    48: SNEAK_DEFENDER => ("sneak_defender", ValueLayout::OBJECT_REFERENCE),
 } }
 
 columns! { action {
@@ -1245,7 +1247,7 @@ mod tests {
                 assert_eq!(width, abi, "{key}");
             }
             assert_eq!(layout["stack"].columns.len(), stack::WIDTH);
-            assert_eq!(stack::WIDTH, 48);
+            assert_eq!(stack::WIDTH, 49);
             assert_eq!(stack::VALID - stack::FLYING, KEYWORD_COUNT);
             assert_eq!(relation::THIS_TURN - relation::FLYING, KEYWORD_COUNT);
             assert_eq!(layout["agent_permanents"].columns[24].name, "definition");

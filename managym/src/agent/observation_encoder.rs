@@ -621,6 +621,7 @@ pub(super) fn encode_board_rows(
             row[stack::COMBAT_DAMAGE_TO_OPPONENT],
         ] = combat_damage_flags(&object.combat_damage_to_players);
         row[stack::SOURCE] = link(object.source_permanent_id);
+        row[stack::SNEAK_DEFENDER] = link(object.sneak_defender);
         out.write(Table::Stack, 0, slot, &row)?;
     }
     encode_facts(
@@ -2698,6 +2699,7 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: true,
+                sneak_defender: None,
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
@@ -2722,6 +2724,7 @@ mod tests {
                 x: 0,
                 granted_keywords: None,
                 kicked: false,
+                sneak_defender: None,
                 from_prepared: false,
                 flashback: false,
                 spell: None,

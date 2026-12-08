@@ -562,6 +562,9 @@ pub struct StackObjectData {
     pub granted_keywords: Option<KeywordData>,
     /// Whether a spell's kicker cost was paid (CR 702.33).
     pub kicked: bool,
+    /// The player or permanent a Sneak spell will enter attacking (CR 702.190b),
+    /// in the shared object-reference space; absent for every other spell.
+    pub sneak_defender: Option<i32>,
     /// A prepare spell, including copies of a prepare spell.
     pub from_prepared: bool,
     /// A spell cast with flashback, exiled when it leaves the stack
@@ -2274,7 +2277,20 @@ impl Observation {
                 _ => None,
             },
             kicked: stack_object.kicked(),
-
+            sneak_defender: match stack_object {
+                StackObject::Spell(spell) => match spell.sneak_defender {
+                    Some(crate::flow::combat::AttackTarget::Player(player)) => {
+                        Some(game.state.players[player.0].id.0 as i32)
+                    }
+                    Some(crate::flow::combat::AttackTarget::Permanent(object)) => game
+                        .state
+                        .permanent_of(object)
+                        .and_then(|id| game.state.permanents[id].as_ref())
+                        .map(|permanent| permanent.id.0 as i32),
+                    None => None,
+                },
+                _ => None,
+            },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
             flashback: matches!(stack_object, StackObject::Spell(spell) if spell.leave_stack == LeaveStack::Exile),
             spell: match stack_object {

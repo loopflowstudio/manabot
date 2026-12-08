@@ -416,6 +416,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
         }
+        if let Some(defender) = value.sneak_defender {
+            map.serialize_entry("sneak_defender", &defender)?;
+        }
         map.serialize_entry("kind", &(value.kind as i32))?;
         map.serialize_entry("source_card_registry_key", &value.source_card_registry_key)?;
         map.serialize_entry("source_permanent_id", &value.source_permanent_id)?;
@@ -1163,6 +1166,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub kicked: bool,
     #[serde(default)]
+    pub sneak_defender: Option<i32>,
+    #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1390,6 +1395,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
             spell: w.card.map(|mut card| {

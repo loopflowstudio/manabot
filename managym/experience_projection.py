@@ -660,6 +660,7 @@ def stack_entries(
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, subjects),
             "x": int(entry.x) or None,
+            "sneak_defender": stack_sneak_defender(entry, subjects),
             "from_prepared": entry.from_prepared,
             "flashback": entry.flashback,
         }
@@ -747,6 +748,21 @@ def stack_target_subjects(
             if seen is not None and int(seen) in objects:
                 found.append(objects[int(seen)])
     return found
+
+
+def stack_sneak_defender(
+    entry: managym.StackObject, subjects: dict[str, dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The public subject a Sneak spell enters attacking, a player or permanent."""
+    defender = entry.sneak_defender
+    if defender is None:
+        return None
+    if (player := subjects.get(f"player:{int(defender)}")) is not None:
+        return player
+    for subject in subjects.values():
+        if subject["kind"] == "object" and int(subject["id"]["entity"]) == int(defender):
+            return subject
+    return None
 
 
 def definition_names(env: managym.Env) -> dict[int, str]:

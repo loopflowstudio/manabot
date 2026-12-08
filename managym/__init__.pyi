@@ -1479,6 +1479,9 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
+    # The player or permanent id a Sneak spell enters attacking.
+    @property
+    def sneak_defender(self) -> int | None: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

@@ -9,7 +9,7 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, player, relation, turn_state,
+        detail, effect, fact, history, member, name, permanent, player, relation, stack, turn_state,
         ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
@@ -123,8 +123,13 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // The permanent kicked column was appended after every earlier writer's schema.
+    // The stack sneak defender column was appended after every earlier writer's schema.
     let mut layout = layout.clone();
+    truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // The permanent kicked column was appended after the stack defender's predecessors.
     for key in ["agent_permanents", "opponent_permanents"] {
         truncate_columns(&mut layout, key, permanent::KICKED)?;
     }
