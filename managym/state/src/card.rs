@@ -1120,6 +1120,12 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// "If [who] would begin an extra turn, that player skips that turn
+    /// instead" (CR 614.10). The extra turn stays queued until it would
+    /// begin, so the replacement only matters while this permanent remains.
+    SkipExtraTurn {
+        who: super::ability::Actor,
+    },
     /// Matching permanents enter the battlefield untapped (CR 614.1c).
     EntersUntapped {
         on: EntryScope,

@@ -1674,6 +1674,13 @@ impl Game {
                         AttackSize::AloneAtDefender => !attackers
                             .iter()
                             .any(|&other| other != id && destination(other) == target),
+                        AttackSize::AtLeastAtDefender(n) => {
+                            attackers
+                                .iter()
+                                .filter(|&&other| destination(other) == target)
+                                .count()
+                                >= usize::from(n)
+                        }
                         AttackSize::WithGreaterPower => training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
                             .contains(&id),

@@ -775,6 +775,7 @@ impl ReplacementCandidate {
                 additional,
                 ..
             } => format!("Mill {multiplier} times as many cards, plus {additional}"),
+            ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -3037,6 +3038,17 @@ impl Game {
                 _ => count,
             });
         count.max(0) as usize
+    }
+
+    /// Whether `player` skips an extra turn that would begin (CR 614.10):
+    /// some functioning `SkipExtraTurn` names them.
+    pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
+        self.matching_replacements(None, |_, controller, effect| {
+            matches!(effect, ReplacementEffect::SkipExtraTurn { who }
+                if who.includes(controller, player))
+        })
+        .next()
+        .is_some()
     }
 
     fn graveyard_replacement_matcher(

@@ -1102,11 +1102,13 @@ impl TrackedState {
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(super) fn advance_step_from(&mut self, step: usize) {
+    pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {
         self.note_turn_or_stack_write();
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
-        self.state.turn.advance_step();
+        self.state
+            .turn
+            .advance_step_skipping(|player| skips[player.0]);
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
             self.revisions.characteristics += 1;

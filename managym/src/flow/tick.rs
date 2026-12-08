@@ -280,7 +280,12 @@ impl Game {
     fn advance_to_next_step(&mut self) {
         let mut step = self.state.turn.current_step;
         loop {
-            self.state.advance_step_from(step);
+            let skips = if self.state.turn.extra_turns.is_empty() {
+                [false; 2]
+            } else {
+                [PlayerId(0), PlayerId(1)].map(|player| self.skips_extra_turn(player))
+            };
+            self.state.advance_step_from(step, skips);
             let turn = &self.state.turn;
             let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 if !turn.player_controls.is_empty() {

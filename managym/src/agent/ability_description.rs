@@ -390,6 +390,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::Any => format!("{prefix} {attack}"),
                 AttackSize::Alone => format!("{prefix} {attack} alone"),
                 AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
+                AttackSize::AtLeastAtDefender(n) => {
+                    format!("{prefix} {attack} with at least {n} attackers at that defender")
+                }
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }

@@ -918,8 +918,14 @@ impl TurnState {
     }
 
     pub fn advance_step(&mut self) {
+        self.advance_step_skipping(|_| false);
+    }
+
+    /// Advance one step; an extra turn whose player `skips` never begins
+    /// (CR 614.10) and is discarded, leaving the next one or the resumed turn.
+    pub fn advance_step_skipping(&mut self, skips: impl Fn(PlayerId) -> bool) {
         self.end_control_interval(self.current_step_kind());
-        self.advance_step_position();
+        self.advance_step_position(&skips);
     }
 
     /// Begin pending intervals only after the game commits to taking this step.
@@ -958,7 +964,7 @@ impl TurnState {
         }
     }
 
-    fn advance_step_position(&mut self) {
+    fn advance_step_position(&mut self, skips: &impl Fn(PlayerId) -> bool) {
         self.reset_step();
 
         let ended = self.current_step_kind();
@@ -1010,13 +1016,20 @@ impl TurnState {
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
-        self.active_player = self.next_turn_player();
+        self.active_player = self.next_turn_player(skips);
     }
 
     /// Who takes the next turn: the most recent extra turn's player, else
     /// the player after the last ordinary turn (CR 500.7).
-    fn next_turn_player(&mut self) -> PlayerId {
+    fn next_turn_player(&mut self, skips: &impl Fn(PlayerId) -> bool) -> PlayerId {
         let after_this = PlayerId((self.active_player.0 + 1) % 2);
+        while self
+            .extra_turns
+            .last()
+            .is_some_and(|turn| skips(turn.player))
+        {
+            self.extra_turns.pop();
+        }
         match self.extra_turns.pop() {
             Some(turn) => {
                 self.resume_with.get_or_insert(after_this);
