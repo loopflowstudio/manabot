@@ -1042,7 +1042,8 @@ impl Game {
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
         let card_ref = cast.spell(&self.state[object]);
-        let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
+        let mut cost = self.casting_mana_cost(object, cast)?;
+        cost.announce_x(cast.x);
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
