@@ -110,6 +110,8 @@ impl Projection<'_> {
                 return Ok(());
             }
             EntryChoice::Parity(parity) => (EntryChoiceKind::Parity, program(parity)?),
+            EntryChoice::CardType(t) => (EntryChoiceKind::NoncreatureCardType, program(t)?),
+            EntryChoice::BasicLandType(s) => (EntryChoiceKind::BasicLandType, program(s)?),
             // Number is resolution-only; Objects links permanents in standing_edges.
             EntryChoice::Number(_) | EntryChoice::Objects(_) => return Ok(()),
         };
@@ -424,7 +426,7 @@ impl Projection<'_> {
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
-                target: target @ Target::Permanent(_),
+                target: target @ (Target::Permanent(_) | Target::GraveyardCard(_)),
                 ..
             } => Ok((copy.clone(), Some(view.target(*target)))),
             Action::Decline { .. } => Ok((vec![TextTerm::Decline.word()], None)),
@@ -524,6 +526,19 @@ impl Projection<'_> {
                     number(i32::from(min) + row as i32)
                 }
                 (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::card::CardType::NONCREATURE[row])?
+                }
+                (EntryChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
+                    program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
+                }
+                // CR 702.136a: row 0 is the +1/+1 counter, row 1 is haste.
+                (EntryChoiceKind::Riot, Some(NameOption::Name(0))) => {
+                    program(&crate::state::permanent::CounterKind::PlusOnePlusOne)?
+                }
+                (EntryChoiceKind::Riot, Some(NameOption::Name(1))) => {
+                    program(&crate::state::card::Keyword::Haste)?
+                }
                 (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }

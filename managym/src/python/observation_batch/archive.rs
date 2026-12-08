@@ -123,8 +123,17 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
-    // TMT 1 appended the stack sneak defender and permanent kicked columns.
+    // The newest writers appended the plays-outside-hand turn column.
     let mut layout = layout.clone();
+    truncate_columns(
+        &mut layout,
+        "player_turn_state",
+        turn_state::PLAYS_OUTSIDE_HAND,
+    )?;
+    if writer_schema == schema(&layout) {
+        return Ok(layout);
+    }
+    // TMT 1 appended the stack sneak defender and permanent kicked columns.
     truncate_columns(&mut layout, "stack", stack::SNEAK_DEFENDER)?;
     for key in ["agent_permanents", "opponent_permanents"] {
         truncate_columns(&mut layout, key, permanent::KICKED)?;

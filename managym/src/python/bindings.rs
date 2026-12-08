@@ -2038,6 +2038,8 @@ impl PyPermanent {
             EntryChoice::Color(c) => format!("color {c:?}"),
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
+            EntryChoice::CardType(t) => format!("card type {t:?}"),
+            EntryChoice::BasicLandType(s) => format!("basic land type {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             EntryChoice::Number(number) => format!("number {number}"),
             // Never projected here: see `chosen_permanents`.

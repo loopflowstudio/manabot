@@ -170,24 +170,38 @@ impl HistoryFold {
                 spend_after,
                 ..
             } => {
-                let (profile, spent) = game
+                let (profile, spent, outside_hand) = game
                     .spell_on_stack(object_id)
-                    .map(|spell| (spell.profile, spell.spent.total()))
+                    .map(|spell| {
+                        (
+                            spell.profile,
+                            spell.spent.total(),
+                            spell.cast_from != ZoneType::Hand,
+                        )
+                    })
                     .or_else(|| {
-                        game.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| (spell.profile, spell.spent.total()))
+                        game.state.spell_lki.get(&object_id).map(|spell| {
+                            (
+                                spell.profile,
+                                spell.spent.total(),
+                                spell.cast_from != ZoneType::Hand,
+                            )
+                        })
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;
                 equal("SpellCast.spend_before", running, &spend_before)?;
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
+                history[caster.0].plays_outside_hand += u32::from(outside_hand);
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
+                    outside_hand,
                 });
+            }
+            GameEvent::LandPlayed { player, from, .. } => {
+                history[player.0].plays_outside_hand += u32::from(from != ZoneType::Hand);
             }
             GameEvent::CardMoved {
                 object_id,
@@ -486,6 +500,7 @@ impl TurnHistory {
                 combat_phases: _,
                 end_steps: _,
                 flipped_coin: _,
+                plays_outside_hand: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,
@@ -643,6 +658,7 @@ mod tests {
                 std::sync::Arc::make_mut(&mut g.state.turn.casts).this_turn[0].push(RecordedCast {
                     object,
                     profile: SpellProfile::Front,
+                    outside_hand: false,
                 });
             }),
             ("turn.damage_pairs", |g| {

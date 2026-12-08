@@ -410,14 +410,7 @@ fn cargo_ship() -> CardDefinition {
                     ))],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(1)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -1053,6 +1046,7 @@ fn vivi_ornitier() -> CardDefinition {
                         .property(ObjectProperty::Power, Aggregate::Sum)
                         .non_negative(),
                     colors: [Color::Blue, Color::Red].into(),
+                    restriction: None,
                 }],
                 ..Default::default()
             }],
@@ -4741,14 +4735,7 @@ fn the_regalia() -> CardDefinition {
                     Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
                 ],
             }])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         }),
@@ -6226,14 +6213,7 @@ fn balamb_garden_seed_academy() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![attack_trigger(vec![Effect::draw_cards(1.into())])],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: back_text.into(),
             ..Default::default()
         })),
@@ -6352,14 +6332,7 @@ fn sidequest_card_collection() -> CardDefinition {
             toughness: Some(4),
             color_override: Some(Colors::from_iter([Color::Blue])),
             keywords: Keywords::of(&[Keyword::Flying]),
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: back_text.into(),
             ..Default::default()
         })),
@@ -7097,6 +7070,7 @@ fn torgal_a_fine_hound() -> CardDefinition {
                     targets: SpellTargetFilter::Any,
                     owner: Actor::AnyPlayer,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
@@ -7384,14 +7358,7 @@ fn the_prima_vista() -> CardDefinition {
                     Modification::BecomeCreature,
                 )],
             )],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(2)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: text_box.into(),
             ..Default::default()
         }),
@@ -9560,17 +9527,6 @@ fn phantom_train() -> CardDefinition {
     }
 }
 
-fn crew_vehicle(power: i32) -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(power)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
-        ..Default::default()
-    }
-}
-
 fn magitek_armor() -> CardDefinition {
     CardDefinition {
         key: "fin.magitek_armor",
@@ -9583,7 +9539,7 @@ fn magitek_armor() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             abilities: vec![Ability::enters(vec![Effect::create_tokens("token.hero", 1)])],
-            activated_abilities: vec![crew_vehicle(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: "When this Vehicle enters, create a 1/1 colorless Hero creature token.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
@@ -9763,7 +9719,7 @@ fn adventurers_airship() -> CardDefinition {
                 Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::discard(),
             ])],
-            activated_abilities: vec![crew_vehicle(2)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: "Flying\nWhenever this Vehicle attacks, draw a card, then discard a card.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
@@ -10262,6 +10218,7 @@ fn lightning_army_of_one() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
@@ -10350,6 +10307,7 @@ fn combat_damage_to_player(effects: Vec<Effect>) -> Ability {
             source: TriggerSubject::This,
             to: DamageRecipientFilter::Player(Actor::AnyPlayer),
             per: Per::Object,
+            min_amount: None,
         },
         intervening_if: None,
         program: effects.into(),
@@ -10457,7 +10415,7 @@ fn the_lunar_whale() -> CardDefinition {
                     },
                 ))),
             ],
-            activated_abilities: vec![crew_vehicle(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: "Flying\nYou may look at the top card of your library any time.\nAs long as The Lunar Whale attacked this turn, you may play the top card of your library.\nCrew 1".into(),
             ..Default::default()
         },
@@ -10540,7 +10498,10 @@ fn vaan_street_thief() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         nth: None,
                         targets: managym_state::ability::SpellTargetFilter::Any,
-                        owner: Actor::Opponent, cast_from: None, },
+                        owner: Actor::Opponent,
+                        cast_from: None,
+                        cast_outside_hand: false,
+                    },
                     intervening_if: None,
                     program: vec![Effect::PutCounters {
                         on: ObjectSelector::each_you_control(thieves()),

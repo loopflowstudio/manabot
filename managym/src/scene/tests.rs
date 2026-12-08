@@ -2197,6 +2197,8 @@ fn every_permanent_entry_choice_changes_scene() {
         EntryChoice::CardName("Gray Ogre".into()),
         EntryChoice::Opponent(PlayerId(1)),
         EntryChoice::Parity(Parity::Odd),
+        EntryChoice::CardType(crate::state::card::CardType::Artifact),
+        EntryChoice::BasicLandType("Island".into()),
         EntryChoice::Objects(vec![ogre_obj]),
         EntryChoice::Number(2),
     ];
@@ -2208,6 +2210,8 @@ fn every_permanent_entry_choice_changes_scene() {
             | EntryChoice::CardName(_)
             | EntryChoice::Opponent(_)
             | EntryChoice::Parity(_)
+            | EntryChoice::CardType(_)
+            | EntryChoice::BasicLandType(_)
             | EntryChoice::Objects(_) => true,
             // Resolution-only answer; never stored on Permanent.chosen.
             EntryChoice::Number(_) => false,
@@ -3549,4 +3553,34 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
                 .iter()
                 .any(|entry| entry.first() == Some(&TextTerm::CombatDamageSource.word()))
     }));
+}
+
+#[test]
+fn riot_entry_choice_projects_counter_and_haste_offers() {
+    let mut game = priority_fixture(&["Spider-Punk", "Mountain", "Mountain"]);
+    for _ in 0..2 {
+        game.scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+    }
+    let punk = hand_card(&mut game, PlayerId(0), "Spider-Punk");
+    game.refresh_priority_actions(PlayerId(0));
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == punk),
+    );
+    for _ in 0..8 {
+        let space = game.action_space().unwrap();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { .. }))
+        {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let scene = admitted_scene(&game, false);
+    let operands: Vec<_> = offers(&scene).map(|edge| edge.literal.clone()).collect();
+    assert_eq!(operands.len(), 2, "counter and haste: {operands:?}");
+    assert_ne!(operands[0], operands[1], "each riot offer names its choice");
 }

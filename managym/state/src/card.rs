@@ -58,6 +58,19 @@ impl CardType {
         CardType::Land,
         CardType::Planeswalker,
     ];
+
+    /// The card types a player can choose when told to choose a card type
+    /// other than creature (CR 205.2a).
+    pub const NONCREATURE: [CardType; 8] = [
+        CardType::Artifact,
+        CardType::Battle,
+        CardType::Enchantment,
+        CardType::Instant,
+        CardType::Kindred,
+        CardType::Land,
+        CardType::Planeswalker,
+        CardType::Sorcery,
+    ];
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -1004,6 +1017,10 @@ pub enum EntryChoiceKind {
     Color,
     CreatureType,
     CardName,
+    /// "Choose a card type other than creature" (CR 205.2a).
+    NoncreatureCardType,
+    /// "Choose a basic land type" (CR 305.6).
+    BasicLandType,
     Opponent,
     /// "Choose a number between `min` and `max`" (CR 608.2d), inclusive.
     Number {
@@ -1016,6 +1033,9 @@ pub enum EntryChoiceKind {
     LifeToPay,
     /// "Choose odd or even" (CR 107.1b).
     Parity,
+    /// One instance of riot (CR 702.136a): a +1/+1 counter or haste. The
+    /// answer applies to the entry at once and is never stored as a choice.
+    Riot,
 }
 
 /// What a permanent's controller does as it transforms.
@@ -1140,6 +1160,12 @@ pub enum ReplacementEffect {
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
+    /// Riot (CR 702.136a): as a matching permanent enters, its controller
+    /// chooses a +1/+1 counter or haste. Every instance asks separately
+    /// (CR 702.136b), and haste lasts indefinitely.
+    Riot {
+        on: EntryScope,
+    },
     EntersWithCounters {
         on: EntryScope,
         kind: CounterKind,
@@ -1207,6 +1233,10 @@ pub enum ReplacementEffect {
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
+        /// "When you do": a reflexive trigger of the entering permanent
+        /// (CR 603.12) whose context is the chosen graveyard card.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
 }
 
@@ -1293,7 +1323,11 @@ pub fn materialize_one_color_mana(
 /// Materialize `Effect::AddManaCombination` once X is known: one mode per
 /// multiset of `colors` of size X (CR 106.1), in non-decreasing color order
 /// so `{U}{R}` and `{R}{U}` are one choice. Negative X adds nothing.
-pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -> Effect {
+pub fn materialize_mana_combination(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Effect {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
@@ -1301,26 +1335,35 @@ pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -
     }
     let mut outputs = Vec::new();
     let mut amounts = [0u8; 6];
-    fn split(colors: &[Color], remaining: u8, amounts: &mut [u8; 6], outputs: &mut Vec<Mana>) {
+    fn split(
+        colors: &[Color],
+        remaining: u8,
+        amounts: &mut [u8; 6],
+        outputs: &mut Vec<Mana>,
+        restriction: Option<&crate::mana::ManaRestriction>,
+    ) {
         let [color, rest @ ..] = colors else {
             return;
         };
         if rest.is_empty() {
             amounts[*color as usize] = remaining;
-            outputs.push(Mana {
-                mana: *amounts,
-                ..Default::default()
+            outputs.push(match restriction {
+                Some(r) => Mana::restricted_to(r.clone(), *amounts),
+                None => Mana {
+                    mana: *amounts,
+                    ..Default::default()
+                },
             });
             amounts[*color as usize] = 0;
             return;
         }
         for count in (0..=remaining).rev() {
             amounts[*color as usize] = count;
-            split(rest, remaining - count, amounts, outputs);
+            split(rest, remaining - count, amounts, outputs, restriction);
         }
         amounts[*color as usize] = 0;
     }
-    split(&colors, amount, &mut amounts, &mut outputs);
+    split(&colors, amount, &mut amounts, &mut outputs, restriction);
     match <[Mana; 1]>::try_from(outputs) {
         Ok([only]) => Effect::add_mana(only),
         Err(outputs) => Effect::mana_choice(outputs),
@@ -1395,6 +1438,18 @@ impl ActivatedAbilityDefinition {
         match kind {
             ActivatedKind::Equip => self.equip,
             ActivatedKind::PowerUp => self.restrictions.power_up,
+        }
+    }
+
+    /// Crew (CR 702.122a). Tap creatures to turn this Vehicle into a creature.
+    pub fn crew(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::crew(power)],
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
         }
     }
 
@@ -2227,6 +2282,8 @@ pub enum StaticAbility {
     /// no haste keyword.
     ActivateAbilitiesAsThoughHaste(CardPredicate),
     HasChosenCreatureType,
+    /// "This land is the chosen type" (CR 305.7): the entry-chosen basic land type.
+    HasChosenBasicLandType,
     BeginOnBattlefield,
     /// "A deck can have any number of cards named [this card]." Functions
     /// only during deck construction and does not affect format legality (CR 113.6n).

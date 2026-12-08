@@ -31,6 +31,7 @@ fn no_mercy() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::Player(Actor::You),
                     per: Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),

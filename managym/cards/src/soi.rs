@@ -40,6 +40,7 @@ fn altered_ego() -> CardDefinition {
                 on: managym_state::card::EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: vec![],
                 additional_counters: Some((CounterKind::PlusOnePlusOne, EffectValue::X)),
+                then: Vec::new(),
             }],
             text_box: "This spell can't be countered.\nYou may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.".into(),
             ..Default::default()
