@@ -3162,3 +3162,57 @@ fn cosmic_spider_man_grants_keywords_to_other_spiders_only() {
     assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
     assert!(keywords(&s, cosmic).has(Keyword::Lifelink));
 }
+
+/// Chameleon enters as a copy of a creature you control, keeping its own name.
+#[test]
+fn chameleon_enters_as_a_named_copy_of_your_creature() {
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Chameleon, Master of Disguise", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "3U");
+    cast(&mut s, "Chameleon, Master of Disguise");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Chameleon, Master of Disguise");
+    assert_eq!(copies.len(), 1);
+    let c = s.game().characteristics(copies[0]);
+    assert_eq!((c.power, c.toughness), (6, 4), "copies Craw Wurm's stats");
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+/// Mayhem {2}{U}: Chameleon discarded this turn casts from the graveyard.
+#[test]
+fn chameleon_mayhem_casts_after_discard() {
+    use crate::support::{
+        game::{clear_hand, force_lands, force_new_card_in_hand},
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Thrill of Possibility", "Chameleon, Master of Disguise"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Island", 2);
+    force_lands(&mut s, 0, "Mountain", 3);
+    clear_hand(&mut s, 0);
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let cham = force_new_card_in_hand(&mut s, 0, "Chameleon, Master of Disguise");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, thrill);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, cham);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let cham = s
+        .game()
+        .state
+        .zones
+        .latest()
+        .find(|&o| {
+            s.game().state[o].name == "Chameleon, Master of Disguise"
+                && crate::support::inspect::zone_of(&s, o) == Some(ZoneType::Graveyard)
+        })
+        .expect("discarded Chameleon");
+    assert!(castable(&mut s, cham), "mayhem {{2}}{{U}}");
+}
