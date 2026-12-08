@@ -1,0 +1,1 @@
+{"card":"sok.hidetsugus_second_rite","published_at":"2024-11-08","ruling_hash":"ea594c481578","status":"tested","summary":"Hidetsugu's Second Rite may target any player but deals damage only if that player is at exactly ten life on resolution.","test":"cards::sok::hidetsugus_second_rite_deals_ten_only_at_exactly_ten_on_resolution"}

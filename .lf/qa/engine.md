@@ -15,7 +15,7 @@
 
 ## Conformance, replay, and fixtures
 
-- When `MATCH_STATE_HASH_VERSION` or name-ordered definition IDs change:
+- When `MATCH_STATE_HASH_VERSION`, rules behavior, or a card referenced by the Academy demos or conformance matchups changes (adding unrelated cards leaves these untouched):
   1. Rebuild the native extension.
   2. Run `uv run --extra dev python scripts/refresh_academy_fixtures.py`.
   3. Inspect any drifted case first, then run `./scripts/record-conformance` to re-record the three canonical receipts in place (never add suffixed copies or new `-vN` directories).

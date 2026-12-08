@@ -1,0 +1,1 @@
+{"card":"j22.mild_mannered_librarian","published_at":"2022-12-02","ruling_hash":"05cedf91b912","status":"tested","summary":"The Librarian's ability sets its creature type to Werewolf, replacing Human and any other creature types.","test":"cards::j22::mild_mannered_librarian_becomes_a_werewolf_only_once"}

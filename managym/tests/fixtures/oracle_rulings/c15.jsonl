@@ -1,0 +1,1 @@
+{"card":"c15.dread_summons","published_at":"2015-11-04","ruling_hash":"6678200a7164","status":"tested","summary":"Dread Summons counts a creature milled to the graveyard even if a later trigger moves it, but not a creature whose graveyard move was replaced.","test":"cards::c15::dread_summons_counts_a_graveyard_trigger_but_not_a_replaced_mill"}

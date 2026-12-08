@@ -1,20 +1,15 @@
-import { readFileSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
+import { navigation } from '../../../tests/navigation';
 
 import { decisionGroupPlanKey, type DeclareAttackersDecisionGroup, type DeclareBlockersDecisionGroup } from '$lib/decision-group';
-import type { ExperienceFrame, ObjectRenderId } from '$lib/types';
+import type { ObjectRenderId } from '$lib/types';
 import {
   addAttackers, combatPlanOf, committedFromGroup, drawDraft, draftWords, EMPTY_DRAFT, pileCounts,
   sanitizeCombatDraft, setAttackerDefender, setBlock, setPileCount, toggleAttacker, toggleBlock,
 } from './combat';
 
-const fixture = JSON.parse(readFileSync(new URL('../../../../../managym/academy/fixtures/choice-navigation-w17-smart-payment.json', import.meta.url), 'utf8')) as {
-  positions: Record<string, { frame: ExperienceFrame }>;
-};
-/** A real block: Otter-Penguin (110) may block Earth King's Lieutenant (105). */
-const block = fixture.positions.DECLARE_BLOCKER.frame;
-const [otter, lieutenant] = [110, 105];
+const block = navigation.DECLARE_BLOCKER.frame;
+const [blocker, attacker] = block.offers.find(offer => offer.focus.length === 2)!.focus;
 
 const id = (entity: number, incarnation = 2): ObjectRenderId => ({ entity, incarnation });
 const attackerItem = (entity: number, label: string, must_attack = false, can_attack: ObjectRenderId[] = []) => ({
@@ -43,7 +38,7 @@ const blockersGroup = (
 
 const names = new Map([
   [1, 'Tiger-Seal'], [2, 'Otter-Penguin'], [3, 'Ally'], [4, 'Ally'], [5, 'Ally'],
-  [otter, 'Otter-Penguin'], [lieutenant, "Earth King's Lieutenant"],
+  [blocker, 'Callous Inspector'], [attacker, 'Raging Goblin'],
 ]);
 
 describe('draftWords', () => {
@@ -109,26 +104,26 @@ describe('drafting', () => {
   });
 
   it('sends the group plan using the descriptor exact identities', () => {
-    const group = blockersGroup([blockerItem(otter, 'Otter-Penguin', [lieutenant])]);
-    const plan = combatPlanOf({ attackers: [], blocks: [[otter, lieutenant]] }, group);
+    const group = blockersGroup([blockerItem(blocker, 'Callous Inspector', [attacker])]);
+    const plan = combatPlanOf({ attackers: [], blocks: [[blocker, attacker]] }, group);
     expect(plan).toEqual({
       kind: 'declare_blockers',
-      blocks: [{ blocker: { entity: otter, incarnation: 2 }, attacker: { entity: lieutenant, incarnation: 3 } }],
+      blocks: [{ blocker: { entity: blocker, incarnation: 2 }, attacker: { entity: attacker, incarnation: 3 } }],
     });
     if (plan.kind !== 'declare_blockers') throw new Error('expected declare_blockers plan');
     expect(decisionGroupPlanKey(plan)).toBe(decisionGroupPlanKey({ kind: 'declare_blockers', blocks: [...plan.blocks] }));
   });
 
   it('sanitizes restored drafts against declarable creatures', () => {
-    const group = blockersGroup([blockerItem(otter, 'Otter-Penguin', [lieutenant])]);
-    expect(sanitizeCombatDraft({ attackers: [999], blocks: [[otter, lieutenant], [otter, 1], [99, lieutenant]] }, group))
-      .toEqual({ attackers: [], blocks: [[otter, lieutenant]] });
+    const group = blockersGroup([blockerItem(blocker, 'Callous Inspector', [attacker])]);
+    expect(sanitizeCombatDraft({ attackers: [999], blocks: [[blocker, attacker], [blocker, 1], [99, attacker]] }, group))
+      .toEqual({ attackers: [], blocks: [[blocker, attacker]] });
   });
 
   it('draws the draft on the board without touching the frame', () => {
-    const drawn = drawDraft(block, { attackers: [], blocks: [[otter, lieutenant]] });
-    expect(drawn.projection.agent.battlefield.find(p => p.id === otter)?.blocking).toBe(lieutenant);
-    expect(block.projection.agent.battlefield.find(p => p.id === otter)?.blocking).toBeUndefined();
+    const drawn = drawDraft(block, { attackers: [], blocks: [[blocker, attacker]] });
+    expect(drawn.projection.agent.battlefield.find(p => p.id === blocker)?.blocking).toBe(attacker);
+    expect(block.projection.agent.battlefield.find(p => p.id === blocker)?.blocking).toBeUndefined();
     expect(drawDraft(block, EMPTY_DRAFT)).toBe(block);
   });
 
