@@ -283,6 +283,13 @@ fn unravel() -> CardDefinition {
     }
 }
 
+fn printed_warp(cost: &str) -> StaticAbility {
+    StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+        PlayScope::ThisCard(ZoneType::Hand),
+        ManaCost::parse(cost),
+    )))
+}
+
 fn bygone_colossus() -> CardDefinition {
     CardDefinition {
         key: "eoe.bygone_colossus",
@@ -294,10 +301,7 @@ fn bygone_colossus() -> CardDefinition {
             subtypes: vec!["Robot".into(), "Giant".into()],
             power: Some(9),
             toughness: Some(9),
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{3}"),
-            )))],
+            statics: vec![printed_warp("{3}")],
             text_box: "Warp {3} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)".into(),
             ..Default::default()
         },
@@ -460,10 +464,7 @@ fn astelli_reclaimer() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{2}{W}"),
-            )))],
+            statics: vec![printed_warp("{2}{W}")],
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement {
                     max_mana_value: Some(Box::new(EffectValue::ManaSpentToCast { color: None })),
@@ -494,10 +495,7 @@ fn knight_luminary() -> CardDefinition {
                 "token.human_soldier",
                 1,
             )])],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{1}{W}"),
-            )))],
+            statics: vec![printed_warp("{1}{W}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -518,10 +516,7 @@ fn eusocial_engineering() -> CardDefinition {
                 TriggerSubject::you_control(CardPredicate::land()),
                 vec![Effect::create_tokens("token.robot_2_2", 1)],
             )],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{1}{G}"),
-            )))],
+            statics: vec![printed_warp("{1}{G}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -542,10 +537,7 @@ fn germinating_wurm() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{1}{G}"),
-            )))],
+            statics: vec![printed_warp("{1}{G}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -566,10 +558,7 @@ fn red_tiger_mechan() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Haste]),
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{1}{R}"),
-            )))],
+            statics: vec![printed_warp("{1}{R}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -593,10 +582,7 @@ fn sinister_cryologist() -> CardDefinition {
                 ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
                 Modification::pump(-3, 0),
             )])],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{U}"),
-            )))],
+            statics: vec![printed_warp("{U}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -621,10 +607,7 @@ fn nova_hellkite() -> CardDefinition {
                 1,
                 ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
             )])],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{2}{R}"),
-            )))],
+            statics: vec![printed_warp("{2}{R}")],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -652,10 +635,7 @@ fn weftblade_enhancer() -> CardDefinition {
                     EffectValue::Fixed(1),
                 )],
             }])],
-            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
-                PlayScope::ThisCard(ZoneType::Hand),
-                ManaCost::parse("{2}{W}"),
-            )))],
+            statics: vec![printed_warp("{2}{W}")],
             text_box: text_box.into(),
             ..Default::default()
         },
