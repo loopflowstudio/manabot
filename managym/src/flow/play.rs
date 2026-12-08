@@ -1005,6 +1005,9 @@ impl Game {
         let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
+        if from != ZoneType::Hand {
+            self.state.turn_history_mut(player).plays_outside_hand += 1;
+        }
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
         {
@@ -2541,6 +2544,9 @@ impl Game {
             unreachable!("activation prepared before costs")
         };
         let outside_hand = self.announced_spell(object)?.cast_from != ZoneType::Hand;
+        if outside_hand {
+            self.state.turn_history_mut(player).plays_outside_hand += 1;
+        }
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,

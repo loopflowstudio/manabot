@@ -720,6 +720,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
     row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::FLIPPED_COIN] = flag(history.flipped_coin);
+    row[turn_state::PLAYS_OUTSIDE_HAND] = Integer(i64::from(history.plays_outside_hand));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);

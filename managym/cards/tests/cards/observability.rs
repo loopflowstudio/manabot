@@ -677,6 +677,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         surveilled: _,
         proliferated: _,
         flipped_coin: _,
+        plays_outside_hand: _,
         plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
@@ -714,6 +715,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ("history.combat_phases", Seen::Via("player turn state")),
         ("history.end_steps", Seen::Via("player turn state")),
         ("history.flipped_coin", Seen::Via("player turn state")),
+        ("history.plays_outside_hand", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -1495,7 +1497,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::AddManaCombination {
             amount: 2.into(),
             colors: Color::COLORS.into_iter().collect(),
-            restriction: Some(managym::state::mana::ManaRestriction::OnlySpellsFrom(ZoneType::Exile)),
+            restriction: Some(managym::state::mana::ManaRestriction::OnlySpellsFrom(
+                ZoneType::Exile,
+            )),
         },
         Effect::AddManaPerColor {
             predicate: creature(),
@@ -1630,7 +1634,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
-            cast_from: None, cast_outside_hand: false,
+            cast_from: None,
+            cast_outside_hand: false,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1642,7 +1647,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 player: None,
                 permanent: Some(TriggerSubject::This),
             },
-            cast_from: None, cast_outside_hand: false,
+            cast_from: None,
+            cast_outside_hand: false,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -1743,7 +1749,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             CardPredicate::default()
                 .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
         ),
-        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).land_from_zone(ZoneType::Exile),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default())
+            .land_from_zone(ZoneType::Exile),
         TriggerCondition::plays_land(Actor::You, CardPredicate::default()).land_from_outside_hand(),
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
@@ -2905,7 +2912,8 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 false,
             )),
         },
-        cast_from: None, cast_outside_hand: false,
+        cast_from: None,
+        cast_outside_hand: false,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [
@@ -4286,6 +4294,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
         proliferated => [column(PlayerTurnState, turn_state::PROLIFERATED)],
         flipped_coin => [column(PlayerTurnState, turn_state::FLIPPED_COIN)],
+        plays_outside_hand => [column(PlayerTurnState, turn_state::PLAYS_OUTSIDE_HAND)],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],

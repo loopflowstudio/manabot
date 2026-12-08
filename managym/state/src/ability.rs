@@ -1607,6 +1607,9 @@ pub enum TurnCount {
     CombatDamageTaken,
     /// The noncombat part of `DamageTaken` ("was dealt noncombat damage").
     NoncombatDamageTaken,
+    /// Lands played and spells cast from anywhere other than the player's
+    /// hand (CR 305.1, 601.2a).
+    PlaysOutsideHand,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

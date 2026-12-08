@@ -6283,3 +6283,60 @@ fn parker_luck_cross_loses_life_and_returns_each_revealed_card() {
     assert_eq!(hand(&s, 0).len(), hand0 + 1);
     assert_eq!(hand(&s, 1).len(), hand1 + 1);
 }
+
+/// "You can't cast Spider-Man 2099 during your first, second, or third
+/// turns of the game": the fourth turn of its controller is the first it may
+/// be cast, counting only that player's turns.
+#[test]
+fn spider_man_2099_cannot_be_cast_before_its_controllers_fourth_turn() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::castable,
+    };
+    for (completed, legal) in [(0, false), (2, false), (3, true)] {
+        let mut s = five_color_setup(&["Spider-Man 2099"]);
+        s.game_mut().state.turn.turns_completed[0] = completed;
+        let card = move_to_hand(&mut s, "Spider-Man 2099");
+        assert_eq!(castable(&mut s, card), legal, "turns completed {completed}");
+    }
+}
+
+/// The end-step trigger needs a land played or spell cast from outside the
+/// hand this turn, and deals damage equal to Spider-Man 2099's power.
+#[test]
+fn spider_man_2099_pings_after_a_play_from_outside_the_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_library_top},
+        inspect::now,
+        play::{choose, enter_and_settle, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+    };
+    for from_exile in [true, false] {
+        let mut s = five_color_setup(&["Spider-Man 2099", "Gwen Stacy", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Spider-Man 2099");
+        let land = if from_exile {
+            let top = pin_library_top(&mut s, 0, &["Forest"]);
+            enter_and_settle(&mut s, "Gwen Stacy");
+            now(&s, top[0])
+        } else {
+            move_to_hand(&mut s, "Forest")
+        };
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+        );
+        settle(&mut s);
+        let life = s.life(1);
+        s.advance_to_active_step(0, StepKind::End);
+        if from_exile {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        settle(&mut s);
+        // Double strike affects combat damage only: the ping is its power.
+        assert_eq!(s.life(1), if from_exile { life - 2 } else { life });
+    }
+}

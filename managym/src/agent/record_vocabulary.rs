@@ -295,6 +295,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     combat_phases: 1,
     end_steps: 1,
     flipped_coin: true,
+    plays_outside_hand: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -452,7 +453,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
-        NoncombatDamageTaken,
+        NoncombatDamageTaken, PlaysOutsideHand,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(

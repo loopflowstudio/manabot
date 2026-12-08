@@ -6,9 +6,9 @@ use managym_state::{
         Ability, AbilityTarget, Actor, Aggregate, AttackSize, BoundController, CompareOp,
         Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, Modes, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, StackAbilityKind,
-        TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerProgram,
-        TriggerSubject, TurnStep, Whose,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
+        StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -112,6 +112,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         gwen_stacy_ghost_spider(),
         maximum_carnage(),
         parker_luck(),
+        spider_man_2099(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4874,6 +4875,49 @@ fn parker_luck() -> CardDefinition {
                 .into(),
             }],
             text_box: "At the beginning of your end step, two target players each reveal the top card of their library. They each lose life equal to the mana value of the card revealed by the other player. Then they each put the card they revealed into their hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_man_2099() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_man_2099",
+        scryfall_id: "2a72c7e7-34f5-4cb0-9959-35516e398e49",
+        printed: PrintedCharacteristics {
+            name: "Spider-Man 2099".into(),
+            mana_cost: Some(ManaCost::parse("{U}{R}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::DoubleStrike, Keyword::Vigilance]),
+            statics: vec![StaticAbility::CastOnlyIf(Condition::at_least(
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::TurnsTaken),
+                4,
+            ))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::this_turn_at_least(
+                    PlayerSelector::You,
+                    TurnCount::PlaysOutsideHand,
+                    1,
+                )),
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::any_target()),
+                    effects: vec![Effect::DealDamage {
+                        amount: ObjectSelector::This
+                            .property(ObjectProperty::Power, Aggregate::Sum)
+                            .non_negative(),
+                        what: ObjectSelector::ClauseTarget(0),
+                        by: Some(ObjectSelector::This),
+                    }],
+                }]
+                .into(),
+            }],
+            text_box: "From the Future — You can't cast Spider-Man 2099 during your first, second, or third turns of the game.\nDouble strike, vigilance\nAt the beginning of your end step, if you've played a land or cast a spell this turn from anywhere other than your hand, Spider-Man 2099 deals damage equal to his power to any target.".into(),
             ..Default::default()
         },
         ..Default::default()

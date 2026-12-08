@@ -1001,6 +1001,13 @@ fn turn_history_at_least_text(
             "{subject} activated {}",
             amount("a loyalty ability", "loyalty abilities")
         ),
+        TurnCount::PlaysOutsideHand => format!(
+            "{subject} played {}",
+            amount(
+                "a land or cast a spell from anywhere other than a hand",
+                "lands or spells from anywhere other than a hand"
+            )
+        ),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")
@@ -2473,6 +2480,9 @@ fn turn_history_description(
         }
         TurnCount::LoyaltyActivations => by_player("loyalty abilities activated"),
         TurnCount::EquipActivations => by_player("equip abilities activated"),
+        TurnCount::PlaysOutsideHand => {
+            by_player("lands played and spells cast from anywhere other than a hand")
+        }
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::PlusOneCountersPutOnCreatures => {
             by_player("the number of +1/+1 counters put on creatures")

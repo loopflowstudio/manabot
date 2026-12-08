@@ -303,6 +303,7 @@ columns! { turn_state {
     31: COMBAT_PHASES => ("combat_phases", ValueLayout::COUNT),
     32: END_STEPS => ("end_steps", ValueLayout::COUNT),
     33: FLIPPED_COIN => ("flipped_coin", ValueLayout::FLAG),
+    34: PLAYS_OUTSIDE_HAND => ("plays_outside_hand", ValueLayout::COUNT),
 } }
 
 columns! { card {

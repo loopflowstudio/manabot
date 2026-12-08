@@ -257,6 +257,10 @@ pub struct PlayerTurnHistory {
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flipped_coin: bool,
+    /// Lands played and spells cast this turn from anywhere other than
+    /// their player's hand (CR 305.1, 601.2a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub plays_outside_hand: u32,
 }
 
 impl PlayerTurnHistory {
@@ -276,6 +280,7 @@ impl PlayerTurnHistory {
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
+            TurnCount::PlaysOutsideHand => self.plays_outside_hand,
         })
     }
 

@@ -487,6 +487,7 @@ impl TurnHistory {
                 combat_phases: _,
                 end_steps: _,
                 flipped_coin: _,
+                plays_outside_hand: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,
