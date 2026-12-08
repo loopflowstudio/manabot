@@ -498,9 +498,10 @@ only the definitions referenced by the state (including runtime-created
 tokens). Adding unrelated cards leaves unaffected state digests, digest-bearing
 recordings, new Academy played games, Academy fixtures, conformance receipts,
 and tactics admissions (which bind referenced definitions through
-`managym.definitions_digest`) unchanged. Digest-less recordings, snapshot
-replays (`GameSnapshot.from_replay_json`), and checkpoints still check the
-whole-world identity in `world_identity()["card_digest"]`. When rules
+`managym.definitions_digest`) unchanged. `GameSnapshot.from_replay_json` accepts
+snapshots from other catalogs when the restored state digest matches. Digest-less
+recordings and checkpoints still check the whole-world identity in
+`world_identity()["card_digest"]`. When rules
 behavior, the hash format, or a card referenced by a conformance matchup
 changes, inspect any drifted cases first, then re-record the canonical
 conformance receipts in place with `./scripts/record-conformance` (git history
