@@ -3503,3 +3503,28 @@ fn masked_meower_discards_and_sacrifices_to_draw() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
 }
+
+/// Spider-Slayer exiles itself from the graveyard for {6} to make two tapped
+/// flying Robots.
+#[test]
+fn spider_slayer_graveyard_ability_makes_two_tapped_flying_robots() {
+    use crate::support::{
+        game::{force_lands, plant_in_graveyard},
+        play::{activate_card, resolve_top, settle},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Spider-Slayer, Hatred Honed"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    force_lands(&mut s, 0, "Forest", 6);
+    let slayer = plant_in_graveyard(&mut s, 0, "Spider-Slayer, Hatred Honed");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, slayer, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let robots = s.battlefield_permanents_named(0, "Robot Token");
+    assert_eq!(robots.len(), 2);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, crate::support::inspect::now(&s, slayer)),
+        Some(ZoneType::Exile)
+    );
+}
