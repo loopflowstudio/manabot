@@ -621,6 +621,9 @@ pub enum TriggerCondition {
     Chapter {
         chapter: u8,
     },
+    /// "When this Class becomes level N" (CR 716.2c): the source's level
+    /// reaches `level`.
+    BecomesClassLevel(u8),
     /// Triggers once when a placement crosses this count on the source.
     NthCounter {
         kind: CounterKind,
@@ -643,6 +646,10 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// Also watches counters put on players ("on a permanent or
+        /// player"); the subject then matches only permanents.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -968,6 +975,11 @@ pub enum Condition {
     SourceHarnessed,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
+    /// "This Class is level N" exactly (CR 716.2a); a Class with no level
+    /// record is level 1.
+    SourceClassLevel(u8),
+    /// "As long as this Class is level N or greater".
+    SourceClassLevelAtLeast(u8),
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
@@ -1370,6 +1382,8 @@ impl Condition {
             | Self::SourceTapped
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
+            | Self::SourceClassLevel(_)
+            | Self::SourceClassLevelAtLeast(_)
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
@@ -1671,6 +1685,9 @@ pub enum AttackSize {
     Alone,
     /// Exactly one attacker is declared against this defender.
     AloneAtDefender,
+    /// At least this many declared creatures attack the same defender as the
+    /// matching attacker ("attacks you with two or more creatures").
+    AtLeastAtDefender(u8),
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
     /// At least this many declared attackers match the trigger's subject
@@ -3221,6 +3238,8 @@ pub enum Effect {
     Unattach {
         what: ObjectSelector,
     },
+    /// Set the source Class to level N (CR 716.2a) if it is below N.
+    SetClassLevel(u8),
     /// Harness each permanent `what` names (CR 701.64a); one already
     /// harnessed stays so.
     Harness {
@@ -3401,12 +3420,22 @@ pub enum Effect {
     AdditionalCombatPhase {
         #[serde(skip_serializing_if = "Option::is_none")]
         attackers: Option<CardPredicate>,
+        /// "...followed by an additional main phase" (Waves of Aggression):
+        /// the combat begins after the current main phase.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        followed_by_main: bool,
     },
     /// "There is an additional end step after this step" (CR 500.8, 513.1).
     AdditionalEndStep,
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
+    },
+    /// Plague of Vermin: starting with the controller, each player in turn
+    /// may pay any amount of life; bidding ends after every player passes
+    /// in a row, then each creates that many `token` creatures at once.
+    PayLifeBid {
+        token: String,
     },
     ChooseValue {
         kind: crate::card::EntryChoiceKind,
@@ -3634,10 +3663,14 @@ pub enum Effect {
     /// then `effects` run with the matching card bound as `Selected` and the
     /// cards exiled before it as `Unselected`. The cards are in exile; with
     /// no match, the whole library is exiled and `Selected` is empty.
+    /// With `linked`, every card exiled stays "exiled with" the source
+    /// (CR 607.2a), found later by `CastFrom::ExiledWithSource`.
     ExileUntil {
         player: PlayerSelector,
         predicate: CardPredicate,
         effects: Vec<Effect>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
@@ -4355,6 +4388,12 @@ pub struct TargetSpec {
     /// (CR 607.2a); the exile branch of `objects` carries their predicate.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exiled_with_source: bool,
+    /// Admit a stack spell only if at least one of its current targets is a
+    /// battlefield permanent matching this clause ("spell that targets an
+    /// artifact or creature you control"). Reads live presence and control,
+    /// not whether the target is still legal for the spell itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub targets_permanent: Option<Box<ObjectClause>>,
 }
 
 impl From<ObjectClause> for TargetSpec {
@@ -5498,6 +5537,7 @@ impl Effect {
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
+            | Effect::SetClassLevel(_)
             | Effect::Suspect { .. }
             | Effect::Untap { .. }
             | Effect::Unattach { .. }
@@ -5541,6 +5581,7 @@ impl Effect {
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
             | Effect::AdditionalEndStep
+            | Effect::PayLifeBid { .. }
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }
@@ -6660,6 +6701,7 @@ impl TriggerCondition {
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
+            | Self::BecomesClassLevel(_)
             | Self::NthCounter { .. }
             | Self::LastCounterRemoved { .. }
             | Self::PutsCountersOn { .. }

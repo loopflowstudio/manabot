@@ -1185,6 +1185,7 @@ fn observed_predicate_atoms(
         dealt_damage_this_turn,
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
+        crewed_source_this_turn,
         equipped,
         modified,
         card_type: _,
@@ -1230,6 +1231,7 @@ fn observed_predicate_atoms(
             && !dealt_damage_this_turn
             && !has_dealt_damage_this_turn
             && counter_put_by_you_this_turn.is_none()
+            && !crewed_source_this_turn
             && !tapped
             && !entered_this_turn
             && !from_battlefield_this_turn

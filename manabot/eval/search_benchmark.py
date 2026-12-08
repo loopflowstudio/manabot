@@ -32,7 +32,7 @@ from etude.eval.records import (
 )
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob
-from etude.spec import Input, Variable
+from etude.spec import Input, Resources, Variable
 import numpy as np
 from pydantic import Field, JsonValue
 
@@ -711,6 +711,7 @@ def search_eval_jobs(
     corpus: Input | None = None,
     max_hours: float | None = 1,
     max_usd: Decimal | None = None,
+    resources: Resources | None = None,
 ) -> list[EvalJob]:
     """Seat each arm against both standard anchors (skipping raw vs raw) unless opponents are specified."""
     default = SCREEN if panel == "screen" else CONFIRM
@@ -814,6 +815,7 @@ def search_eval_jobs(
                     max_hours=max_hours,
                     max_usd=max_usd,
                     max_attempts=1,
+                    resources=resources,
                 )
             )
     return jobs

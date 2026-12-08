@@ -2636,7 +2636,7 @@ fn scene_reads_free_cast_then_kicker_prices() {
     step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
     assert!(matches!(
         game.pending_choice,
-        Some(PendingChoice::KickerChoice { .. })
+        Some(PendingChoice::CastCostChoice { .. })
     ));
     assert_eq!(mana_values(&game), [Some(1), Some(0)]);
 }
@@ -2728,7 +2728,7 @@ fn scene_prices_each_web_slinging_answer() {
             }
             assert!(!matches!(
                 game.pending_choice,
-                Some(PendingChoice::KickerChoice { .. })
+                Some(PendingChoice::CastCostChoice { .. })
             ));
         }
     }
@@ -3379,11 +3379,18 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .extend([ExtraTurn::plain(player), ExtraTurn::plain(player)]);
     let combat = AdditionalCombat {
         attackers: Some(CardPredicate::land()),
+        followed_by_main: false,
     };
     game.state.turn.additional_combats.extend([
-        AdditionalCombat { attackers: None },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
         combat.clone(),
-        AdditionalCombat { attackers: None },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
     ]);
     game.state.turn.additional_end_steps = 1;
     game.state.combat = Some(Box::new(CombatState {

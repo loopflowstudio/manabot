@@ -1140,6 +1140,12 @@ pub enum ReplacementEffect {
         multiplier: i32,
         additional: i32,
     },
+    /// "If [who] would begin an extra turn, that player skips that turn
+    /// instead" (CR 614.10). The extra turn stays queued until it would
+    /// begin, so the replacement only matters while this permanent remains.
+    SkipExtraTurn {
+        who: super::ability::Actor,
+    },
     /// Matching permanents enter the battlefield untapped (CR 614.1c).
     EntersUntapped {
         on: EntryScope,
@@ -3174,8 +3180,10 @@ impl GiftKind {
 }
 
 /// The cost a spell's caster may choose to pay as it is cast. One choice
-/// (`PendingChoice::KickerChoice`) and one flag (`kicked`) record the answer
-/// for every kind, so a reader names the taken cost from this, not the flag.
+/// (`PendingChoice::CastCostChoice`) records the answer for every kind: an
+/// optional additional cost sets `CastChoices.kicked`, an alternative cost sets
+/// `CastChoices.alternative`. A reader names the taken cost from those fields,
+/// not from the stack's `kicked` bit, which merges both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastOption<'a> {
     /// Kicker, an optional waterbend or "pay life or mana": more mana.

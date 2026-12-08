@@ -1679,6 +1679,7 @@ impl Game {
                 legendary_name_you_control: None,
                 power: None,
                 controller: None,
+                object: None,
             });
         }
         let object = asker.object()?;
@@ -1722,6 +1723,7 @@ impl Game {
                     .map(|id| self.live_permanent(id).controller)
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
+            object: Some(object),
         })
     }
 
@@ -2491,7 +2493,7 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         cast.flash_surcharge
             || granted_flash
-            || (cast.kicked && spell.sneak_cost().is_some())
+            || cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak)
             || spell.is_instant_speed()
             || (!spell.types.is_land()
                 && !self
@@ -2809,6 +2811,16 @@ impl Game {
                         )
                         .unwrap_or(false)
                     }
+                    // A card in a graveyard or exile has no controller; `whose`
+                    // reads its owner.
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        (!another || source != Some(object))
+                            && whose.matches(controller, self.state[object].owner, || {
+                                Some(self.state[object].owner)
+                            })
+                            && (predicate.is_default()
+                                || self.recorded_object_matches_predicate(object, predicate, asker))
+                    }
                     _ => false,
                 }),
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
@@ -2833,6 +2845,12 @@ impl Game {
                         .map(|lki| lki.battlefield.tapped)
                 })
                 .unwrap_or(false),
+            Condition::SourceClassLevel(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) == *level)
+            }
+            Condition::SourceClassLevelAtLeast(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) >= *level)
+            }
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),

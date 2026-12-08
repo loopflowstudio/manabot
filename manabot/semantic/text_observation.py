@@ -556,6 +556,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
+        "ClassLevel": f"level {effect.amount}",
         "CantBeBlocked": "can't be blocked",
         "CantBeBlockedByMoreThanOne": "can't be blocked by more than one creature",
         "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",
@@ -939,7 +940,7 @@ class _Renderer:
             )
         if relation.kind != 15 and relation.active_clause is not None:
             details.append(f"active target clause {relation.active_clause + 1}")
-        if relation.decision and relation.kind not in (13, 15):
+        if relation.decision and relation.kind not in (12, 13, 15):
             details.append(_frame_decision(relation.kind, relation.decision))
         if relation.kind == 10:
             if relation.delayed_frequency is not None:
@@ -1007,6 +1008,8 @@ class _Renderer:
             details.append(f"E{slot}: {self.fact_reference(reference)}")
         if relation.attackers is not None:
             details.append(f"only {relation.attackers} may attack")
+        if relation.kind == 12 and relation.decision:
+            details.append("followed by an additional main phase")
         if relation.trigger_damage:
             details.append(f"triggering event dealt {relation.trigger_damage} damage")
         if relation.source_transforms:
@@ -1251,6 +1254,8 @@ class _Renderer:
             terms.append("until the end of their next turn")
         if permission.until_your_next_end_step:
             terms.append("until their next end step")
+        if permission.one_of:
+            terms.append("only one of its group")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:

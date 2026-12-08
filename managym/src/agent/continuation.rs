@@ -201,7 +201,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -737,15 +737,15 @@ impl Game {
                 ..Default::default()
             });
         }
-        if let Some(attackers) = &self.state.turn.combat_attackers {
+        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
                 mode: Some(0),
-                attackers: Some(super::ability_description::predicate_description(
-                    attackers,
-                    "creatures",
-                )),
+                attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
+                    super::ability_description::predicate_description(attackers, "creatures")
+                }),
                 ..Default::default()
             });
         }
@@ -753,6 +753,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(combat.followed_by_main).into(),
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -1213,7 +1214,7 @@ impl Game {
             } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
                 frame.source = self.object_reference(*object, viewer);
-                frame.kicked = cast.kicked;
+                frame.kicked = cast.marks_kicked();
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
                 let hybrid = cast.hybrid.unwrap_or_default();
@@ -1226,7 +1227,7 @@ impl Game {
             }
             PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
-            | PendingChoice::KickerChoice { object, cast, .. }
+            | PendingChoice::CastCostChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1907,6 +1908,7 @@ mod tests {
                     end: 5,
                     artifact_only: false,
                 },
+                bid: None,
             },
             Decision::ChooseConniver {
                 player,

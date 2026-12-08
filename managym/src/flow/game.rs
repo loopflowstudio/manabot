@@ -372,7 +372,7 @@ pub enum ActivationSource {
 }
 
 /// What a caster announces while casting a spell (CR 601.2b) that changes
-/// its total cost or resolution. Serialized flat; `x` and `free` are omitted
+/// its total cost or resolution. Serialized flat; `x` and `alternative` are omitted
 /// when unset so ordinary casts keep their shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastChoices {
@@ -395,14 +395,11 @@ pub struct CastChoices {
     /// The optional additional cost (kicker, or a waterbend additional cost)
     /// is paid (CR 702.33).
     pub kicked: bool,
-    /// Web-slinging (CR 702.188a) chosen (`Some(true)`) or declined, once
-    /// asked. It is its own alternative cost, so it composes with kicker
-    /// and the other additional costs (CR 118.9d).
+    /// The alternative cost that replaces the mana cost, if any. One slot,
+    /// so a second alternative is refused by construction (CR 118.9a); it
+    /// composes with optional additional costs (CR 118.9d).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub web_slinging: Option<bool>,
-    /// The current or accepted web-slinging cost in announcement order.
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub web_slinging_index: usize,
+    pub alternative: Option<AlternativeCost>,
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
@@ -414,10 +411,6 @@ pub struct CastChoices {
     pub tiered_mode: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
-    /// Cast without paying its mana cost (CR 118.9): a resolving effect's
-    /// free offer or a permission such as Omniscience.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub free: bool,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
     /// a resolving effect's offer ("mana of any type can be spent to cast it").
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -432,6 +425,27 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+}
+
+/// The alternative cost a cast takes in place of its mana cost (CR 118.9).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum AlternativeCost {
+    /// Cast without paying its mana cost: a resolving effect's free offer,
+    /// a free-cast grant, or a permission such as Omniscience.
+    Free,
+    /// The cost of the play permission the cast goes through.
+    Permission,
+    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
+    Cleave,
+    /// Web-slinging (CR 702.188a): the index into the prices in announcement
+    /// order (CR 702.188b).
+    WebSlinging(usize),
+    /// Sneak (CR 702.190a).
+    Sneak,
+    /// A printed alternative mana cost that applies while a condition holds.
+    AlternativeMana,
+    /// Exile a card from hand rather than pay the mana cost.
+    ExileFromHand,
 }
 
 /// The appearance a spell left and its zone when it was announced (CR
@@ -619,13 +633,18 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
-    /// "You may pay the kicker cost" (CR 601.2b) — asked before targeting.
-    KickerChoice {
+    /// An optional or alternative cast cost (CR 601.2b) — asked before targeting.
+    CastCostChoice {
         player: PlayerId,
         #[serde(rename = "card")]
         object: ObjectId,
         #[serde(flatten)]
         cast: CastChoices,
+        /// The web-slinging price offered next, in announcement order
+        /// (CR 702.188b); `None` once web-slinging is settled and the prompt
+        /// asks a tail option.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        web_slinging_index: Option<usize>,
     },
     AdditionalCost {
         player: PlayerId,
@@ -686,7 +705,7 @@ impl PendingChoice {
             | Self::AnnounceX { player, .. }
             | Self::AnnounceHybrid { player, .. }
             | Self::FreeCastChoice { player, .. }
-            | Self::KickerChoice { player, .. }
+            | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
@@ -1114,11 +1133,13 @@ impl TrackedState {
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(super) fn advance_step_from(&mut self, step: usize) {
+    pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {
         self.note_turn_or_stack_write();
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
-        self.state.turn.advance_step();
+        self.state
+            .turn
+            .advance_step_skipping(|player| skips[player.0]);
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
             self.revisions.characteristics += 1;

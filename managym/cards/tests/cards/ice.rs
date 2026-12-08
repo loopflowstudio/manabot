@@ -140,3 +140,32 @@ fn cr_208_2a_lost_order_counts_zero_outside_the_battlefield() {
     let departed = s.game_mut().move_object(object, ZoneType::Graveyard);
     assert_eq!(s.game().object_pt(departed), (1, 1));
 }
+
+/// Draw three, then put two cards from hand on top in the chosen order.
+#[test]
+fn brainstorm_draws_three_then_puts_two_back_in_chosen_order() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library, now},
+        play::{resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Brainstorm"]);
+    force_lands(&mut s, 0, "Island", 1);
+    pin_top(&mut s, &["Plains", "Island", "Mountain"]);
+    cast(&mut s, "Brainstorm");
+    resolve_top(&mut s);
+    let cards = hand(&s, 0);
+    assert_eq!(cards.len(), 3);
+    for (first, second) in [(cards[0], cards[1]), (cards[1], cards[0])] {
+        let mut branch = s.clone();
+        select_card(&mut branch, first);
+        select_card(&mut branch, second);
+        settle(&mut branch);
+        let deck = library(&branch, 0);
+        assert_eq!(
+            &deck[deck.len() - 2..],
+            &[now(&branch, first), now(&branch, second)]
+        );
+        assert_eq!(hand(&branch, 0), [cards[2]]);
+    }
+}

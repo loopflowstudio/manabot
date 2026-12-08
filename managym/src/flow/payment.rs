@@ -1621,11 +1621,8 @@ impl Game {
     /// Whether the spell on the stack was cast with its sneak cost, not
     /// merely a spell that has sneak (CR 702.190a).
     fn is_sneak_cast(&self, spell: ObjectId) -> bool {
-        self.spell_on_stack(spell).is_some_and(|on_stack| {
-            on_stack.kicked
-                && crate::cards::content_pack::spell_face(&self.state[spell], on_stack.profile)
-                    .is_some_and(|face| face.sneak_cost().is_some())
-        })
+        self.spell_on_stack(spell)
+            .is_some_and(|on_stack| on_stack.sneaked)
     }
 
     pub(super) fn exile_payment_objects(
@@ -1725,6 +1722,7 @@ impl Game {
         player: PlayerId,
         operation: &Operation<A>,
         owed: Option<&[CostComponent]>,
+        arrivals: usize,
     ) -> Option<GraveyardExile> {
         let (predicate, count) = if let Some(owed) = owed {
             owed.iter().find_map(|component| match component {
@@ -1744,6 +1742,9 @@ impl Game {
         } else {
             None
         }?;
+        // Each card a chosen discard or sacrifice is about to put there is
+        // one more the cost may exile (CR 601.2h).
+        let count = count.saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
         let cost = self.graveyard_exile_cost(operation, predicate, count);
         (!self.graveyard_holds(player, &cost)).then_some(cost)
     }
@@ -1785,9 +1786,18 @@ impl Game {
         };
         let cost = self.graveyard_exile_cost(&payment.operation, predicate, remaining);
         let reserved = reserved_graveyard_exiles(&payment.receipt).collect::<Vec<_>>();
+        // CR 601.2h: a card a chosen discard or sacrifice is about to put in
+        // the graveyard is one more the cost may exile.
+        let asker = Asker::if_present(cost.source);
+        let arriving = self
+            .graveyard_arrivals(player, payment)
+            .into_iter()
+            .filter(|object| Some(*object) != cost.excluded)
+            .filter(|object| self.object_matches_predicate(*object, &cost.predicate, asker));
         let matches = self
             .graveyard_exile_matches(player, cost.source, cost.excluded, &cost.predicate)
             .filter(|card| !reserved.contains(card))
+            .chain(arriving)
             .collect();
         self.graveyard_choices(matches, remaining)
     }
@@ -1950,14 +1960,14 @@ impl Game {
         targets: &[Target],
     ) -> Vec<CostComponent> {
         let mut owed = Vec::new();
-        if self.uses_exile_alternative(object, cast) {
+        if cast.alternative == Some(crate::flow::game::AlternativeCost::ExileFromHand) {
             owed.push(CostComponent::ExileFromHand);
         }
         let card = cast.spell(&self.state[object]);
         if cast.kicked && card.bargain() {
             owed.push(CostComponent::Sacrifice(bargain_cost(), Toward::Bargain));
         }
-        if cast.kicked && card.sneak_cost().is_some() {
+        if cast.alternative == Some(crate::flow::game::AlternativeCost::Sneak) {
             owed.push(CostComponent::ReturnToHand(
                 SacrificeCost {
                     count: 1,
@@ -2533,6 +2543,12 @@ impl Game {
                         "not a graveyard card this cost can exile".into(),
                     ));
                 }
+                if self.state.zones.zone_of(object) != Some(ZoneType::Graveyard) {
+                    // A card a chosen discard or sacrifice puts there: those
+                    // costs are paid first, then it is exiled.
+                    self.pending_choice = None;
+                    return self.pay_chosen_costs(player, payment, Some(object));
+                }
                 payment
                     .receipt
                     .contribute(object, How::Exiled, Toward::GraveyardExile);
@@ -2808,7 +2824,33 @@ impl Game {
                     && self.state.zones.zone_of(*object) == Some(ZoneType::Graveyard)
             });
         if let Some(object) = arrival {
-            self.delve(&mut payment, object);
+            if let Some(CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            }) = payment.owed.first().cloned()
+            {
+                // The chosen costs are already paid: exile the arrival now.
+                if let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                {
+                    payment.receipt.contribute(
+                        exiled.arrival.into_id(),
+                        How::Exiled,
+                        Toward::GraveyardExile,
+                    );
+                    if remaining > 1 {
+                        payment.owed[0] = CostComponent::ExileFromGraveyard {
+                            predicate,
+                            remaining: remaining - 1,
+                        };
+                    } else {
+                        payment.owed.remove(0);
+                    }
+                }
+            } else {
+                self.delve(&mut payment, object);
+            }
         }
         self.advance_payment(player, payment)
     }
