@@ -5,7 +5,7 @@ use crate::support::{
         clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
         move_card, set_counters,
     },
-    inspect::{counters, tapped},
+    inspect::{counters, now, tapped},
     play::{
         activate, attack_with, attack_with_group, pass_until, cast_card, castable, choose, enter_and_settle, enter_until_target,
         settle,
@@ -609,4 +609,53 @@ fn donatello_gadget_master_copies_an_artifact_as_a_new_object() {
     assert!(s.choose_target(Target::Permanent(pizza)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Spicy Oatmeal Pizza").len(), 2);
+}
+
+/// CR 608.2b: when the only target is illegal on resolution, the whole spell
+/// or ability does nothing: Spicy Oatmeal Pizza deals no damage to you, and
+/// Mutant Chain Reaction creates no Mutagen.
+#[test]
+fn illegal_targets_stop_pizza_damage_and_mutagen_creation() {
+    let mut s = five_color_setup(&["Spicy Oatmeal Pizza", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let life = s.life(0);
+    enter_until_target(&mut s, "Spicy Oatmeal Pizza");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), life, "no damage to you");
+
+    let mut s = five_color_setup(&["Mutant Chain Reaction", "Honor of the Pure"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Honor of the Pure");
+    let spell = force_new_card_in_hand(&mut s, 0, "Mutant Chain Reaction");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Mutagen Token")
+        .is_empty());
+}
+
+/// Leonardo's Technique reads X as 0 in a graveyard card's mana value.
+#[test]
+fn leonardos_technique_returns_an_x_creature_as_mana_value_two() {
+    let mut s = five_color_setup(&["Leonardo's Technique", "Mutagen Man, Living Ooze"]);
+    let man = force_new_card_in_hand(&mut s, 0, "Mutagen Man, Living Ooze");
+    move_card(&mut s, man, ZoneType::Graveyard);
+    let man = now(&s, man);
+    let spell = force_new_card_in_hand(&mut s, 0, "Leonardo's Technique");
+    s.set_player_mana_pool(0, "3W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(man)));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mutagen Man, Living Ooze").len(),
+        1
+    );
 }
