@@ -315,12 +315,16 @@ ACADEMY_PLAY_ERROR {"code": "replay.ambiguous", "message": ".runs/demo/games hol
   20 of 40 shown
 ```
 
-A game recorded in another world, or with other card content, is refused with
-`replay.rejected`. The message names the managym version, world and engine
-digest that recorded it and the ones running, so you know which build opens
-it. The same world on another engine build opens and says the build differs.
-A record whose two players had different decklist disclosure, or that was
-played without skipping forced decisions, is refused with the reason.
+A record that retains step digests opens across unrelated card additions and
+verifies each decision against its stable-key state digest; if a referenced
+card, runtime token, rules behavior, or state-hash version changed, it stops at
+the first differing decision (**Stopped at decision N · saved recording only**)
+naming both builds. A record with a removed deck card, or a digest-less record
+from a different card catalog, is refused with `replay.rejected`. The message
+names the managym version, card digest, and engine digest that recorded it and
+the ones running, so you know which build opens it. A record whose two players
+had different decklist disclosure, or that was played without skipping forced
+decisions, is refused with the reason.
 
 Files written by earlier releases still open: an evaluation's command trace
 (`traces/<cell-id>.commands.jsonl.gz`), an exported training game, and a
@@ -448,7 +452,7 @@ other. Statistics over a recorded fraction describe that fraction
 |---|---|
 | `replay.missing` for `<out>/games` | The run recorded nothing: `record_games` was 0, or no selected game had started. Run with 1 or a larger fraction. |
 | **Stopped at decision N** | This build does not play the game as the run did. The message names both builds; open it with the one that recorded it. |
-| `replay.rejected` | The games were recorded in another world or with other card content; the message names the build to use. |
+| `replay.rejected` | A deck card is missing from this catalog, or a digest-less record came from another card catalog; the message names the build to use. |
 
 Receipts and exported training games written by earlier releases keep opening.
 
@@ -1706,7 +1710,7 @@ are never part of the game's recording or its exports.
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
 | **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
-| A line naming another build | The game was recorded by another world or card set and cannot be replayed here. | Open it with that build. |
+| A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
 cards. One analysis runs per game at a time; an unfinished or stopped game is
@@ -1860,11 +1864,13 @@ and live continuation have their own prerequisites below.
 
 A game you played is also played again from its seed, decks and actions as you
 step through it, which gives your own view at every position and both hands
-after the game. Each step is checked against the stored track: the acting
-board and the action must match, and the final board and result. Where they
-stop matching, or for a game recorded in another world or card set, the board
-is the recorded one, with a line saying how far your own view was replayed and
-which world recorded the game.
+after the game. Played games record `state_digest()` per step and at game end,
+so they continue to replay across unrelated card additions and verify each
+step's digest alongside the stored acting board, action, and final result. If a
+referenced card, token, rules behavior, or state-hash encoding changes — or for
+an older played game written without step digests when the catalog differs —
+the board is the recorded one, with a line saying how far your own view was
+replayed and which build recorded the game.
 
 Games are stored in `play.sqlite` under the traces directory, which defaults
 to `academy/traces` in the directory you launched from. Launch from the same
@@ -1892,8 +1898,11 @@ holds private deal seeds; keep it private.
    the evaluation recorded them. Other outputs are marked **not retained**.
 
 This needs only `managym`. Replaying does not require the original checkpoint.
-A game bound to an incompatible world must be opened with the build that
-recorded it, which the refusal names. Academy keeps the source file as written.
+A record whose deck cards are missing, or a digest-less record from another
+card catalog, must be opened with the build that recorded it, which the refusal
+names; a digest-bearing record whose referenced cards or rules changed stops at
+the first differing decision naming both builds. Academy keeps the source file
+as written.
 
 Evaluation runs recorded before this format use command traces
 (`traces/<cell-id>.commands.jsonl.gz`) instead. They open through the same
@@ -2239,7 +2248,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `replay.ambiguous` | The file or directory holds several games and none was selected. Select one by index or digest: `--game` in the CLI, or `game=` in Python. |
 | `replay.game_unknown` | The selection is past the end of the file, or matches no digest or more than one. A recording id already names one game; omit `--game` (Python `game=`) when opening it. Selection applies only within a file or directory. |
 | `replay.needs_manabot` | The file is an evaluation command trace or an exported training game from an earlier release, which manabot verifies. Install it at the same version: `uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot`. Games recorded by managym need no manabot. |
-| `replay.rejected` | The game was recorded in another world or with other card content, mixes decklist disclosure, or was played without skipping forced decisions. The message says which and names the recording and running builds. |
+| `replay.rejected` | A deck card is missing from this catalog, a digest-less record came from another card catalog, the record mixes decklist disclosure, or it was played without skipping forced decisions. The message says which and names the recording and running builds. |
 | `server.running` | (Python) `serve` was called while an Academy from this process is still open. Close it first. |
 | `server.closed` | (Python) This Academy has already closed. Call `serve` again. |
 | `server.startup` / `server.shutdown` | The server could not start or finish stopping. The message names the failure. |

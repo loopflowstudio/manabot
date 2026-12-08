@@ -344,19 +344,27 @@ stopped early these describe the replayed prefix, never the original unknown
 outcome. Reproducing a failed or pending call prints the full native summary
 instead, with seed, stream and generation.
 
-A record opens only in the world that played it. A different world or card
-content is refused, and the message names the recorded and the running
-managym version, world and engine digest, so you know which build to install:
+A record that retains step digests (`GameInputs.digests` or `GameEnd.digest`)
+opens across unrelated card additions: `Env.state_digest()` uses stable card
+keys (`MATCH_STATE_HASH_VERSION = 52`) and binds only the definitions
+referenced by each state (decks, sideboards, and runtime-created tokens). If a
+deck card was removed from the catalog, or if a record retains no digests (for
+example, a failed opening, a snapshot projection, or an older Academy played
+game) and the catalog differs, opening refuses and names both builds so you
+know which one to install:
 
 ```text
-record world or cards differ: recorded managym 0.3.2 world w17 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 world w18 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
+record cards differ: recorded managym 0.3.2 cards 5be01c9a2f31… engine 9c0e…; running managym 0.3.4 cards e07a44d1c8b2… engine 42da…. Open it with managym 0.3.2.
 ```
 
-The same world on a different engine build (another platform, or a patch that
-left the world alone) opens, says the build differs, and is checked decision by
-decision like any other; if the builds do not play the game alike it stops as
-`diverged` with the same names. To keep a game readable across worlds, write
-its [Arena-style log](#export-an-arena-style-log).
+When a digest-bearing record opens on another engine build (including one with
+added cards), it sets `build_differs = True` and verifies decision by decision. If every step
+digest and the final digest match, it ends as `complete`; if a referenced card,
+runtime token, rules behavior, or state-hash version changed, it stops as
+`diverged` at the first differing decision with both builds (leading with
+`record cards differ` when `card_digest` differs). To keep a game readable
+across incompatible rules changes, write its
+[Arena-style log](#export-an-arena-style-log).
 
 A record holds the seed and both decks, so it holds both hands. Files use mode
 0600 and directories 0700. Share one as you would share both players' hidden
@@ -532,8 +540,9 @@ at a terminal and skips the board summary.
 `snapshot.to_replay_json()` exports the seed, both decks, chooser and memory
 settings, committed external actions, and ordered branch interventions. It
 retains fingerprints for issued semantic frames so Commands keep their object
-bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, catalog and
-replay checksum, replays the inputs, and verifies the final state digest.
+bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, whole-world
+catalog digest (`card_digest`), and replay checksum, replays the inputs, and
+verifies `snapshot.state_digest`.
 
 `read_record(path)` checks the snapshot replay and its intervention offsets before
 simulation. `walk(record)` then yields the verified decisions and reports

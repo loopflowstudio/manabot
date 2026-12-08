@@ -1675,10 +1675,12 @@ and its refuting action line.
   `attempt >= max_attempts`). Trap, cook, and distinguishability reasons
   include the deal seed and native action line (and the relevant villain hand
   on `playing_around`). Each position's digest hashes its canonical position
-  file with the per-definition digests of only the definitions referenced by
-  that position (so adding unrelated cards leaves `admitted.json` and the suite
-  identity unchanged, while editing a referenced card invalidates only the
-  affected positions); `villain_hidden_cards` is omitted when unset. The proof
+  file with `managym.definitions_digest` over only the definitions referenced
+  by that position — both decks, setup token keys, and cards/attackers named in
+  `prelude`, `win`, `allow_prefixes`, and `traps` (so adding unrelated cards
+  leaves `admitted.json` and the suite identity unchanged, editing a referenced
+  card invalidates only the affected positions, and an unknown card or token
+  reference raises `ValueError`); `villain_hidden_cards` is omitted when unset. The proof
   quantifies over all legal villain replies, but the recorded ladder and the
   scoring villain's fallback use the native heuristic, so a heuristic change
   calls for re-running `validate --admit`.

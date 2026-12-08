@@ -1049,7 +1049,7 @@ wheels. *ms* is the median of repeated runs and is comparable only between two
 builds on one machine. The closing digest folds every state's legal actions and
 first payment witnesses, so an optimization that changes behavior shows as a
 changed digest beside its faster numbers. It also folds engine state digests
-(`MATCH_STATE_HASH_VERSION = 51`), which serialize stable card keys and bind
+(`MATCH_STATE_HASH_VERSION = 52`), which serialize stable card keys and bind
 only the definitions referenced by the state, so adding unrelated cards leaves
 unaffected state digests unchanged; changing a referenced card, a rules type,
 or the hash format still moves digests, in which case compare the rows' `work`

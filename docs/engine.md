@@ -328,9 +328,14 @@ Replay pins the deal seed, both players' setups and every chosen action, and
 every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
-The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
-canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens.
+The state digest (`GameState::deterministic_hash()` for mutable match state,
+and `Env.state_digest()` / `GameSnapshot.state_digest` /
+`VectorEnv.state_digests()` for the match state together with legal actions,
+pending choice, and trivial-skipping settings) is a versioned BLAKE3 digest
+(`MATCH_STATE_HASH_VERSION = 52`) of canonical JSON that serializes stable card
+keys and binds only the definitions referenced by the state (including
+runtime-created tokens), rather than the whole catalog digest. Version 26
+records each life gain's ordinal when it happens.
 Printed ability counts serialize in
 `ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
 abilities use the optional `acquired_ability_triggers` and
@@ -366,9 +371,12 @@ Destructuring the state without `..` makes every new field an explicit decision
 in the hash contract. The digest excludes pointers, capacities, timings and
 observation projections. It reads eight draws from a clone of the RNG.
 `cargo test --test match_state_hash_tests` in `managym/` proves clone and
-allocation independence, mutation sensitivity and RNG non-mutation. Consumers
-compare version and digest together; a content change changes the hash on
-purpose.
+allocation independence, mutation sensitivity, catalog-shift invariance and RNG
+non-mutation. Consumers compare version and digest together; adding unrelated
+cards leaves unaffected digests unchanged, while editing a referenced card or
+token, rules behavior, or the hash format moves the digest. In-process search
+witnesses and `GameState::loop_fingerprint` keep numeric definition IDs so hot
+loops never re-key definitions.
 
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. `Game::determinize` in
@@ -1279,6 +1287,30 @@ Each row maps `card_def_id` to its `registry_name`, definition `key` and
 with each other or with a card. For model inputs, `managym.catalog_tokens()`
 returns tokenized rules text in `CardDefId` order alongside `keys` and
 `registry_names`.
+
+To bind a position, fixture, or admission index to only the definitions it
+references instead of the whole-world `world_identity()["card_digest"]`, call
+`managym.definitions_digest(names)`:
+
+```python
+import managym
+
+digest = managym.definitions_digest(["Mountain", "Gray Ogre", "token.treasure"])
+assert len(digest) == 64
+assert digest == managym.definitions_digest(["token.treasure", "Gray Ogre", "Mountain"])
+
+managym.definitions_digest(["Not A Real Card"])
+# ValueError: unknown card definition: Not A Real Card
+```
+
+`managym.definitions_digest` accepts any iterable of card names (front face,
+back face, or meld result), stable keys, or token/emblem keys or display names,
+and returns an order-independent 64-character lowercase hex BLAKE3 digest.
+Double-faced cards automatically include their paired face, and a display name
+shared by multiple tokens (such as `"Food Token"`) includes every matching row.
+An empty iterable returns the BLAKE3 hex digest of empty bytes; any unknown
+reference raises `ValueError`. Adding unrelated cards to the catalog leaves the
+digest unchanged.
 
 ### Program-token vocabulary
 
