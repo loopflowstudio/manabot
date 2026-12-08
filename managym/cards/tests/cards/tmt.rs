@@ -518,6 +518,52 @@ fn weirdness_and_doubling_season_apply_in_the_controllers_order() {
     assert_eq!(results, [3, 4]);
 }
 
+/// Ruling e955ed1f7066: each Michelangelo, Weirdness to 11 you control adds one
+/// counter. Sakashima's copy escapes the legend rule (CR 704.5j exemption), so
+/// two coexist and a single Mutagen counter becomes 1 + 1 + 1 = 3.
+#[test]
+fn sakashima_copy_of_weirdness_adds_a_second_counter() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of, play::spend_colorless};
+    let mut s = five_color_setup(&[
+        "Michelangelo, Weirdness to 11",
+        "Sakashima of a Thousand Faces",
+        "Mutagen Man, Living Ooze",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Michelangelo, Weirdness to 11");
+    let sakashima = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    cast_card(&mut s, sakashima);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    let michelangelo = s.battlefield_permanents_named(0, "Michelangelo, Weirdness to 11")[0];
+    assert!(s.choose_target(Target::Permanent(michelangelo)));
+    settle(&mut s);
+    assert!(permanent_of(&s, sakashima).is_some());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Michelangelo, Weirdness to 11")
+            .len(),
+        2,
+        "the legend rule does not apply"
+    );
+    s.force_permanent_on_battlefield(0, "Mutagen Man, Living Ooze");
+    let mutagen = s.battlefield_permanents_named(0, "Mutagen Token")[0];
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, mutagen, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    for _ in 0..20 {
+        if s.game().state.suspended_decision.is_some() {
+            s.step_action(0);
+        } else if s.game().state.stack_objects.is_empty() {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(counters(&s, ogre), 3, "1 + two Michelangelos");
+}
+
 /// Death in the Family and Leonardo's Technique read an X creature as mana
 /// value with X = 0 (CR 202.3e, 107.3b).
 #[test]
@@ -1282,4 +1328,30 @@ fn raphaels_technique_lets_each_player_wheel_even_from_an_empty_hand() {
         "empty hand still draws 7"
     );
     assert_eq!(s.zone_size(1, ZoneType::Hand), opponent_hand, "declined");
+}
+
+/// Ruling d9a8b9c97235: a nontoken Food artifact (the pizzas) is still a Food;
+/// its {2}, {T}, sacrifice cost pays by sacrificing itself and gains 3 life.
+#[test]
+fn nontoken_pizza_is_a_food_with_the_food_cost() {
+    let mut s = five_color_setup(&["Guac & Marshmallow Pizza", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Guac & Marshmallow Pizza");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let pizza = s.battlefield_permanents_named(0, "Guac & Marshmallow Pizza")[0];
+    assert!(s
+        .game()
+        .characteristics(pizza)
+        .subtypes
+        .iter()
+        .any(|t| t.as_str() == "Food"));
+    let life = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, pizza, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Guac & Marshmallow Pizza")
+        .is_empty());
 }
