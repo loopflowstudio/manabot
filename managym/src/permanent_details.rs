@@ -210,7 +210,7 @@ impl Game {
                     })
                     .collect();
                 let mut block_prohibitions = self.unconditional_block_prohibitions(id);
-                let restrictions = [
+                let mut restrictions: Vec<_> = [
                     (
                         PermanentRestriction::CantBeBlocked,
                         Restriction::CantBeBlocked,
@@ -264,9 +264,20 @@ impl Game {
                     own.chain(sources).map(move |source| RestrictionView {
                         kind,
                         source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: None,
                     })
                 })
                 .collect();
+                for (source, count) in self.min_blocker_sources(id) {
+                    let rule = RestrictionView {
+                        kind: PermanentRestriction::MinBlockers,
+                        source: (source != id).then(|| self.characteristics(source).name.clone()),
+                        amount: Some(u32::from(count)),
+                    };
+                    if !restrictions.contains(&rule) {
+                        restrictions.push(rule);
+                    }
+                }
                 (
                     permanent.id.0,
                     PermanentDetails {

@@ -353,6 +353,7 @@ fn void_winnower_keeps_only_even_mana_value_opposing_creatures_from_blocking() {
             let expected = (controller == 0).then_some(RestrictionView {
                 kind: PermanentRestriction::CantBlock,
                 source: Some("Void Winnower".into()),
+                amount: None,
             });
             assert_eq!(
                 details[&bear_id].restrictions.as_slice(),
