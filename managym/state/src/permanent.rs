@@ -103,6 +103,8 @@ pub enum CounterKind {
     Invasion,
     /// No rules meaning of its own; Ultima's effects last while a land has one.
     Blight,
+    /// CR 122.1b keyword counter.
+    Hexproof,
 }
 
 impl CounterKind {
@@ -157,6 +159,7 @@ impl CounterKind {
             CounterKind::Shield => "shield",
             CounterKind::Invasion => "invasion",
             CounterKind::Blight => "blight",
+            CounterKind::Hexproof => "hexproof",
         }
     }
 
@@ -182,6 +185,7 @@ impl CounterKind {
             Self::Menace => Some(Keyword::Menace),
             Self::Reach => Some(Keyword::Reach),
             Self::Vigilance => Some(Keyword::Vigilance),
+            Self::Hexproof => Some(Keyword::Hexproof),
             _ => None,
         }
     }
@@ -193,7 +197,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 48] = [
+    pub const ALL: [CounterKind; 49] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -242,6 +246,7 @@ impl CounterKind {
         CounterKind::Shield,
         CounterKind::Invasion,
         CounterKind::Blight,
+        CounterKind::Hexproof,
     ];
 }
 

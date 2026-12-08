@@ -2959,3 +2959,54 @@ fn rat_king_returns_all_same_name_cards_tapped() {
     }
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
+
+/// Leatherhead enters with a hexproof counter (so it has hexproof); on combat
+/// damage it may remove a counter, and only then destroys the artifact.
+#[test]
+fn leatherhead_removes_a_counter_to_destroy_an_artifact() {
+    for remove in [true, false] {
+        let mut s = five_color_setup(&["Leatherhead, Swamp Stalker", "Skateboard"]);
+        let board = s.force_permanent_on_battlefield(1, "Skateboard");
+        enter_and_settle(&mut s, "Leatherhead, Swamp Stalker");
+        let leatherhead = s.battlefield_permanents_named(0, "Leatherhead, Swamp Stalker")[0];
+        assert_eq!(counters_of(&s, leatherhead, CounterKind::Hexproof), 1);
+        assert!(s
+            .game()
+            .characteristics(leatherhead)
+            .keywords
+            .has(Keyword::Hexproof));
+        clear_summoning_sickness(&mut s, leatherhead);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, leatherhead);
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+                && s.life(1) < 20
+            {
+                break;
+            }
+            let space = s.action_space().clone();
+            let pick = space.actions.iter().position(|a| match a {
+                Action::ChooseTarget {
+                    target: Target::Permanent(id),
+                    ..
+                } => *id == board,
+                Action::PayCost { .. } | Action::SelectCard { .. } => remove,
+                Action::ChooseMode { mode, .. } => *mode == usize::from(!remove),
+                Action::Decline { .. } => !remove,
+                Action::PassPriority { .. } => true,
+                _ => false,
+            });
+            s.step_action(pick.unwrap_or(0));
+        }
+        assert_eq!(
+            s.game().state.permanents[board].is_none(),
+            remove,
+            "remove {remove}"
+        );
+        assert_eq!(
+            counters_of(&s, leatherhead, CounterKind::Hexproof),
+            i32::from(!remove)
+        );
+    }
+}

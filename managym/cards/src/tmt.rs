@@ -121,6 +121,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         high_flying_ace(),
         ice_cream_kitty(),
         krang_master_mind(),
+        leatherhead_swamp_stalker(),
         metalhead(),
         rat_king_verminister(),
         saved_by_the_shell(),
@@ -3031,4 +3032,46 @@ fn triceraton_commander() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn leatherhead_swamp_stalker() -> CardDefinition {
+    // Combat damage to a player in a two-player game hits an opponent.
+    let victim = TargetSpec::permanent_opponent_controls(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+        ..Default::default()
+    });
+    legendary(creature_card(
+        "tmt.leatherhead_swamp_stalker",
+        "b1f6b5b5-12ca-468d-bc53-dd0cde60e7b6",
+        "Leatherhead, Swamp Stalker",
+        "{2}{G}{G}",
+        &["Crocodile", "Mutant", "Rogue"],
+        (5, 4),
+        "Trample\nLeatherhead enters with a hexproof counter on her.\nWhenever Leatherhead deals combat damage to a player, you may remove a counter from her. When you do, destroy target artifact or enchantment that player controls.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Hexproof,
+                count: 1.into(),
+                condition: None,
+            }],
+            abilities: vec![combat_damage_to_player(vec![
+                Effect::remove_counters(ObjectSelector::This, 1, true),
+                Effect::If {
+                    condition: Condition::at_least(EffectValue::CountersRemovedThisWay, 1),
+                    then: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::one(victim.clone()),
+                            effects: vec![Effect::destroy(ObjectSelector::Target(victim))],
+                        }]
+                        .into(),
+                    }],
+                    otherwise: vec![],
+                },
+            ])],
+            ..Default::default()
+        },
+    ))
 }
