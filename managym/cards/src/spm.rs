@@ -4390,7 +4390,7 @@ fn miles_morales() -> CardDefinition {
                 ..CardPredicate::creature()
             },
         ],
-        ..CardPredicate::creature()
+        ..CardPredicate::default()
     };
     CardDefinition {
         key: "spm.miles_morales",

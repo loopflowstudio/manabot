@@ -7827,11 +7827,13 @@ fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
     let miles = s.force_permanent_on_battlefield(0, "Miles Morales");
     let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    for id in [miles, peter, ogre] {
-        s.game_mut().state.permanents[id]
-            .as_mut()
-            .unwrap()
-            .change_counters(CounterKind::PlusOnePlusOne, 2);
+    // Distinct counts and kinds per permanent: each doubles its own.
+    for (id, plus, fire) in [(miles, 3, 1), (peter, 1, 0), (ogre, 2, 0)] {
+        let permanent = s.game_mut().state.permanents[id].as_mut().unwrap();
+        permanent.change_counters(CounterKind::PlusOnePlusOne, plus);
+        if fire > 0 {
+            permanent.change_counters(CounterKind::Fire, fire);
+        }
     }
     s.game_mut()
         .transform_permanent(miles, TransformCause::Instruction);
@@ -7846,8 +7848,16 @@ fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[miles]);
     settle(&mut s);
-    assert_eq!(count(&s, miles), 4, "legendary Spider doubles");
-    assert_eq!(count(&s, peter), 4, "legendary creature doubles");
+    assert_eq!(count(&s, miles), 6, "legendary Spider doubles its own");
+    assert_eq!(count(&s, peter), 2, "legendary creature doubles its own");
+    assert_eq!(
+        s.game().state.permanents[miles]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::Fire),
+        2,
+        "every kind doubles"
+    );
     assert_eq!(count(&s, ogre), 2, "nonlegendary non-Spider is untouched");
 }
 
