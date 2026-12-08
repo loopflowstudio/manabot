@@ -1152,7 +1152,7 @@ impl crate::flow::game::PendingChoice {
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
             | Self::FreeCastChoice { object, .. }
-            | Self::KickerChoice { object, .. }
+            | Self::CastCostChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),
             Self::DivideAmount {
