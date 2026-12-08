@@ -7531,6 +7531,32 @@ fn doctor_octopus_pumps_villains_and_refills_hand_to_eight() {
     assert_eq!(hand(&s, 0).len(), 8);
 }
 
+/// Doctor Octopus's limit of eight is checked only at cleanup: a ten-card hand
+/// survives the end step and is discarded down to eight, not seven.
+#[test]
+fn doctor_octopus_hand_size_is_checked_only_at_cleanup() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup},
+        inspect::offered_cards,
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_unfunded_setup(&["Doctor Octopus, Master Planner"]);
+    s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+    clear_hand(&mut s, 0);
+    s.game_mut().draw_cards(PlayerId(0), 10);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 10, "no check before cleanup");
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.current_step(), StepKind::Cleanup);
+    for _ in 0..2 {
+        let card = offered_cards(&s)[0];
+        select_card(&mut s, card);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 8);
+}
+
 /// Kraven's power is the greatest mana value among permanents you control.
 #[test]
 fn kraven_proud_predator_power_is_greatest_mana_value() {
