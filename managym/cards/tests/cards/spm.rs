@@ -4032,20 +4032,41 @@ fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
 /// unlisted types.
 #[test]
 fn spider_ham_pumps_other_animals_only() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
     let mut s = five_color_unfunded_setup(&[
         "Spider-Ham, Peter Porker",
         "Spider-Rex, Daring Dino",
         "Gray Ogre",
+        "Ambush Wolf",
+        "Taurean Mauler",
     ]);
     let ham = s.force_permanent_on_battlefield(0, "Spider-Ham, Peter Porker");
     let rex = s.force_permanent_on_battlefield(0, "Spider-Rex, Daring Dino");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let c = s.game().characteristics(ham);
-    assert_eq!((c.power, c.toughness), (2, 2));
-    let c = s.game().characteristics(rex);
-    assert_eq!((c.power, c.toughness), (7, 7));
-    let c = s.game().characteristics(ogre);
-    assert_eq!((c.power, c.toughness), (2, 2));
+    let wolf = s.force_permanent_on_battlefield(0, "Ambush Wolf");
+    let opposing_wolf = s.force_permanent_on_battlefield(1, "Ambush Wolf");
+    let changeling = s.force_permanent_on_battlefield(0, "Taurean Mauler");
+
+    for (id, expected) in [
+        (ham, (2, 2)),
+        (rex, (7, 7)),
+        (ogre, (2, 2)),
+        (wolf, (5, 3)),
+        (opposing_wolf, (4, 2)),
+        (changeling, (3, 3)),
+    ] {
+        assert_eq!(s.game().characteristics(id).pt(), expected);
+    }
+    until_end_of_turn(&mut s, ogre, Modification::AddSubtypes(vec!["Wolf".into()]));
+    until_end_of_turn(
+        &mut s,
+        wolf,
+        Modification::SetCreatureTypes(vec!["Ogre".into()]),
+    );
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(wolf).pt(), (4, 2));
 }
 
 /// Lizard, Connors's Curse turns a legendary artifact creature into a green 4/4

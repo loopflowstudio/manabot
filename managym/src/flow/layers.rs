@@ -764,9 +764,40 @@ struct SourcePlan {
     cda: bool,
     layers: u16,
     scope: StaticScope,
+    scope_match: ScopeMatch,
     condition: Option<Condition>,
     parts: Vec<(Layer, Operation)>,
     reads: ReadSet,
+}
+
+#[derive(Clone, Copy)]
+enum ScopeMatch {
+    Predicate,
+    SortedCreatureSubtypes { includes_creature_type: bool },
+}
+
+impl ScopeMatch {
+    fn prepare(scope: &mut StaticScope) -> Self {
+        let StaticScope::Matching { predicate, .. } = scope else {
+            return Self::Predicate;
+        };
+        if predicate.subtypes_any.len() < 2 {
+            return Self::Predicate;
+        }
+        // Compare the entire remaining predicate so extra restrictions always
+        // take the general path. Only this plan's private copy is reordered.
+        let mut names = std::mem::take(&mut predicate.subtypes_any);
+        let strategy = if **predicate == CardPredicate::creature() {
+            names.sort_unstable();
+            Self::SortedCreatureSubtypes {
+                includes_creature_type: names.iter().any(|name| is_creature_type(name)),
+            }
+        } else {
+            Self::Predicate
+        };
+        predicate.subtypes_any = names;
+        strategy
+    }
 }
 
 /// One live incarnation's copiable object, bound static plans, and precomputed
@@ -1202,6 +1233,7 @@ impl SourcePlan {
             cda: false,
             layers: 0,
             scope: StaticScope::This,
+            scope_match: ScopeMatch::Predicate,
             condition: None,
             parts: Vec::new(),
             reads: ReadSet::default(),
@@ -1245,6 +1277,7 @@ impl SourcePlan {
             }
         }
         reads.state.hand |= !self.independent_of_hand();
+        self.scope_match = ScopeMatch::prepare(&mut self.scope);
         self.layers = layers;
         self.reads = reads;
         self
@@ -3344,7 +3377,22 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 && attacking_you
                     .as_ref()
                     .is_none_or(|attackers| attackers[id.0])
-                && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                && match plan.scope_match {
+                    ScopeMatch::Predicate => {
+                        self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                    }
+                    ScopeMatch::SortedCreatureSubtypes {
+                        includes_creature_type,
+                    } => {
+                        let view = self.view(id);
+                        view.is_creature()
+                            && ((includes_creature_type && view.has_all_creature_types())
+                                || view
+                                    .subtypes
+                                    .iter()
+                                    .any(|name| predicate.subtypes_any.binary_search(name).is_ok()))
+                    }
+                }
             {
                 push_target(controller, id, out);
             }
