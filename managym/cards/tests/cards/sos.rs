@@ -5822,3 +5822,101 @@ fn molten_note_uses_mana_spent_flashback_and_fizzle() {
         }
     }
 }
+
+#[test]
+fn pterafractyl_enters_with_cast_x_and_triggers_even_if_it_dies() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, keywords, now},
+        play::{choose_mode, move_and_settle, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut cast = response_priority_setup(&["Pterafractyl", "Zombify"]);
+    cast.game_mut().skip_trivial = false;
+    let card = move_to_hand(&mut cast, "Pterafractyl");
+    only_pool(&mut cast, "CCGU");
+    cast_card(&mut cast, card);
+    choose_mode(&mut cast, 2);
+    resolve_top(&mut cast);
+    let id = cast.battlefield_permanents_named(0, "Pterafractyl")[0];
+    assert_eq!(counters_of(&cast, id, CounterKind::PlusOnePlusOne), 2);
+    assert!(keywords(&cast, id).has(Keyword::Flying));
+    settle(&mut cast);
+    cast.assert_life(0, 22);
+
+    let on_board = now(&cast, card);
+    let dead = move_and_settle(&mut cast, on_board, ZoneType::Graveyard);
+    let zombify = move_to_hand(&mut cast, "Zombify");
+    only_pool(&mut cast, "CCCB");
+    cast_card(&mut cast, zombify);
+    assert!(cast.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Graveyard));
+    assert_ne!(now(&cast, card), dead, "Zombify returned Pterafractyl");
+    cast.assert_life(0, 24);
+}
+
+#[test]
+fn soaring_stoneglider_offers_only_payable_additional_cost_routes() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{keywords, top_spell},
+        play::{choose_mode, select_card},
+    };
+
+    for (two_cards, extra_mana, exile) in [
+        (true, false, true),
+        (false, true, false),
+        (true, true, true),
+        (true, true, false),
+    ] {
+        let mut s = response_priority_setup(&["Soaring Stoneglider", "Runeclaw Bear", "Unsummon"]);
+        s.game_mut().skip_trivial = false;
+        let glider = move_to_hand(&mut s, "Soaring Stoneglider");
+        let own = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
+        let other = move_from_library(&mut s, 1, "Unsummon", ZoneType::Graveyard);
+        only_pool(&mut s, "CCW");
+        assert!(!castable(&mut s, glider));
+        let second =
+            two_cards.then(|| move_from_library(&mut s, 0, "Unsummon", ZoneType::Graveyard));
+        if extra_mana {
+            only_pool(&mut s, "CCCWW");
+        }
+        cast_card(&mut s, glider);
+        let modes: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect();
+        if two_cards && extra_mana {
+            assert_eq!(modes, [0, 1]);
+            choose_mode(&mut s, usize::from(!exile));
+        } else {
+            assert!(modes.is_empty(), "the sole payable route is committed");
+        }
+        if exile {
+            let second = second.unwrap();
+            select_card(&mut s, own);
+            select_card(&mut s, second);
+            assert_eq!(zone_of(&s, own), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, second), Some(ZoneType::Exile));
+        } else {
+            assert_eq!(zone_of(&s, own), Some(ZoneType::Graveyard));
+            if let Some(second) = second {
+                assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+            }
+        }
+        assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+        assert_eq!(top_spell(&s).spent.total(), if exile { 3 } else { 5 });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, glider), Some(ZoneType::Battlefield));
+        let id = s.battlefield_permanents_named(0, "Soaring Stoneglider")[0];
+        assert!(keywords(&s, id).has(Keyword::Flying));
+        assert!(keywords(&s, id).has(Keyword::Vigilance));
+    }
+}

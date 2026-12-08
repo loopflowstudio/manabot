@@ -2,6 +2,8 @@ sos.efflorescence
 sos.follow_the_lumarets
 sos.mathemagics
 sos.paradox_surveyor
+sos.pterafractyl
+sos.soaring_stoneglider
 sos.thornfist_striker
 sos.ulna_alley_shopkeep
 sos.withering_curse

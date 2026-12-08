@@ -40,6 +40,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         witherbloom_the_balancer(),
         group_project(),
         molten_note(),
+        pterafractyl(),
+        soaring_stoneglider(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3767,6 +3769,58 @@ fn molten_note() -> CardDefinition {
                 },
             ],
             statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}{W}"))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pterafractyl() -> CardDefinition {
+    CardDefinition {
+        key: "sos.pterafractyl",
+        scryfall_id: "ecd33152-e290-4505-addd-a8d08cefdddd",
+        printed: PrintedCharacteristics {
+            name: "Pterafractyl".into(),
+            mana_cost: Some(ManaCost::parse("{X}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dinosaur".into(), "Fractal".into()],
+            power: Some(1),
+            toughness: Some(0),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            text_box: "Flying\nThis creature enters with X +1/+1 counters on it.\nWhen this creature enters, you gain 2 life.".into(),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: EffectValue::X,
+                condition: None,
+            }],
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::gain_life(2)])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn soaring_stoneglider() -> CardDefinition {
+    CardDefinition {
+        key: "sos.soaring_stoneglider",
+        scryfall_id: "2fbe446b-60fd-43da-8358-985392293af8",
+        printed: PrintedCharacteristics {
+            name: "Soaring Stoneglider".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elephant".into(), "Cleric".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            text_box: "As an additional cost to cast this spell, exile two cards from your graveyard or pay {1}{W}.\nFlying, vigilance".into(),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                PaymentCost::ExileFromGraveyard {
+                    predicate: CardPredicate::default(),
+                    count: 2,
+                },
+                PaymentCost::Mana(ManaCost::parse("{1}{W}")),
+            ]))],
             ..Default::default()
         },
         ..Default::default()
