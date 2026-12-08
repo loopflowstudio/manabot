@@ -2,7 +2,7 @@
 //! Search spends a fixed number of fight evaluations even on wide boards.
 
 use super::{
-    knowledge::{profile, Boost, Effects, Profile, Removal},
+    knowledge::{profile, Boost},
     prompt::Declaration,
     value, Board,
 };
@@ -11,7 +11,6 @@ use crate::{
     cards::content_pack::default_content_pack,
     flow::{resolution::matches_source_quality, turn::StepKind},
     state::{
-        ability::{Actor, AttackSize, AttackedKind, TriggerCondition},
         card::{CardDefId, CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
         subtype::is_creature_type,
@@ -64,14 +63,9 @@ impl<'a> Fighter<'a> {
     }
 
     fn boosted(self, boost: Boost) -> Self {
-        let boost = Boost {
-            power: self.boost.power + boost.power,
-            toughness: self.boost.toughness + boost.toughness,
-            keywords: self.boost.keywords.union(boost.keywords),
-        };
         Self {
             power: (self.body.power + boost.power).max(0),
-            toughness: self.body.toughness + boost.toughness,
+            toughness: self.toughness + boost.toughness,
             boost,
             ..self
         }
@@ -84,7 +78,7 @@ impl<'a> Fighter<'a> {
     fn attacks(self) -> bool {
         !self.body.tapped
             && !self.body.keywords.has(Keyword::Defender)
-            && (!self.body.is_summoning_sick || self.keyword(Keyword::Haste))
+            && (!self.body.is_summoning_sick || self.body.keywords.has(Keyword::Haste))
     }
 
     fn protected_from(self, source: Self) -> bool {
@@ -113,19 +107,9 @@ impl<'a> Fighter<'a> {
     fn can_block(self, attacker: Self) -> bool {
         !attacker.body.cant_be_blocked_this_turn
             && !attacker.protected_from(self)
-            && (!attacker.keyword(Keyword::Flying)
-                || self.keyword(Keyword::Flying)
-                || self.keyword(Keyword::Reach))
-    }
-
-    fn combat_triggers(
-        self,
-    ) -> impl Iterator<Item = (&'static TriggerCondition, &'static Effects)> {
-        (!self.body.face_down && !self.body.abilities_lost)
-            .then(|| profile(self.body.registry_key, 0))
-            .flatten()
-            .into_iter()
-            .flat_map(|p| p.combat_triggers())
+            && (!attacker.body.keywords.has(Keyword::Flying)
+                || self.body.keywords.has(Keyword::Flying)
+                || self.body.keywords.has(Keyword::Reach))
     }
 
     fn strikes(self, first: bool) -> bool {
@@ -166,32 +150,10 @@ fn has_subtype(body: &PermanentData, subtype: &str) -> bool {
 #[derive(Clone, Copy, Default)]
 struct CombatOutcome {
     face_damage: i32,
-    player_burn: i32,
     attacker_life: i32,
     defender_life: i32,
     attacker_died: bool,
     blocker_losses: f32,
-    trigger_value: f32,
-}
-
-impl CombatOutcome {
-    fn project(&mut self, source: &mut Fighter<'_>, effects: &Effects, attacking: bool) {
-        if effects.pump.present() {
-            *source = source.boosted(effects.pump);
-        }
-        // Tokens (even ones entering attacking) are material here. They
-        // aren't added to an existing damage lane or guaranteed to hit face.
-        let material = 0.85 * effects.tokens;
-        if attacking {
-            self.player_burn += effects.burn.fixed;
-            self.attacker_life += effects.life as i32;
-            self.trigger_value += material;
-        } else {
-            self.attacker_life -= effects.burn.fixed;
-            self.defender_life += effects.life as i32;
-            self.trigger_value -= material;
-        }
-    }
 }
 
 /// Assign lethal in increasing toughness order for hypothetical damage splits.
@@ -201,7 +163,6 @@ fn outcome(
     blockers: &[Fighter<'_>],
     blocked: bool,
     dead: &mut [bool],
-    mut result: CombatOutcome,
 ) -> CombatOutcome {
     let mut inline = [0; 3];
     let mut overflow = Vec::new();
@@ -214,6 +175,7 @@ fn outcome(
     for (damage, fighter) in marked.iter_mut().zip(blockers) {
         *damage = fighter.damage;
     }
+    let mut result = CombatOutcome::default();
     let mut attacker_damage = attacker.damage;
     for first in [true, false] {
         if result.attacker_died {
@@ -414,86 +376,6 @@ enum Lane {
 struct Attack<'a> {
     fighter: Fighter<'a>,
     lane: Lane,
-    projected: CombatOutcome,
-}
-
-impl<'a> Attack<'a> {
-    fn new(fighter: Fighter<'a>, lane: Lane) -> Self {
-        Self {
-            fighter,
-            lane,
-            projected: CombatOutcome::default(),
-        }
-    }
-}
-
-/// Predict attack triggers at the declaration boundary, before assigning
-/// any blockers. A tapped creature is still available for the next turn's reply.
-fn project_attacks<'a>(
-    line: &mut [Attack<'a>],
-    blockers: &[Fighter<'a>],
-) -> Option<Vec<Fighter<'a>>> {
-    let count = line.len();
-    let max_power = line.iter().map(|a| a.fighter.power).max().unwrap_or(0);
-    let total_power: i32 = line.iter().map(|a| a.fighter.power).sum();
-    let mut remaining: Option<Vec<Fighter<'_>>> = None;
-    for i in 0..count {
-        let mut attack = line[i];
-        let base_power = attack.fighter.power;
-        for (condition, effects) in attack.fighter.combat_triggers() {
-            let TriggerCondition::Attacks {
-                attackers,
-                attacked: Actor::AnyPlayer | Actor::Opponent,
-                attacked_kind,
-                nth: None,
-                ..
-            } = condition
-            else {
-                continue;
-            };
-            if *attacked_kind == AttackedKind::Player && attack.lane != Lane::Player {
-                continue;
-            }
-            let size = match *attackers {
-                AttackSize::Any => true,
-                AttackSize::Alone => count == 1,
-                AttackSize::AloneAtDefender => {
-                    line.iter().filter(|b| b.lane == attack.lane).count() == 1
-                }
-                AttackSize::AtLeast(n) => count >= usize::from(n),
-                AttackSize::Exact(n) => count == usize::from(n),
-                AttackSize::WithGreaterPower => base_power < max_power,
-                AttackSize::TotalPowerAtLeast(n) => i64::from(total_power) >= i64::from(n),
-            };
-            if !size {
-                continue;
-            }
-            attack.projected.project(&mut attack.fighter, effects, true);
-            if matches!(effects.removal, Some(Removal::Tap)) {
-                let eligible = remaining.as_deref().unwrap_or(blockers);
-                if let Some((index, _)) = eligible
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| {
-                        !p.keyword(Keyword::Hexproof)
-                            && !p.keyword(Keyword::Shroud)
-                            && p.body.hexproof_from.is_empty()
-                            && !p.protected_from(attack.fighter)
-                            && (p.body.abilities_lost
-                                || !profile(p.body.registry_key, 0)
-                                    .is_some_and(|p| p.printed.ward().is_some()))
-                    })
-                    .max_by(|(_, a), (_, b)| a.value.total_cmp(&b.value))
-                {
-                    remaining
-                        .get_or_insert_with(|| blockers.to_vec())
-                        .remove(index);
-                }
-            }
-        }
-        line[i] = attack;
-    }
-    remaining
 }
 
 #[derive(Clone)]
@@ -505,49 +387,27 @@ struct Fight<'a> {
 }
 
 impl<'a> Fight<'a> {
-    fn new(attack: Attack<'a>, blockers: Vec<Fighter<'a>>, project_blocks: bool) -> Self {
+    fn new(attack: Attack<'a>, blockers: Vec<Fighter<'a>>) -> Self {
         let mut fight = Self {
             attack,
             blockers,
             dead: Vec::new(),
             outcome: CombatOutcome::default(),
         };
-        fight.evaluate(false, project_blocks);
+        fight.evaluate(false);
         fight
     }
 
-    fn evaluate(&mut self, already_blocked: bool, project_blocks: bool) {
+    fn evaluate(&mut self, already_blocked: bool) {
         self.blockers
             .sort_unstable_by_key(|p| (p.toughness - p.damage, p.body.id));
         self.dead.clear();
         self.dead.resize(self.blockers.len(), false);
-        let mut attacker = self.attack.fighter;
-        let mut projected = self.attack.projected;
-        let mut projected_blockers: Option<Vec<Fighter<'_>>> = None;
-        if project_blocks && !self.blockers.is_empty() {
-            for (condition, effects) in attacker.combat_triggers() {
-                if matches!(condition, TriggerCondition::BecomesBlocked { by: None, .. }) {
-                    projected.project(&mut attacker, effects, true);
-                }
-            }
-            for (i, &blocker) in self.blockers.iter().enumerate() {
-                let mut boosted = blocker;
-                for (condition, effects) in blocker.combat_triggers() {
-                    if matches!(condition, TriggerCondition::Blocks { attacker: None, .. }) {
-                        projected.project(&mut boosted, effects, false);
-                    }
-                }
-                if boosted.boost != blocker.boost {
-                    projected_blockers.get_or_insert_with(|| self.blockers.clone())[i] = boosted;
-                }
-            }
-        }
         self.outcome = outcome(
-            attacker,
-            projected_blockers.as_deref().unwrap_or(&self.blockers),
+            self.attack.fighter,
+            &self.blockers,
             already_blocked || !self.blockers.is_empty(),
             &mut self.dead,
-            projected,
         );
     }
 }
@@ -557,7 +417,6 @@ struct Defense<'a> {
     attacker_life: i32,
     permanents: &'a [PermanentData],
     tricks: bool,
-    project_blocks: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -568,24 +427,21 @@ struct Exchange {
     attack_losses: f32,
     block_losses: f32,
     permanent_damage_value: f32,
-    trigger_value: f32,
 }
 
 impl Exchange {
     fn include(&mut self, attack: Attack<'_>, fight: CombatOutcome, defense: &Defense<'_>) {
-        self.player_damage += fight.player_burn
-            + if attack.lane == Lane::Player {
-                fight.face_damage
-            } else {
-                0
-            };
+        self.player_damage += if attack.lane == Lane::Player {
+            fight.face_damage
+        } else {
+            0
+        };
         self.attacker_life += fight.attacker_life;
         self.defender_life += fight.defender_life;
         if fight.attacker_died {
             self.attack_losses += attack.fighter.value;
         }
         self.block_losses += fight.blocker_losses;
-        self.trigger_value += fight.trigger_value;
         if let Lane::Permanent(id) = attack.lane {
             if defense.permanents.iter().any(|p| p.id == id) {
                 self.permanent_damage_value += 0.7 * fight.face_damage as f32;
@@ -600,8 +456,6 @@ impl Exchange {
                 defense.attacker_life + self.attacker_life,
                 self.attacker_life,
             )
-        } else if self.attacker_life < 0 {
-            -value::life_loss(defense.attacker_life, -self.attacker_life)
         } else {
             0.0
         };
@@ -609,7 +463,6 @@ impl Exchange {
             + race
             + self.block_losses
             + self.permanent_damage_value
-            + self.trigger_value
             - self.attack_losses
     }
 }
@@ -660,7 +513,7 @@ fn best_blocks<'a>(
                 .copied()
                 .filter(|b| b.body.blocking == Some(attack.fighter.body.id))
                 .collect();
-            Fight::new(attack, assigned, defense.project_blocks)
+            Fight::new(attack, assigned)
         })
         .collect();
     let mut free: Vec<_> = blockers
@@ -676,7 +529,6 @@ fn best_blocks<'a>(
             None => return fights,
         },
         Vec::with_capacity(3),
-        false,
     );
     while !free.is_empty() {
         let current = exchange(&fights, defense);
@@ -700,7 +552,8 @@ fn best_blocks<'a>(
                 continue;
             }
             candidate.attack = fight.attack;
-            let min = if fight.blockers.is_empty() && fight.attack.fighter.keyword(Keyword::Menace)
+            let min = if fight.blockers.is_empty()
+                && fight.attack.fighter.body.keywords.has(Keyword::Menace)
             {
                 2
             } else {
@@ -718,7 +571,6 @@ fn best_blocks<'a>(
             base.attack_losses -= old.attack_losses;
             base.block_losses -= old.block_losses;
             base.permanent_damage_value -= old.permanent_damage_value;
-            base.trigger_value -= old.trigger_value;
             let multi = capable.len().min(MULTIBLOCK_WIDTH);
             let mut consider = |group: &[usize]| {
                 candidate.blockers.clear();
@@ -726,7 +578,7 @@ fn best_blocks<'a>(
                 candidate
                     .blockers
                     .extend(group.iter().map(|&j| free[capable[j]]));
-                candidate.evaluate(false, defense.project_blocks);
+                candidate.evaluate(false);
                 let mut after = base;
                 after.include(fight.attack, candidate.outcome, defense);
                 let risk = if defense.tricks && candidate.outcome.attacker_died {
@@ -920,12 +772,13 @@ fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
 }
 
 fn declared_attack(p: Fighter<'_>) -> Attack<'_> {
-    Attack::new(
-        p,
-        p.body
+    Attack {
+        fighter: p,
+        lane: p
+            .body
             .attacked_permanent
             .map_or(Lane::Player, Lane::Permanent),
-    )
+    }
 }
 
 #[cfg(test)]
@@ -954,7 +807,6 @@ mod tests {
             attacker_life: 20,
             permanents: &[],
             tricks: false,
-            project_blocks: false,
         };
         let fights = best_blocks(&attacks, &blockers, &defense, &mut 0, |_, _| true);
         assert_eq!(fights[11].blockers[0].body.id, 13);
@@ -1040,7 +892,6 @@ fn blocks(board: &Board<'_>) -> Plan {
         attacker_life: board.raw.opponent.life,
         permanents: &board.raw.agent_permanents,
         tricks: board.opponent_tricks(),
-        project_blocks: board.levers.combat_triggers,
     };
     let prompted = board.actions.iter().find_map(|a| a.focus.first()).copied();
     let mut budget = FIGHTS;
@@ -1121,24 +972,16 @@ fn attacks(board: &Board<'_>) -> Plan {
         attacker_life: board.raw.agent.life,
         permanents: &board.raw.opponent_permanents,
         tricks: false,
-        project_blocks: board.levers.combat_triggers,
     };
     let reply_defense = Defense {
         life: board.raw.agent.life,
         attacker_life: board.raw.opponent.life,
         permanents: &board.raw.agent_permanents,
         tricks: board.opponent_tricks(),
-        project_blocks: board.levers.combat_triggers,
     };
     let n = candidates.len();
     let all = (1usize << n) - 1;
-    let wide_search = board.levers.wide_search && n > 4;
-    let attack_ties = board.levers.attack_ties
-        && (defense.attacker_life > defense.life
-            || own.iter().map(|p| p.value).sum::<f32>()
-                > theirs.iter().map(|p| p.value).sum::<f32>());
-    let mut seen = [false; 1 << BOARD_WIDTH];
-    let mut masks: Vec<_> = if n <= 4 {
+    let masks: Vec<_> = if n <= 4 {
         std::iter::once(0).chain((1..=all).rev()).collect()
     } else {
         let evasive = candidates
@@ -1157,44 +1000,20 @@ fn attacks(board: &Board<'_>) -> Plan {
                 !p.body.abilities_lost
                     && (p.body.granted_firebending > 0
                         || profile(p.body.registry_key, 0)
-                            .is_some_and(|profile| profile.attacks_trigger()))
+                            .is_some_and(|profile| profile.attacks_trigger))
             })
             .fold(0, |mask, (i, _)| mask | (1 << i));
-        let seeds = [0, evasive | triggers, evasive, triggers, all].into_iter();
-        if wide_search {
-            seeds
-                .filter(|&mask| !std::mem::replace(&mut seen[mask], true))
-                .collect()
-        } else {
-            seeds
-                .chain((0..n).flat_map(|i| [(1 << i), all ^ (1 << i), (1 << i) - 1]))
-                .filter(|&mask| !std::mem::replace(&mut seen[mask], true))
-                .collect()
-        }
+        let mut seen = [false; 1 << BOARD_WIDTH];
+        [0, evasive | triggers, evasive, triggers, all]
+            .into_iter()
+            .chain((0..n).flat_map(|i| [(1 << i), all ^ (1 << i), (1 << i) - 1]))
+            .filter(|&mask| !std::mem::replace(&mut seen[mask], true))
+            .collect()
     };
-    let mut best = (f32::NEG_INFINITY, 0_usize, Vec::new());
+    let mut best = (f32::NEG_INFINITY, Vec::new());
     let mut budget = FIGHTS;
     let mut line = declared.clone();
-    let mut next = 0;
-    while budget > 0 {
-        if next == masks.len() {
-            if !wide_search {
-                break;
-            }
-            // Explore all one-bit neighbors of the best line in this round.
-            // A mask costs the same budget regardless of how we reached it.
-            let seed = best.1;
-            masks.extend(
-                (0..n)
-                    .map(|bit| seed ^ (1 << bit))
-                    .filter(|&mask| !std::mem::replace(&mut seen[mask], true)),
-            );
-            if next == masks.len() {
-                break;
-            }
-        }
-        let mask = masks[next];
-        next += 1;
+    for mask in masks {
         // Keep a little budget for a counterattack even on the widest boards.
         let allowance = budget.min(96);
         if allowance == 0 {
@@ -1202,27 +1021,21 @@ fn attacks(board: &Board<'_>) -> Plan {
         }
         for &target in &targets {
             line.truncate(declared.len());
-            if board.levers.combat_triggers {
-                // The previous hypothetical line did not change visible state.
-                line.copy_from_slice(&declared);
-            }
             line.extend(
                 candidates
                     .iter()
                     .enumerate()
                     .filter(|(i, _)| mask & (1 << i) != 0)
-                    .map(|(_, &fighter)| Attack::new(fighter, target)),
+                    .map(|(_, &fighter)| Attack {
+                        fighter,
+                        lane: target,
+                    }),
             );
-            let unblocked = board
-                .levers
-                .combat_triggers
-                .then(|| project_attacks(&mut line, &enemy_blockers))
-                .flatten();
             let allowed = allowance.min(budget);
             let mut blocks_budget = allowed;
             let defenses = best_blocks(
                 &line,
-                unblocked.as_deref().unwrap_or(&enemy_blockers),
+                &enemy_blockers,
                 &defense,
                 &mut blocks_budget,
                 |_, _| true,
@@ -1240,18 +1053,16 @@ fn attacks(board: &Board<'_>) -> Plan {
                             .any(|(p, &dead)| dead && p.body.id == id)
                     })
                 };
-                let mut replies: Vec<_> = enemy_attackers
+                let replies: Vec<_> = enemy_attackers
                     .iter()
                     .copied()
                     .filter(|p| !dead(p.body.id))
-                    .map(|fighter| {
-                        Attack::new(
-                            Fighter {
-                                damage: 0,
-                                ..fighter
-                            },
-                            Lane::Player,
-                        )
+                    .map(|fighter| Attack {
+                        fighter: Fighter {
+                            damage: 0,
+                            ..fighter
+                        },
+                        lane: Lane::Player,
                     })
                     .collect();
                 let guards: Vec<_> = own
@@ -1273,14 +1084,9 @@ fn attacks(board: &Board<'_>) -> Plan {
                     .collect();
                 let allowed = budget.min(48);
                 let mut counter_budget = allowed;
-                let untapped = board
-                    .levers
-                    .combat_triggers
-                    .then(|| project_attacks(&mut replies, &guards))
-                    .flatten();
                 let blocks = best_blocks(
                     &replies,
-                    untapped.as_deref().unwrap_or(&guards),
+                    &guards,
                     &reply_defense,
                     &mut counter_budget,
                     |_, _| true,
@@ -1289,27 +1095,18 @@ fn attacks(board: &Board<'_>) -> Plan {
                 let reply = exchange(&blocks, &reply_defense);
                 let incoming = reply.player_damage - reply.defender_life;
                 let life = reply_defense.life + exchange_now.attacker_life;
-                let mut pressure = value::life_loss(life, incoming);
-                if board.levers.reply_losses && incoming < life {
-                    // Keeping a blocker does not make a costly trade free.
-                    // The opponent can also pass instead of making a bad swing.
-                    pressure = (pressure + reply.block_losses - reply.attack_losses).max(0.0);
-                }
-                score -= pressure * 0.75;
+                score -= value::life_loss(life, incoming) * 0.75;
             }
-            if mask != 0 && !enemy_blockers.is_empty() && reply_defense.tricks {
+            if mask != 0 && reply_defense.tricks {
                 score -= defenses
                     .iter()
                     .filter(|f| !f.blockers.is_empty() && !f.outcome.attacker_died)
                     .map(|f| f.attack.fighter.value * 0.06)
                     .sum::<f32>();
             }
-            if score > best.0
-                || attack_ties && score == best.0 && mask.count_ones() > best.1.count_ones()
-            {
+            if score > best.0 {
                 best = (
                     score,
-                    mask,
                     line[declared.len()..]
                         .iter()
                         .map(|a| (a.fighter.body.id, a.lane))
@@ -1318,153 +1115,13 @@ fn attacks(board: &Board<'_>) -> Plan {
             }
         }
     }
-    Plan::new(board, Declaration::Attackers, best.2)
+    Plan::new(board, Declaration::Attackers, best.1)
 }
 
 #[derive(Clone, Copy)]
 pub(super) enum Change {
     Boost(Boost),
     Remove,
-}
-
-pub(super) fn preblock_boost(
-    board: &Board<'_>,
-    target: &PermanentData,
-    boost: Boost,
-    before_attack: bool,
-) -> f32 {
-    let declared = board.raw.turn.step == StepKind::DeclareAttackers;
-    if !before_attack && !(board.own_turn() && declared) {
-        return 0.0;
-    }
-    let hits = |f: Fighter<'_>| {
-        if !(if declared {
-            f.body.attacking && f.body.attacked_permanent.is_none()
-        } else {
-            f.attacks()
-        }) {
-            return 0;
-        }
-        let needed = if f.keyword(Keyword::Menace) { 2 } else { 1 };
-        if board
-            .creatures(false)
-            .filter(|b| !b.tapped && Fighter::new(b).can_block(f))
-            .take(needed)
-            .count()
-            == needed
-        {
-            return 0;
-        }
-        f.power
-            * if f.keyword(Keyword::DoubleStrike) {
-                2
-            } else {
-                1
-            }
-    };
-    let fighter = Fighter::new(target);
-    let current = hits(fighter);
-    let boosted = hits(fighter.boosted(boost));
-    let added = boosted - current;
-    if added <= 0 {
-        return 0.0;
-    }
-    let face = current
-        + board
-            .creatures(true)
-            .filter(|p| p.id != target.id)
-            .take(BOARD_WIDTH)
-            .map(|p| hits(Fighter::new(p)))
-            .sum::<i32>();
-    if face < board.raw.opponent.life && face + added >= board.raw.opponent.life {
-        return 10_000.0;
-    }
-    if before_attack
-        && current == 0
-        && [Keyword::Flying, Keyword::Menace, Keyword::Haste]
-            .into_iter()
-            .any(|k| boost.keywords.has(k))
-    {
-        return 0.65 + 0.24 * added as f32;
-    }
-    0.0
-}
-
-pub(super) fn flash_block(board: &Board<'_>, profile: &Profile) -> bool {
-    let Some(toughness) = profile.printed.toughness.filter(|&t| t > 0) else {
-        return false;
-    };
-    let body = PermanentData {
-        controller_id: board.raw.agent.id,
-        characteristics: crate::agent::observation::CharacteristicsData {
-            power: profile.printed.power.unwrap_or(0),
-            toughness,
-            keywords: crate::agent::observation::KeywordData(profile.printed.keywords),
-            ..Default::default()
-        },
-        is_animated: true,
-        ..Default::default()
-    };
-    let blocker = Fighter {
-        colors: profile.color_bits,
-        ..Fighter::new(&body)
-    };
-    board
-        .creatures(false)
-        .filter(|p| p.attacking)
-        .take(BOARD_WIDTH)
-        .any(|p| {
-            let attack = declared_attack(Fighter::new(p));
-            if !blocker.can_block(attack.fighter)
-                || p.keywords.has(Keyword::Menace)
-                    && !board
-                        .creatures(true)
-                        .any(|b| !b.tapped && Fighter::new(b).can_block(attack.fighter))
-            {
-                return false;
-            }
-            let mut dead = [false];
-            let blocked = outcome(
-                attack.fighter,
-                &[blocker],
-                true,
-                &mut dead,
-                CombatOutcome::default(),
-            );
-            blocked.attacker_died
-                || !dead[0]
-                || p.attacked_permanent.is_none()
-                    && attack.fighter.power >= board.raw.agent.life
-                    && blocked.face_damage < board.raw.agent.life
-        })
-}
-
-pub(super) fn doomed(board: &Board<'_>, victim: &PermanentData) -> bool {
-    if board.raw.turn.step != StepKind::DeclareBlockers {
-        return false;
-    }
-    let Some(attacker) = (if victim.attacking {
-        Some(victim)
-    } else {
-        victim.blocking.and_then(|id| board.permanent(id))
-    }) else {
-        return false;
-    };
-    let blockers = board
-        .creatures(!board.own(attacker))
-        .filter(|p| p.blocking == Some(attacker.id))
-        .map(Fighter::new)
-        .collect();
-    let fight = Fight::new(declared_attack(Fighter::new(attacker)), blockers, false);
-    if victim.attacking {
-        fight.outcome.attacker_died
-    } else {
-        fight
-            .blockers
-            .iter()
-            .zip(fight.dead)
-            .any(|(p, dead)| p.body.id == victim.id && dead)
-    }
 }
 
 /// Return the material and race gain of changing one participant. The attack
@@ -1488,7 +1145,6 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
         attacker_life: attack_life,
         permanents: board.permanents(!own),
         tricks: false,
-        project_blocks: false,
     };
     let mut before = Exchange::default();
     let mut after = Exchange::default();
@@ -1499,9 +1155,9 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
             .filter(|b| b.blocking == Some(p.id))
             .map(Fighter::new)
             .collect();
-        let mut fight = Fight::new(attack, blockers, false);
+        let mut fight = Fight::new(attack, blockers);
         if p.blocked && fight.blockers.is_empty() {
-            fight.evaluate(true, false);
+            fight.evaluate(true);
         }
         before.include(fight.attack, fight.outcome, &defense);
         if p.id == target.id && matches!(change, Change::Remove) {
@@ -1521,7 +1177,7 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
                     }
                 }
             }
-            fight.evaluate(p.blocked, false);
+            fight.evaluate(p.blocked);
         }
         after.include(fight.attack, fight.outcome, &defense);
     }
@@ -1550,13 +1206,7 @@ pub(super) fn blocker_relief(board: &Board<'_>, target: &PermanentData) -> f32 {
         if !blocker.can_block(attacker) || attacker.power == 0 {
             continue;
         }
-        let held = outcome(
-            attacker,
-            &[blocker],
-            true,
-            &mut [false],
-            CombatOutcome::default(),
-        );
+        let held = outcome(attacker, &[blocker], true, &mut [false]);
         if !held.attacker_died && held.blocker_losses > 0.0 {
             continue;
         }
