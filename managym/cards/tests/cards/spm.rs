@@ -2703,6 +2703,60 @@ fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 0);
 }
 
+/// Anti-Venom's enters trigger needs "if he was cast": cast, he returns a
+/// creature card; put onto the battlefield, the trigger never happens.
+#[test]
+fn anti_venom_reanimates_only_when_cast() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    for was_cast in [true, false] {
+        let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        if was_cast {
+            s.set_player_mana_pool(0, "WWWWW");
+            cast(&mut s, "Anti-Venom, Horrifying Healer");
+            resolve_top(&mut s);
+            assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        } else {
+            enters_battlefield_with_triggers(&mut s, 0, "Anti-Venom, Horrifying Healer");
+        }
+        settle(&mut s);
+        assert_eq!(
+            permanent_of(&s, now(&s, ogre)).is_some(),
+            was_cast,
+            "cast={was_cast}"
+        );
+    }
+}
+
+/// A phased-out host cannot be redirected to (CR 702.26b): the damage goes to
+/// the original target.
+#[test]
+fn with_great_power_does_not_redirect_to_a_phased_out_host() {
+    use crate::support::game::five_color_setup;
+    use managym::state::{
+        effect::Affected,
+        game_object::{AttachmentTarget, PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
+    let host = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+    s.game_mut()
+        .phase_out(None, PlayerId(1), [Affected::Object(host)]);
+    assert!(s.game().is_phased_out(ogre));
+    bolt_target(&mut s, Target::Player(PlayerId(1)));
+    s.assert_life(1, 17);
+}
+
 /// Without a host the Aura redirects nothing.
 #[test]
 fn with_great_power_unattached_does_not_redirect() {
@@ -2765,6 +2819,25 @@ fn behold_the_sinister_six_returns_the_remaining_target_after_one_is_exiled() {
     resolve_top(&mut s);
     settle(&mut s);
     assert!(permanent_of(&s, now(&s, cub)).is_some());
+    assert!(permanent_of(&s, now(&s, ogre)).is_none());
+}
+
+/// "Any number of targets": declining the only offered target resolves the
+/// spell with nothing to return.
+#[test]
+fn behold_the_sinister_six_resolves_with_no_targets() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, permanent_of},
+        play::{cast, choose, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Behold the Sinister Six!", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "BBBBBBB");
+    cast(&mut s, "Behold the Sinister Six!");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    settle(&mut s);
     assert!(permanent_of(&s, now(&s, ogre)).is_none());
 }
 
@@ -2914,6 +2987,50 @@ fn spider_man_noir_surveils_for_all_counters_on_the_lone_attacker() {
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(crate::support::inspect::offered_cards(&s).len(), 2);
     settle(&mut s);
+}
+
+/// The surveil count reads the attacker's last known counters when it left
+/// before the trigger resolved (CR 608.2h): no counter is added, and an
+/// attacker without counters surveils nothing.
+#[test]
+fn spider_man_noir_uses_last_known_counters_when_the_attacker_departs() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, pin_top, set_counters},
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::event::GameEvent,
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    for counters in [2, 0] {
+        let mut s = five_color_setup(&["Spider-Man Noir", "Gray Ogre", "Badgermole Cub"]);
+        let noir = s.force_permanent_on_battlefield(0, "Spider-Man Noir");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if counters > 0 {
+            set_counters(&mut s, ogre, CounterKind::Stun, counters);
+        }
+        clear_summoning_sickness(&mut s, noir);
+        clear_summoning_sickness(&mut s, ogre);
+        pin_top(&mut s, &["Badgermole Cub", "Gray Ogre", "Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        assert!(!s.game().state.stack_objects.is_empty());
+        let object = s.game().permanent_object(ogre).unwrap();
+        s.drain_events();
+        move_card(&mut s, object, ZoneType::Graveyard);
+        if counters > 0 {
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            assert_eq!(crate::support::inspect::offered_cards(&s).len(), 2);
+        }
+        settle(&mut s);
+        let surveilled = s
+            .drain_events()
+            .iter()
+            .any(|event| matches!(event, GameEvent::Surveilled { .. }));
+        assert_eq!(surveilled, counters > 0, "counters={counters}");
+    }
 }
 
 /// Peter Parker's Camera enters with three film counters.
