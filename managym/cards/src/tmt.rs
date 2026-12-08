@@ -23,7 +23,7 @@ use managym_state::{
     permanent::CounterKind,
     permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::{CardPredicate, SourceRelation},
-    zone::{ZoneSet, ZoneType},
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -5040,15 +5040,6 @@ fn northampton_farm() -> CardDefinition {
 }
 
 fn turtles_in_time() -> CardDefinition {
-    let hand_and_graveyard = || {
-        ObjectSelector::each(ObjectClause {
-            whose: Whose::owned_by(Actor::You),
-            ..ObjectClause::new(
-                ZoneSet::of(&[ZoneType::Hand, ZoneType::Graveyard]),
-                CardPredicate::default(),
-            )
-        })
-    };
     spell_card(
         "tmt.turtles_in_time",
         "bdb3efe7-7b12-4503-83e9-7977eb099db5",
@@ -5062,9 +5053,8 @@ fn turtles_in_time() -> CardDefinition {
                 effects: vec![
                     Effect::ForPlayer {
                         player: PlayerSelector::Accepting,
-                        effects: vec![Effect::ShuffleIntoLibrary {
-                            player: PlayerSelector::You,
-                            what: hand_and_graveyard(),
+                        effects: vec![Effect::ShuffleHandAndGraveyardIntoLibrary {
+                            who: PlayerSelector::You,
                         }],
                     },
                     Effect::DrawCards {

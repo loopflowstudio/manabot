@@ -973,6 +973,7 @@ effect_variants! {
     ShuffleAndPlace,
     ShuffleIntoLibrary,
     ShuffleGraveyardIntoLibrary,
+    ShuffleHandAndGraveyardIntoLibrary,
     OwnerPutsIntoLibrary,
     RevealHandDiscardChosen,
     MayOnceEachTurn,
@@ -1322,6 +1323,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::ClauseTarget(1),
         },
         Effect::ShuffleGraveyardIntoLibrary,
+        Effect::ShuffleHandAndGraveyardIntoLibrary {
+            who: PlayerSelector::You,
+        },
         Effect::OwnerPutsIntoLibrary {
             if_top: Vec::new(),
             top: false,
