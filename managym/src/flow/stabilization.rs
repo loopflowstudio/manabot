@@ -29,7 +29,6 @@ impl Game {
             self.prune_lost_control_play_grants();
             self.sync_day_night();
             self.sync_enduring_story();
-            self.sync_start_your_engines();
             self.refresh_visible_cards();
             // CR 603.3b: finish this placement round before another SBA or
             // collection pass, including after an ordering/target suspension.

@@ -22,16 +22,22 @@ impl Game {
     }
 
     /// CR 702.179a — Start your engines! gives a speedless controller speed 1.
+    /// Scenario and external-position setup use this outside a state-based pass.
     pub(crate) fn sync_start_your_engines(&mut self) {
-        let starting = self.with_layer_board(|board| {
-            std::array::from_fn::<bool, 2, _>(|seat| {
-                board.engines[seat] && self.state.players[seat].speed == 0
-            })
-        });
-        for (seat, starts) in starting.into_iter().enumerate() {
-            if starts {
+        let board = self.layer_board();
+        self.start_engines(&board);
+    }
+
+    /// CR 704.5aa — the state-based action itself, checked against the
+    /// batch's board. Returns whether any player gained speed.
+    pub(super) fn start_engines(&mut self, board: &crate::flow::statics::LayerBoard) -> bool {
+        let mut started = false;
+        for seat in 0..2 {
+            if board.engines[seat] && self.state.players[seat].speed == 0 {
                 self.set_player_speed(PlayerId(seat), 1);
+                started = true;
             }
         }
+        started
     }
 }

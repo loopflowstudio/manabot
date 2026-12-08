@@ -10271,3 +10271,26 @@ fn speed_trigger_needs_speed_below_four() {
         assert!(game.state.pending_triggers.is_empty(), "speed {speed}");
     }
 }
+
+/// CR 702.179d + 114: "target triggered ability" can target the source-less
+/// speed trigger unless the spec restricts the ability's source.
+#[test]
+fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
+    use crate::flow::resolution::TargetingSource;
+    use crate::state::ability::{AbilityTarget, TargetSpec};
+    use crate::state::target::Target;
+    let active = PlayerId(0);
+    let (mut game, _, _) = fixture(active);
+    game.set_player_speed(active, 1);
+    game.change_life(PlayerId(1), -1);
+    game.process_game_events();
+    let _ = game.flush_triggers();
+    let id = game.state.stack_objects[0].id();
+    assert!(game.state.stack_objects[0].source_object().is_none());
+    let spec = TargetSpec {
+        abilities: Some(AbilityTarget::default()),
+        ..Default::default()
+    };
+    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
+}

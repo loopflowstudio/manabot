@@ -240,6 +240,9 @@ impl Game {
         // Candidate discovery uses exact object identities. The mutable
         // storage slot is resolved only while inspecting the current object;
         // no later commit can accidentally follow a re-entered card.
+        // CR 704.5aa joins this batch: it applies even to a permanent that
+        // dies in the same check.
+        let started_engines = self.start_engines(board);
         let mut has_non_aura_attachments = false;
         let mut has_opposing_counters = false;
         let mut has_deathtouch_damage = false;
@@ -344,7 +347,7 @@ impl Game {
         let canceled = has_opposing_counters && self.annihilate_opposing_counters();
         // Canceling counters can change an attachment's layered subtypes.
         let detached = (has_non_aura_attachments || canceled) && self.detach_illegal_attachments();
-        if self.remove_transient_objects() || detached || canceled {
+        if self.remove_transient_objects() || detached || canceled || started_engines {
             SbaProgress::Changed
         } else {
             SbaProgress::Stable

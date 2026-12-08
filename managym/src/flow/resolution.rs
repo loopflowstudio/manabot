@@ -6011,9 +6011,6 @@ impl Game {
                 let ability = &self.state.stack_objects[index];
                 let source = ability.source_object();
                 ability.ability_kind().is_some_and(|kind| {
-                    let Some(source) = source else {
-                        return false;
-                    };
                     spec.admits_ability(
                         controller,
                         ability.controller(),
@@ -6023,8 +6020,12 @@ impl Game {
                         .abilities
                         .as_ref()
                         .and_then(|ability| ability.source.as_deref())
+                        // The CR 702.179d speed trigger has no source object, so
+                        // only a source-restricted spec rejects it.
                         .is_none_or(|predicate| {
-                            self.recorded_object_matches_predicate(source, predicate, asker)
+                            source.is_some_and(|source| {
+                                self.recorded_object_matches_predicate(source, predicate, asker)
+                            })
                         })
                 })
             }),

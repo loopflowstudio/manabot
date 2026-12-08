@@ -1924,6 +1924,11 @@ fn zone_phrase(zone: ZoneType) -> &'static str {
     }
 }
 
+/// "you" -> "your"; any other noun phrase takes 's.
+fn possessive(noun: &str) -> String {
+    if noun == "you" { "your".into() } else { format!("{noun}'s") }
+}
+
 fn player_description(triggering: TriggerText, player: &PlayerSelector) -> String {
     match player {
         PlayerSelector::You => "you".into(),
@@ -3406,8 +3411,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),describe_value(count)),
         GainLife { amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
-        ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {}'s speed by {delta}", player_description(triggering, player)),
-        ChangeSpeed { player, delta, .. } => format!("Decrease {}'s speed by {}", player_description(triggering, player), -(*delta as i32)),
+        ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
+        ChangeSpeed { player, delta, .. } => format!("Decrease {} speed by {}", possessive(&player_description(triggering, player)), -(*delta as i32)),
         Fight { first, second } => format!("{} fights {}", selector_description(triggering, first), selector_description(triggering, second)),
         ShuffleIntoLibrary { player, what } => format!(
             "{} shuffles {} into their library",

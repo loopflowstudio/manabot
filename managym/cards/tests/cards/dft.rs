@@ -532,6 +532,20 @@ mod speed {
         assert_eq!(speed(&s, 0), 2);
     }
 
+    /// CR 704.5aa: the check is a state-based action, so a Start your engines!
+    /// permanent that dies in the same check still gives speed 1.
+    #[test]
+    fn start_your_engines_applies_to_a_permanent_that_dies_in_the_same_check() {
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_unfunded_setup(&["Gastal Thrillseeker"]);
+        let id = put_onto_battlefield(&mut s, 0, "Gastal Thrillseeker");
+        crate::support::game::set_counters(&mut s, id, CounterKind::MinusOneMinusOne, 3);
+        assert_eq!(speed(&s, 0), 0, "nothing has checked state yet");
+        s.pass_priority();
+        assert_eq!(speed(&s, 0), 1);
+        assert!(s.game().state.permanents[id].is_none(), "0 toughness dies");
+    }
+
     /// Max speed abilities that work from the graveyard use the owner's speed
     /// (CR 702.178b).
     #[test]
