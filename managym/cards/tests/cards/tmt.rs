@@ -5489,3 +5489,69 @@ fn mouser_foundry_makes_a_robot_entering_and_leaving() {
     move_and_settle(&mut s, foundry, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 2);
 }
+
+/// Renet returns each other nonland permanent that entered this turn, and
+/// leaves lands and permanents from earlier turns alone.
+#[test]
+fn renet_returns_other_nonland_permanents_that_entered_this_turn() {
+    let mut s = five_color_setup(&["Renet, Temporal Apprentice", "Gray Ogre", "Mountain"]);
+    let old = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = enter_and_settle(&mut s, "Gray Ogre");
+    enter_and_settle(&mut s, "Mountain");
+    enter_and_settle(&mut s, "Renet, Temporal Apprentice");
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Hand));
+    assert!(s.game().state.permanents[old].is_some(), "older permanents stay");
+    assert_eq!(s.battlefield_permanents_named(0, "Renet, Temporal Apprentice").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+}
+
+/// South Wind Avatar gains life equal to a dying creature's toughness, and
+/// each life gain drains each opponent for 1.
+#[test]
+fn south_wind_avatar_gains_life_and_drains_on_each_gain() {
+    let mut s = five_color_setup(&["South Wind Avatar", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "South Wind Avatar");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let (mine, theirs) = (s.life(0), s.life(1));
+    let card = card_of(&s, ogre);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    assert_eq!(s.life(0), mine + 2);
+    assert_eq!(s.life(1), theirs - 1);
+}
+
+/// Turtle Blimp makes a Mutant as it enters.
+#[test]
+fn turtle_blimp_makes_a_mutant_when_it_enters() {
+    let mut s = five_color_setup(&["Turtle Blimp"]);
+    enter_and_settle(&mut s, "Turtle Blimp");
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+}
+
+/// April O'Neil draws a card per card type among spells cast this turn.
+#[test]
+fn april_oneil_draws_for_each_card_type_cast_this_turn() {
+    let mut s = five_color_setup(&["April O'Neil, Hacktivist", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "April O'Neil, Hacktivist");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3R");
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Mikey & Leo draws when a counter lands on your creature: Savanti Romero's
+/// combat counter draws one card beyond Savanti's own draw.
+#[test]
+fn mikey_and_leo_draws_when_a_counter_lands_on_your_creature() {
+    let mut s = five_color_setup(&["Mikey & Leo, Chaos & Order", "Savanti Romero, Time's Exile"]);
+    s.force_permanent_on_battlefield(0, "Mikey & Leo, Chaos & Order");
+    s.force_permanent_on_battlefield(0, "Savanti Romero, Time's Exile");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
