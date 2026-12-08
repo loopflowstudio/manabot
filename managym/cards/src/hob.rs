@@ -1690,6 +1690,7 @@ fn getaway_barrel() -> CardDefinition {
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_total_mana_value: None,
+                        slots: Vec::new(),
                         max_mana_value: None,
                         min: 1,
                         max: EffectValue::Fixed(1),

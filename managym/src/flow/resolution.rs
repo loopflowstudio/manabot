@@ -2757,6 +2757,7 @@ impl Game {
                 predicate,
                 max_mana_value,
                 max_total_mana_value,
+                slots,
                 min,
                 max,
                 may,
@@ -2806,6 +2807,22 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
+                // Each pooled card with the slots it fits; a card fitting none
+                // is no candidate.
+                let slot_masks: Vec<(ObjectId, u8)> = pool
+                    .iter()
+                    .filter(|&&object| self.state.card_of(object).is_some())
+                    .filter_map(|&object| {
+                        let mask = slots.iter().enumerate().fold(0u8, |mask, (j, slot)| {
+                            if self.object_matches_predicate(object, slot, Asker::Frame(frame)) {
+                                mask | 1 << j
+                            } else {
+                                mask
+                            }
+                        });
+                        (mask != 0).then_some((object, mask))
+                    })
+                    .collect();
                 let library_top = matches!(from, ObjectSelector::LibraryTop(_));
                 if library_top {
                     self.remember_library_objects(frame.controller, &pool);
@@ -2828,17 +2845,22 @@ impl Game {
                             if graveyard_types {
                                 let types = &self.state[object].types.types;
                                 predicate.matches_card_types(|ty| types.contains(&ty))
-                            } else {
+                            } else if slots.is_empty() {
                                 self.object_matches_predicate(
                                     object,
                                     &predicate,
                                     Asker::Frame(frame),
                                 )
+                            } else {
+                                slot_masks.iter().any(|(id, _)| *id == object)
                             }
                         })
                         .collect()
                 };
-                let max = self.effect_value(max, frame).max(0) as usize;
+                let mut max = self.effect_value(max, frame).max(0) as usize;
+                if !slots.is_empty() {
+                    max = max.min(slots.len());
+                }
                 let available = if *distinct_names {
                     candidates
                         .iter()
@@ -2923,6 +2945,12 @@ impl Game {
                         selected: Vec::new(),
                         max_total_mana_value: total_mv
                             .map(|limit| u8::try_from(limit).unwrap_or(u8::MAX)),
+                        slots: (!slots.is_empty()).then(|| {
+                            Box::new(super::decision::SelectionSlots {
+                                count: slots.len() as u8,
+                                masks: slot_masks,
+                            })
+                        }),
                         min,
                         max,
                         may: *may,
@@ -3081,6 +3109,7 @@ impl Game {
                         candidates: objects,
                         selected: Vec::new(),
                         max_total_mana_value: None,
+                        slots: None,
                         min: 1,
                         max: 1,
                         distinct_names: false,

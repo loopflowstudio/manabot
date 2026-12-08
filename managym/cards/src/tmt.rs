@@ -46,6 +46,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         turncoat_kunoichi(),
         karai_future_of_the_foot(),
         donatello_gadget_master(),
+        michelangelo_improviser(),
         dark_leo_and_shredder(),
         foot_mystic(),
         insectoid_exterminator(),
@@ -479,6 +480,7 @@ fn michelangelos_technique() -> CardDefinition {
             predicate: CardPredicate::creature(),
             max_mana_value: None,
             max_total_mana_value: Some(Box::new(6.into())),
+            slots: Vec::new(),
             min: 0,
             max: 2.into(),
             may: false,
@@ -748,6 +750,37 @@ fn donatello_gadget_master() -> CardDefinition {
                     ObjectSelector::Target(spec),
                     1,
                 )],
+            }])],
+            ..Default::default()
+        },
+    )
+}
+
+fn michelangelo_improviser() -> CardDefinition {
+    sneak_creature(
+        "tmt.michelangelo_improviser",
+        "955848c0-5092-4e13-97c9-5978d44d5586",
+        "Michelangelo, Improviser",
+        "{3}{G}",
+        "{2}{G}{G}",
+        "He",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 4),
+        "Whenever Michelangelo deals combat damage to a player, you may put a creature card and/or a land card from your hand onto the battlefield.",
+        PrintedCharacteristics {
+            abilities: vec![combat_damage_to_player(vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                max_total_mana_value: None,
+                slots: vec![CardPredicate::creature(), CardPredicate::land()],
+                min: 0,
+                max: 2.into(),
+                may: false,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
+                if_declined: Vec::new(),
             }])],
             ..Default::default()
         },

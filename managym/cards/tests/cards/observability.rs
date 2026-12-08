@@ -1107,6 +1107,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: EffectValue::Fixed(2),

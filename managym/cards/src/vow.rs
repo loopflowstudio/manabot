@@ -4708,6 +4708,7 @@ fn skywarp_skaab() -> CardDefinition {
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::creature(),
                 max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 2,
                 max: EffectValue::Fixed(2),

@@ -3236,6 +3236,11 @@ pub enum Effect {
         /// `{X}` counts as 0 off the stack, CR 202.3e).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_total_mana_value: Option<Box<EffectValue>>,
+        /// "A creature card and/or a land card": when nonempty, each chosen
+        /// card fills a distinct slot it matches (a dual-type card fills
+        /// either, never both) and `predicate` is unused (CR 608.2c).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        slots: Vec<CardPredicate>,
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -5643,6 +5648,7 @@ impl Effect {
             random: false,
             max_mana_value: None,
             max_total_mana_value: None,
+            slots: Vec::new(),
         }
     }
 
@@ -5727,6 +5733,7 @@ impl Effect {
             predicate: CardPredicate::default(),
             max_mana_value: None,
             max_total_mana_value: None,
+            slots: Vec::new(),
             min: 1,
             max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],

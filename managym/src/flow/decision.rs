@@ -1004,6 +1004,41 @@ pub enum AfterNaming {
     },
 }
 
+/// Which slots of a "creature card and/or a land card" selection each
+/// candidate matches: bit `j` of a mask is set when it fits slot `j`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct SelectionSlots {
+    pub count: u8,
+    pub masks: Vec<(ObjectId, u8)>,
+}
+
+impl SelectionSlots {
+    fn mask(&self, object: ObjectId) -> u8 {
+        self.masks
+            .iter()
+            .find(|(id, _)| *id == object)
+            .map_or(0, |(_, mask)| *mask)
+    }
+
+    /// Whether `chosen` plus `extra` can each fill a distinct slot, so a
+    /// dual-type card fills either slot but never both.
+    pub fn admits(&self, chosen: &[ObjectId], extra: ObjectId) -> bool {
+        fn assign(masks: &[u8], taken: u8) -> bool {
+            let Some((&first, rest)) = masks.split_first() else {
+                return true;
+            };
+            (0..8).any(|slot| first & !taken & (1 << slot) != 0 && assign(rest, taken | 1 << slot))
+        }
+        let masks: Vec<u8> = chosen
+            .iter()
+            .copied()
+            .chain([extra])
+            .map(|object| self.mask(object))
+            .collect();
+        masks.len() <= usize::from(self.count) && assign(&masks, 0)
+    }
+}
+
 /// The rest of an "each player chooses" walk (CR 101.4) around the current
 /// chooser's `Decision::SelectCards`: who chooses next and what earlier
 /// players chose, so every choice is acted on together.
@@ -1222,6 +1257,9 @@ pub enum Decision {
         /// The chosen cards' mana values may sum to at most this.
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_mana_value: Option<u8>,
+        /// Slot matches for a "creature and/or land" selection.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slots: Option<Box<SelectionSlots>>,
         min: usize,
         max: usize,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1863,6 +1901,7 @@ impl Game {
                     look: None,
                     selected: Vec::new(),
                     max_total_mana_value: None,
+                    slots: None,
                     min,
                     max,
                     may: false,
@@ -4927,6 +4966,7 @@ impl Game {
             distinct_names,
             walk,
             max_total_mana_value,
+            slots,
             ..
         } = decision
         else {
@@ -4962,6 +5002,9 @@ impl Game {
                     || !names.contains(self.state.entry_object(object).name.as_str()))
                 && power_left.is_none_or(|left| self.selection_power(object) <= left)
                 && mv_left.is_none_or(|left| self.selection_mana_value(object) <= left)
+                && slots
+                    .as_ref()
+                    .is_none_or(|slots| slots.admits(selected, object))
         })
     }
 

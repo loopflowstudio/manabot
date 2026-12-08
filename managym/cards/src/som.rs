@@ -49,6 +49,7 @@ fn genesis_wave() -> CardDefinition {
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::X)),
                     predicate: CardPredicate::permanent(),
                     max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(EffectValue::X)),
                     min: 0,
                     max: EffectValue::X,

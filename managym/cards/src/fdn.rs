@@ -3615,6 +3615,7 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
                     max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                             .count(),

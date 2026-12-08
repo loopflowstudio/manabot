@@ -1813,3 +1813,31 @@ fn michelangelos_technique_budgets_total_mana_value() {
     assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, now(&s, angel)), Some(ZoneType::Library));
 }
+
+/// Michelangelo, Improviser puts at most one creature card and one land card
+/// from hand onto the battlefield together: once a creature is chosen only a
+/// land is still offered, and a land put this way is not a land play.
+#[test]
+fn michelangelo_improviser_puts_one_creature_and_one_land_from_hand() {
+    let mut s = five_color_setup(&["Michelangelo, Improviser", "Gray Ogre", "Hill Giant", "Mountain"]);
+    let mike = s.force_permanent_on_battlefield(0, "Michelangelo, Improviser");
+    clear_summoning_sickness(&mut s, mike);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre2 = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let land = force_new_card_in_hand(&mut s, 0, "Mountain");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mike);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert!(offered.contains(&ogre) && offered.contains(&ogre2) && offered.contains(&land));
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+    let after = crate::support::inspect::offered_cards(&s);
+    assert!(!after.contains(&ogre2), "a second creature has no slot");
+    assert!(after.contains(&land), "the land slot is still open");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == land));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, land)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, now(&s, ogre2)), Some(ZoneType::Hand));
+}
