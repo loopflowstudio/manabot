@@ -885,11 +885,13 @@ the Bear Cub witness tests damage assignment under CR 510.1c, and its
 `superseded` note records when Foundations removed blocker ordering.
 [Bear Cub question](https://www.cranial-insertion.com/article/4302#q5)
 
-From the repository root, run the offline Rust guard on `judge_qa.jsonl` and
-the census check on the committed `judge_qa_index.json`; neither needs network
-access or a local cache. Use `mine` to print qualifying candidates as JSON
-lines, and `check` to report missing rows, stale rows, and newly catalogued
-`needs` slugs.
+For `judge_qa.jsonl` edits, `scripts/verify_plan.py` runs the Rust guard and
+offline census without building the native extension. Local card-source checks
+are Rust-only. Before publishing a card batch, run `check` to see which rows
+are missing or stale. Use `mine` to print qualifying candidates as JSON lines.
+CI's Python Unit Tests run `check` on catalog, ledger, index, and census script
+changes. Update newly qualified questions and catalogued `needs` slugs in the
+same PR, with witnesses for `tested` rows.
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
@@ -898,7 +900,7 @@ uv run --no-project python scripts/judge_qa_census.py check
 uv run --no-project python scripts/judge_qa_census.py mine | head -3
 ```
 
-A clean census prints:
+A clean census prints output like:
 
 ```text
 index: 236 columns (4307 questions) since 2021-01-01
