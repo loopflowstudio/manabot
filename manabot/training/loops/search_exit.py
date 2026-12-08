@@ -60,12 +60,14 @@ from manabot.training.updates.search_target import (
 import managym
 from managym.decision import DecisionFrame
 from managym.search import (
+    FORWARD_ROWS,
     Evaluate,
     FloatArray,
     RolloutValues,
     Root,
     SearchBudget,
     SearchError,
+    _RolloutVectorCache,
     physical_search_worlds,
     policy_probabilities,
     restrict_prior,
@@ -85,6 +87,7 @@ class SearchTeacher(SearchBudget, BaseModel):
     prior_floor: float = Field(default=0.01, ge=0, le=1)
     alpha: float = Field(default=0.02, ge=0)
     beta: float = Field(default=0.02, gt=0)
+    rollout_mana_payment: managym.ManaPayment | None = "auto"
 
     @field_validator("gate")
     @classmethod
@@ -108,6 +111,7 @@ class SearchExit(BaseModel):
     # None collects just the initial cohort, for whole-game throughput cells.
     batch_roots: int | None = Field(default=2048, ge=1)
     search_streams: int = Field(default=64, ge=1)
+    forward_rows: int = Field(default=FORWARD_ROWS, ge=1)
     hybrid_rl_steps: int = Field(default=0, ge=0)
 
     @model_validator(mode="after")
@@ -457,6 +461,9 @@ def score_search_roots(
     layout: managym.ObservationLayout,
     profiler: Profiler,
     check: Callable[[], None],
+    *,
+    forward_rows: int = FORWARD_ROWS,
+    vector_cache: _RolloutVectorCache | None = None,
 ) -> list[RolloutValues]:
     if not roots:
         return []
@@ -468,20 +475,42 @@ def score_search_roots(
             assert bucket is not None
             limits.append(bucket.turn_number + teacher.turn_horizon)
 
+    # Keep each root's worlds together for split-half targets. The locked
+    # teacher fits a single root under this budget at the recipe's action cap.
+    max_wave_slots = max(2048, 2 * forward_rows)
+    results = []
+    reader = turn_reader(layout) if limits is not None else None
     with profiler.track("rollouts"):
-        return rollout_values(
-            [item.root for item in roots],
-            evaluate,
-            layout,
-            depth=teacher.depth,
-            threads=base.workers,
-            forward_rows=512,
-            action_overflow=base.observation.action_overflow,
-            check=check,
-            profiler=profiler,
-            _turn_limits=limits,
-            _read_turns=turn_reader(layout) if limits is not None else None,
-        )
+        start = 0
+        while start < len(roots):
+            stop = start
+            slots = 0
+            while stop < len(roots):
+                root = roots[stop].root
+                branches = len(root.worlds) * len(root.actions)
+                if stop > start and slots + branches > max_wave_slots:
+                    break
+                slots += branches
+                stop += 1
+            results.extend(
+                rollout_values(
+                    [item.root for item in roots[start:stop]],
+                    evaluate,
+                    layout,
+                    depth=teacher.depth,
+                    threads=base.workers,
+                    forward_rows=forward_rows,
+                    action_overflow=base.observation.action_overflow,
+                    check=check,
+                    profiler=profiler,
+                    _turn_limits=limits[start:stop] if limits is not None else None,
+                    _read_turns=reader,
+                    _rollout_mana_payment=teacher.rollout_mana_payment,
+                    _vector_cache=vector_cache,
+                )
+            )
+            start = stop
+    return results
 
 
 def start_search_games(
@@ -585,7 +614,10 @@ def collect_search_targets(
 
     with profiler.track("collection"):
         vector, traces, buffers = start_search_games(base, layout, size, seed)
-        with agent.inference_scope(layout=collection_layout(base)) as inference:
+        with (
+            agent.inference_scope(layout=collection_layout(base)) as inference,
+            _RolloutVectorCache() as vector_cache,
+        ):
             evaluate = partial(evaluate_search_batch, learner, inference, profiler)
             evaluate_raw = partial(evaluate, clip_value=False)
             while any(active):
@@ -598,7 +630,15 @@ def collect_search_targets(
                     vector, traces, selected.roots, teacher.world_count, profiler, check
                 )
                 scores = score_search_roots(
-                    base, teacher, roots, evaluate, layout, profiler, check
+                    base,
+                    teacher,
+                    roots,
+                    evaluate,
+                    layout,
+                    profiler,
+                    check,
+                    forward_rows=settings.forward_rows,
+                    vector_cache=vector_cache,
                 )
                 actions = selected.actions
                 contested += selected.contested

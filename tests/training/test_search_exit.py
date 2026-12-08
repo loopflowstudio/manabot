@@ -608,7 +608,9 @@ def test_hybrid_resume_replays_rl_and_search_with_one_adam(
             resume=True,
             settings=ex.model_copy(update={"hybrid_rl_steps": 2}),
         )
-    resumed = attempt("resumed", 3, resume=True)
+    resumed = attempt(
+        "resumed", 3, resume=True, settings=ex.model_copy(update={"forward_rows": 2048})
+    )
     assert resumed.record.at["updates"] == 3
     assert resumed.record.at["learner_transitions"] > 2 * ex.batch_roots
     assert seen == [1, 3, 1, 3]

@@ -1557,7 +1557,9 @@ def run_training(
     ):
         raise ValueError("max_training_seconds must be positive and finite")
     search_digest = (
-        canonical_sha256(search_exit.model_dump(mode="json", exclude={"self_play"}))
+        canonical_sha256(
+            search_exit.model_dump(mode="json", exclude={"self_play", "forward_rows"})
+        )
         if search_exit is not None
         else None
     )

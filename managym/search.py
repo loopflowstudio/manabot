@@ -290,17 +290,21 @@ FORWARD_ROWS = 1024
 
 def truncated_action_slots(
     vector: managym.VectorEnv,
-    rows: Sequence[tuple[managym.ObservationBatch, int]],
+    rows: Sequence[tuple[managym.ObservationBatch, int] | None],
     active: Sequence[bool],
     capacity: int,
 ) -> list[int]:
     """Read native offers only where the encoded row could have hit the cap."""
     counts: dict[managym.ObservationBatch, list[int]] = {}
     saturated = []
-    for (batch, row), live in zip(rows, active, strict=True):
-        if live and batch not in counts:
+    for entry, live in zip(rows, active, strict=True):
+        if not live or entry is None:
+            saturated.append(False)
+            continue
+        batch, row = entry
+        if batch not in counts:
             counts[batch] = batch.action_counts
-        saturated.append(live and counts[batch][row] == capacity)
+        saturated.append(counts[batch][row] == capacity)
     if not any(saturated):
         return []
     return [
@@ -346,11 +350,12 @@ def restrict_prior(base: FloatArray, floor: float) -> tuple[FloatArray, list[int
 
 @dataclass
 class RolloutSlots:
-    indices: list[int]
+    branches: list[tuple[int, int]]  # (physical slot, logical branch), in slot order
     vector: managym.VectorEnv
     outcomes: dict[str, np.ndarray]
     active: list[bool]
-    native_seconds: tuple[float, float] = (0.0, 0.0)
+    actions: list[int]
+    native_seconds: tuple[float, float]
 
     def record_native_time(self, profiler: PhaseTimer) -> None:
         # Native clocks accumulate from snapshot load through the final ply.
@@ -358,6 +363,22 @@ class RolloutSlots:
         profiler.record("step", step - self.native_seconds[0])
         profiler.record("encode", encode - self.native_seconds[1])
         self.native_seconds = step, encode
+
+
+class _RolloutVectorCache:
+    """Keep rollout vectors and their registered buffers for one collection."""
+
+    def __init__(self) -> None:
+        self.vectors: dict[
+            tuple[bool, bool, int, str, int],
+            tuple[managym.ObservationLayout, managym.VectorEnv, dict[str, np.ndarray]],
+        ] = {}
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.vectors.clear()
 
 
 class PhaseTimer(Protocol):
@@ -386,6 +407,7 @@ def rollout_values(
     _read_turns: Callable[[managym.ObservationBatch], FloatArray] | None = None,
     _turn_limits: Sequence[int] | None = None,
     _rollout_mana_payment: managym.ManaPayment | None = None,
+    _vector_cache: _RolloutVectorCache | None = None,
 ) -> list[RolloutValues]:
     """Step one native Command per live branch and evaluate each ply's frontier.
 
@@ -394,7 +416,7 @@ def rollout_values(
     turn cutoff uses one absolute native turn per root and reads the policy
     frontier. Only forwards over the row bound split a frontier. Deadline
     checks bracket native steps and inference. An optional trace receives
-    one row per vector step, with -1 for inactive slots.
+    one row per ply in logical branch order, with -1 for inactive branches.
     """
     if depth < 1:
         raise ValueError("rollouts require positive depth")
@@ -405,7 +427,7 @@ def rollout_values(
             raise ValueError("turn cutoffs require one limit per root")
         if _read_turns is None:
             raise ValueError("turn cutoffs require a frontier turn reader")
-    grouped: dict[tuple[bool, bool], list[tuple[int, managym.SlotLoad]]] = {}
+    grouped: dict[tuple[bool, bool], list[tuple[int, managym.GameSnapshot]]] = {}
     weights_by_root: list[FloatArray] = []
     spans: list[slice] = []
     choices: list[int] = []
@@ -442,12 +464,7 @@ def rollout_values(
                 (world.skip_trivial, world.decision_memory_include_own), []
             )
             for col, action in enumerate(root.actions):
-                group.append(
-                    (
-                        len(choices),
-                        managym.SlotLoad.snapshot(len(group), world, options),
-                    )
-                )
+                group.append((len(choices), world))
                 choices.append(action)
                 viewers.append(root.viewer)
                 rngs.append(np.random.default_rng(seeds[row][col]))
@@ -462,23 +479,62 @@ def rollout_values(
     with _phase(profiler, "load"):
         for (skip_trivial, include_own), group in grouped.items():
             check()
-            indices, loads = zip(*group, strict=True)
-            count = len(indices)
-            outcomes = {
-                "rewards": np.zeros(count, dtype=np.float64),
-                "terminated": np.zeros(count, dtype=np.uint8),
-                "truncated": np.zeros(count, dtype=np.uint8),
-            }
-            vector = managym.VectorEnv(
-                count,
-                skip_trivial=skip_trivial,
-                decision_memory_include_own=include_own,
-                decision_events=layout.policy_history,
-                threads=min(threads, count),
+            count = len(group)
+            key = (skip_trivial, include_own, id(layout), action_overflow, threads)
+            existing = (
+                _vector_cache.vectors.get(key) if _vector_cache is not None else None
             )
-            vector.set_observation_layout(outcomes, layout, action_overflow)
-            vector.load_slots_into_buffers(loads)
-            pool = RolloutSlots(list(indices), vector, outcomes, [True] * count)
+            if existing is not None and len(existing[2]["rewards"]) >= count:
+                _, vector, outcomes = existing
+                capacity = len(outcomes["rewards"])
+            else:
+                capacity = (
+                    count if _vector_cache is None else 1 << (count - 1).bit_length()
+                )
+                outcomes = {
+                    "rewards": np.zeros(capacity, dtype=np.float64),
+                    "terminated": np.zeros(capacity, dtype=np.uint8),
+                    "truncated": np.zeros(capacity, dtype=np.uint8),
+                }
+                vector = managym.VectorEnv(
+                    capacity,
+                    skip_trivial=skip_trivial,
+                    decision_memory_include_own=include_own,
+                    decision_events=layout.policy_history,
+                    threads=min(threads, capacity),
+                )
+                vector.set_observation_layout(outcomes, layout, action_overflow)
+                if _vector_cache is not None:
+                    # Retain the layout so its id cannot be reused as a key.
+                    _vector_cache.vectors[key] = (layout, vector, outcomes)
+
+            # Spread small waves across native SlotRanges and sort by slot to
+            # match the packed frontier order without gathering it again.
+            partitions = min(threads, capacity)
+            width, wider = divmod(capacity, partitions)
+            wave_width, wave_wider = divmod(count, partitions)
+            active = [False] * capacity
+            actions = [0] * capacity
+            loads = []
+            branches = []
+            group_iter = iter(group)
+            for partition in range(partitions):
+                start = partition * width + min(partition, wider)
+                for slot in range(start, start + wave_width + (partition < wave_wider)):
+                    index, world = next(group_iter)
+                    active[slot] = True
+                    actions[slot] = choices[index]
+                    loads.append(managym.SlotLoad.snapshot(slot, world, options))
+                    branches.append((slot, index))
+            pool = RolloutSlots(
+                branches,
+                vector,
+                outcomes,
+                active,
+                actions,
+                vector.buffered_call_timings(),
+            )
+            vector._load_slots_unencoded(loads)
             pools.append(pool)
             if profiler is not None:
                 pool.record_native_time(profiler)
@@ -493,20 +549,17 @@ def rollout_values(
     by_depth = np.empty((depth, len(choices)), dtype=np.float64)
     for ply in range(depth):
         rows: list[tuple[managym.ObservationBatch, int]] = []
-        pending: list[tuple[RolloutSlots, int, int]] = []
+        pending: list[tuple[RolloutSlots, int, int, int]] = []
+        trace = [-1] * len(choices) if command_trace is not None else None
         for pool in pools:
             if not any(pool.active):
                 continue
             check()
-            actions = [choices[index] for index in pool.indices]
-            if command_trace is not None:
-                command_trace.append(
-                    [
-                        action if active else -1
-                        for action, active in zip(actions, pool.active, strict=True)
-                    ]
-                )
-            pool.vector.step_into_buffers(actions, pool.active)
+            if trace is not None:
+                for slot, index in pool.branches:
+                    if pool.active[slot]:
+                        trace[index] = pool.actions[slot]
+            pool.vector.step_into_buffers(pool.actions, pool.active)
             if profiler is not None:
                 pool.record_native_time(profiler)
             check()
@@ -517,22 +570,8 @@ def rollout_values(
                 )
             actors = pool.vector.current_agent_indices()
             winners = pool.vector.winner_indices()
-            slot_rows = pool.vector.observation_rows()
-            if action_overflow == "first-legal":
-                live = [
-                    active and not ended
-                    for active, ended in zip(
-                        pool.active, pool.outcomes["terminated"], strict=True
-                    )
-                ]
-                for slot in truncated_action_slots(
-                    pool.vector, slot_rows, live, action_cap
-                ):
-                    truncated_decisions[pool.indices[slot]] += 1
-            for slot, (index, active) in enumerate(
-                zip(pool.indices, pool.active, strict=True)
-            ):
-                if not active:
+            for slot, index in pool.branches:
+                if not pool.active[slot]:
                     continue
                 commands[index] += 1
                 if pool.outcomes["terminated"][slot]:
@@ -542,9 +581,23 @@ def rollout_values(
                     values[index] = (
                         0 if winner < 0 else (1 if winner == viewers[index] else -1)
                     )
-                else:
-                    rows.append(slot_rows[slot])
-                    pending.append((pool, slot, actors[slot]))
+            slot_rows = pool.vector._active_observation_rows(pool.active)
+            if action_overflow == "first-legal":
+                overflowed = truncated_action_slots(
+                    pool.vector, slot_rows, pool.active, action_cap
+                )
+                if overflowed:
+                    by_slot = dict(pool.branches)
+                    for slot in overflowed:
+                        truncated_decisions[by_slot[slot]] += 1
+            for slot, index in pool.branches:
+                if pool.active[slot]:
+                    row = slot_rows[slot]
+                    assert row is not None
+                    rows.append(row)
+                    pending.append((pool, slot, index, actors[slot]))
+        if command_trace is not None and trace is not None:
+            command_trace.append(trace)
 
         continued = False
         for start in range(0, len(rows), forward_rows):
@@ -567,7 +620,7 @@ def rollout_values(
                 raise SearchError("mirror_numerical_failure", "Invalid rollout values.")
             with _phase(profiler, "sample"):
                 probabilities = policy_probabilities(logits, batch.action_counts)
-                for row, ((pool, slot, actor), p, estimate) in enumerate(
+                for row, ((pool, slot, index, actor), p, estimate) in enumerate(
                     zip(
                         pending[start : start + forward_rows],
                         probabilities,
@@ -575,7 +628,6 @@ def rollout_values(
                         strict=True,
                     )
                 ):
-                    index = pool.indices[slot]
                     values[index] = estimate if actor == viewers[index] else -estimate
                     if turns is not None:
                         turn = turns[row]
@@ -587,7 +639,7 @@ def rollout_values(
                             pool.active[slot] = False
                             continue
                     if ply + 1 < depth:
-                        choices[index] = int(rngs[index].choice(len(p), p=p))
+                        pool.actions[slot] = int(rngs[index].choice(len(p), p=p))
                         continued = True
 
         by_depth[ply] = values
