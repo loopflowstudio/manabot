@@ -2824,8 +2824,10 @@ impl Game {
                     && self.state.zones.zone_of(*object) == Some(ZoneType::Graveyard)
             });
         if let Some(object) = arrival {
-            if let Some(CostComponent::ExileFromGraveyard { predicate, remaining }) =
-                payment.owed.first().cloned()
+            if let Some(CostComponent::ExileFromGraveyard {
+                predicate,
+                remaining,
+            }) = payment.owed.first().cloned()
             {
                 // The chosen costs are already paid: exile the arrival now.
                 if let Some(exiled) = self

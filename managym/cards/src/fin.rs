@@ -494,7 +494,10 @@ fn balthier_and_fran() -> CardDefinition {
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
                 program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}{R}{G}")),
-                    if_paid: vec![Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false }],
+                    if_paid: vec![Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    }],
                     if_declined: Vec::new(),
                 }]
                 .into(),
@@ -562,7 +565,10 @@ fn genji_glove() -> CardDefinition {
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
                 program: vec![
                     Effect::untap(ObjectSelector::Triggering),
-                    Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ]
                 .into(),
             }],

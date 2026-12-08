@@ -4726,7 +4726,10 @@ fn desert_were_worm() -> CardDefinition {
                             ..CardPredicate::creature()
                         })),
                     },
-                    Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ]
                 .into(),
             }],

@@ -102,7 +102,10 @@ fn brainstorm() -> CardDefinition {
         CardPredicate::default(),
         1,
         EffectValue::Fixed(1),
-        vec![Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top)],
+        vec![Effect::put_in_library(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
         vec![],
     );
     CardDefinition {

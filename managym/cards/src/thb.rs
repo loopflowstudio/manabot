@@ -2,8 +2,8 @@
 use std::sync::Arc;
 
 use managym_state::ability::{
-    Ability, ObjectClause, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
-    TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+    Ability, Actor, CompareOp, Condition, Effect, ObjectClause, ObjectSelector, PaymentCost,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
@@ -12,8 +12,8 @@ use managym_state::card::{
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
-use managym_state::permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay};
 use managym_state::permanent::CounterKind;
+use managym_state::permission::{PlayCost, PlayKeyword, PlayScope, PlayTerms, StaticPlay};
 use managym_state::predicate::CardPredicate;
 use managym_state::zone::ZoneType;
 

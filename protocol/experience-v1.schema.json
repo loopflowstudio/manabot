@@ -1316,6 +1316,10 @@
         "on_adventure": {
           "type": "boolean"
         },
+        "one_of": {
+          "description": "Playing a card through this grant ends the rest of its group.",
+          "type": "boolean"
+        },
         "own_turn_only": {
           "type": "boolean"
         },
@@ -1357,10 +1361,6 @@
         },
         "until_your_next_end_step": {
           "description": "Ends as the permitted player's next end step begins.",
-          "type": "boolean"
-        },
-        "one_of": {
-          "description": "Playing a card through this grant ends the rest of its group.",
           "type": "boolean"
         },
         "waterbend": {

@@ -5178,7 +5178,11 @@ fn brilliance_unleashed_returns_an_artifact_creature_card_unchanged() {
     assert!(s.choose_target(Target::GraveyardCard(now(&s, droid))));
     resolve_top(&mut s);
     settle(&mut s);
-    let back = s.game().state.permanent_of(now(&s, droid)).expect("returned");
+    let back = s
+        .game()
+        .state
+        .permanent_of(now(&s, droid))
+        .expect("returned");
     let back = s.game().characteristics(back);
     assert_eq!((back.power, back.toughness), (1, 1));
     assert!(!back.keywords.has(Keyword::Flying));
@@ -5274,7 +5278,11 @@ fn krang_and_shredder_casts_a_card_it_exiled_free_after_a_departure() {
             "through the first nonland"
         );
         let state = &s.game().state;
-        for object in state.zones.zone_objects(ZoneType::Exile, PlayerId(1)).iter() {
+        for object in state
+            .zones
+            .zone_objects(ZoneType::Exile, PlayerId(1))
+            .iter()
+        {
             assert_eq!(
                 state
                     .exile_links

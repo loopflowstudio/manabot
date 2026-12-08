@@ -57,10 +57,12 @@ fn waves_of_aggression() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{R/W}{R/W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::untap(ObjectSelector::each(ObjectClause::permanent(CardPredicate {
-                    attacked_this_turn: true,
-                    ..CardPredicate::creature()
-                }))),
+                Effect::untap(ObjectSelector::each(ObjectClause::permanent(
+                    CardPredicate {
+                        attacked_this_turn: true,
+                        ..CardPredicate::creature()
+                    },
+                ))),
                 Effect::AdditionalCombatPhase {
                     attackers: None,
                     followed_by_main: true,

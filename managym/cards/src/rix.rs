@@ -1,7 +1,7 @@
 //! Rivals of Ixalan.
 use managym_state::ability::{
-    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost, TargetSpec,
-    PlayerSelector, TriggerCondition, TriggerSubject,
+    Ability, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+    PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{

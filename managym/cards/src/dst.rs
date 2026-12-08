@@ -66,8 +66,10 @@ fn arcbound_ravager() -> CardDefinition {
                     effects: vec![Effect::put_counters(
                         ObjectSelector::Target(target),
                         CounterKind::PlusOnePlusOne,
-                        ObjectSelector::Triggering
-                            .property(ObjectProperty::Counters(CounterKind::PlusOnePlusOne), Aggregate::Sum),
+                        ObjectSelector::Triggering.property(
+                            ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                            Aggregate::Sum,
+                        ),
                     )],
                 }]
                 .into(),

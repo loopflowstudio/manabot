@@ -3382,9 +3382,15 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         followed_by_main: false,
     };
     game.state.turn.additional_combats.extend([
-        AdditionalCombat { attackers: None, followed_by_main: false },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
         combat.clone(),
-        AdditionalCombat { attackers: None, followed_by_main: false },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
     ]);
     game.state.turn.additional_end_steps = 1;
     game.state.combat = Some(Box::new(CombatState {

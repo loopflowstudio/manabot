@@ -1,4 +1,5 @@
 //! Ravnica Allegiance.
+use managym_state::ability::Whose;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, LibraryEnd, ObjectProperty, ObjectSelector,
@@ -15,7 +16,6 @@ use managym_state::{
     predicate::CardPredicate,
     zone::ZoneType,
 };
-use managym_state::ability::Whose;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![

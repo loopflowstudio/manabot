@@ -1459,7 +1459,10 @@ fn bruce_banner() -> CardDefinition {
                 }),
                 then: vec![
                     Effect::untap(ObjectSelector::This),
-                    Effect::AdditionalCombatPhase { attackers: None, followed_by_main: false },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ],
                 otherwise: Vec::new(),
             },

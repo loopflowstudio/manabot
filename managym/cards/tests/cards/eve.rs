@@ -337,10 +337,7 @@ fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(
-        !matches!(
-            s.current_step(),
-            StepKind::Main | StepKind::PostcombatMain
-        ),
+        !matches!(s.current_step(), StepKind::Main | StepKind::PostcombatMain),
         "cast outside a main phase"
     );
     cast_card(&mut s, waves);

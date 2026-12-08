@@ -2410,16 +2410,16 @@ impl Game {
         if entry.chosen.is_some() {
             return None;
         }
-        let (kind, look_at_opponent_hand) = self
-            .own_entry_replacements(entering)
-            .iter()
-            .find_map(|effect| match effect {
-                ReplacementEffect::AsEntersChoose {
-                    kind,
-                    look_at_opponent_hand,
-                } => Some((*kind, *look_at_opponent_hand)),
-                _ => None,
-            })?;
+        let (kind, look_at_opponent_hand) =
+            self.own_entry_replacements(entering)
+                .iter()
+                .find_map(|effect| match effect {
+                    ReplacementEffect::AsEntersChoose {
+                        kind,
+                        look_at_opponent_hand,
+                    } => Some((*kind, *look_at_opponent_hand)),
+                    _ => None,
+                })?;
         Some(MemberQuestion {
             member,
             object: Some(object),

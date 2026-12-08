@@ -2,8 +2,8 @@
 use managym_state::permission::PlayDuration;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PaymentCost,
-        Per, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -135,7 +135,10 @@ fn all_will_be_one() -> CardDefinition {
                     ObjectSelector::Target(TargetSpec {
                         players: Some(Actor::Opponent),
                         ..TargetSpec::permanent_opponent_controls(CardPredicate {
-                            any_of: vec![CardPredicate::creature(), CardPredicate::card_type(CardType::Planeswalker)],
+                            any_of: vec![
+                                CardPredicate::creature(),
+                                CardPredicate::card_type(CardType::Planeswalker),
+                            ],
                             ..Default::default()
                         })
                     }),

@@ -447,7 +447,10 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None, followed_by_main: false });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     assert_ne!(combat.state.deterministic_hash(), hash);
     combat.state.turn.additional_combats[0].attackers =
         Some(managym::state::predicate::CardPredicate::creature());

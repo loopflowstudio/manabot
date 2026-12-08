@@ -1524,7 +1524,10 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None, followed_by_main: false });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.decline_attack(); // Only vigilant Linden can attack again.
@@ -2297,7 +2300,10 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None, followed_by_main: false });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);

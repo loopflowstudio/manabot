@@ -3775,20 +3775,23 @@ impl Game {
                             let events = (0..self.state.players.len())
                                 .filter(|&seat| bid.totals[seat] > 0)
                                 .map(|seat| ProposedEvent::CreateTokens {
-                                    definition: Box::new(super::proposed_event::TokenSource::Registered {
-                                        key: bid.token.clone(),
-                                        base_pt: None,
-                                    }),
+                                    definition: Box::new(
+                                        super::proposed_event::TokenSource::Registered {
+                                            key: bid.token.clone(),
+                                            base_pt: None,
+                                        },
+                                    ),
                                     controller: PlayerId(seat),
                                     count: bid.totals[seat] as i32,
                                     added: None,
                                     entry: ZoneEntry::default(),
                                 })
                                 .collect::<Vec<_>>();
-                            suspended.frame.batch = Some(self.event_batch(
-                                EventBinding::Created { attacking: false },
-                                events,
-                            ));
+                            suspended.frame.batch =
+                                Some(self.event_batch(
+                                    EventBinding::Created { attacking: false },
+                                    events,
+                                ));
                             self.run_frame(suspended.frame);
                         } else {
                             *player = self.next_player(*player);
