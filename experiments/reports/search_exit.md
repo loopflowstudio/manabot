@@ -95,20 +95,24 @@ useful if the search lift replicates and the training cost is practical.
 
 The December 7 hosted quote for `throughput-probe@79101` planned USD 2.45 on
 an L40S at USD 1.09/hour, within the USD 3.50 probe cap.
-Both L40S allocations ended before Manabot started because the Etude bootstrap
-guardian failed to start. Etude confirmed both machines were deleted and
-reported about USD 0.05 committed. Neither probe stage delivered data, so the
-training gate remains pending and no matched training has been launched.
+The first two L40S allocations ended before Manabot started because the Etude
+bootstrap guardian failed to start. Etude confirmed both machines were deleted
+and showed USD 0.04 committed before resubmission.
+
+On December 8 UTC, after Etude deployed its RunPod offer refresh and guardian
+startup fixes, a fresh quote again planned USD 2.45. Etude resumed the same run
+on `rp-l40s-s6`. The third allocation cleared the guardian bootstrap and began
+job setup. The two-stage readout and matched training decision are pending.
 [Etude run](https://server.etude.gg/runs/854f59385f354783af3cfe5790de0966)
 
 | Stage | Paid cap | Recorded spend |
 | --- | ---: | ---: |
-| GPU two-stage probe (quality + packed timing) | USD 3.50 | Approx. USD 0.05 |
+| GPU two-stage probe (quality + packed timing) | USD 3.50 | USD 0.04 before the active rental |
 | Matched training | USD 11.00 | USD 0.00 |
 | Raw and search evaluations | USD 5.00 | USD 0.00 |
 | Value Lens | USD 1.00 | USD 0.00 |
 | Reserve | USD 4.50 | USD 0.00 |
-| Total | USD 25.00 | Approx. USD 0.05 |
+| Total | USD 25.00 | USD 0.04 before the active rental |
 
 The Lens budgets 30,720 continuations before counting its opening games. Check
 the placement quote and estimate its runtime before launch. The USD 1 limit is
