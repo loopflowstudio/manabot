@@ -2485,6 +2485,34 @@ fn retro_mutation_makes_a_zero_one_turtle_that_cannot_attack() {
     assert!(asked.iter().all(|(c, _)| *c != ogre), "{asked:?}");
 }
 
+/// Retro-Mutation and Mind Transfer Protocol both set base power and
+/// toughness, so the later timestamp wins (CR 613.7, layer 7b) whichever
+/// order they arrive in; counters apply on top either way (CR 613.4c).
+#[test]
+fn retro_mutation_and_mind_transfer_base_pt_follow_timestamp_order() {
+    let mut s = five_color_setup(&["Retro-Mutation", "Mind Transfer Protocol", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enchant_with(&mut s, "Retro-Mutation", "2U", ogre);
+    assert_eq!(s.game().characteristics(ogre).pt(), (0, 1));
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Mind Transfer Protocol");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 5), "later setter wins");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 6), "counters apply on top");
+
+    let mut s = five_color_setup(&["Retro-Mutation", "Mind Transfer Protocol", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Mind Transfer Protocol");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 5));
+    enchant_with(&mut s, "Retro-Mutation", "2U", ogre);
+    assert_eq!(s.game().characteristics(ogre).pt(), (0, 1), "later Aura wins");
+}
+
 /// Uneasy Alliance: the sacrificed Aura still exiles the creature it was
 /// enchanting (last known information) and makes a Ninja.
 #[test]
