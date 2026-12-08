@@ -2344,7 +2344,7 @@ fn stockman_draws_then_discards() {
     let graveyard = s.zone_size(0, ZoneType::Graveyard);
     enter_and_settle(&mut s, "Stockman, Mad Fly-entist");
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
 }
 
