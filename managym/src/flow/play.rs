@@ -431,8 +431,7 @@ impl Game {
 
     /// Whether `player` is restricted to casting spells from their hand.
     pub(crate) fn casts_only_from_hand(&self, player: PlayerId) -> bool {
-        self.hand_only_until(player).is_some()
-            || self.player_has(player, &Modification::CastOnlyFromHand)
+        self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
     /// Routes opened by the object's zone, in offer order, before testing faces.

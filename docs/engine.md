@@ -2125,7 +2125,11 @@ turn, and `who: Actor::Opponent` selects the affected seat. Giant Cindermaw
 (`Modification::CastOnlyFromHand`), and Yuriko, Blade of the Mighty
 (`Modification::CantCastOrActivateNonmana`) all author through `PlayerHas` and
 share the same evaluator as `Effect::ApplyContinuous` records carrying those
-modifications. Use `StaticAbility::Continuous` for modifications applied in a
+modifications. Avatar's Wrath applies `CastOnlyFromHand` to
+`ObjectSelector::Players(PlayerSelector::EachOpponent)` for
+`EffectDuration::UntilYourNextTurn`. The player observation's
+`hand_only_until` names the controller whose next turn ends that effect.
+Use `StaticAbility::Continuous` for modifications applied in a
 layer, and `StaticAbility::CastOnlyIf(condition)` for a positive condition
 required to cast that spell itself.
 

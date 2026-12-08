@@ -1271,7 +1271,11 @@ fn avatar_s_wrath() -> CardDefinition {
                         },
                     }],
                 },
-                Effect::OpponentsCastOnlyFromHand,
+                Effect::ApplyContinuous {
+                    affected: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    modification: Modification::CastOnlyFromHand,
+                    duration: EffectDuration::UntilYourNextTurn,
+                },
                 Effect::exile(ObjectSelector::This),
             ],
             targeting: vec![TargetRequirement {

@@ -479,6 +479,11 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
         ("text", "cascade mana value limit", "spell mana value limit"),
         ("variant", "EffectValue::CardsInHand", "PlayerQuantity::CardsInHand"),
         ("variant", "EffectValue::SpellsCastThisTurn", "EffectValue::TurnHistory"),
+        (
+            "variant",
+            "Effect::OpponentsCastOnlyFromHand",
+            "Modification::CastOnlyFromHand",
+        ),
     ],
 )
 def test_program_rename_preserves_learned_vectors(
@@ -496,6 +501,29 @@ def test_program_rename_preserves_learned_vectors(
     np.testing.assert_array_equal(table[1], weights[2 if learned_successor else 1])
     np.testing.assert_array_equal(table[running["tokens"][0]], weights[1:])
     assert report.retired_keys == int(learned_successor)
+    assert report.renamed_keys == int(not learned_successor)
+
+
+@pytest.mark.parametrize("learned_successor", [False, True])
+def test_hand_only_token_aliases_preserve_both_writer_rows(
+    learned_successor: bool,
+) -> None:
+    variant = TOKEN_KINDS["variant"]
+    effect = catalog_key(variant, "Effect::OpponentsCastOnlyFromHand")
+    static = catalog_key(variant, "StaticAbility::OpponentsCastOnlyFromHand")
+    successor = catalog_key(variant, "Modification::CastOnlyFromHand")
+    learned = [effect, static, successor] if learned_successor else [effect, static]
+    writer = token_program(learned)
+    running = token_program([successor])
+    weights = np.arange(2 * (len(learned) + 1), dtype=np.float32).reshape(-1, 2)
+    rows, report = rebind_program_tokens(len(weights), writer, running, 2, {0: 0})
+
+    preferred = 3 if learned_successor else 2
+    np.testing.assert_array_equal(rows.sources, [0, preferred, *range(1, preferred)])
+    np.testing.assert_array_equal(
+        rows.weights(weights)[running["tokens"][0]], weights[1:]
+    )
+    assert report.retired_keys == preferred - 1
     assert report.renamed_keys == int(not learned_successor)
 
 
@@ -578,8 +606,7 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         key: catalog.buffers[key]
         for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
     }
-    # The bind is the assertion: it raises on a key the ledger does not
-    # classify and on two learned rows reaching one runtime row.
+    # The bind rejects unclassified keys and conflicting live rows.
     rebind_program_tokens(
         len(token_keys) + 1,
         saved,

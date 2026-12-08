@@ -1,7 +1,6 @@
 //! Historical learning names and their optional live successors. A successor
-//! inherits the old vector unless the checkpoint learned the successor itself.
-//! Each successor has at most one predecessor. Stored programs keep their
-//! original vectors, including those of retired names.
+//! without a learned row inherits the first learned predecessor in table
+//! order. Stored programs keep their original vectors.
 
 use std::collections::BTreeSet;
 
@@ -48,6 +47,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Variant, "StaticAbility::CantBeBlockedIf", None),
     (Structure, "/StaticAbility::CantBeBlockedIf", None),
+    (Variant, "Condition::Always", None),
     (
         Variant,
         "StaticAbility::CantAttackOrBlockUnlessYouControlAnother",
@@ -66,6 +66,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
         "StaticAbility::OpponentsCastOnlyFromHand",
+        Some("Modification::CastOnlyFromHand"),
+    ),
+    (
+        Variant,
+        "Effect::OpponentsCastOnlyFromHand",
         Some("Modification::CastOnlyFromHand"),
     ),
     (Variant, "StaticAbility::Prohibit", None),
@@ -1610,16 +1615,11 @@ mod tests {
     #[test]
     fn each_historical_token_has_one_disposition_and_renames_resolve() {
         let mut classified = HashSet::new();
-        let mut successors = HashSet::new();
         for (kind, old, successor) in token_renames() {
             assert!(classified.insert((kind as u16, name_value(old))), "{old}");
             if let Some(new) = successor {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
-                assert!(
-                    successors.insert(key),
-                    "duplicate successor: {old} -> {new}"
-                );
             }
         }
     }
@@ -1667,6 +1667,11 @@ mod tests {
             (
                 Variant,
                 "StaticAbility::OpponentsCastOnlyFromHand",
+                Some("Modification::CastOnlyFromHand"),
+            ),
+            (
+                Variant,
+                "Effect::OpponentsCastOnlyFromHand",
                 Some("Modification::CastOnlyFromHand"),
             ),
             (Variant, "StaticAbility::Prohibit", None),

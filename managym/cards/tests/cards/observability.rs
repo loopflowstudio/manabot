@@ -476,6 +476,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
         ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::You => "ObjectSelector::You",
+        ObjectSelector::Players(_) => "ObjectSelector::Players",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
         ObjectSelector::Each { .. } => "ObjectSelector::Each",
@@ -957,7 +958,6 @@ effect_variants! {
     Simultaneously,
     Airbend,
     GrantPlay,
-    OpponentsCastOnlyFromHand,
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
@@ -1279,7 +1279,6 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RecordSourceChoice {
             what: ObjectSelector::Selected,
         },
-        Effect::OpponentsCastOnlyFromHand,
         Effect::ExileLinked {
             chooser: LinkedChooser::TargetPlayer,
             zone: ZoneType::Battlefield,
@@ -3197,6 +3196,14 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
         TokenKind::Variant as u16,
         name_value(selector_token(&affected)),
     )));
+    let opponents = ObjectSelector::Players(PlayerSelector::EachOpponent);
+    let name = selector_token(&opponents);
+    let tokens = tokens_of(&spell(vec![Effect::ApplyContinuous {
+        affected: opponents,
+        modification: Modification::CastOnlyFromHand,
+        duration: EffectDuration::UntilYourNextTurn,
+    }]));
+    assert!(tokens.contains(&(TokenKind::Variant, name_value(name))));
 
     for player in player_selector_witnesses() {
         let name = player_selector_token(&player);

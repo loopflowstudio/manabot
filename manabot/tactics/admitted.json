@@ -34,7 +34,7 @@
     },
     "alpha_strike/leave_no_creatures_to_crack_back": {
       "band": "beyond_heuristic",
-      "digest": "d6100bd9353744614d9fbb6d0d62433f6c727b9f7787e2036da5ced850554033",
+      "digest": "0c8c5c55f225fd31f83bc2e1dac97edc0815b5d13ab0cb1d387b2c09b789fef6",
       "ladder": {
         "heuristic": {
           "solved": 0,
