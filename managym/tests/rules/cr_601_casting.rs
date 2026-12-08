@@ -441,6 +441,231 @@ fn cr_601_2f_recorded_tax_precedes_reductions_and_only_the_casters_tax_is_spent(
 }
 
 #[test]
+fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin() {
+    use crate::support::{
+        inspect::{library_card, top_spell},
+        play::{cast_card, castable},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            ability::{
+                Actor, Condition, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector,
+            },
+            card::{CardType, StaticAbility},
+            cost_modification::{CastOrigin, CostModification, CostSubject},
+            effect::{Affected, EffectDuration, Modification, SpellCostRecord},
+            mana::ManaCost,
+            permission::{PlayScope, PlayTerms, StaticPlay},
+            player::ManaPayment,
+            predicate::CardPredicate,
+        },
+    };
+
+    let caster = PlayerId(0);
+    let controller = PlayerId(1);
+    for origin in [
+        CastOrigin::Any,
+        CastOrigin::OutsideHand,
+        CastOrigin::Graveyard,
+    ] {
+        for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+            for condition_holds in [false, true] {
+                let mut s = five_color_unfunded_setup(&["Hill Giant", "Sol Ring"]);
+                s.allow_priority_floats();
+                s.game_mut().mana_payment[0] = ManaPayment::Auto;
+                s.game_mut().state.players[1].life = if condition_holds { 20 } else { 19 };
+                s.force_permanent_on_battlefield(1, "Mountain");
+                for _ in 0..2 {
+                    s.game_mut()
+                        .create_token("token.treasure", controller)
+                        .unwrap();
+                }
+                if zone != ZoneType::Hand {
+                    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+                    let source = s.game().permanent_object(ring).unwrap();
+                    s.game_mut().state[source]
+                        .statics
+                        .push(StaticAbility::PlayPermission(
+                            StaticPlay::new(
+                                PlayScope::Zone {
+                                    zone,
+                                    owner: Actor::You,
+                                },
+                                PlayTerms::default(),
+                            )
+                            .into(),
+                        ));
+                    // Keep the permission source from paying for the test cast.
+                    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+                }
+                let giant = library_card(&s, 0, "Hill Giant");
+                let giant = s.game_mut().move_object(giant, zone);
+                let spells = CostSubject::Spells {
+                    predicate: CardPredicate::creature(),
+                    origin,
+                };
+                let artifacts =
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
+                let condition = Condition::at_least(
+                    EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+                    20,
+                );
+                for modification in [
+                    Modification::SpellCost(
+                        CostModification::reduce(spells.clone(), artifacts.count())
+                            .when(condition.clone())
+                            .into(),
+                    ),
+                    Modification::NextSpellCost(
+                        CostModification::increase(spells, ManaCost::parse("{1}"))
+                            .when(condition)
+                            .into(),
+                    ),
+                ] {
+                    s.game_mut().apply_continuous(
+                        None,
+                        controller,
+                        [Affected::Player(caster)],
+                        modification,
+                        EffectDuration::EndOfTurn,
+                    );
+                }
+
+                if origin == CastOrigin::Graveyard {
+                    let observation = Observation::for_player(s.game(), caster);
+                    let effects = &observation.agent.effects;
+                    assert_eq!(effects[0].description.as_deref(), Some(
+                        "if your life total is at least 20, creature spells you cast from your graveyard cost {X} less, where X is the number of artifacts you control"
+                    ));
+                    assert_eq!(effects[1].description.as_deref(), Some(
+                        "if your life total is at least 20, the next creature spell you cast from your graveyard costs {1} more"
+                    ));
+                    assert!(effects.iter().all(|effect| !effect.program.is_empty()));
+                }
+                let applies = condition_holds
+                    && match origin {
+                        CastOrigin::Any => true,
+                        CastOrigin::OutsideHand => zone != ZoneType::Hand,
+                        CastOrigin::Graveyard => zone == ZoneType::Graveyard,
+                    };
+                s.set_player_mana_pool(0, "2R");
+                assert_eq!(
+                    castable(&mut s, giant),
+                    applies,
+                    "{origin:?}, {zone:?}, {condition_holds}"
+                );
+                if !applies {
+                    s.set_player_mana_pool(0, "3R");
+                }
+                cast_card(&mut s, giant);
+                assert_eq!(top_spell(&s).spent.total(), if applies { 3 } else { 4 });
+                assert_eq!(
+                    s.game()
+                        .state
+                        .effects
+                        .has_spell_cost(caster, SpellCostRecord::OneShot),
+                    !applies,
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn cr_601_2f_recorded_spell_cost_checks_the_graveyard_after_the_spell_moves() {
+    use crate::support::{inspect::library_card, play::castable};
+    use managym::state::{
+        ability::{Actor, Condition, ObjectSelector},
+        cost_modification::{CostModification, CostSubject},
+        effect::{Affected, EffectDuration, Modification},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Think Twice", "Hill Giant"]);
+    let caster = PlayerId(0);
+    let spell = library_card(&s, 0, "Think Twice");
+    let spell = s.game_mut().move_object(spell, ZoneType::Graveyard);
+    let graveyard = ObjectSelector::graveyard(Actor::You, CardPredicate::default());
+    let reduction = CostModification::reduce(CostSubject::spells(CardPredicate::noncreature()), 1)
+        .when(Condition::at_least(graveyard.count(), 1));
+    s.game_mut().apply_continuous(
+        None,
+        caster,
+        [Affected::Player(caster)],
+        Modification::SpellCost(reduction.into()),
+        EffectDuration::EndOfTurn,
+    );
+    s.set_player_mana_pool(0, "1U");
+    assert!(
+        !castable(&mut s, spell),
+        "Think Twice has already left the graveyard when priced"
+    );
+    let other = library_card(&s, 0, "Hill Giant");
+    s.game_mut().move_object(other, ZoneType::Graveyard);
+    assert!(
+        castable(&mut s, spell),
+        "another graveyard card satisfies the condition"
+    );
+}
+
+#[test]
+fn cr_601_2f_next_spell_cost_is_spent_if_it_matched_when_the_cost_was_locked() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, pay_rest, tap_for_mana},
+    };
+    use managym::state::{
+        ability::{Condition, ObjectSelector},
+        card::CardType,
+        cost_modification::{CostModification, CostSubject},
+        effect::{Affected, EffectDuration, Modification},
+        player::ManaPayment,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Hill Giant", "Sol Ring"]);
+    let caster = PlayerId(0);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    s.force_permanent_on_battlefield(1, "Mountain");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "R");
+    let tapped_artifacts = ObjectSelector::each_you_control(CardPredicate {
+        tapped: true,
+        ..CardPredicate::card_type(CardType::Artifact)
+    });
+    let tapped_artifact = Condition::at_least(tapped_artifacts.count(), 1);
+    let mut timestamps = Vec::new();
+    for condition in [
+        Condition::Not(Box::new(tapped_artifact.clone())),
+        tapped_artifact,
+    ] {
+        let modifier = CostModification::reduce(CostSubject::spells(CardPredicate::creature()), 2)
+            .when(condition);
+        s.game_mut().apply_continuous(
+            None,
+            caster,
+            [Affected::Player(caster)],
+            Modification::NextSpellCost(modifier.into()),
+            EffectDuration::EndOfTurn,
+        );
+        timestamps.push(s.game().player_effects(caster).last().unwrap().timestamp);
+    }
+
+    cast_card(&mut s, giant);
+    tap_for_mana(&mut s, ring);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    let remaining: Vec<_> = s
+        .game()
+        .player_effects(caster)
+        .map(|effect| effect.timestamp)
+        .collect();
+    assert_eq!(remaining, timestamps[1..]);
+}
+
+#[test]
 fn cr_601_2f_thalia_increases_before_geist_reduces() {
     use crate::support::{
         inspect::top_spell,

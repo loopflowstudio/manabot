@@ -22,6 +22,7 @@ use crate::state::{
         CardType, DamageRecipient, DamageSource, DamageTransform, Keyword, Keywords, Redirect,
         ReplacementEffect, Restriction, StaticAbility,
     },
+    cost_modification::{CastOrigin, CostChange, CostModification, CostSubject, ManaAmount},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
@@ -1361,6 +1362,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         discarded_this_turn,
         subtypes_any,
         colors_any,
+        has_mana_symbol,
         no_abilities,
         has_flashback,
         even_mana_value,
@@ -1530,6 +1532,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *even_mana_value {
         terms.push("with even mana value".into());
+    }
+    if let Some(color) = has_mana_symbol {
+        terms.push(format!(
+            "with one or more {} mana symbols in its mana cost",
+            color_word(*color)
+        ));
     }
     terms.extend(suffixes);
     if let Some(n) = max_mana_value {
@@ -3475,6 +3483,71 @@ fn duration_text(duration: EffectDuration) -> &'static str {
     }
 }
 
+fn spell_cost_description(
+    subject: &str,
+    modifier: &CostModification,
+    one_shot: bool,
+    until: &str,
+) -> String {
+    let (caster, possessive) = if subject == "You" {
+        ("you", "your")
+    } else {
+        (subject, "their")
+    };
+    let noun = if one_shot { "spell" } else { "spells" };
+    let (spells, origin) = match &modifier.subject {
+        CostSubject::Spells { predicate, origin } => {
+            (predicate_description(predicate, noun), *origin)
+        }
+        _ => (noun.to_owned(), CastOrigin::Any),
+    };
+    let origin = match origin {
+        CastOrigin::Any => String::new(),
+        CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
+        CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
+    };
+    let condition = modifier
+        .condition
+        .as_ref()
+        .map(|condition| format!("if {}, ", condition_text("spell", condition)))
+        .unwrap_or_default();
+    let article = if one_shot { "the next " } else { "" };
+    let spells = format!("{article}{spells} {caster} cast{origin}");
+    let costs = if one_shot { "costs" } else { "cost" };
+    let price = |amount: &ManaAmount, direction: &str, floor: &str| match amount {
+        ManaAmount::Generic(EffectValue::Fixed(n)) => {
+            format!("{costs} {{{n}}} {direction}{floor}")
+        }
+        ManaAmount::Generic(amount) => format!(
+            "{costs} {{X}} {direction}{floor}, where X is {}",
+            describe_value(amount)
+        ),
+        ManaAmount::Mana(cost) => format!("{costs} {} {direction}{floor}", cost_description(cost)),
+    };
+    let change = match &modifier.change {
+        CostChange::Reduce {
+            amount,
+            minimum_mana,
+        } => {
+            let floor = if *minimum_mana == 0 {
+                String::new()
+            } else {
+                format!(", to a minimum of {{{minimum_mana}}}")
+            };
+            price(amount, "less", &floor)
+        }
+        CostChange::Increase(amount) => price(amount, "more", ""),
+        CostChange::Alternative(cost) => {
+            format!(
+                "can be cast for {} instead of the mana cost",
+                cost_description(cost)
+            )
+        }
+        CostChange::Loyalty(_) => format!("{costs} a different amount"),
+    };
+    format!("{condition}{spells} {change}{until}")
+}
+
 fn continuous_description_in(
     triggering: TriggerText,
     affected: &ObjectSelector,
@@ -3665,32 +3738,11 @@ fn continuous_description_in(
             }
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
-        Modification::SpellCost(_) => {
-            format!("spells {subject} cast cost a different amount{until}")
+        Modification::SpellCost(modifier) => {
+            spell_cost_description(&subject, modifier, false, until)
         }
         Modification::NextSpellCost(modifier) => {
-            let spells = match &modifier.subject {
-                crate::state::cost_modification::CostSubject::Spells { predicate, .. } => {
-                    predicate_description(predicate, "spell")
-                }
-                _ => "spell".into(),
-            };
-            let change = match &modifier.change {
-                crate::state::cost_modification::CostChange::Reduce {
-                    amount: crate::state::cost_modification::ManaAmount::Generic(amount),
-                    ..
-                } => match amount {
-                    EffectValue::Fixed(n) => format!("costs {{{n}}} less"),
-                    amount => format!("costs {{X}} less, where X is {}", describe_value(amount)),
-                },
-                crate::state::cost_modification::CostChange::Reduce {
-                    amount: crate::state::cost_modification::ManaAmount::Mana(cost),
-                    ..
-                } => format!("costs {} less", cost_description(cost)),
-                crate::state::cost_modification::CostChange::Increase(_) => "costs more".to_owned(),
-                _ => "costs a different amount".to_owned(),
-            };
-            format!("the next {spells} {subject} cast {change}{until}")
+            spell_cost_description(&subject, modifier, true, until)
         }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");
@@ -3914,6 +3966,18 @@ mod tests {
         assert_eq!(
             predicate_description(&unrelated, "permanent"),
             "not (flying creature) permanent"
+        );
+    }
+
+    #[test]
+    fn predicate_description_names_the_mana_symbol() {
+        let predicate = CardPredicate {
+            has_mana_symbol: Some(Color::Blue),
+            ..CardPredicate::noncreature()
+        };
+        assert_eq!(
+            predicate_description(&predicate, "spell"),
+            "noncreature spell with one or more blue mana symbols in its mana cost"
         );
     }
 

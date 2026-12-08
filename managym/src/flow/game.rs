@@ -608,6 +608,14 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    /// Use a temporary alternative cost before announcing X or kicker.
+    FreeCastChoice {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     /// "You may pay the kicker cost" (CR 601.2b) — asked before targeting.
     KickerChoice {
         player: PlayerId,
@@ -674,6 +682,7 @@ impl PendingChoice {
             Self::Pay { player, .. }
             | Self::AnnounceX { player, .. }
             | Self::AnnounceHybrid { player, .. }
+            | Self::FreeCastChoice { player, .. }
             | Self::KickerChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }

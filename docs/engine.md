@@ -1687,6 +1687,20 @@ Common exclusions include `nonland()`, `noncreature()`, `nontoken()`,
 as well. Academy describes simple exclusions using phrases such as
 “nontoken” and “without flying” and renders compound exclusions as “not (…)”.
 
+Namor the Sub-Mariner uses this mana-symbol predicate on noncreature spells.
+
+```rust
+CardPredicate {
+    has_mana_symbol: Some(Color::Blue),
+    ..CardPredicate::noncreature()
+}
+```
+
+Like `ObjectProperty::ManaSymbols`, this counts blue symbols in the mana cost,
+including hybrid and Phyrexian symbols. A colorless spell costing `{1}{U}`
+qualifies. A blue spell costing `{1}`, a card without a cost, and a departed
+permanent all have a count of zero for this predicate.
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```rust
@@ -2281,9 +2295,30 @@ ActivatedAbilityDefinition {
   `CostSubject::spells(predicate)`,
   `CostSubject::activated(source)` and `CostSubject::equip()` function on the
   battlefield. The actor defaults to `Actor::You`, bound to the static's
-  controller. Set a different actor with `.who(actor)`. `CastOrigin::OutsideHand`
-  restricts a spell modifier to casts from zones other than hand (Bilbo,
-  Thief in the Night).
+  controller. Set a different actor with `.who(actor)`. `CastOrigin` restricts
+  a spell modifier by casting zone: `Any`, `OutsideHand` (Bilbo, Thief in the
+  Night), or `Graveyard`.
+- **Duration-limited spell modifiers.** Temporary player effects wrap a
+  `CostModification` in `Modification::SpellCost` (all matching spells until
+  expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II
+  discounts the controller's artifact spells by `{1}` for the turn:
+
+  ```rust
+  Effect::until_end_of_turn(
+      ObjectSelector::You,
+      Modification::SpellCost(Arc::new(CostModification::reduce(
+          CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
+          1,
+      ))),
+  )
+  ```
+
+  Both statics and records check the casting zone, spell predicate, and
+  `.when(condition)`. Conditions and dynamic amounts use the effect's
+  controller. The engine locks matching one-shot modifiers when it fixes the
+  price (CR 601.2f) and spends them when casting completes. Live records
+  expose the filter, origin, price change, floor, and condition through
+  `ContinuousEffectData.description` and `.program`.
 - **Changes.** `CostModification::increase` and `reduce` accept a number or
   `EffectValue` for generic mana and a `ManaCost` for colored and generic
   pips. Negative values clamp to 0. Excess colored reduction spills over to
@@ -2987,6 +3022,14 @@ High Fae Trickster changes the timing of an otherwise legal cast. Harbinger of
 the Tides can supply its own flash permission for two more mana, including
 when Omniscience pays its printed cost. If another effect grants flash,
 Harbinger also offers the cast without the surcharge.
+
+World War Hulk's chapter I (`Modification::NextSpellFree`) asks whether to
+waive the mana cost before announcing X or kicker. Goblin Bushwhacker costs
+`{0}` with the waiver or `{R}` without it. Kicking it adds `{R}` to either
+price (CR 118.9d). A free cast fixes X at zero and excludes other
+alternative costs (CR 107.3b, 118.9a). Declining leaves those alternatives
+available. The engine skips forced choices and quotes the priority price
+when the remaining announcements leave it fixed.
 
 Sphinx of Forgotten Lore grants its chosen graveyard card flashback at that
 card’s mana cost until cleanup. The permission survives the Sphinx leaving
@@ -3952,6 +3995,10 @@ The pay and decline offers each give the mana cost preview before targets
 are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
 The announced spell and the spell on the stack both show whether it was
 kicked, so the responding player can distinguish four damage from two.
+When a temporary free-cast grant covers a spell with kicker (such as World War
+Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
+`{0}` against the spell's mana cost, then follows with the kicker choice priced
+from that selection.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips

@@ -4,7 +4,7 @@
 
 use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::{ObjectId, ObjectKind, PlayerId};
-use super::mana::Color;
+use super::mana::{Color, ManaCost};
 use super::permanent::{CounterKind, EntryChoice, Parity};
 
 /// How the candidate relates to the source of the asking ability.
@@ -193,6 +193,9 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub colors_any: Vec<Color>,
+    /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_mana_symbol: Option<Color>,
     /// Has no abilities after continuous effects are applied (CR 113.12, 613.1f).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_abilities: bool,
@@ -320,6 +323,7 @@ impl CardPredicate {
                 discarded_this_turn: false,
                 subtypes_any: _,
                 colors_any,
+                has_mana_symbol: None,
                 no_abilities: false,
                 has_flashback: false,
                 even_mana_value: false,
@@ -350,6 +354,16 @@ impl CardPredicate {
     pub fn matches_card_types(&self, has_type: impl Fn(CardType) -> bool) -> bool {
         self.card_type.is_none_or(&has_type)
             && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
+    }
+
+    /// Read the mana cost only when this atom is present.
+    pub fn matches_mana_symbols<'a>(
+        &self,
+        mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
+    ) -> bool {
+        self.has_mana_symbol.is_none_or(|color| {
+            mana_cost().is_some_and(|cost| cost.symbols_of(&[color].into()) > 0)
+        })
     }
 
     pub(crate) fn matches_subtypes(&self, has_subtype: impl Fn(&str) -> bool) -> bool {
@@ -674,6 +688,7 @@ impl CardPredicate {
                 && (!p.token || kind == ObjectKind::Token)
                 && p.matches_subtypes(|s| object.has_subtype(s))
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
+                && p.matches_mana_symbols(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
@@ -713,6 +728,39 @@ mod tests {
             ..Default::default()
         };
         predicate.matches_printed_spell(&creature, kind, None)
+    }
+
+    #[test]
+    fn mana_symbol_predicate_counts_symbols_independently_of_color() {
+        let predicate = CardPredicate {
+            has_mana_symbol: Some(Color::Blue),
+            ..Default::default()
+        };
+        assert!(!predicate.only_types_and_subtypes());
+        for (mana_cost, color_override, expected) in [
+            (Some("{1}{U}"), Some(Default::default()), true),
+            (Some("{R}"), Some([Color::Blue].into()), false),
+            (Some("{U/R}"), None, true),
+            (Some("{2/U}"), None, true),
+            (Some("{U/P}"), None, true),
+            (None, Some([Color::Blue].into()), false),
+        ] {
+            let printing = PrintedCharacteristics {
+                mana_cost: mana_cost.map(ManaCost::parse),
+                color_override,
+                ..Default::default()
+            };
+            let blue_symbols = printing
+                .mana_cost
+                .as_ref()
+                .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
+            assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
+            assert_eq!(
+                predicate.matches_printed_spell(&printing, ObjectKind::Card, None),
+                expected,
+                "{mana_cost:?}"
+            );
+        }
     }
 
     #[test]
