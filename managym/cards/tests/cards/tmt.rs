@@ -6734,6 +6734,19 @@ fn plays_one_exiled_card_per_attack_trigger() {
     let (mut s, _raphael, [first, second]) = raphael_attacking("RR", false);
     assert_eq!(zone_of(&s, first), Some(ZoneType::Exile));
     assert!(castable(&mut s, first) && castable(&mut s, second));
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let exiled_bolts: Vec<_> = observation
+        .agent_cards
+        .iter()
+        .filter(|card| card.name == "Lightning Bolt" && card.zone == ZoneType::Exile)
+        .collect();
+    assert_eq!(exiled_bolts.len(), 2);
+    assert!(
+        exiled_bolts
+            .iter()
+            .all(|card| card.cast_permissions.iter().all(|grant| grant.one_of)),
+        "grants from one trigger are shown as mutually exclusive"
+    );
     cast_card(&mut s, first);
     target_opponent(&mut s);
     assert!(!castable(&mut s, second), "the trigger's other grant ends");

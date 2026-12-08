@@ -851,6 +851,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             pay_life: true,
             put_lore_counter_on_source: true,
             until_your_next_end_step: true,
+            one_of: true,
         },
     );
     register_rules(

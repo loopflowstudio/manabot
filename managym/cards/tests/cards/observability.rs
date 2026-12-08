@@ -4315,6 +4315,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         pay_life => [FactOccurrence(FactKind::EffectProgram)],
         put_lore_counter_on_source => [FactOccurrence(FactKind::EffectProgram)],
         until_your_next_end_step => [FactOccurrence(FactKind::EffectProgram)],
+        one_of => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],

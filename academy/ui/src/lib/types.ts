@@ -71,6 +71,7 @@ export interface CastPermission {
   put_lore_counter_on_source?: boolean;
   /** Ends as the permitted player's next end step begins. */
   until_your_next_end_step?: boolean;
+  one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }

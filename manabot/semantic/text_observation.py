@@ -1243,6 +1243,8 @@ class _Renderer:
             terms.append("until the end of their next turn")
         if permission.until_your_next_end_step:
             terms.append("until their next end step")
+        if permission.one_of:
+            terms.append("only one of its group")
         if permission.own_turn_only:
             terms.append("during their own turn only")
         if permission.after_turn is not None:

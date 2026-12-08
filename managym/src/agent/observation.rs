@@ -304,6 +304,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Playing a card through this grant ends the rest of the group one
+    /// instruction issued ("you may play one of them").
+    #[serde(default)]
+    pub one_of: bool,
     /// What must hold for the player to use it ("you control a Wizard").
     #[serde(default)]
     pub condition: Option<String>,

@@ -1359,6 +1359,10 @@
           "description": "Ends as the permitted player's next end step begins.",
           "type": "boolean"
         },
+        "one_of": {
+          "description": "Playing a card through this grant ends the rest of its group.",
+          "type": "boolean"
+        },
         "waterbend": {
           "type": "boolean"
         }

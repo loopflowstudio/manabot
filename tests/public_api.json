@@ -1572,6 +1572,9 @@
           "on_adventure": {
             "kind": "attribute"
           },
+          "one_of": {
+            "kind": "attribute"
+          },
           "own_turn_only": {
             "kind": "attribute"
           },
