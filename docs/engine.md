@@ -1777,6 +1777,41 @@ dealt combat damage by the source this turn. Cards in graveyards and exile
 have no controller and cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
+### Player selectors in object slots
+
+Use `ObjectSelector::Players(who)` for non-targeted players in
+`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`, including
+untargeted player-damage mana ability suffixes such as painlands.
+`ObjectSelector::you()` selects the resolving player. Lightning, Army of One
+uses `Players(TriggeringPlayer)` to apply its damage replacement to the
+player it hit. An empty player selection affects nobody. Object-only verbs
+ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
+
+Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
+targeted players so targeting checks and divided damage read the chosen slots.
+For simultaneous damage, a union includes each recipient once.
+
+```rust
+Effect::deal_damage(
+    2,
+    ObjectSelector::Union(vec![
+        ObjectSelector::each(ObjectClause::creature()),
+        ObjectSelector::Players(PlayerSelector::EachPlayer),
+    ]),
+)
+```
+
+`Effect::deal_damage` leaves `by` unset. The resolving source deals the
+damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
+another object deals the damage, such as the creature that triggered an
+Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
+
+Historical checkpoints map `ObjectSelector::You` and
+`ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
+The variant and structure tokens for `Effect::DealDamageToPlayer` map to
+their `Effect::DealDamage` counterparts and preserve a previously learned
+successor row. [Token renames](../managym/src/cards/token_renames.rs)
+
 ### Conditions
 
 | Condition | Rules meaning |
@@ -1784,6 +1819,7 @@ have no controller and cannot match that restriction.
 | `AttachedTo { attachment, host, predicate }` | At least one selected attachment is attached to a permanent matching both `host` and `predicate`. Use `attached_matches(predicate)` when the source itself is the attachment. |
 | `Compare` over `EffectValue::TurnHistory` | Use `this_turn_at_least` or `turn_history_at_least` for player totals such as `NoncombatDamageTaken`. `SourceDealtCombatDamage` tracks the source's battlefield incarnation. `DealtCombatDamageBy` filters this turn's combat hits by their source at the time of damage. |
 | `PermanentEnteredThisTurn(predicate)` | The land-only predicate checks whether a permanent entered as a land. Other predicates use its current characteristics or its last known information after departure. |
+| `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `AttackedThisTurn(predicate)` | Checks whether you declared a matching attacker this turn. Use `attacked_this_turn()` for unrestricted raid. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Use `target_matches(predicate)` or `target_controlled_by(who)` for a single restriction. |
 
@@ -2101,6 +2137,13 @@ it without a choice between the two abilities. When several `PreventAll`
 effects apply, the first represents them in the choice and applies automatically
 if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
+When several `Double` or equal `Prevent(n)` effects apply, the first copy
+represents the group. The other copies apply in later rounds while damage
+remains. Two Twinflame Tyrants turn 2 damage into 8 without a prompt, and two
+Daunting Defenders reduce 3 damage to a Cleric you control to 1. An available
+redirect keeps these copies separate because changing the recipient can change
+which effects still apply. Conformance inspects every candidate before folding. [Daunting Defender](../managym/cards/src/ons.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
@@ -2112,7 +2155,7 @@ by its damage-doubling record. [Fleeting Flight](../managym/cards/src/fdn.rs) ·
 | --- | --- | --- |
 | Permanent restriction | `StaticAbility::restriction(scope, kind)` or `StaticRestriction { scope, kind, unless }` inside `StaticAbility::Restriction` | `Modification::Restriction(kind)` |
 | Replacement or prevention | Damage, graveyard, tokens, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, tokens, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
-| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on a player selector |
+| Player rule | `StaticAbility::PlayerHas { who, modification, condition }` (`StaticAbility::controller_has` for `Actor::You`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `StaticAbility::continuous(scope, condition, vec![Modification::StateBasedActionDoesntApply(action)])` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `StaticAbility::CantBeCountered` | `Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered))` |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
@@ -2190,6 +2233,13 @@ Effect::GrantPlay {
   `PayLifeManaValue` (Inside Information) charges life equal to the face's
   mana value and no mana, so X is zero; additional costs and taxes such as
   Thalia's still apply. Observations mark such a grant `pay_life`.
+  Warp uses a separate alternative-cost choice with the ordinary timing rules.
+  Timeline Culler adds a life payment to its Warp price and opens that route
+  from its graveyard. Tannuk supplies a hand-only choice, which can coexist
+  with a card's own Warp price.
+  A paid Warp cast schedules exile for the exact permanent it becomes. If that
+  trigger exiles the permanent, the card's owner can cast that exile appearance
+  on a later turn. The exile permission does not itself set an alternative cost.
 - **Overlapping permissions.** For one face, unlimited statics that grant the
   same cost, timing, mana spending and stack departure share an offer. The
   first qualifying static supplies the route. Omnipresence and Omniscience
@@ -2257,6 +2307,13 @@ ability's own "this ability costs less" text lives in
 `ActivatedAbilityDefinition::cost_modifications`.
 [Cost modification types](../managym/state/src/cost_modification.rs)
 
+Fungal Colossus and All-Fates Scroll both use
+`EffectValue::DistinctPermanentNames` to count distinct, nonempty effective
+English names among matching permanents you control. The total
+cost locks the value before mana abilities can change the battlefield
+(CR 601.2f–g). A resolving draw reads the same value at resolution
+(CR 608.2h). Neither use changes a spell's mana value.
+
 Thalia, the Survivor adds `{1}` to noncreature spells cast by opponents.
 
 ```rust
@@ -2316,7 +2373,7 @@ ActivatedAbilityDefinition {
 
   ```rust
   Effect::until_end_of_turn(
-      ObjectSelector::You,
+      ObjectSelector::you(),
       Modification::SpellCost(Arc::new(CostModification::reduce(
           CostSubject::spells(CardPredicate::card_type(CardType::Artifact)),
           1,
@@ -3555,8 +3612,10 @@ holder carries the current balance. Each offer gives the proposed payment
 or amount. The next decision shows the new balance.
 Flashback offers carry the selected permission's effective mana cost and
 additional costs. An announced or stacked spell cast with flashback shows
-that it will be exiled on any stack exit. An exile-from-hand payment binds
-each choice to the card its payer can see.
+that it will be exiled on any stack exit. Warp offers carry the Warp keyword
+even when the mana price matches the normal cast. A later cast from Warp
+exile carries the play grant, not the Warp payment keyword. An exile-from-hand
+payment binds each choice to the card its payer can see.
 
 Scene has six edge kinds. Answers bind choices and established context to
 text. Source edges connect a spell copy or ability to its origin. Affects

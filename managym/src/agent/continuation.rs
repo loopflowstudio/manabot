@@ -201,7 +201,7 @@ pub struct ContinuationFrame {
     /// 4 announcement, 5 resolution, 6 obligation, 7 waiting trigger,
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
-    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
+    /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows),
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
@@ -737,15 +737,15 @@ impl Game {
                 ..Default::default()
             });
         }
-        if let Some(attackers) = &self.state.turn.combat_attackers {
+        if self.state.turn.combat_attackers.is_some() || self.state.turn.combat_followed_by_main {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(self.state.turn.combat_followed_by_main).into(),
                 mode: Some(0),
-                attackers: Some(super::ability_description::predicate_description(
-                    attackers,
-                    "creatures",
-                )),
+                attackers: self.state.turn.combat_attackers.as_ref().map(|attackers| {
+                    super::ability_description::predicate_description(attackers, "creatures")
+                }),
                 ..Default::default()
             });
         }
@@ -753,6 +753,7 @@ impl Game {
             frames.push(ContinuationFrame {
                 kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
+                decision: u8::from(combat.followed_by_main).into(),
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
                     super::ability_description::predicate_description(predicate, "creatures")
@@ -1907,6 +1908,7 @@ mod tests {
                     end: 5,
                     artifact_only: false,
                 },
+                bid: None,
             },
             Decision::ChooseConniver {
                 player,
@@ -2042,6 +2044,7 @@ mod tests {
                     waiting: vec![],
                     chosen: vec![],
                     unchosen: vec![],
+                    discard_in_place: false,
                 })),
             },
             Decision::Scry {

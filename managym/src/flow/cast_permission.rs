@@ -95,6 +95,10 @@ pub struct PlayGrant {
     pub fixed_cost: Option<ManaCost>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<PlayKeyword>,
+    /// Grants issued by one `one_of` instruction; playing a card through
+    /// one ends the rest of its group.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<u32>,
 }
 
 impl PlayGrant {
@@ -110,6 +114,7 @@ impl PlayGrant {
             granted_turn: None,
             fixed_cost: None,
             keyword: None,
+            group: None,
         }
     }
 
@@ -137,8 +142,10 @@ impl PlayGrant {
     }
 
     pub(crate) fn after_turn(&self) -> Option<u32> {
-        self.granted_turn
-            .filter(|_| self.is_keyword(PlayKeyword::Foretold))
+        self.granted_turn.filter(|_| {
+            self.is_keyword(PlayKeyword::Foretold)
+                || self.until == PlayDuration::WhileInExileAfterThisTurn
+        })
     }
 }
 
@@ -179,7 +186,8 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) => Some(cost.clone()),
+            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
                     if let Some(cost) = &grant.fixed_cost {
@@ -306,6 +314,29 @@ impl CastPermissions {
         }
         grant.key = next;
         self.grants.push(grant);
+    }
+
+    /// A group number no live grant uses.
+    pub fn next_group(&self) -> u32 {
+        self.grants
+            .iter()
+            .filter_map(|grant| grant.group)
+            .max()
+            .map_or(0, |group| group + 1)
+    }
+
+    /// Playing `object` through grant `key` ends the other grants issued by
+    /// the same instruction.
+    pub fn end_group_of(&mut self, object: ObjectId, key: usize) {
+        let group = self
+            .grants
+            .iter()
+            .find(|grant| grant.object == object && grant.key == key)
+            .and_then(|grant| grant.group);
+        if let Some(group) = group {
+            self.grants
+                .retain(|grant| grant.group != Some(group) || grant.object == object);
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -493,8 +524,11 @@ impl Game {
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
-            granted_turn: (until == PlayDuration::ThroughYourNextTurn)
-                .then_some(self.state.turn.turn_number),
+            granted_turn: matches!(
+                until,
+                PlayDuration::ThroughYourNextTurn | PlayDuration::WhileInExileAfterThisTurn
+            )
+            .then_some(self.state.turn.turn_number),
             ..PlayGrant::new(object, player, until, terms)
         }
     }
@@ -638,6 +672,7 @@ impl Game {
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
             | PlayDuration::WhileInZone
+            | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
@@ -838,7 +873,7 @@ mod tests {
                                 zone: ZoneType::Hand,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
@@ -860,13 +895,19 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None | Some(PlayKeyword::Mayhem),
+                            None
+                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
+                            Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 9,
                         (

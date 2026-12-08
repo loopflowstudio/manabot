@@ -621,6 +621,9 @@ pub enum TriggerCondition {
     Chapter {
         chapter: u8,
     },
+    /// "When this Class becomes level N" (CR 716.2c): the source's level
+    /// reaches `level`.
+    BecomesClassLevel(u8),
     /// Triggers once when a placement crosses this count on the source.
     NthCounter {
         kind: CounterKind,
@@ -643,6 +646,10 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// Also watches counters put on players ("on a permanent or
+        /// player"); the subject then matches only permanents.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
     /// only the Nth matching spell its caster cast this turn ("whenever
@@ -968,6 +975,11 @@ pub enum Condition {
     SourceHarnessed,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
+    /// "This Class is level N" exactly (CR 716.2a); a Class with no level
+    /// record is level 1.
+    SourceClassLevel(u8),
+    /// "As long as this Class is level N or greater".
+    SourceClassLevelAtLeast(u8),
     /// The exact ability source has these current characteristics.
     SourceMatches(CardPredicate),
     /// Triggering question: the permanent whose event fired the trigger has
@@ -1370,6 +1382,8 @@ impl Condition {
             | Self::SourceTapped
             | Self::SourceAttackingAlone
             | Self::SourceSaddled
+            | Self::SourceClassLevel(_)
+            | Self::SourceClassLevelAtLeast(_)
             | Self::SourceDealtCombatDamage
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
@@ -1671,6 +1685,9 @@ pub enum AttackSize {
     Alone,
     /// Exactly one attacker is declared against this defender.
     AloneAtDefender,
+    /// At least this many declared creatures attack the same defender as the
+    /// matching attacker ("attacks you with two or more creatures").
+    AtLeastAtDefender(u8),
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
     /// At least this many declared attackers match the trigger's subject
@@ -1803,6 +1820,25 @@ pub enum PlayerSelector {
 }
 
 impl PlayerSelector {
+    fn needs(&self) -> ValueNeeds {
+        use ValueNeeds as Needs;
+        match self {
+            Self::You | Self::EachOpponent | Self::EachPlayer => Needs::default(),
+            Self::TriggeringPlayer
+            | Self::TriggeringPlayersOpponents
+            | Self::TriggeringController => Needs::FRAME.union(Needs::TRIGGERING),
+            Self::Target(_)
+            | Self::TargetClause(_)
+            | Self::TargetController
+            | Self::TargetOwner
+            | Self::Accepting
+            | Self::Declining
+            | Self::Owner
+            | Self::EnchantedPlayer
+            | Self::SourceOwner => Needs::FRAME,
+        }
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::TriggeringController => read == ContextRead::TriggeringObject,
@@ -2239,6 +2275,8 @@ pub enum EffectValue {
         who: PlayerSelector,
         colors: Colors,
     },
+    /// Number of nonempty English names among matching permanents you control.
+    DistinctPermanentNames(Box<CardPredicate>),
 }
 
 /// A resolving obligation, distinct from the effects chosen by its outcome.
@@ -2582,9 +2620,6 @@ pub enum ObjectSelector {
     /// The permanents the triggering spell targeted ("those creatures"),
     /// from its last known targets once it has left the stack (CR 608.2h).
     TriggeringSpellTargets,
-    /// The player the trigger concerns ("that player" damaged), as an
-    /// `ApplyContinuous` recipient.
-    TriggeringPlayer,
     /// Objects captured when a delayed trigger was created, still in the same
     /// incarnation; separate from the object supplied by its triggering event.
     Remembered,
@@ -2668,10 +2703,6 @@ pub enum ObjectSelector {
     /// Every object any member selects ("a card in their hand or that
     /// creature"), without duplicates.
     Union(Vec<ObjectSelector>),
-    /// The resolving player ("you"), as whom a continuous effect affects
-    /// ("you have no maximum hand size"), damage, or discard. Object-only
-    /// verbs find nothing because a player is not a card object.
-    You,
     /// The next spell the resolving player casts, captured at commitment.
     NextSpellYouCast,
     /// A permanent matching the clause, chosen by the resolving player ("sacrifice a creature",
@@ -2697,7 +2728,9 @@ pub enum ObjectSelector {
     },
     /// The object a continuous effect is modifying.
     Affected,
-    /// Players named by a continuous effect.
+    /// Players named by a player-accepting verb. Use `Target` or
+    /// `ClauseTarget` for targeted players so the verb reads the target slots
+    /// directly, including any divided amounts.
     Players(PlayerSelector),
 }
 
@@ -2743,6 +2776,14 @@ impl ObjectSelector {
 
     pub fn is_this(&self) -> bool {
         matches!(self, Self::This)
+    }
+
+    pub fn you() -> Self {
+        Self::Players(PlayerSelector::You)
+    }
+
+    pub fn is_you(&self) -> bool {
+        matches!(self, Self::Players(PlayerSelector::You))
     }
 
     pub fn property(self, property: ObjectProperty, aggregate: Aggregate) -> EffectValue {
@@ -2865,7 +2906,7 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
-            Self::Players(who) | Self::LibraryTopOf { player: who, .. } => who.target_spec(),
+            Self::LibraryTopOf { player, .. } => player.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -2877,7 +2918,6 @@ impl ObjectSelector {
             | Self::AllTargets
             | Self::Triggering
             | Self::TriggeringSpellTargets
-            | Self::TriggeringPlayer
             | Self::Attached
             | Self::CreatedThisWay
             | Self::Amassed
@@ -2894,8 +2934,8 @@ impl ObjectSelector {
             | Self::LibraryTop(_)
             | Self::Paid(_)
             | Self::Zone(_)
-            | Self::You
             | Self::NextSpellYouCast
+            | Self::Players(_)
             | Self::Chosen { .. }
             | Self::Each { .. } => None,
         }
@@ -3221,6 +3261,8 @@ pub enum Effect {
     Unattach {
         what: ObjectSelector,
     },
+    /// Set the source Class to level N (CR 716.2a) if it is below N.
+    SetClassLevel(u8),
     /// Harness each permanent `what` names (CR 701.64a); one already
     /// harnessed stays so.
     Harness {
@@ -3401,12 +3443,22 @@ pub enum Effect {
     AdditionalCombatPhase {
         #[serde(skip_serializing_if = "Option::is_none")]
         attackers: Option<CardPredicate>,
+        /// "...followed by an additional main phase" (Waves of Aggression):
+        /// the combat begins after the current main phase.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        followed_by_main: bool,
     },
     /// "There is an additional end step after this step" (CR 500.8, 513.1).
     AdditionalEndStep,
     /// Ask all players in APNAP order, then run the program for those accepting.
     EachPlayerMay {
         effects: Vec<Effect>,
+    },
+    /// Plague of Vermin: starting with the controller, each player in turn
+    /// may pay any amount of life; bidding ends after every player passes
+    /// in a row, then each creates that many `token` creatures at once.
+    PayLifeBid {
+        token: String,
     },
     ChooseValue {
         kind: crate::card::EntryChoiceKind,
@@ -3634,10 +3686,14 @@ pub enum Effect {
     /// then `effects` run with the matching card bound as `Selected` and the
     /// cards exiled before it as `Unselected`. The cards are in exile; with
     /// no match, the whole library is exiled and `Selected` is empty.
+    /// With `linked`, every card exiled stays "exiled with" the source
+    /// (CR 607.2a), found later by `CastFrom::ExiledWithSource`.
     ExileUntil {
         player: PlayerSelector,
         predicate: CardPredicate,
         effects: Vec<Effect>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
@@ -3730,13 +3786,6 @@ pub enum Effect {
         player: PlayerSelector,
         kind: CounterKind,
         count: i32,
-    },
-    /// The source (or the object specified by `by`) deals damage to the selected players.
-    DealDamageToPlayer {
-        player: PlayerSelector,
-        amount: EffectValue,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        by: Option<ObjectSelector>,
     },
     /// Create the emblem with these catalog abilities in your command zone.
     CreateEmblem {
@@ -4355,6 +4404,12 @@ pub struct TargetSpec {
     /// (CR 607.2a); the exile branch of `objects` carries their predicate.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub exiled_with_source: bool,
+    /// Admit a stack spell only if at least one of its current targets is a
+    /// battlefield permanent matching this clause ("spell that targets an
+    /// artifact or creature you control"). Reads live presence and control,
+    /// not whether the target is still legal for the spell itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub targets_permanent: Option<Box<ObjectClause>>,
 }
 
 impl From<ObjectClause> for TargetSpec {
@@ -4782,9 +4837,8 @@ impl ObjectSelector {
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
-            Self::Triggering | Self::TriggeringSpellTargets | Self::TriggeringPlayer => {
-                Needs::TRIGGERING
-            }
+            Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
+            Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
@@ -4818,7 +4872,9 @@ impl ObjectSelector {
                     )
             }
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
-            Self::LibraryTopOf { count, .. } => Needs::FRAME.union(count.needs()),
+            Self::LibraryTopOf { player, count } => {
+                Needs::FRAME.union(player.needs()).union(count.needs())
+            }
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
@@ -4841,8 +4897,6 @@ impl ObjectSelector {
             | Self::OutsideGame
             | Self::TargetPlayersZone { .. }
             | Self::ClausePlayersZone { .. }
-            | Self::You
-            | Self::Players(_)
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
         }
@@ -4853,7 +4907,6 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => {
                 read == ContextRead::TriggeringObject
             }
-            Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
             Self::Players(who) => who.reads(read),
             Self::Attached => read == ContextRead::SourceAttachment,
             Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
@@ -4865,6 +4918,7 @@ impl ObjectSelector {
             Self::Selected => read == ContextRead::Selected,
             Self::Paid(_) => read == ContextRead::PaidCost,
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
+            Self::Union(members) => members.iter().any(|member| member.reads(read)),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
@@ -5096,16 +5150,11 @@ impl Effect {
                 up_to: Some(limit), ..
             }) if limit.reads(read) => true,
             Self::ForPlayer { player, effects } => player.reads(read) || read.in_effects(effects),
-            Self::DealDamage { by: None, .. } | Self::DealDamageToPlayer { by: None, .. }
-                if read == ContextRead::SourceObject =>
-            {
-                true
-            }
+            Self::DealDamage { by: None, .. } if read == ContextRead::SourceObject => true,
             Self::DrawCards { who, .. }
             | Self::DiscardHand { who }
             | Self::LoseLife { player: who, .. }
-            | Self::GivePlayerCounters { player: who, .. }
-            | Self::DealDamageToPlayer { player: who, .. } => who.reads(read),
+            | Self::GivePlayerCounters { player: who, .. } => who.reads(read),
             Self::MillCards { player, .. } => player.as_ref().is_some_and(|who| who.reads(read)),
             _ => self.any_child_effect(|effect| effect.reads(read)),
         }
@@ -5116,7 +5165,6 @@ impl Effect {
     fn amount(&self) -> Option<&EffectValue> {
         match self {
             Self::DealDamage { amount, .. }
-            | Self::DealDamageToPlayer { amount, .. }
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
@@ -5239,7 +5287,6 @@ impl Effect {
                 CopyTargets::Each(selector) | CopyTargets::Set(selector) => f(selector),
                 CopyTargets::MayChooseNew => None,
             }),
-            Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
@@ -5420,7 +5467,6 @@ impl Effect {
             | Effect::DrawCards { who: player, .. }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
-            | Effect::DealDamageToPlayer { player, .. }
             | Effect::SearchAndExileNamed { player, .. } => player.target_spec(),
             Effect::TargetClause { requirement, .. } => Some(&requirement.spec),
             Effect::MillCards {
@@ -5498,6 +5544,7 @@ impl Effect {
             | Effect::Prepare { .. }
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
+            | Effect::SetClassLevel(_)
             | Effect::Suspect { .. }
             | Effect::Untap { .. }
             | Effect::Unattach { .. }
@@ -5541,6 +5588,7 @@ impl Effect {
             | Effect::ControlPlayer { .. }
             | Effect::AdditionalCombatPhase { .. }
             | Effect::AdditionalEndStep
+            | Effect::PayLifeBid { .. }
             | Effect::MayExileTriggeringWithSource
             | Effect::ChooseExiledWithSource { .. }
             | Effect::HaveAbilitiesOf { .. }
@@ -5911,7 +5959,7 @@ impl Effect {
     /// "Discard a card."
     pub fn discard() -> Self {
         Effect::Discard {
-            what: ObjectSelector::You,
+            what: ObjectSelector::you(),
             count: 1.into(),
         }
     }
@@ -6376,26 +6424,11 @@ impl EffectValue {
         use ValueNeeds as Needs;
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
+            Self::DistinctPermanentNames(predicate) => Needs::predicate(predicate),
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
-            | Self::Devotion { who, .. } => match who {
-                PlayerSelector::You | PlayerSelector::EachOpponent | PlayerSelector::EachPlayer => {
-                    Needs::default()
-                }
-                PlayerSelector::TriggeringPlayer
-                | PlayerSelector::TriggeringPlayersOpponents
-                | PlayerSelector::TriggeringController => Needs::FRAME.union(Needs::TRIGGERING),
-                PlayerSelector::Target(_)
-                | PlayerSelector::TargetClause(_)
-                | PlayerSelector::TargetController
-                | PlayerSelector::TargetOwner
-                | PlayerSelector::Accepting
-                | PlayerSelector::Declining
-                | PlayerSelector::Owner
-                | PlayerSelector::EnchantedPlayer
-                | PlayerSelector::SourceOwner => Needs::FRAME,
-            },
+            | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering(predicate) => Needs::FRAME
                 .union(Needs::TRIGGERING)
@@ -6660,6 +6693,7 @@ impl TriggerCondition {
             | Self::BecomesTargeted { .. }
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
+            | Self::BecomesClassLevel(_)
             | Self::NthCounter { .. }
             | Self::LastCounterRemoved { .. }
             | Self::PutsCountersOn { .. }

@@ -494,7 +494,10 @@ fn balthier_and_fran() -> CardDefinition {
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
                 program: vec![Effect::OptionalPayment {
                     cost: PaymentCost::Mana(ManaCost::parse("{1}{R}{G}")),
-                    if_paid: vec![Effect::AdditionalCombatPhase { attackers: None }],
+                    if_paid: vec![Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    }],
                     if_declined: Vec::new(),
                 }]
                 .into(),
@@ -562,7 +565,10 @@ fn genji_glove() -> CardDefinition {
                 intervening_if: Some(Condition::FirstOfTurn(TurnOccurrence::CombatPhase)),
                 program: vec![
                     Effect::untap(ObjectSelector::Triggering),
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ]
                 .into(),
             }],
@@ -942,11 +948,7 @@ fn black_mages_rod() -> CardDefinition {
         vec![
             Modification::pump(1, 0),
             Modification::GrantTriggered(Box::new(when_you_cast_noncreature(vec![
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                },
+                Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
             ]))),
         ],
     )
@@ -1055,11 +1057,7 @@ fn vivi_ornitier() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(1),
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 ]
                 .into(),
             }],
@@ -1434,26 +1432,16 @@ fn kefka_court_mage() -> CardDefinition {
     let back_text =
         "Flying\nWhenever an opponent loses life during your turn, you draw that many cards.";
     let discard = || {
-        vec![Effect::EachPlayerChooses {
-            from: ObjectSelector::Zone(ZoneType::Hand),
-            own: true,
-            starting_with_you: false,
-            chooser: None,
-            per_chooser: false,
-            min: 1.into(),
-            max: Some(1.into()),
-            max_total_power: None,
-            effects: vec![
-                Effect::Discard {
-                    what: ObjectSelector::Selected,
-                    count: 1.into(),
-                },
-                Effect::draw_cards(
-                    ObjectSelector::CardsThisWay
-                        .property(ObjectProperty::CardTypes, Aggregate::Distinct),
-                ),
-            ],
-        }]
+        vec![
+            Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                count: 1.into(),
+            },
+            Effect::draw_cards(
+                ObjectSelector::CardsThisWay
+                    .property(ObjectProperty::CardTypes, Aggregate::Distinct),
+            ),
+        ]
     };
     let creature = PrintedCharacteristics {
         supertypes: vec!["Legendary".into()],
@@ -1689,7 +1677,7 @@ fn crystal_fragments() -> CardDefinition {
     let text_box = "Equipped creature gets +1/+1.\n{5}{W}{W}: Exile this Equipment, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\nEquip {1}";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u{2014} Prevent all damage that would be dealt to creatures you control this turn.\nIII \u{2014} Tap all creatures your opponents control.\nFlying";
     let shelter = vec![Effect::until_end_of_turn(
-        ObjectSelector::You,
+        ObjectSelector::you(),
         Modification::replacement(ReplacementEffect::ModifyDamage {
             source: DamageSource::any(),
             recipient: DamageRecipient::permanents(
@@ -1842,11 +1830,10 @@ fn clive_ifrits_dominant() -> CardDefinition {
 fn joshua_phoenixs_dominant() -> CardDefinition {
     let text_box = "When Joshua enters, discard up to two cards, then draw that many cards.\n{3}{R}{W}, {T}: Exile Joshua, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.";
     let back_text = "(As this Saga enters and after your draw step, add a lore counter.)\nI, II \u{2014} Rising Flames \u{2014} Phoenix deals 2 damage to each opponent.\nIII \u{2014} Flames of Rebirth \u{2014} Return any number of target creature cards with total mana value 6 or less from your graveyard to the battlefield. Exile Phoenix, then return it to the battlefield (front face up).\nFlying, lifelink";
-    let flames = vec![Effect::DealDamageToPlayer {
-        by: None,
-        player: PlayerSelector::EachOpponent,
-        amount: 2.into(),
-    }];
+    let flames = vec![Effect::deal_damage(
+        2,
+        ObjectSelector::Players(PlayerSelector::EachOpponent),
+    )];
     let fallen = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     let mut rebirth = vec![Effect::TargetClause {
         requirement: TargetRequirement {
@@ -2160,16 +2147,15 @@ fn the_emperor_of_palamecia() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             color_override: Some(Colors::from_iter([Color::Blue, Color::Red])),
-            abilities: vec![attack_trigger(vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: ObjectSelector::Zone(ZoneType::Graveyard)
+            abilities: vec![attack_trigger(vec![Effect::deal_damage(
+                ObjectSelector::Zone(ZoneType::Graveyard)
                     .matching(
                         CardPredicate::noncreature()
                             .and_not(CardPredicate::card_type(CardType::Land)),
                     )
                     .count(),
-            }])],
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )])],
             text_box: back_text.into(),
             ..legend
         })),
@@ -2629,11 +2615,10 @@ fn sabotender() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Reach]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
-                vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                    by: None,
-                }],
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -5503,12 +5488,11 @@ fn summon_bahamut() -> CardDefinition {
             (&[3], vec![Effect::draw_cards(2.into())]),
             (
                 &[4],
-                vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: ObjectSelector::each_other_you_control(CardPredicate::permanent())
+                vec![Effect::deal_damage(
+                    ObjectSelector::each_other_you_control(CardPredicate::permanent())
                         .property(ObjectProperty::ManaValue, Aggregate::Sum),
-                }],
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             ),
         ],
         "Sacrifice after IV.)\nI, II \u{2014} Destroy up to one target nonland permanent.\nIII \u{2014} Draw two cards.\nIV \u{2014} Mega Flare \u{2014} This creature deals damage equal to the total mana value of other permanents you control to each opponent.\nFlying",
@@ -6308,7 +6292,7 @@ fn sidequest_card_collection() -> CardDefinition {
                 Ability::enters(vec![
                     Effect::draw_cards(3.into()),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ]),
@@ -7256,14 +7240,11 @@ fn judgment_bolt() -> CardDefinition {
             spell_effects: vec![Effect::Simultaneously {
                 effects: vec![
                     Effect::deal_damage(5, ObjectSelector::ClauseTarget(0)),
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TargetController,
-                        amount: ObjectSelector::each_you_control(CardPredicate::subtype(
-                            "Equipment",
-                        ))
-                        .count(),
-                        by: None,
-                    },
+                    Effect::deal_damage(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Equipment"))
+                            .count(),
+                        ObjectSelector::Players(PlayerSelector::TargetController),
+                    ),
                 ],
             }],
             text_box: text_box.into(),
@@ -7561,11 +7542,10 @@ fn tellah_great_sage() -> CardDefinition {
                         condition: Condition::at_least(mana_spent.clone(), 8),
                         then: vec![
                             Effect::sacrifice_this(),
-                            Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::EachOpponent,
-                                amount: mana_spent,
-                            },
+                            Effect::deal_damage(
+                                mana_spent,
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            ),
                         ],
                         otherwise: vec![],
                     },
@@ -7628,11 +7608,10 @@ fn black_waltz_no_3() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 2.into(),
-                }]
+                program: vec![Effect::deal_damage(
+                    2,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]
                 .into(),
             }],
             text_box: text_box.into(),
@@ -8389,11 +8368,10 @@ fn barret_wallace() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Reach]),
-            abilities: vec![attack_trigger(vec![Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::EachOpponent,
-                amount: equipped_creatures,
-            }])],
+            abilities: vec![attack_trigger(vec![Effect::deal_damage(
+                equipped_creatures,
+                ObjectSelector::Players(PlayerSelector::EachOpponent),
+            )])],
             text_box: text_box.into(),
             ..Default::default()
         }),
@@ -10222,7 +10200,7 @@ fn lightning_army_of_one() -> CardDefinition {
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
-                    affected: ObjectSelector::TriggeringPlayer,
+                    affected: ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
                     modification: Modification::replacement(ReplacementEffect::ModifyDamage {
                         source: DamageSource::any(),
                         recipient: DamageRecipient::player_or_their_permanents(Actor::You),

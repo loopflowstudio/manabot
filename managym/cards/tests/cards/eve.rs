@@ -145,3 +145,233 @@ fn bloom_tender_payment_uses_a_color_before_sacrificing_its_only_source() {
     assert!(tapped(&s, tender));
     assert!(s.game().state.permanents[treasure].is_none());
 }
+
+#[test]
+fn waves_of_aggression_adds_a_combat_and_main_phase_after_the_main_phase() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::now,
+        play::{pay_rest, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression"]);
+    let waves = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, waves);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.additional_combats.len(), 1);
+    assert!(turn.additional_combats[0].followed_by_main);
+
+    let mut seen = vec![];
+    for _ in 0..60 {
+        if s.active_player() != 0 || s.game().is_game_over() {
+            break;
+        }
+        let step = s.current_step();
+        if seen.last() != Some(&step) {
+            seen.push(step);
+        }
+        s.pass_priority();
+    }
+    use StepKind::*;
+    let combats = seen.iter().filter(|k| **k == BeginningOfCombat).count();
+    assert_eq!(combats, 2, "{seen:?}");
+    let first_main_after_combat = seen.iter().position(|k| *k == PostcombatMain).unwrap();
+    assert!(
+        seen[..first_main_after_combat].contains(&BeginningOfCombat),
+        "{seen:?}"
+    );
+    assert_eq!(
+        seen.iter().filter(|k| **k == PostcombatMain).count(),
+        2,
+        "{seen:?}"
+    );
+    let _ = now;
+}
+
+#[test]
+fn waves_of_aggression_retraces_only_by_discarding_a_land() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    move_to_hand(&mut s, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, waves), "a nonland card cannot pay retrace");
+
+    let forest = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, waves));
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+#[test]
+fn waves_of_aggression_retrace_stacks_with_thalia_cost_increase() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Waves of Aggression", "Thalia, Guardian of Thraben"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.set_player_mana_pool(0, "3RR");
+    assert!(castable(&mut s, waves), "five mana pays untaxed retrace");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(!castable(&mut s, waves), "Thalia adds one generic mana");
+
+    s.set_player_mana_pool(0, "4RR");
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.additional_combats.len(), 1);
+}
+
+#[test]
+fn waves_of_aggression_retrace_card_returns_to_graveyard_and_can_be_cast_again() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
+
+    let second = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_ne!(second, forest);
+    assert!(
+        can_cast(&s, waves),
+        "the active player may retrace again at once"
+    );
+}
+
+#[test]
+fn waves_of_aggression_retrace_follows_sorcery_timing() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, waves), "castable in a main phase");
+    for _ in 0..40 {
+        if s.current_step() == StepKind::BeginningOfCombat {
+            break;
+        }
+        s.pass_priority();
+    }
+    if s.current_step() == StepKind::BeginningOfCombat {
+        assert!(
+            !can_cast(&s, waves),
+            "a sorcery cannot be retraced in combat"
+        );
+    }
+}
+
+#[test]
+fn waves_of_aggression_untaps_creatures_that_attacked_in_any_combat_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::tapped,
+        play::{attack_with, pay_rest, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "Hill Giant"]);
+    let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, early);
+    clear_summoning_sickness(&mut s, late);
+
+    // Main phase one: the first Waves adds an extra combat before the regular one.
+    let first = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, first);
+    pay_rest(&mut s);
+    settle(&mut s);
+
+    let mut attacked = 0;
+    for _ in 0..80 {
+        match s.action_space().kind {
+            ActionSpaceKind::DeclareAttacker => {
+                attack_with(&mut s, if attacked == 0 { early } else { late });
+                attacked += 1;
+            }
+            _ if attacked == 2 && s.current_step() == StepKind::PostcombatMain => break,
+            _ => s.pass_priority(),
+        }
+    }
+    assert_eq!(attacked, 2, "one attack in each combat");
+    assert!(tapped(&s, early), "attacked two combats ago");
+    assert!(tapped(&s, late), "attacked in the most recent combat");
+
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    let second = move_to_hand(&mut s, "Waves of Aggression");
+    cast_card(&mut s, second);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, early), "any combat this turn counts");
+    assert!(!tapped(&s, late));
+}
+
+#[test]
+fn waves_of_aggression_cast_in_combat_only_untaps_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, pay_rest, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Gray Ogre", "High Fae Trickster"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    assert!(tapped(&s, ogre));
+
+    let waves = move_to_hand(&mut s, "Waves of Aggression");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !matches!(s.current_step(), StepKind::Main | StepKind::PostcombatMain),
+        "cast outside a main phase"
+    );
+    cast_card(&mut s, waves);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre), "the attacker untaps");
+    let turn = &s.game().state.turn;
+    assert!(
+        turn.additional_combats.is_empty(),
+        "no phases are added outside a main phase"
+    );
+}

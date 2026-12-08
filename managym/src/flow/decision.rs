@@ -1029,6 +1029,10 @@ pub struct SelectionWalk {
     /// What earlier players could have chosen and did not.
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub unchosen: Vec<ObjectId>,
+    /// This walk is the discard instruction itself, not a nested selection
+    /// program. Bind its result in the frame that started the walk.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub discard_in_place: bool,
 }
 
 pub(crate) fn pile_members<'a>(
@@ -1040,6 +1044,17 @@ pub(crate) fn pile_members<'a>(
         .iter()
         .copied()
         .filter(move |object| first.contains(object) == (mode == 0))
+}
+
+/// Progress of a repeated life-payment bid: players pay in turn until each
+/// passes in a row, then each creates one `token` per life paid.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct LifeBid {
+    pub token: String,
+    /// Consecutive zero payments.
+    pub passes: u8,
+    /// Life paid so far, by seat.
+    pub totals: [u32; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1070,6 +1085,9 @@ pub enum Decision {
         player: PlayerId,
         question: super::proposed_event::EntryQuestion,
         scope: crate::cards::names::NameScope,
+        /// Plague of Vermin's repeated payment (`Effect::PayLifeBid`).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        bid: Option<LifeBid>,
     },
     OrderMeldedCards {
         player: PlayerId,
@@ -1801,8 +1819,8 @@ impl Game {
 
     /// Open the next chooser's selection in an "each player chooses" walk.
     /// A player with no more than `min` eligible objects chooses them all
-    /// without a decision; after the last player, `effects` run in a child
-    /// scope over every player's choices together.
+    /// without a decision. Act on all the choices together, in a child scope
+    /// for a selection program or in the current scope for a discard.
     pub(crate) fn walk_selection(
         &mut self,
         mut walk: SelectionWalk,
@@ -1823,7 +1841,6 @@ impl Game {
                 _ => None,
             }
             .filter(|_| walk.own);
-            let hand = hand_filter.is_some();
             let pool: Vec<ObjectId> = if let Some(predicate) = &hand_filter {
                 self.selection_zone_objects(player, ZoneType::Hand)
                     .into_iter()
@@ -1855,17 +1872,17 @@ impl Game {
                 // total (`available_selections`), so the whole pool stays offered:
                 // a negative-power pick can make room for one over the budget.
                 return Some(Decision::SelectCards {
-                    origin: if hand {
+                    origin: if hand_filter.is_some() {
                         SelectionOrigin::Hand
                     } else {
                         SelectionOrigin::Other
                     },
                     player,
-                    from: hand.then(|| {
+                    from: hand_filter.map(|predicate| {
                         SelectionDomain::Zone(Arc::new(ZoneSelection {
                             owner: player,
                             zone: ZoneType::Hand,
-                            predicate: hand_filter.clone().unwrap_or_default(),
+                            predicate,
                         }))
                     }),
                     candidates: pool.clone(),
@@ -1888,6 +1905,14 @@ impl Game {
             } else {
                 walk.unchosen.extend(pool);
             }
+        }
+        if walk.discard_in_place {
+            frame.batch = Some(self.discard_batch(
+                EventBinding::ThisWay,
+                DiscardCause::effect(frame),
+                walk.chosen,
+            ));
+            return None;
         }
         let SelectionWalk {
             chosen,
@@ -2385,7 +2410,7 @@ impl Game {
                         // has already left the stack (CR 608.2n); the entry
                         // batch always moves a card still on it.
                         if self.state.zones.zone_of(object) == Some(ZoneType::Stack) {
-                            let (profile, cast_from, extra_entry_counters, sneak_defender) = {
+                            let (profile, cast_from, extra_entry_counters, sneak_defender, sneaked) = {
                                 let spell = self
                                     .spell_on_stack(object)
                                     .expect("resolving spell on stack");
@@ -2394,6 +2419,7 @@ impl Game {
                                     self.state[object].is_card().then_some(spell.cast_from),
                                     spell.extra_entry_counters.clone(),
                                     spell.sneak_defender,
+                                    spell.sneaked,
                                 )
                             };
                             let (to, entry) = if self.state[object].types.is_permanent() {
@@ -2413,12 +2439,7 @@ impl Game {
                                         // CR 702.190b, 508.4a: tapped and attacking
                                         // the returned creature's defender if it is
                                         // still there to be attacked.
-                                        tapped: frame.kicked
-                                            && crate::cards::content_pack::spell_face(
-                                                &self.state[object],
-                                                profile,
-                                            )
-                                            .is_some_and(|face| face.sneak_cost().is_some()),
+                                        tapped: sneaked,
                                         attack_target: sneak_defender.filter(|&defender| {
                                             self.state.combat.is_some()
                                                 && self.is_active_player(frame.controller)
@@ -2467,20 +2488,22 @@ impl Game {
                         }
                         // CR 608.3a: the permanent is the object the spell
                         // became by resolving.
-                        if let Some(permanent_id) = self
+                        if let Some(entered) = self
                             .state
                             .zones
                             .successor(object)
-                            .and_then(|entered| self.state.permanent_of(entered))
+                            .filter(|&entered| self.state.permanent_of(entered).is_some())
                         {
+                            if frame
+                                .spent
+                                .was_cast_with(crate::state::permission::PlayKeyword::Warp)
+                            {
+                                self.schedule_warp_exile(entered, frame.controller);
+                            }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
                             let gained = frame.spent.keywords_gained();
                             if gained != crate::state::card::Keywords::default() {
-                                let entered = self.state.permanents[permanent_id]
-                                    .as_ref()
-                                    .expect("entered")
-                                    .object;
                                 self.record_continuous(
                                     Some(entered),
                                     None,
@@ -3734,6 +3757,7 @@ impl Game {
                     player,
                     question,
                     scope,
+                    bid,
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
@@ -3745,6 +3769,53 @@ impl Game {
                     Some(NameOption::Group(child)) => {
                         *scope = child;
                         *self.state.suspended_decision_mut() = Some(suspended);
+                    }
+                    Some(NameOption::Name(row)) if bid.is_some() => {
+                        let life = row as u32;
+                        if !self.can_pay_life(*player, life) {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError("unpayable life".into()));
+                        }
+                        let bid = bid.as_mut().expect("guarded");
+                        if life > 0 {
+                            self.change_life(*player, -(life as i32));
+                            bid.totals[player.0] += life;
+                            bid.passes = 0;
+                        } else {
+                            bid.passes += 1;
+                        }
+                        if usize::from(bid.passes) >= self.state.players.len() {
+                            let events = (0..self.state.players.len())
+                                .filter(|&seat| bid.totals[seat] > 0)
+                                .map(|seat| ProposedEvent::CreateTokens {
+                                    definition: Box::new(
+                                        super::proposed_event::TokenSource::Registered {
+                                            key: bid.token.clone(),
+                                            base_pt: None,
+                                        },
+                                    ),
+                                    controller: PlayerId(seat),
+                                    count: bid.totals[seat] as i32,
+                                    added: None,
+                                    entry: ZoneEntry::default(),
+                                })
+                                .collect::<Vec<_>>();
+                            suspended.frame.batch =
+                                Some(self.event_batch(
+                                    EventBinding::Created { attacking: false },
+                                    events,
+                                ));
+                            self.run_frame(suspended.frame);
+                        } else {
+                            *player = self.next_player(*player);
+                            let Decision::ChooseEntryValue { scope: next, .. } =
+                                question.decision(self, *player)
+                            else {
+                                unreachable!("life questions are entry values")
+                            };
+                            *scope = next;
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                        }
                     }
                     Some(NameOption::Name(row)) => {
                         if question.kind == EntryChoiceKind::Riot {
@@ -4031,6 +4102,7 @@ impl Game {
                             player,
                             kind,
                             delta: i32::from(count),
+                            by: Some(player),
                         });
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -5428,6 +5500,7 @@ impl Game {
                             player: seat,
                             kind,
                             delta: 1,
+                            by: Some(by),
                         }
                     }));
                 }

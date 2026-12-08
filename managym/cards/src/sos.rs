@@ -589,7 +589,7 @@ fn careful_study() -> PrintedCharacteristics {
         spell_effects: vec![
             Effect::draw_cards(2.into()),
             Effect::Discard {
-                what: ObjectSelector::You,
+                what: ObjectSelector::you(),
                 count: 2.into(),
             },
         ],
@@ -679,7 +679,7 @@ fn jadzi_steward_of_fate() -> CardDefinition {
             abilities: vec![Ability::enters(vec![
                 Effect::draw_cards(2.into()),
                 Effect::Discard {
-                    what: ObjectSelector::You,
+                    what: ObjectSelector::you(),
                     count: 2.into(),
                 },
             ])],
@@ -1494,7 +1494,7 @@ fn transcendent_archaic() -> CardDefinition {
                     Effect::If {
                         condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
                         then: vec![Effect::Discard {
-                            what: ObjectSelector::You,
+                            what: ObjectSelector::you(),
                             count: 2.into(),
                         }],
                         otherwise: vec![],
@@ -2028,6 +2028,7 @@ fn berta_wise_extrapolator() -> CardDefinition {
                 increment(),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
@@ -2157,6 +2158,7 @@ fn pensive_professor() -> CardDefinition {
                 increment(),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::AnyPlayer,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::This,
@@ -2599,16 +2601,14 @@ fn thunderdrum_soloist() -> CardDefinition {
             text_box: text.into(),
             abilities: vec![opus(vec![Effect::If {
                 condition: opus_five_or_more(),
-                then: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 3.into(),
-                }],
-                otherwise: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                }],
+                then: vec![Effect::deal_damage(
+                    3,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
+                otherwise: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             }])],
             ..Default::default()
         },

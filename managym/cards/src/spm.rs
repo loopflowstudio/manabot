@@ -689,11 +689,10 @@ fn merciless_enforcers() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}"),
-                effects: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                    by: None,
-                }],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
                 ..Default::default()
             }],
             text_box: "Lifelink\n{3}{B}: This creature deals 1 damage to each opponent.".into(),
@@ -1499,7 +1498,7 @@ fn ultimate_green_goblin() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![
-                    Effect::Discard { what: ObjectSelector::You, count: 1.into() },
+                    Effect::discard(),
                     Effect::create_tokens("token.treasure", 1),
                 ]
                 .into(),
@@ -2160,11 +2159,10 @@ fn electro_assaulting_battery() -> CardDefinition {
                             x: None,
                             program: vec![Effect::TargetClause {
                                 requirement: TargetRequirement::one(TargetSpec::player()),
-                                effects: vec![Effect::DealDamageToPlayer {
-                                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
-                                    amount: EffectValue::X,
-                                    by: None,
-                                }],
+                                effects: vec![Effect::deal_damage(
+                                    EffectValue::X,
+                                    ObjectSelector::Target(TargetSpec::player()),
+                                )],
                             }]
                             .into(),
                         }],
@@ -3471,11 +3469,7 @@ fn angry_rabble() -> CardDefinition {
                     CardPredicate { min_mana_value: Some(4), ..Default::default() },
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                    by: None,
-                }]
+                program: vec![Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent))]
                 .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -3574,11 +3568,7 @@ fn morlun_devourer_of_spiders() -> CardDefinition {
             }],
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::opponent()),
-                effects: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                    amount: EffectValue::X,
-                    by: None,
-                }],
+                effects: vec![Effect::deal_damage(EffectValue::X, ObjectSelector::Target(TargetSpec::opponent()))],
             }])],
             text_box: "Lifelink\nMorlun enters with X +1/+1 counters on him.\nWhen Morlun enters, he deals X damage to target opponent.".into(),
             ..Default::default()
@@ -3759,14 +3749,13 @@ fn shocker_unshakable() -> CardDefinition {
             abilities: vec![Ability::enters(vec![one_target(
                 TargetSpec::creature(),
                 |target| {
-                    vec![
-                        Effect::deal_damage(2, target),
-                        Effect::DealDamageToPlayer {
-                            player: PlayerSelector::TargetController,
-                            amount: 2.into(),
-                            by: None,
-                        },
-                    ]
+                    vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Union(vec![
+                            target,
+                            ObjectSelector::Players(PlayerSelector::TargetController),
+                        ]),
+                    )]
                 },
             )])],
             text_box: "During your turn, Shocker has first strike.\nVibro-Shock Gauntlets — When Shocker enters, he deals 2 damage to target creature and 2 damage to that creature's controller.".into(),
@@ -4046,11 +4035,7 @@ fn shriek_treblemaker() -> CardDefinition {
                         false,
                     )),
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TriggeringController,
-                        amount: 1.into(),
-                    }]
+                    program: vec![Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::TriggeringController))]
                     .into(),
                 },
             ],
@@ -4564,11 +4549,7 @@ fn wisecrack() -> CardDefinition {
                     },
                     Effect::If {
                         condition: Condition::target_matches(attacking),
-                        then: vec![Effect::DealDamageToPlayer {
-                            player: PlayerSelector::TargetController,
-                            amount: 2.into(),
-                            by: None,
-                        }],
+                        then: vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::TargetController))],
                         otherwise: vec![],
                     },
                 ]
@@ -5160,11 +5141,11 @@ fn gwenom_remorseless() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::GrantStatic(Box::new(StaticAbility::LookAtLibraryTop)),
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::GrantStatic(Box::new(StaticAbility::PlayPermission(Arc::new(
                             StaticPlay::new(
                                 PlayScope::LibraryTop { owner: Actor::You },
@@ -5571,11 +5552,10 @@ fn spider_uk() -> CardDefinition {
 }
 
 fn shadow_of_the_goblin() -> CardDefinition {
-    let ping = vec![Effect::DealDamageToPlayer {
-        by: None,
-        player: PlayerSelector::EachOpponent,
-        amount: EffectValue::Fixed(1),
-    }];
+    let ping = vec![Effect::deal_damage(
+        1,
+        ObjectSelector::Players(PlayerSelector::EachOpponent),
+    )];
     CardDefinition {
         key: "spm.shadow_of_the_goblin",
         scryfall_id: "854b6898-c480-435b-8952-a077c7977cec",
@@ -5747,11 +5727,7 @@ fn maximum_carnage() -> CardDefinition {
                 Ability::chapter(2, vec![Effect::add_mana(Mana::parse("RRR"))]),
                 Ability::chapter(
                     3,
-                    vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 5.into(),
-                        by: None,
-                    }],
+                    vec![Effect::deal_damage(5, ObjectSelector::Players(PlayerSelector::EachOpponent))],
                 ),
             ],
             text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Until your next turn, each creature attacks each combat if able and attacks a player other than you if able.\nII — Add {R}{R}{R}.\nIII — This Saga deals 5 damage to each opponent.".into(),
@@ -5821,13 +5797,12 @@ fn spider_man_2099() -> CardDefinition {
                 )),
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::any_target()),
-                    effects: vec![Effect::DealDamage {
-                        amount: ObjectSelector::This
+                    effects: vec![Effect::deal_damage(
+                        ObjectSelector::This
                             .property(ObjectProperty::Power, Aggregate::Sum)
                             .non_negative(),
-                        what: ObjectSelector::ClauseTarget(0),
-                        by: Some(ObjectSelector::This),
-                    }],
+                        ObjectSelector::ClauseTarget(0),
+                    )],
                 }]
                 .into(),
             }],

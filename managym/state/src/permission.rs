@@ -37,6 +37,10 @@ pub struct PlayTerms {
     /// this kind (CR 614.1c).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enters_with: Option<CounterKind>,
+    /// The cards one instruction grants form a group of which a player may
+    /// play only one: "you may play a card exiled with this" (CR 607.2a).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub one_of: bool,
 }
 
 impl PlayTerms {
@@ -64,6 +68,19 @@ pub struct StaticPlay {
 }
 
 impl StaticPlay {
+    pub fn warp(from: PlayScope, cost: ManaCost) -> Self {
+        Self {
+            keyword: Some(PlayKeyword::Warp),
+            ..Self::new(
+                from,
+                PlayTerms {
+                    cost: PlayCost::Mana(cost),
+                    ..PlayTerms::default()
+                },
+            )
+        }
+    }
+
     pub fn new(from: PlayScope, terms: PlayTerms) -> Self {
         Self {
             from,
@@ -98,6 +115,8 @@ pub enum PlayDuration {
     WhileControllingSource,
     WhileSourceOnBattlefield,
     WhileSourceFunctions,
+    /// Exact exile appearance, playable only after the turn it was exiled.
+    WhileInExileAfterThisTurn,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -108,16 +127,25 @@ pub enum PlayKeyword {
     Adventure,
     Prepared,
     Mayhem,
+    /// Sneak granted to a card without it (CR 702.190a).
+    Sneak,
+    /// Escape granted to a card without it (CR 702.138a): its mana cost plus
+    /// exiling other cards from the graveyard.
+    Escape,
+    Warp,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 9] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
         Self::Adventure,
         Self::Prepared,
         Self::Mayhem,
+        Self::Sneak,
+        Self::Escape,
+        Self::Warp,
     ];
 }
 
@@ -145,6 +173,11 @@ pub enum PlayCost {
     OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
+    /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
+    /// attacker returned, in place of its mana cost. `None` is the card's own
+    /// printed sneak cost, so a card with its own sneak ability and a granted
+    /// one is cast through either (CR 702.190a).
+    Sneak(Option<ManaCost>),
     /// Generic mana equal to mana value, fixed when the grant is created.
     WaterbendManaValue,
     /// Read from the printing occupying a face-down foretell slot.

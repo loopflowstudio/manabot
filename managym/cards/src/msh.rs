@@ -654,7 +654,7 @@ fn simple_power_ups() -> Vec<CardDefinition> {
             subtypes: &["Human", "Ninja", "Villain"], pt: (2, 2), keywords: &[Keyword::Deathtouch],
             power_up_cost: "{4}{B}",
             effects: vec![
-                Effect::ForPlayer { player: PlayerSelector::EachOpponent, effects: vec![Effect::discard()] },
+                Effect::Discard { what: ObjectSelector::Players(PlayerSelector::EachOpponent), count: 1.into() },
                 counters(1),
             ],
             text: "Deathtouch\nPower-up — {4}{B}: Each opponent discards a card. Put a +1/+1 counter on this creature. (Activate each power-up ability only once. Reduce the cost by its mana cost if it entered this turn.)",
@@ -1104,13 +1104,10 @@ fn kang_the_conqueror() -> CardDefinition {
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     Effect::TakeExtraTurn {
-                        during: vec![Effect::ForPlayer {
-                            player: PlayerSelector::EachPlayer,
-                            effects: vec![Effect::until_end_of_turn(
-                                ObjectSelector::You,
-                                Modification::CantActivatePowerUp,
-                            )],
-                        }],
+                        during: vec![Effect::until_end_of_turn(
+                            ObjectSelector::Players(PlayerSelector::EachPlayer),
+                            Modification::CantActivatePowerUp,
+                        )],
                     },
                 ],
                 ..Default::default()
@@ -1459,7 +1456,10 @@ fn bruce_banner() -> CardDefinition {
                 }),
                 then: vec![
                     Effect::untap(ObjectSelector::This),
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ],
                 otherwise: Vec::new(),
             },
@@ -1979,10 +1979,10 @@ fn repulsor_blast() -> CardDefinition {
                 vec![
                     Effect::deal_damage(5, ObjectSelector::Target(creature)),
                     if_teamwork(
-                        vec![Effect::ForPlayer {
-                            player: PlayerSelector::TargetController,
-                            effects: vec![Effect::deal_damage(2, ObjectSelector::You)],
-                        }],
+                        vec![Effect::deal_damage(
+                            2,
+                            ObjectSelector::Players(PlayerSelector::TargetController),
+                        )],
                         Vec::new(),
                     ),
                 ],
@@ -3068,12 +3068,9 @@ fn hydra_infiltration() -> CardDefinition {
             abilities: vec![
                 Ability::enters(vec![on_target(
                     opponent.clone(),
-                    vec![Effect::ForPlayer {
-                        player: PlayerSelector::Target(Box::new(opponent.clone())),
-                        effects: vec![Effect::Discard {
-                            what: ObjectSelector::You,
-                            count: 2.into(),
-                        }],
+                    vec![Effect::Discard {
+                        what: ObjectSelector::Target(opponent.clone()),
+                        count: 2.into(),
                     }],
                 )]),
                 your_creature_attacks_alone(vec![on_target(
@@ -3904,7 +3901,7 @@ fn armor_wars() -> CardDefinition {
                 Ability::chapter(
                     2,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
                             CostSubject::spells(artifacts()),
                             1,
@@ -3915,15 +3912,11 @@ fn armor_wars() -> CardDefinition {
                     3,
                     vec![on_target(
                         opponent.clone(),
-                        vec![Effect::DealDamageToPlayer {
-                            player: PlayerSelector::Target(Box::new(opponent)),
-                            amount: EffectValue::Property {
-                                of: Box::new(ObjectSelector::each_you_control(artifacts())),
-                                property: ObjectProperty::ManaValue,
-                                aggregate: Aggregate::Max,
-                            },
-                            by: Some(ObjectSelector::This),
-                        }],
+                        vec![Effect::deal_damage(
+                            ObjectSelector::each_you_control(artifacts())
+                                .property(ObjectProperty::ManaValue, Aggregate::Max),
+                            ObjectSelector::Target(opponent),
+                        )],
                     )],
                 ),
             ],
@@ -3953,7 +3946,7 @@ fn world_war_hulk() -> CardDefinition {
                 Ability::chapter(
                     1,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::NextSpellFree(Box::new(red_or_green_creature)),
                     )],
                 ),
@@ -4015,18 +4008,13 @@ fn avengers_under_siege() -> CardDefinition {
                 Ability::chapter(1, vec![Effect::create_tokens("token.villain", 2)]),
                 Ability::chapter(
                     2,
-                    vec![
-                        Effect::DealDamage {
-                            amount: 2.into(),
-                            what: ObjectSelector::each(ObjectClause::permanent(non_villain_creatures)),
-                            by: Some(ObjectSelector::This),
-                        },
-                        Effect::DealDamageToPlayer {
-                            player: PlayerSelector::EachOpponent,
-                            amount: 2.into(),
-                            by: Some(ObjectSelector::This),
-                        },
-                    ],
+                    vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Union(vec![
+                            ObjectSelector::each(ObjectClause::permanent(non_villain_creatures)),
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ]),
+                    )],
                 ),
                 Ability::chapter(
                     3,
@@ -4150,6 +4138,7 @@ fn invisible_woman_sue_storm() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(hero()),
@@ -5289,6 +5278,7 @@ fn ant_man_colony_commander() -> CardDefinition {
                 trigger(
                     TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
+                            players: false,
                             who: Actor::You,
                             kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -5474,11 +5464,7 @@ fn crossbones_malicious_mercenary() -> CardDefinition {
                 },
                 vec![
                     plus_one(ObjectSelector::This),
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 2.into(),
-                        by: Some(ObjectSelector::This),
-                    },
+                    Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 ],
             )],
             text_box: "Deathtouch\nWhenever another Villain you control enters, put a +1/+1 counter on Crossbones. He deals 2 damage to each opponent. This ability triggers only once each turn.".into(),
@@ -5550,9 +5536,9 @@ fn hawkeyes_bow() -> CardDefinition {
                     per: Per::Object,
 first_this_turn: false,
                 },
-                vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
+                vec![Effect::DealDamage {
                     amount: 1.into(),
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by: Some(ObjectSelector::Triggering),
                 }],
             )],
@@ -5583,11 +5569,7 @@ fn hydra_assault_robot() -> CardDefinition {
                 },
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::Target(Box::new(target)),
-                        amount: 1.into(),
-                        by: Some(ObjectSelector::This),
-                    }],
+                    effects: vec![Effect::deal_damage(1, ObjectSelector::Target(target))],
                 }],
             )],
             text_box: "Whenever another Villain and/or artifact you control enters, this creature deals 1 damage to target opponent.".into(),
@@ -5709,6 +5691,7 @@ fn black_widow_super_spy() -> CardDefinition {
                             }],
                         },
                     ],
+                    linked: false,
                 }]
                 .into(),
             }],
@@ -6324,6 +6307,7 @@ fn knight_of_wundagore() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::another(CardPredicate::creature()),
@@ -8987,7 +8971,7 @@ fn the_kingpin_of_crime() -> CardDefinition {
                     vec![Effect::OptionalPayment {
                         cost: PaymentCost::Life(2),
                         if_paid: vec![Effect::until_end_of_turn(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::CombatRule(managym_state::card::CombatRule::AssignDamageWithToughnessWhenGreater),
                         )],
                         if_declined: Vec::new(),

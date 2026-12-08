@@ -3901,7 +3901,8 @@ impl Game {
         help: Help,
     ) -> PaymentModel<'_> {
         let graveyard = if payment.paying_mana() {
-            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed))
+            let arrivals = self.graveyard_arrivals(player, payment).len();
+            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), arrivals)
         } else {
             None
         };
@@ -4212,8 +4213,8 @@ impl Game {
             suffix,
             [Effect::GainLife {
                 amount: EffectValue::Fixed(_)
-            }] | [Effect::DealDamageToPlayer {
-                player: PlayerSelector::You,
+            }] | [Effect::DealDamage {
+                what: ObjectSelector::Players(PlayerSelector::You),
                 amount: EffectValue::Fixed(_),
                 by: None,
             }]
@@ -4521,7 +4522,7 @@ impl Game {
         } else {
             None
         };
-        let graveyard = self.graveyard_shortfall(player, operation, None);
+        let graveyard = self.graveyard_shortfall(player, operation, None, 0);
         let tapped_return = self.operation_tapped_return(operation);
         let model =
             self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);

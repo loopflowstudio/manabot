@@ -398,3 +398,56 @@ fn chimeric_staff_reanimation_resets_types_and_base_stats_but_keeps_pumps_and_da
     assert_eq!(animated.pt(), (5, 5));
     assert_eq!(permanent(&s, staff).damage, 1);
 }
+
+#[test]
+fn annul_counters_artifacts_and_enchantments_but_not_other_spells() {
+    crate::check_counterspell("Annul", "Sol Ring", "Gray Ogre");
+    crate::check_counterspell("Annul", "Terrasymbiosis", "Gray Ogre");
+}
+
+#[test]
+fn annul_copy_can_change_to_an_artifact_but_not_to_the_original() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{now, offered_targets_with_aliases, zone_of},
+        play::{cast, cast_card, pay_rest, resolve_top, settle},
+    };
+    use managym::state::{
+        card::{CardType, CardTypes},
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Annul", "Fork", "Sol Ring", "Illvoi Galeblade"]);
+    let dual = move_to_hand(&mut s, "Sol Ring");
+    s.game_mut().state[dual].types = CardTypes::new([CardType::Artifact, CardType::Enchantment]);
+
+    cast_card(&mut s, dual);
+    pay_rest(&mut s);
+    let dual_target = Target::StackSpell(now(&s, dual));
+    let flash = move_to_hand(&mut s, "Illvoi Galeblade");
+    s.game_mut().state[flash].types = CardTypes::new([CardType::Artifact, CardType::Creature]);
+    cast_card(&mut s, flash);
+    pay_rest(&mut s);
+    let flash_target = Target::StackSpell(now(&s, flash));
+    let original = cast(&mut s, "Annul");
+    let targets = offered_targets_with_aliases(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&dual_target) && targets.contains(&flash_target));
+    assert!(s.choose_target(dual_target));
+    pay_rest(&mut s);
+
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(Target::StackSpell(now(&s, original))));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_targets_with_aliases(&s), vec![flash_target]);
+    assert!(s.choose_target(flash_target));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, flash), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, dual), Some(ZoneType::Stack));
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Stack));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, dual), Some(ZoneType::Graveyard));
+}

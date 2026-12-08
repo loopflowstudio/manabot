@@ -69,6 +69,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_1_1(),
+        robot_2_2(),
+        drone(),
         dinosaur_soldier_2_2_w(),
         robot_villain_2_2(),
         robot_1_1_flying(),
@@ -937,11 +939,10 @@ fn wizard_0_1_b() -> TokenDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                }]
+                program: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )]
                 .into(),
             }],
             ..creature(base, 0, 1, [Color::Black])
@@ -2025,6 +2026,19 @@ fn robot_1_1() -> TokenDefinition {
     )
 }
 
+fn robot_2_2() -> TokenDefinition {
+    token(
+        "token.robot_2_2",
+        "c46f9a07-005c-44b7-8057-b2f00b274dd6",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
+            2,
+            2,
+            [],
+        ),
+    )
+}
+
 fn dinosaur_soldier_2_2_w() -> TokenDefinition {
     token(
         "token.dinosaur_soldier_2_2_w",
@@ -2204,6 +2218,31 @@ fn insect_warrior_1_1_b_flying() -> TokenDefinition {
                 1,
                 1,
                 [Color::Black],
+            )
+        },
+    )
+}
+
+fn drone() -> TokenDefinition {
+    token(
+        "token.drone",
+        "3fcf8950-117a-4587-8522-79001dffa500",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::excluding(CardPredicate::keyword(
+                    Keyword::Flying,
+                ))),
+            )],
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Drone"],
+                    "Flying\nThis token can block only creatures with flying.",
+                ),
+                1,
+                1,
+                [],
             )
         },
     )

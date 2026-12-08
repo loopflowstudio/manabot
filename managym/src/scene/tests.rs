@@ -321,6 +321,142 @@ fn flashback_nodes(scene: &Scene) -> impl Iterator<Item = &Node> {
 }
 
 #[test]
+fn scene_distinguishes_equal_price_warp_and_normal_casts() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Tannuk, Steadfast Second"]);
+    game.scenario_force_battlefield(player, "Tannuk, Steadfast Second", true)
+        .unwrap();
+    let ogre = hand_card(&mut game, player, "Gray Ogre");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("2R"), None);
+    game.scenario_refresh_priority().unwrap();
+
+    let warp = program(&crate::state::permission::PlayKeyword::Warp).unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let actions = &game.action_space().unwrap().actions;
+    let casts: Vec<_> = offers(&scene)
+        .filter(|offer| matches!(actions[offer.offered.unwrap()], Action::CastSpell { object, .. } if object == ogre))
+        .collect();
+    let [normal, warped] = casts[..] else {
+        panic!("expected normal and Warp offers");
+    };
+    assert_eq!(normal.target, warped.target);
+    assert!(!normal.literal.windows(warp.len()).any(|part| part == warp));
+    let mut price = program(&ManaCost::parse("{2}{R}")).unwrap();
+    price.extend(warp);
+    assert!(warped
+        .literal
+        .ends_with(&literal(Some(TextTerm::PayCost.word()), price)));
+    for (offer, expected) in [(normal, false), (warped, true)] {
+        let mut branch = game.clone();
+        branch.step(offer.offered.unwrap()).unwrap();
+        let Some(StackObject::Spell(spell)) = branch.state.stack_objects.last() else {
+            panic!("expected announced Ogre");
+        };
+        assert_eq!(spell.spent.total(), 3);
+        assert_eq!(
+            spell
+                .spent
+                .was_cast_with(crate::state::permission::PlayKeyword::Warp),
+            expected
+        );
+    }
+}
+
+#[test]
+fn scene_offers_warp_exile_recast_only_on_a_later_turn() {
+    use crate::{agent::play_grant::PlayGrantTerms, state::permission::PlayKeyword};
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Bygone Colossus", "High Fae Trickster"]);
+    game.scenario_force_battlefield(player, "High Fae Trickster", true)
+        .unwrap();
+    let card = hand_card(&mut game, player, "Bygone Colossus");
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("3"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == card),
+    );
+    let first_turn = game.state.turn.turn_number;
+    let pass = |a: &Action| {
+        matches!(
+            a,
+            Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+        )
+    };
+    let exiled = (0..64)
+        .find_map(|_| {
+            let exile = game.state.zones.zone_objects(ZoneType::Exile, player);
+            if let Some(&object) = exile.iter().next() {
+                return Some(object);
+            }
+            step_offer(&mut game, pass);
+            None
+        })
+        .expect("Warp exiles Colossus on the first end step");
+    assert_eq!(game.state.turn.turn_number, first_turn);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("9"), None);
+    assert_eq!(game.action_space().unwrap().player, Some(player));
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let obs = Observation::for_player(&game, player);
+    let grant = obs
+        .agent_cards
+        .iter()
+        .chain(&obs.opponent_cards)
+        .find_map(|row| row.cast_permissions.first())
+        .unwrap();
+    assert_eq!(grant.after_turn, Some(first_turn));
+    let terms = program(&PlayGrantTerms::of(grant, obs.agent.id)).unwrap();
+    assert!(scene
+        .nodes
+        .iter()
+        .any(|node| node.programs.contains(&terms)));
+    let cast =
+        |action: &Action| matches!(action, Action::CastSpell { object, .. } if *object == exiled);
+    assert!(!offers(&scene)
+        .any(|offer| cast(&game.action_space().unwrap().actions[offer.offered.unwrap()])));
+
+    for _ in 0..64 {
+        if game.state.turn.turn_number > first_turn && game.can_cast_sorceries(player) {
+            break;
+        }
+        step_offer(&mut game, pass);
+    }
+    assert!(game.can_cast_sorceries(player));
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("9"), None);
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let matching: Vec<_> = offers(&scene)
+        .filter(|offer| cast(&game.action_space().unwrap().actions[offer.offered.unwrap()]))
+        .collect();
+    let [offer] = matching[..] else {
+        panic!("expected exactly one later Scene offer for the exiled Colossus");
+    };
+    let warp = program(&PlayKeyword::Warp).unwrap();
+    assert!(!offer.literal.windows(warp.len()).any(|part| part == warp));
+    let price = literal(
+        Some(TextTerm::PayCost.word()),
+        program(&ManaCost::parse("{9}")).unwrap(),
+    );
+    assert!(offer.literal.ends_with(&price));
+    game.step(offer.offered.unwrap()).unwrap();
+    let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+        panic!("expected announced Colossus");
+    };
+    assert_eq!(spell.spent.total(), 9);
+    assert!(!spell.spent.was_cast_with(PlayKeyword::Warp));
+}
+
+#[test]
 fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
     let (game, object) = flashback_fixture("Fire Nation Attacks", "8R", true);
     let scene = project(&game).unwrap().admit().unwrap();
@@ -3379,11 +3515,18 @@ fn scene_player_schedule_and_permanent_use_facts_reach_the_board() {
         .extend([ExtraTurn::plain(player), ExtraTurn::plain(player)]);
     let combat = AdditionalCombat {
         attackers: Some(CardPredicate::land()),
+        followed_by_main: false,
     };
     game.state.turn.additional_combats.extend([
-        AdditionalCombat { attackers: None },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
         combat.clone(),
-        AdditionalCombat { attackers: None },
+        AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        },
     ]);
     game.state.turn.additional_end_steps = 1;
     game.state.combat = Some(Box::new(CombatState {

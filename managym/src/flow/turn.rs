@@ -138,6 +138,10 @@ pub struct AdditionalCombat {
     /// Only matching creatures can attack during it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attackers: Option<CardPredicate>,
+    /// An additional main phase follows it (Waves of Aggression). Such a
+    /// combat begins after the current main phase ends, not at a combat's end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub followed_by_main: bool,
 }
 
 /// Scheduled or active player control, in creation order. Later active
@@ -548,6 +552,13 @@ pub struct TurnState {
     /// cloned game.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub combat_attackers: Option<Box<CardPredicate>>,
+    /// The current combat phase is followed by an additional main phase.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub combat_followed_by_main: bool,
+    /// While an additional main phase is pending or being played: the step
+    /// position the turn returns to when it ends.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_main_resume: Option<(u8, u8)>,
     /// Day, night, or neither (CR 732.1). Unlike the rest of the turn state
     /// it persists across turns.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -786,6 +797,8 @@ impl TurnState {
             beginning: None,
             resume_with: None,
             additional_combats: Vec::new(),
+            combat_followed_by_main: false,
+            extra_main_resume: None,
             additional_end_steps: 0,
             combat_attackers: None,
             day_night: None,
@@ -843,7 +856,8 @@ impl TurnState {
     /// unrestricted extra combat needs no new scheduling state to display.
     pub fn public_schedule(&self) -> crate::experience::ScheduleView {
         use crate::experience::{CombatView, ScheduleView};
-        let combat = |attackers: Option<&CardPredicate>| CombatView {
+        let combat = |attackers: Option<&CardPredicate>, followed_by_main: bool| CombatView {
+            followed_by_main,
             player_index: self.active_player.0 as u32,
             attackers: attackers.map(|predicate| {
                 crate::agent::ability_description::predicate_description(predicate, "creatures")
@@ -857,13 +871,17 @@ impl TurnState {
                 .map(|turn| turn.player.0 as u32)
                 .collect(),
             resume_with: self.resume_with.map(|player| player.0 as u32),
-            current_combat: (self.current_phase_kind() == PhaseKind::Combat)
-                .then(|| combat(self.combat_attackers.as_deref())),
+            current_combat: (self.current_phase_kind() == PhaseKind::Combat).then(|| {
+                combat(
+                    self.combat_attackers.as_deref(),
+                    self.combat_followed_by_main,
+                )
+            }),
             additional_combats: self
                 .additional_combats
                 .iter()
                 .rev()
-                .map(|pending| combat(pending.attackers.as_ref()))
+                .map(|pending| combat(pending.attackers.as_ref(), pending.followed_by_main))
                 .collect(),
             additional_end_steps: self.additional_end_steps,
         }
@@ -907,14 +925,22 @@ impl TurnState {
         self.additional_combats.clear();
         self.additional_end_steps = 0;
         self.combat_attackers = None;
+        self.combat_followed_by_main = false;
+        self.extra_main_resume = None;
         self.current_phase = PhaseKind::Ending as usize;
         self.current_step = PHASE_STEPS[self.current_phase].len() - 1;
         self.reset_step();
     }
 
     pub fn advance_step(&mut self) {
+        self.advance_step_skipping(|_| false);
+    }
+
+    /// Advance one step; an extra turn whose player `skips` never begins
+    /// (CR 614.10) and is discarded, leaving the next one or the resumed turn.
+    pub fn advance_step_skipping(&mut self, skips: impl Fn(PlayerId) -> bool) {
         self.end_control_interval(self.current_step_kind());
-        self.advance_step_position();
+        self.advance_step_position(&skips);
     }
 
     /// Begin pending intervals only after the game commits to taking this step.
@@ -939,8 +965,26 @@ impl TurnState {
     }
 
     pub(super) fn next_step_position(&self) -> (usize, usize) {
-        let repeats = match self.current_step_kind() {
-            StepKind::EndOfCombat => !self.additional_combats.is_empty(),
+        let kind = self.current_step_kind();
+        if matches!(kind, StepKind::Main | StepKind::PostcombatMain) {
+            if self
+                .additional_combats
+                .last()
+                .is_some_and(|combat| combat.followed_by_main)
+            {
+                return (PhaseKind::Combat as usize, 0);
+            }
+            if let Some((phase, step)) = self.extra_main_resume {
+                return (phase as usize, step as usize);
+            }
+        }
+        let repeats = match kind {
+            // A combat added during combat runs immediately. A queued
+            // combat/main pair waits for the current pair's main (CR 500.8).
+            StepKind::EndOfCombat => self
+                .additional_combats
+                .last()
+                .is_some_and(|next| !(self.combat_followed_by_main && next.followed_by_main)),
             StepKind::End => self.additional_end_steps > 0,
             _ => false,
         };
@@ -953,17 +997,36 @@ impl TurnState {
         }
     }
 
-    fn advance_step_position(&mut self) {
+    fn advance_step_position(&mut self, skips: &impl Fn(PlayerId) -> bool) {
         self.reset_step();
 
         let ended = self.current_step_kind();
+        let from = (self.current_phase, self.current_step);
         (self.current_phase, self.current_step) = self.next_step_position();
         let started = self.current_step_kind();
-        if ended == StepKind::EndOfCombat {
-            self.combat_attackers = self
+        if matches!(ended, StepKind::Main | StepKind::PostcombatMain) {
+            if let Some(combat) = self
                 .additional_combats
-                .pop()
-                .and_then(|combat| combat.attackers.map(Box::new));
+                .pop_if(|combat| combat.followed_by_main)
+            {
+                let resume = position_after(from.0, from.1);
+                self.extra_main_resume
+                    .get_or_insert((resume.0 as u8, resume.1 as u8));
+                self.combat_followed_by_main = true;
+                self.combat_attackers = combat.attackers.map(Box::new);
+            } else {
+                self.extra_main_resume = None;
+            }
+        } else if ended == StepKind::EndOfCombat {
+            if started == StepKind::BeginningOfCombat {
+                self.combat_attackers = self
+                    .additional_combats
+                    .pop()
+                    .and_then(|combat| combat.attackers.map(Box::new));
+            } else {
+                self.combat_followed_by_main = false;
+                self.combat_attackers = None;
+            }
         } else if ended == StepKind::End && started == StepKind::End {
             self.additional_end_steps -= 1;
         }
@@ -1004,24 +1067,25 @@ impl TurnState {
         self.ability_resolutions_this_turn.clear();
         self.ability_triggers_this_turn.clear();
         self.turns_completed[self.active_player.0] += 1;
-        self.active_player = self.next_turn_player();
+        self.active_player = self.next_turn_player(skips);
     }
 
     /// Who takes the next turn: the most recent extra turn's player, else
     /// the player after the last ordinary turn (CR 500.7).
-    fn next_turn_player(&mut self) -> PlayerId {
+    fn next_turn_player(&mut self, skips: &impl Fn(PlayerId) -> bool) -> PlayerId {
         let after_this = PlayerId((self.active_player.0 + 1) % 2);
-        match self.extra_turns.pop() {
-            Some(turn) => {
-                self.resume_with.get_or_insert(after_this);
-                let player = turn.player;
-                if !turn.during.is_empty() {
-                    self.beginning = Some(Box::new(turn));
-                }
-                player
+        while let Some(turn) = self.extra_turns.pop() {
+            let player = turn.player;
+            if skips(player) {
+                continue;
             }
-            None => self.resume_with.take().unwrap_or(after_this),
+            self.resume_with.get_or_insert(after_this);
+            if !turn.during.is_empty() {
+                self.beginning = Some(Box::new(turn));
+            }
+            return player;
         }
+        self.resume_with.take().unwrap_or(after_this)
     }
 }
 
@@ -1091,8 +1155,10 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         let start = turn.phase_segments_completed;
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
-        turn.additional_combats
-            .push(AdditionalCombat { attackers: None });
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
         finish_turn(&mut turn);
         assert_eq!(turn.active_player, PlayerId(0));
         assert_eq!(turn.phase_segments_completed, [start[0] + 4, start[1] + 1],);
@@ -1135,14 +1201,14 @@ mod schedule_tests {
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
         turn.extra_turns.reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
-        assert_eq!(turn.next_turn_player(), PlayerId(0));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(0));
         let schedule = turn.public_schedule();
         assert_eq!(schedule.extra_turns, vec![1]);
         assert_eq!(schedule.resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(), PlayerId(1));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
         assert!(turn.public_schedule().extra_turns.is_empty());
         assert_eq!(turn.public_schedule().resume_with, Some(1));
-        assert_eq!(turn.next_turn_player(), PlayerId(1));
+        assert_eq!(turn.next_turn_player(&|_| false), PlayerId(1));
         assert_eq!(turn.public_schedule().resume_with, None);
     }
 
@@ -1152,12 +1218,16 @@ mod schedule_tests {
         turn.current_phase = PhaseKind::Combat as usize;
         turn.current_step = 4; // End of combat.
         turn.additional_combats = vec![
-            AdditionalCombat { attackers: None },
+            AdditionalCombat {
+                attackers: None,
+                followed_by_main: false,
+            },
             AdditionalCombat {
                 attackers: Some(CardPredicate {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
+                followed_by_main: false,
             },
         ];
         let schedule = turn.public_schedule();
@@ -1209,6 +1279,166 @@ mod schedule_tests {
         assert_eq!(turn.additional_end_steps, 0);
         turn.advance_step();
         assert_eq!(turn.current_step_kind(), StepKind::Untap);
+    }
+
+    #[test]
+    fn additional_combat_and_main_follow_the_main_phase_then_resume() {
+        use StepKind::*;
+        let steps = |turn: &mut TurnState| {
+            let mut seen = vec![turn.current_step_kind()];
+            while turn.current_step_kind() != Cleanup {
+                turn.advance_step();
+                seen.push(turn.current_step_kind());
+            }
+            seen
+        };
+        // Cast in the precombat main phase: extra combat and main come first.
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: true,
+        });
+        assert_eq!(
+            steps(&mut turn),
+            vec![
+                Main,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                PostcombatMain,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                PostcombatMain,
+                End,
+                Cleanup
+            ]
+        );
+        // Cast in the postcombat main phase: the turn then resumes at its end.
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != PostcombatMain {
+            turn.advance_step();
+        }
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: true,
+        });
+        assert_eq!(
+            steps(&mut turn),
+            vec![
+                PostcombatMain,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                PostcombatMain,
+                End,
+                Cleanup
+            ]
+        );
+        assert!(turn.extra_main_resume.is_none() && !turn.combat_followed_by_main);
+    }
+
+    #[test]
+    fn stacked_followed_by_main_combats_each_get_their_main() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        for _ in 0..2 {
+            turn.additional_combats.push(AdditionalCombat {
+                attackers: None,
+                followed_by_main: true,
+            });
+        }
+        let mut seen = vec![turn.current_step_kind()];
+        while turn.current_step_kind() != End {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        assert_eq!(seen.iter().filter(|k| **k == PostcombatMain).count(), 3);
+        assert_eq!(seen.iter().filter(|k| **k == BeginningOfCombat).count(), 3);
+    }
+
+    #[test]
+    fn combat_added_during_a_followed_by_main_combat_runs_before_that_main() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: true,
+        });
+        let mut seen = vec![turn.current_step_kind()];
+        for _ in 0..4 {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        // Added while the anchored combat is under way.
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
+        while turn.current_step_kind() != End {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        assert_eq!(
+            seen,
+            vec![
+                Main,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                PostcombatMain,
+                BeginningOfCombat,
+                DeclareAttackers,
+                DeclareBlockers,
+                CombatDamage,
+                EndOfCombat,
+                PostcombatMain,
+                End
+            ]
+        );
+    }
+
+    #[test]
+    fn public_schedule_shows_the_extra_main_after_combat() {
+        let mut turn = TurnState::new(PlayerId(0));
+        turn.additional_combats.push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: true,
+        });
+        assert!(turn.public_schedule().additional_combats[0].followed_by_main);
+        turn.additional_combats.clear();
+        turn.combat_followed_by_main = true;
+        while turn.current_phase_kind() != PhaseKind::Combat {
+            turn.advance_step();
+        }
+        assert!(
+            turn.public_schedule()
+                .current_combat
+                .unwrap()
+                .followed_by_main
+        );
     }
 
     fn finish_turn(turn: &mut TurnState) {

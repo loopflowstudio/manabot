@@ -956,7 +956,8 @@ impl ReadSet {
         self.state.history |= p.entered_this_turn
             || p.dealt_damage_this_turn
             || p.has_dealt_damage_this_turn
-            || p.counter_put_by_you_this_turn.is_some();
+            || p.counter_put_by_you_this_turn.is_some()
+            || p.crewed_source_this_turn;
         self.state.graveyard.any |= matches!(
             p.source_relation,
             Some(
@@ -1095,6 +1096,9 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
+            EffectValue::DistinctPermanentNames(predicate) => {
+                self.distinct_names(predicate);
+            }
             EffectValue::Devotion { .. } => {
                 self.zone(ZoneType::Battlefield);
             }
@@ -1140,6 +1144,11 @@ impl ReadSet {
         }
     }
 
+    fn distinct_names(&mut self, predicate: &CardPredicate) {
+        self.predicate(predicate);
+        self.fields |= NAME | CONTROL;
+    }
+
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
@@ -1147,8 +1156,7 @@ impl ReadSet {
                 self.value(right);
             }
             Condition::ControlsDistinctNamesAtLeast { predicate, .. } => {
-                self.predicate(predicate);
-                self.fields |= NAME;
+                self.distinct_names(predicate);
             }
             Condition::SourceMatches(predicate) => self.predicate(predicate),
             Condition::AttachedTo {
@@ -1258,8 +1266,9 @@ pub(super) fn mana_ability_reads(ability: &ActivatedAbilityDefinition) -> Option
             | Effect::PutCounters { amount, .. } => {
                 reads.value(amount);
             }
-            Effect::DealDamageToPlayer { amount, by, .. } => {
+            Effect::DealDamage { amount, what, by } => {
                 reads.value(amount);
+                reads.selector(what);
                 if let Some(source) = by {
                     reads.selector(source);
                 }
@@ -2961,6 +2970,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         }
     }
 
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
+        self.eval
+            .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
+    }
+
     fn atom(&self, _: &EffectValue) -> Option<i32> {
         None
     }
@@ -3508,6 +3522,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         )
     }
 
+    fn distinct_permanent_names(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+        limit: usize,
+    ) -> usize {
+        let matching =
+            self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+        super::statics::count_distinct_names(matching.map(|id| self.view(id).name.as_str()), limit)
+    }
+
     fn layer_value(
         &self,
         value: &EffectValue,
@@ -3586,12 +3614,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
                 let controller = self.controller_of(source);
-                let matching = self.live.iter().copied().filter(|&id| {
-                    self.controller(id) == controller && self.matches(id, predicate, Some(source))
-                });
-                super::statics::distinct_name_threshold(matching, *count, |id| {
-                    self.view(id).name.as_str()
-                })
+                self.distinct_permanent_names(controller, predicate, Some(source), *count) == *count
             }
             Condition::AttachedTo {
                 attachment,
@@ -3717,6 +3740,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 legendary_name_you_control: None,
                 power: None,
                 controller: Some(self.controller(id)),
+                object: source.map(|source| source.object),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -4818,6 +4842,15 @@ impl DerivedStatus<'_> {
         }
     }
 
+    /// Whether the permanent crewed `vehicle` this turn; departed and
+    /// entering objects never did.
+    fn crewed_vehicle(&self, vehicle: ObjectId) -> bool {
+        match self {
+            Self::Live { game, object, .. } => game.state.turn.crewed_by(*object, vehicle),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
     /// Whether the live permanent dealt damage this turn; departed objects
     /// never match.
     fn has_dealt_damage_this_turn(&self) -> bool {
@@ -4907,6 +4940,10 @@ impl CharacteristicView<'_> {
                         .and_then(|source| source.controller)
                         .is_some_and(|you| self.derived.counter_put_by(you, kind))
                 })
+                && (!p.crewed_source_this_turn
+                    || source
+                        .and_then(|source| source.object)
+                        .is_some_and(|vehicle| self.derived.crewed_vehicle(vehicle)))
                 && (!p.entered_this_turn || self.derived.entered_this_turn())
                 && (!p.token || self.token)
                 && p.supertype.as_ref().is_none_or(|s| {

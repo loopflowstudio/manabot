@@ -15,6 +15,7 @@ const SOURCES: &[(&str, &str)] = &[
     ("fra", include_str!("collation/fra.json")),
     ("hob", include_str!("collation/hob.json")),
     ("tla", include_str!("collation/tla.json")),
+    ("tmt", include_str!("collation/tmt.json")),
     ("vow", include_str!("collation/vow.json")),
 ];
 

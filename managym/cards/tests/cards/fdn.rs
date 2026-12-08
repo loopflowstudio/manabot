@@ -1528,7 +1528,10 @@ fn linden_and_chart_read_the_completed_attack_declaration() {
         .state
         .turn
         .additional_combats
-        .push(managym::flow::turn::AdditionalCombat { attackers: None });
+        .push(managym::flow::turn::AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     s.decline_attack(); // Only vigilant Linden can attack again.
@@ -2301,7 +2304,10 @@ fn power_batch_once_each_turn_checks_each_attacker_before_spending_the_grant() {
         .state
         .turn
         .additional_combats
-        .push(AdditionalCombat { attackers: None });
+        .push(AdditionalCombat {
+            attackers: None,
+            followed_by_main: false,
+        });
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, angel);
@@ -3137,7 +3143,7 @@ fn goblin_negotiation_creates_a_goblin_for_each_excess_damage() {
         if later_player_damage {
             s.game_mut().state[spell]
                 .spell_effects
-                .insert(1, Effect::deal_damage(1, ObjectSelector::You));
+                .insert(1, Effect::deal_damage(1, ObjectSelector::you()));
         }
         cast_card(&mut s, spell);
         choose_mode(&mut s, x);

@@ -1764,11 +1764,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         let ogre_object = game.permanent_object(ogre).unwrap();
         game.state[ogre_object].activated_abilities[0]
             .effects
-            .push(Effect::DealDamageToPlayer {
-                by: None,
-                player: PlayerSelector::You,
-                amount: EffectValue::Fixed(1),
-            });
+            .push(Effect::deal_damage(1, ObjectSelector::you()));
         game.state[ogre_object].replacement_effects =
             [DamageTransform::Double, DamageTransform::PreventAll]
                 .into_iter()
@@ -2099,7 +2095,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
     fork.state.clear_permanent_turn_history(ogre);
     assert!(blue(&fork));
-    fork.state.advance_step_from(0);
+    fork.state.advance_step_from(0, [false; 2]);
     assert!(!blue(&fork));
     assert_eq!(game.state.revisions(), fork.state.revisions());
 

@@ -8,6 +8,27 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Prefer the common "you" row when a writer predates Players.
+    (
+        Variant,
+        "ObjectSelector::You",
+        Some("ObjectSelector::Players"),
+    ),
+    (
+        Variant,
+        "ObjectSelector::TriggeringPlayer",
+        Some("ObjectSelector::Players"),
+    ),
+    (
+        Variant,
+        "Effect::DealDamageToPlayer",
+        Some("Effect::DealDamage"),
+    ),
+    (
+        Structure,
+        "/Effect::DealDamageToPlayer",
+        Some("/Effect::DealDamage"),
+    ),
     // Static restrictions already learned their own tokens. Their resolved
     // effect records keep their existing Modification::* keys.
     (Variant, "Modification::CantBeBlocked", None),
@@ -1645,6 +1666,39 @@ mod tests {
                 let key = (kind as u16, name_value(new));
                 assert!(PROGRAM_VOCABULARY.contains(&key), "{old} -> {new}");
             }
+        }
+    }
+
+    #[test]
+    fn player_damage_tokens_fold_into_the_live_damage_verb() {
+        for (kind, old, new) in [
+            (Variant, "Effect::DealDamageToPlayer", "Effect::DealDamage"),
+            (
+                Structure,
+                "/Effect::DealDamageToPlayer",
+                "/Effect::DealDamage",
+            ),
+        ] {
+            assert!(token_renames().any(|entry| entry == (kind, old, Some(new))));
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(old))));
+        }
+    }
+
+    #[test]
+    fn folded_player_selectors_retire_to_players_in_preference_order() {
+        let successor = "ObjectSelector::Players";
+        let predecessors: Vec<_> = token_renames()
+            .filter_map(|(kind, name, new)| (new == Some(successor)).then_some((kind, name)))
+            .collect();
+        assert_eq!(
+            predecessors,
+            [
+                (Variant, "ObjectSelector::You"),
+                (Variant, "ObjectSelector::TriggeringPlayer"),
+            ],
+        );
+        for (kind, name) in predecessors {
+            assert!(!PROGRAM_VOCABULARY.contains(&(kind as u16, name_value(name))));
         }
     }
 

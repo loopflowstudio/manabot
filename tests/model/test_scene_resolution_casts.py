@@ -103,7 +103,8 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
     assert price.word == word("variant", "Action::PayCost")
     (outcome,) = literal_parts(decline)
     assert outcome.word == word("variant", "Action::Decline")
-    assert word("variant", "Effect::DealDamageToPlayer") in outcome.text
+    assert word("variant", "Effect::DealDamage") in outcome.text
+    assert word("variant", "ObjectSelector::Players") in outcome.text
     assert (TOKEN_KINDS["integer"], 2) in outcome.text
     actions = score(policy, scene)
 
@@ -287,3 +288,38 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
         for c in after.agent_cards
         if c.zone == managym.ZoneEnum.EXILE
     } == {suki}
+
+
+@pytest.mark.parametrize("library_printings", [4, 2], ids=["library-only", "mixed"])
+def test_turtles_forever_candidates_keep_their_zones_and_stay_private(
+    library_printings: int,
+) -> None:
+    legends = (
+        "Leonardo, Leader in Blue",
+        "Dark Leo & Shredder",
+        "Kenrith, the Returned King",
+        "Bilbo, Thief in the Night",
+    )
+    deck = dict.fromkeys(legends[:library_printings], 5)
+    deck.update({"Plains": 30, "Turtles Forever": 1})
+    sideboard = dict.fromkeys(legends[library_printings:], 5)
+    env = managym.Env(seed=23, skip_trivial=False)
+    actor = reset_to_first_main(
+        env, managym.GameSetup([managym.PlayerConfig(n, deck, sideboard) for n in "ab"])
+    )
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, "Turtles Forever")
+    for _ in range(4):
+        env.scenario_force_battlefield(actor, "Plains", ready=True)
+    env.scenario_refresh()
+    choose(env, "Cast")
+    resolve(env)
+
+    scene = observe(env)
+    *candidates, _decline = offer_edges(scene)
+    zones = [columns(scene, focused_target(o))["zone"] for o in candidates]
+    library = int(managym.ZoneEnum.LIBRARY) + 1
+    # Each library copy is a candidate. Outside the game, each printing is one.
+    assert sorted(zones) == [0] * len(sideboard) + [library] * (5 * library_printings)
+    seen = env.observation_for_player(1 - actor)
+    assert not [c for c in seen.opponent_cards if c.zone == managym.ZoneEnum.LIBRARY]

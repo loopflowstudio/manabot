@@ -432,6 +432,9 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         kind: CounterKind,
         delta: i32,
+        /// Who put the counters; a positive change announces
+        /// `PlayerCountersPut` for them (CR 122.6).
+        by: Option<PlayerId>,
     },
     Destroy {
         target: ObjectId,
@@ -502,6 +505,7 @@ impl serde::Serialize for ProposedEvent {
                 player,
                 kind,
                 delta,
+                ..
             } => {
                 let mut variant = serializer.serialize_struct_variant(
                     "ProposedEvent",
@@ -719,14 +723,11 @@ impl ReplacementCandidate {
         self.identity.source
     }
 
-    fn prevents_all_damage(&self) -> bool {
-        matches!(
-            self.effect,
-            ReplacementEffect::ModifyDamage {
-                transform: DamageTransform::PreventAll,
-                ..
-            }
-        )
+    fn damage_transform(&self) -> Option<&DamageTransform> {
+        match &self.effect {
+            ReplacementEffect::ModifyDamage { transform, .. } => Some(transform),
+            _ => None,
+        }
     }
 
     pub(crate) fn description(&self) -> String {
@@ -770,6 +771,7 @@ impl ReplacementCandidate {
                 additional,
                 ..
             } => format!("Mill {multiplier} times as many cards, plus {additional}"),
+            ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -1000,6 +1002,7 @@ impl EntryQuestion {
                 end,
                 artifact_only: false,
             },
+            bid: None,
         }
     }
 }
@@ -1376,6 +1379,34 @@ fn matching_records<'a>(
     })
 }
 
+fn fold_duplicate_damage_candidates(candidates: &mut Vec<ReplacementCandidate>) {
+    use DamageTransform::*;
+
+    // A redirect can change which copies still match the new recipient.
+    let can_redirect = candidates
+        .iter()
+        .filter_map(ReplacementCandidate::damage_transform)
+        .any(|transform| match transform {
+            RedirectToSource | RedirectToAttached => true,
+            Double
+            | Add(_)
+            | Prevent(_)
+            | PreventAll
+            | HealPriorDamage
+            | PreventAndAddCounters { .. }
+            | PreventAndRemoveCounters { .. } => false,
+        });
+    let mut first_prevent_all = true;
+    let mut first_double = true;
+    let mut seen_prevents = std::collections::BTreeSet::new();
+    candidates.retain(|candidate| match candidate.damage_transform() {
+        Some(PreventAll) => std::mem::take(&mut first_prevent_all),
+        Some(Double) if !can_redirect => std::mem::take(&mut first_double),
+        Some(Prevent(amount)) if !can_redirect => seen_prevents.insert(*amount),
+        _ => true,
+    });
+}
+
 fn prevent_all_damage() -> ReplacementEffect {
     ReplacementEffect::ModifyDamage {
         source: DamageSource::any(),
@@ -1599,22 +1630,9 @@ impl Game {
             if !inspect(pending, &candidates) {
                 return None;
             }
-            // Any PreventAll reduces the damage to zero and ends replacement.
-            let mut offer_prevent_all = true;
-            candidates.retain(|candidate| {
-                if pending.applied.contains(&candidate.identity) {
-                    return false;
-                }
-                !candidate.prevents_all_damage() || std::mem::take(&mut offer_prevent_all)
-            });
-            // CR 702.136b: riot instances only add a choice owed on entry, so
-            // their order never matters and is not asked.
-            if let Some(riot) = candidates
-                .iter()
-                .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
-            {
-                self.apply_replacement(pending, riot);
-                continue;
+            candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
+            if candidates.len() > 1 && matches!(pending.event, ProposedEvent::Damage { .. }) {
+                fold_duplicate_damage_candidates(&mut candidates);
             }
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
@@ -1655,11 +1673,32 @@ impl Game {
                     entry.face = EntryFace::Transformed;
                     continue;
                 }
-                if let Some(question) = entering
-                    .as_ref()
-                    .and_then(|entering| self.entry_question(member, entering, pending))
-                {
-                    return Some(question);
+                if let Some(entering) = &entering {
+                    if let Some(question) = self.entry_question(member, entering, pending) {
+                        return Some(question);
+                    }
+                    // CR 702.136b: collect Riot instances after copy, face and
+                    // entry choices settle the entrant's characteristics.
+                    if let Some(riot) = candidates
+                        .iter()
+                        .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
+                    {
+                        self.apply_replacement(pending, riot);
+                        continue;
+                    }
+                    if pending.riot_owed > 0 {
+                        let object = entering.object;
+                        return Some(MemberQuestion {
+                            member,
+                            object: Some(object),
+                            decision: EntryQuestion {
+                                object: Some(object),
+                                kind: crate::state::card::EntryChoiceKind::Riot,
+                            }
+                            .decision(self, self.entry_controller(object, entering.entry)),
+                            look_at_opponent_hand: false,
+                        });
+                    }
                 }
                 candidates.retain(|c| !matches!(c.effect, ReplacementEffect::EntersAsCopy { .. }));
                 // CR 616.1g: finish replacing the entry before replacing the
@@ -2403,18 +2442,6 @@ impl Game {
                 member,
                 object: Some(object),
                 decision: progress.decision(),
-                look_at_opponent_hand: false,
-            });
-        }
-        if pending.riot_owed > 0 {
-            return Some(MemberQuestion {
-                member,
-                object: Some(object),
-                decision: EntryQuestion {
-                    object: Some(object),
-                    kind: crate::state::card::EntryChoiceKind::Riot,
-                }
-                .decision(self, player),
                 look_at_opponent_hand: false,
             });
         }
@@ -3166,6 +3193,17 @@ impl Game {
                 _ => count,
             });
         count.max(0) as usize
+    }
+
+    /// Whether `player` skips an extra turn that would begin (CR 614.10):
+    /// some functioning `SkipExtraTurn` names them.
+    pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
+        self.matching_replacements(None, |_, controller, effect| {
+            matches!(effect, ReplacementEffect::SkipExtraTurn { who }
+                if who.includes(controller, player))
+        })
+        .next()
+        .is_some()
     }
 
     fn graveyard_replacement_matcher(
@@ -4236,7 +4274,19 @@ impl Game {
                 player,
                 kind,
                 delta,
-            } => self.state.players[player.0].counters.change(kind, delta),
+                by,
+            } => {
+                let changed = self.state.players[player.0].counters.change(kind, delta);
+                if let Some(by) = by.filter(|_| changed && delta > 0) {
+                    self.emit(GameEvent::PlayerCountersPut {
+                        player,
+                        kind,
+                        count: delta,
+                        by,
+                    });
+                }
+                changed
+            }
             ProposedEvent::LifeChange { player, delta, .. } => {
                 result.life_delta = self.commit_life_change(player, delta);
                 result.life_delta != 0
@@ -4403,11 +4453,12 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     use crate::{
         flow::{event::GameEvent, game::Game},
         state::{
+            ability::Actor,
             game_object::{ObjectId, PlayerId},
             player::PlayerConfig,
             zone::ZoneType,
@@ -4415,8 +4466,9 @@ mod tests {
     };
 
     use super::{
-        CounterKind, CounterProvenance, EventBinding, EventCause, ProposedDamageTarget,
-        ProposedEvent, ZoneEntry,
+        CounterKind, CounterProvenance, DamageRecipient, DamageSource, DamageTransform, Decision,
+        EventBatch, EventBinding, EventCause, ProposedDamageTarget, ProposedEvent,
+        ReplacementCandidate, ReplacementEffect, ZoneEntry,
     };
 
     fn game_with_ogre() -> (Game, crate::state::game_object::PermanentId) {
@@ -5476,22 +5528,243 @@ mod tests {
         )
     }
 
-    fn assert_prevent_all_applies_once(game: &mut Game, event: ProposedEvent) {
+    fn assert_duplicate_damage_replacements(
+        game: &mut Game,
+        event: ProposedEvent,
+        transform: DamageTransform,
+        amount: i32,
+        applied: usize,
+    ) {
         let candidates = game.collect_replacements(&event, None);
         assert_eq!(candidates.len(), 2);
         assert!(candidates
             .iter()
-            .all(super::ReplacementCandidate::prevents_all_damage));
+            .all(|c| c.damage_transform() == Some(&transform)));
+        assert_ne!(candidates[0].identity, candidates[1].identity);
         let mut batch = game.event_batch(EventBinding::None, [event]);
         assert!(matches!(
             game.advance_event_batch(&mut batch, None),
             super::BatchProgress::Complete { .. }
         ));
-        assert_eq!(batch.events[0].applied, [candidates[0].identity]);
+        let expected: Vec<_> = candidates[..applied].iter().map(|c| c.identity).collect();
+        assert_eq!(batch.events[0].applied, expected);
         assert!(matches!(
             batch.events[0].event,
-            ProposedEvent::Damage { amount: 0, .. }
+            ProposedEvent::Damage { amount: dealt, .. } if dealt == amount
         ));
+    }
+
+    #[test]
+    fn duplicate_doublers_apply_once_each_even_with_different_filters() {
+        use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
+
+        for second in ["Twinflame Tyrant", "Gratuitous Violence"] {
+            let mut game = damage_test_game(&["Gray Ogre", "Twinflame Tyrant", second]);
+            let attacker = PlayerId(0);
+            let source = game
+                .scenario_force_battlefield(attacker, "Gray Ogre", true)
+                .unwrap();
+            let keys = ["Twinflame Tyrant", second].map(|name| {
+                let permanent = game
+                    .scenario_force_battlefield(attacker, name, true)
+                    .unwrap();
+                let object = game.permanent_object(permanent).unwrap();
+                CoverageKey(
+                    game.state[object].definition_id,
+                    AbilityKind::Replacement,
+                    0,
+                )
+            });
+            game.ability_coverage = Some(Box::default());
+            let event = ProposedEvent::Damage {
+                source: game.permanent_object(source),
+                target: ProposedDamageTarget::Player(PlayerId(1)),
+                combat: true,
+                amount: 2,
+            };
+            assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
+            let counts = &game.ability_coverage.as_ref().unwrap().counts;
+            for key in keys {
+                assert_eq!(
+                    counts[&key].applied as usize,
+                    keys.iter().filter(|&&k| k == key).count()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_player_damage_records_apply_once_each() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, ogre) = game_with_ogre();
+        let source = game.permanent_object(ogre);
+        let defender = PlayerId(1);
+        for _ in 0..2 {
+            game.apply_continuous(
+                source,
+                PlayerId(0),
+                [Affected::Player(defender)],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player_or_their_permanents(Actor::You),
+                    combat: None,
+                    transform: DamageTransform::Double,
+                }),
+                EffectDuration::UntilYourNextTurn,
+            );
+        }
+        let event = ProposedEvent::Damage {
+            source,
+            target: ProposedDamageTarget::Player(defender),
+            combat: false,
+            amount: 2,
+        };
+        assert_duplicate_damage_replacements(&mut game, event, DamageTransform::Double, 8, 2);
+    }
+
+    #[test]
+    fn duplicate_preventions_apply_until_no_damage_remains() {
+        let mut game = damage_test_game(&["Daunting Defender", "Gray Ogre"]);
+        let defender = game
+            .scenario_force_battlefield(PlayerId(0), "Daunting Defender", true)
+            .unwrap();
+        game.scenario_force_battlefield(PlayerId(0), "Daunting Defender", true)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        for (amount, remaining, applied) in [(3, 1, 2), (1, 0, 1)] {
+            let event = ProposedEvent::Damage {
+                source: game.permanent_object(source),
+                target: ProposedDamageTarget::Object(game.permanent_object(defender).unwrap()),
+                combat: false,
+                amount,
+            };
+            assert_duplicate_damage_replacements(
+                &mut game,
+                event,
+                DamageTransform::Prevent(1),
+                remaining,
+                applied,
+            );
+        }
+    }
+
+    fn damage_order_fixture(
+        effects: impl IntoIterator<Item = (DamageTransform, DamageRecipient)>,
+    ) -> (Game, EventBatch) {
+        let (mut game, ogre) = game_with_ogre();
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = effects
+            .into_iter()
+            .map(|(transform, recipient)| ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(),
+                recipient,
+                combat: None,
+                transform,
+            })
+            .collect();
+        let batch = game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::Damage {
+                source: Some(object),
+                target: ProposedDamageTarget::Player(PlayerId(0)),
+                combat: false,
+                amount: 3,
+            }],
+        );
+        (game, batch)
+    }
+
+    fn damage_choices(game: &mut Game, batch: &mut EventBatch) -> Vec<ReplacementCandidate> {
+        game.member_question(0, &mut batch.events[0], &batch.binding, None, |_, _| true)
+            .map_or_else(Vec::new, |q| match q.decision {
+                Decision::OrderReplacement { candidates, .. } => candidates,
+                other => panic!("unexpected damage question: {other:?}"),
+            })
+    }
+
+    fn damage_outcomes(mut game: Game, mut batch: EventBatch) -> BTreeSet<i32> {
+        let choices = damage_choices(&mut game, &mut batch);
+        if choices.is_empty() {
+            let ProposedEvent::Damage { amount, .. } = batch.events[0].event else {
+                panic!("expected damage");
+            };
+            return BTreeSet::from([amount]);
+        }
+        choices
+            .iter()
+            .flat_map(|choice| {
+                let mut branch = game.clone();
+                let mut batch = batch.clone();
+                branch.choose_replacement(&mut batch, choice);
+                damage_outcomes(branch, batch)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn folding_keeps_every_distinct_damage_order_outcome() {
+        use DamageTransform::{Double, Prevent};
+
+        for (transforms, offered, outcomes) in [
+            (
+                [Double, Double, DamageTransform::add(1.into())],
+                2,
+                &[13, 14, 16][..],
+            ),
+            ([Prevent(1), Prevent(1), Double], 2, &[2, 3, 4]),
+            ([Prevent(1), Prevent(2), Double], 3, &[0, 1, 2, 3]),
+        ] {
+            let (mut game, mut batch) =
+                damage_order_fixture(transforms.map(|t| (t, DamageRecipient::any())));
+            assert_eq!(damage_choices(&mut game, &mut batch).len(), offered);
+            assert_eq!(
+                damage_outcomes(game, batch),
+                outcomes.iter().copied().collect()
+            );
+        }
+    }
+
+    #[test]
+    fn unapplied_redirect_keeps_doublers_with_different_recipients_available() {
+        let player_only = || DamageRecipient::player(Actor::You);
+        let (mut game, mut batch) = damage_order_fixture([
+            (DamageTransform::Double, player_only()),
+            (DamageTransform::Double, DamageRecipient::any()),
+            (DamageTransform::add(1.into()), player_only()),
+            (DamageTransform::RedirectToSource, DamageRecipient::any()),
+        ]);
+        assert_eq!(damage_choices(&mut game, &mut batch).len(), 4);
+        // Only the broad Double followed by Add and the redirect can deal 7.
+        assert_eq!(
+            damage_outcomes(game, batch),
+            BTreeSet::from([6, 7, 8, 12, 13, 14, 16])
+        );
+    }
+
+    #[test]
+    fn applied_redirect_no_longer_blocks_folding() {
+        let (mut game, mut batch) = damage_order_fixture(
+            [
+                DamageTransform::Double,
+                DamageTransform::Double,
+                DamageTransform::RedirectToSource,
+            ]
+            .map(|t| (t, DamageRecipient::any())),
+        );
+        let choices = damage_choices(&mut game, &mut batch);
+        assert_eq!(choices.len(), 3);
+        let redirect = choices
+            .iter()
+            .find(|c| c.identity.definition_index == 2)
+            .unwrap();
+        game.choose_replacement(&mut batch, redirect);
+        // The redirect still matches its new target but is already applied.
+        assert!(damage_choices(&mut game, &mut batch).is_empty());
+        assert_eq!(batch.events[0].applied.len(), 3);
+        assert_eq!(damage_outcomes(game, batch), BTreeSet::from([12]));
     }
 
     #[test]
@@ -5517,7 +5790,13 @@ mod tests {
                 combat: true,
                 amount: 2,
             };
-            assert_prevent_all_applies_once(&mut game, event);
+            assert_duplicate_damage_replacements(
+                &mut game,
+                event,
+                DamageTransform::PreventAll,
+                0,
+                1,
+            );
             assert_eq!(game.live_permanent(defender).damage, 0);
         }
     }
@@ -5543,7 +5822,7 @@ mod tests {
             combat: false,
             amount: 2,
         };
-        assert_prevent_all_applies_once(&mut game, event);
+        assert_duplicate_damage_replacements(&mut game, event, DamageTransform::PreventAll, 0, 1);
         assert_eq!(game.state.players[defender.0].life, 20);
     }
 
@@ -5580,7 +5859,10 @@ mod tests {
         let [protection, shield] = candidates.as_slice() else {
             panic!("expected one protection and one shield");
         };
-        assert!(protection.prevents_all_damage());
+        assert_eq!(
+            protection.damage_transform(),
+            Some(&DamageTransform::PreventAll)
+        );
         assert!(shield.effect.removes_shield_counter());
         for (choice, remaining_shields) in [(protection, 1), (shield, 0)] {
             let mut branch = game.clone();

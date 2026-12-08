@@ -233,7 +233,7 @@ def test_resolved_shield_and_printed_prevention_on_the_same_blocker(
 
 def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -> None:
     env = priority_root(
-        (), ("Fanatical Firebrand", "Twinflame Tyrant", "Twinflame Tyrant")
+        (), ("Fanatical Firebrand", "Twinflame Tyrant", "Tomik, Izzet Sparkmage")
     )
     choose(env, "Fanatical Firebrand")
     choose(env, "Target Opponent")
@@ -251,10 +251,12 @@ def test_sacrificed_damage_source_keeps_its_last_printing(policy: ScenePolicy) -
     viewer = env.current_agent_index()
     assert viewer is not None
     position = policy.prepare(scene)
+    life_totals = []
     for offer in offer_edges(scene):
         branch = env.clone_env()
         branch.step(position.actions[offer.offered])
-        assert branch.observation_for_player(viewer).agent.life == 16
+        life_totals.append(branch.observation_for_player(viewer).agent.life)
+    assert sorted(life_totals) == [16, 17]
 
 
 def test_simultaneous_damage_names_each_pending_recipient() -> None:

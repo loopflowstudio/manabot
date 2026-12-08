@@ -269,12 +269,14 @@ impl Projection<'_> {
                     player,
                     ..
                 } if *player == self.viewer => {
+                    // A search of the library and outside the game offers
+                    // both: library cards keep their zone.
                     for &object in selected {
-                        self.live_card(object, None);
+                        self.live_card(object, game.state.zones.zone_of(object));
                     }
                     for action in actions {
                         if let Action::SelectCard { object, .. } = action {
-                            self.live_card(*object, None);
+                            self.live_card(*object, game.state.zones.zone_of(*object));
                         }
                     }
                 }

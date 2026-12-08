@@ -1122,11 +1122,10 @@ fn avatar_aang() -> CardDefinition {
                         Effect::gain_life(4),
                         Effect::draw_cards(EffectValue::Fixed(4)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 4),
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::EachOpponent,
-                            amount: EffectValue::Fixed(4),
-                        },
+                        Effect::deal_damage(
+                            4,
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ),
                     ],
                     vec![],
                 ])]
@@ -2012,6 +2011,7 @@ fn bumi_unleashed() -> CardDefinition {
                         },
                         Effect::AdditionalCombatPhase {
                             attackers: Some(lands()),
+                            followed_by_main: false,
                         },
                     ]
                     .into(),
@@ -2086,11 +2086,7 @@ fn callous_inspector() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 program: vec![
-                    Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::You,
-                        amount: EffectValue::Fixed(1),
-                    },
+                    Effect::deal_damage(1, ObjectSelector::you()),
                     Effect::create_tokens("token.clue", 1),
                 ]
                 .into(),
@@ -2212,12 +2208,11 @@ fn combustion_man() -> CardDefinition {
                         player: PlayerSelector::TargetController,
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::default()),
-                            if_paid: vec![Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::You,
-                                amount: ObjectSelector::This
+                            if_paid: vec![Effect::deal_damage(
+                                ObjectSelector::This
                                     .property(ObjectProperty::Power, Aggregate::Sum),
-                            }],
+                                ObjectSelector::you(),
+                            )],
                             if_declined: vec![Effect::destroy(ObjectSelector::Target(permanent()))],
                         }],
                     }],
@@ -2808,6 +2803,7 @@ fn earth_kingdom_general() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::any(CardPredicate::creature()),
@@ -8389,7 +8385,7 @@ fn spirit_water_revival() -> CardDefinition {
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::Fixed(7)),
                         Effect::indefinitely(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::MaxHandSize(MaxHandSize::Unlimited),
                         ),
                     ],
@@ -8875,7 +8871,7 @@ fn the_last_agni_kai() -> CardDefinition {
                     until_end_of_combat: false,
                 },
                 Effect::until_end_of_turn(
-                    ObjectSelector::You,
+                    ObjectSelector::you(),
                     Modification::KeepUnspentMana(Color::Red),
                 ),
             ],
@@ -10146,11 +10142,10 @@ fn vindictive_warden() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: vec![Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
                 ..Default::default()
             }],
             text_box: text_box.into(),

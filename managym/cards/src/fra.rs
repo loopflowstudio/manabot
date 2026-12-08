@@ -1284,6 +1284,7 @@ fn inspired_tethermage() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::Loyalty),
                     subject: TriggerSubject::any(CardPredicate {
@@ -1314,7 +1315,7 @@ fn inspired_tethermage() -> CardDefinition {
 fn jaces_machinations() -> CardDefinition {
     let text_box = "Until end of turn, you may activate loyalty abilities of Jace planeswalkers you control on any player's turn any time you could cast an instant.\nEmpower Jace 8. (Put eight loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     let mut effects = vec![Effect::until_end_of_turn(
-        ObjectSelector::You,
+        ObjectSelector::you(),
         Modification::LoyaltyAtInstantSpeed(Box::new(CardPredicate {
             card_type: Some(CardType::Planeswalker),
             subtype: Some("Jace".into()),
@@ -1913,11 +1914,7 @@ fn way_of_the_warlord() -> CardDefinition {
                     },
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::player()),
-                        effects: vec![Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::Target(Box::new(TargetSpec::player())),
-                            amount: 2.into(),
-                        }],
+                        effects: vec![Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::player()))],
                     },
                 ],
             ),
@@ -1979,7 +1976,7 @@ fn way_of_the_paradox() -> CardDefinition {
             intervening_if: None,
             program: vec![
                 Effect::gain_life(1),
-                Effect::until_end_of_turn(ObjectSelector::You, Modification::AdditionalLandPlay),
+                Effect::until_end_of_turn(ObjectSelector::you(), Modification::AdditionalLandPlay),
             ].into(),
         }],
         statics: Vec::new(),
@@ -2097,11 +2094,10 @@ fn sanctum_lurker() -> CardDefinition {
                 planeswalkers_you_control_have(ActivatedAbilityDefinition::loyalty(
                     2,
                     vec![
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::EachOpponent,
-                            amount: 1.into(),
-                        },
+                        Effect::deal_damage(
+                            1,
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ),
                         Effect::gain_life(1),
                     ],
                 )),
@@ -2114,11 +2110,8 @@ fn sanctum_lurker() -> CardDefinition {
 
 fn gideon_the_oathless() -> CardDefinition {
     let text_box = "Ward—Discard a card.\nWhenever a creature an opponent controls enters, Gideon deals 1 damage to that player.\nWhenever an opponent activates a loyalty ability, Gideon deals 1 damage to that player.";
-    let damage_that_player = || Effect::DealDamageToPlayer {
-        by: None,
-        player: PlayerSelector::TriggeringPlayer,
-        amount: 1.into(),
-    };
+    let damage_that_player =
+        || Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::TriggeringPlayer));
     CardDefinition {
         key: "fra.gideon_the_oathless",
         scryfall_id: "c985b0d1-25bd-4069-aab7-a566ff27a8f6",
@@ -2367,12 +2360,9 @@ fn garruk_veiled_butcher() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![
-                        Effect::ForPlayer {
-                            player: PlayerSelector::EachOpponent,
-                            effects: vec![Effect::Discard {
-                                what: ObjectSelector::You,
-                                count: 2.into(),
-                            }],
+                        Effect::Discard {
+                            what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            count: 2.into(),
                         },
                         Effect::If {
                             condition: Condition::compare(
@@ -2632,11 +2622,7 @@ fn extended_absence() -> CardDefinition {
                 Effect::exile(ObjectSelector::Target(TargetSpec::permanent(
                     CardPredicate::creature_or_planeswalker(),
                 ))),
-                Effect::DealDamageToPlayer {
-                    by: None,
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                },
+                Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 Effect::gain_life(1),
             ],
             text_box: text_box.into(),
@@ -3080,11 +3066,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                     )),
                     intervening_if: None,
                     program: vec![
-                        Effect::DealDamageToPlayer {
-                            by: None,
-                            player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                            amount: 1.into(),
-                        },
+                        Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::opponent())),
                         Effect::gain_life(1),
                     ]
                     .into(),
@@ -4421,7 +4403,7 @@ fn clash_of_elements() -> CardDefinition {
             spell_effects: vec![Effect::OwnerPutsIntoLibrary {
                 target: TargetSpec::permanent(CardPredicate::nonland()),
                 top: true,
-                if_top: vec![Effect::DealDamageToPlayer { by: None, player: PlayerSelector::TargetOwner, amount: 2.into() }],
+                if_top: vec![Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::TargetOwner))],
             }],
             ..Default::default()
         },
@@ -4662,7 +4644,7 @@ fn hall_of_echoes() -> CardDefinition {
                         duration: Some(EffectDuration::EndOfTurn),
                     },
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::StateBasedActionDoesntApply(StateBasedAction::LegendRule),
                     ),
                 ],
@@ -5518,11 +5500,10 @@ fn eye_of_jace() -> CardDefinition {
                         condition: threshold(),
                         then: vec![
                             Effect::sacrifice_this(),
-                            Effect::DealDamageToPlayer {
-                                by: None,
-                                player: PlayerSelector::EachOpponent,
-                                amount: 2.into(),
-                            },
+                            Effect::deal_damage(
+                                2,
+                                ObjectSelector::Players(PlayerSelector::EachOpponent),
+                            ),
                             Effect::gain_life(2),
                         ],
                         otherwise: vec![],
@@ -5918,9 +5899,9 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
             toughness: Some(1),
             text_box: "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.".into(),
             abilities: vec![
-                Ability::enters(vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                Ability::enters(vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::Discards {
@@ -5929,11 +5910,7 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
                         card: TriggerSubject::any(CardPredicate::default()),
                     },
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                    }].into(),
+                    program: vec![Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent))].into(),
                 },
             ],
             ..Default::default()
@@ -6412,11 +6389,10 @@ fn tetsuko_umezawa_pursuer() -> CardDefinition {
                         attacker: None,
                     },
                     intervening_if: None,
-                    program: vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TriggeringPlayer,
-                        amount: 1.into(),
-                        by: None,
-                    }]
+                    program: vec![Effect::deal_damage(
+                        1,
+                        ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    )]
                     .into(),
                 },
             ],
@@ -6486,9 +6462,9 @@ fn ingris_stingerquill() -> CardDefinition {
                     Per::Object,
                 ),
                 intervening_if: None,
-                program: vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
+                program: vec![Effect::DealDamage {
                     amount: 1.into(),
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by: Some(ObjectSelector::Triggering),
                 }]
                 .into(),
@@ -7123,11 +7099,7 @@ fn koth_the_geomancer() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
                 vec![
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                        by: None,
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                     Effect::If {
                         condition: Condition::TriggeringMatches(CardPredicate::subtype("Mountain")),
                         then: vec![Effect::add_mana(Mana::parse("R"))],
@@ -7675,11 +7647,7 @@ fn cast_away_doubt() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::draw_cards(2.into()),
-                Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachPlayer,
-                    amount: 2.into(),
-                    by: None,
-                },
+                Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachPlayer)),
             ],
             text_box: "Draw two cards. Cast Away Doubt deals 2 damage to each player.".into(),
             ..Default::default()
@@ -7744,9 +7712,9 @@ fn rank_rat() -> CardDefinition {
             subtypes: vec!["Zombie".into(), "Rat".into()],
             power: Some(1),
             toughness: Some(1),
-            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            abilities: vec![Ability::enters(vec![Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             }])],
             text_box: "When this creature enters, each opponent discards a card.".into(),
             ..Default::default()
@@ -7772,11 +7740,7 @@ fn screeching_soulbreaker() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
                 program: vec![
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 1.into(),
-                        by: None,
-                    },
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                     Effect::gain_life(1),
                 ]
                 .into(),

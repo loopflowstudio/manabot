@@ -57,6 +57,7 @@ backend:
 | `runtime.py` | device setup, execution admission (`admit_execution`), fresh policy construction |
 | `policy.py` | `ActorCritic`, `PolicyInference`, `ObjectEncoder`, and policy sub-encoders (`semantic_cards.py`, `facts.py`, `shared_effects.py`, `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`, `packed_gru.py`, `object_attention.py`, `decision_memory.py`, `scene_policy.py`) |
 | `collection.py` | frozen collection forwards (`CollectionSession`) and the collector's private RNG |
+| `compile.py`, `compile_cache.py` | dynamic-shape CUDA Inductor dispatch (`eager_forward`, `MANABOT_TORCH_COMPILE`) and local/R2 MegaCache persistence |
 | `rl.py` | policy terms, losses, returns, selection, and `NumericalError` over `torch.Tensor` |
 | `learner.py` | `Learner`: Adam optimizer, gradient clipping, guarded step, EMA, precision contexts |
 | `rollout.py` | `AdmittedRollout`: admitted `Prepared` learner batches and one-ahead prefetch |
@@ -326,6 +327,15 @@ w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_through
 The reusable pieces in `rl.py`, `learner.py`, and `arrays.py` depend only on
 PyTorch, the shared host returns, and the profiler at runtime; they load neither
 the policy network nor the training configuration.
+
+### Scene compile cache
+
+Scene's board scorer and Transformer program encoder share a MegaCache key for
+the same architecture, runtime and inference mode. On first use Manabot checks
+local disk (`~/.cache/manabot/torch-compile/` or `MANABOT_COMPILE_CACHE_DIR`),
+then R2 (`MANABOT_COMPILE_CACHE_URI`). Normal process exit takes one snapshot
+of the accumulated artifacts, including any learner backward graphs. Each used
+key gets that snapshot if its local file is missing or contains fewer artifacts.
 
 ## Policy checkpoints
 

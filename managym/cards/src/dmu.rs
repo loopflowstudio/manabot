@@ -52,11 +52,10 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         ..CardPredicate::default()
                     }),
                     then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
-                    otherwise: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::EachOpponent,
-                        amount: EffectValue::Fixed(1),
-                    }],
+                    otherwise: vec![Effect::deal_damage(
+                        1,
+                        ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    )],
                 }]
                 .into(),
             }],

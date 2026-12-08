@@ -1464,6 +1464,16 @@ The learner packs each minibatch's card rules on the host, then encodes them
 in one differentiable pass. Inference packs card rules on demand.
 `SceneInference` caches one vector per definition and encodes all misses together.
 
+CUDA BF16 self-play compiles Scene board scoring during collection and
+Transformer program encoding during both collection and learning. This
+includes runtime programs, card-rules cache misses and learner card batches.
+Learner board scoring, tables containing only programs of at most two tokens,
+GRU encoding and pooling stay eager. Use `Learner(..., compile_forward=False)`
+for an eager learner, `eager_forward()` for a scoped comparison, or
+`MANABOT_TORCH_COMPILE=0` to disable compilation across the process.
+The policy owns its parameters and keeps compiled callables outside the module
+tree. [Torch backend and cache settings](backends/README.md#scene-compile-cache)
+
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for
 cold, partial and warm caches, including regrouped learner rows. Critic values

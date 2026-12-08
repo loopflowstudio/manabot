@@ -94,20 +94,16 @@ impl Asker<'_> {
     }
 }
 
-/// Stop as soon as enough differently named objects have been found.
-pub(super) fn distinct_name_threshold<T, N: AsRef<str> + Ord>(
-    matching: impl Iterator<Item = T>,
-    count: usize,
-    name: impl FnMut(T) -> N,
-) -> bool {
-    let mut names = BTreeSet::new();
-    matching
-        .map(name)
-        .filter(|n| !n.as_ref().is_empty())
-        .filter_map(|n| names.insert(n).then_some(()))
-        .take(count)
+/// Count nonempty effective names, stopping early for threshold conditions.
+pub(super) fn count_distinct_names<'a>(
+    names: impl Iterator<Item = &'a str>,
+    limit: usize,
+) -> usize {
+    let mut seen = BTreeSet::new();
+    names
+        .filter(|n| !n.is_empty() && seen.insert(*n))
+        .take(limit)
         .count()
-        == count
 }
 
 /// CoW-shared heap fields of [`Characteristics`] (identity, types, subtypes,
@@ -652,6 +648,21 @@ impl LayerBoard {
         game.iter_battlefield_permanents(player)
             .filter_map(|id| self.get(id).map(|view| (id, view)))
             .filter(move |&(id, view)| matches_view(game, id, predicate, view, source))
+    }
+
+    pub(super) fn distinct_permanent_names(
+        &self,
+        game: &Game,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        asker: Asker<'_>,
+        limit: usize,
+    ) -> usize {
+        count_distinct_names(
+            self.matching_permanents(game, controller, predicate, asker)
+                .map(|(_, view)| view.name.as_str()),
+            limit,
+        )
     }
 
     #[inline]
@@ -1679,6 +1690,7 @@ impl Game {
                 legendary_name_you_control: None,
                 power: None,
                 controller: None,
+                object: None,
             });
         }
         let object = asker.object()?;
@@ -1722,6 +1734,7 @@ impl Game {
                     .map(|id| self.live_permanent(id).controller)
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
+            object: Some(object),
         })
     }
 
@@ -2633,8 +2646,8 @@ impl Game {
                 .any(|player| self.state.zones.size(ZoneType::Graveyard, player) >= *count),
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
                 self.with_layer_board(|board| {
-                    let matching = board.matching_permanents(self, controller, predicate, asker);
-                    distinct_name_threshold(matching, *count, |(_, view)| view.name.as_str())
+                    board.distinct_permanent_names(self, controller, predicate, asker, *count)
+                        == *count
                 })
             }
             Condition::UnspentManaAtLeast { count } => {
@@ -2809,6 +2822,16 @@ impl Game {
                         )
                         .unwrap_or(false)
                     }
+                    // A card in a graveyard or exile has no controller; `whose`
+                    // reads its owner.
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        (!another || source != Some(object))
+                            && whose.matches(controller, self.state[object].owner, || {
+                                Some(self.state[object].owner)
+                            })
+                            && (predicate.is_default()
+                                || self.recorded_object_matches_predicate(object, predicate, asker))
+                    }
                     _ => false,
                 }),
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {
@@ -2833,6 +2856,12 @@ impl Game {
                         .map(|lki| lki.battlefield.tapped)
                 })
                 .unwrap_or(false),
+            Condition::SourceClassLevel(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) == *level)
+            }
+            Condition::SourceClassLevelAtLeast(level) => {
+                source_permanent().is_some_and(|p| self.class_level(p.object) >= *level)
+            }
             Condition::SourceSaddled => source_id().is_some_and(|id| {
                 self.permanent_has_modification(id, &crate::state::effect::Modification::Saddled)
             }),

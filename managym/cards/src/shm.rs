@@ -14,7 +14,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![wilt_leaf_liege(), rhys_the_redeemed(), dawnglow_infusion()]
+    vec![
+        wilt_leaf_liege(),
+        rhys_the_redeemed(),
+        dawnglow_infusion(),
+        plague_of_vermin(),
+    ]
 }
 
 fn dawnglow_infusion() -> CardDefinition {
@@ -29,6 +34,24 @@ fn dawnglow_infusion() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::gain_life(EffectValue::X.times(green.plus(white)))],
             text_box: "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn plague_of_vermin() -> CardDefinition {
+    CardDefinition {
+        key: "shm.plague_of_vermin",
+        scryfall_id: "231613d6-d3b8-4b41-bc93-4d5da3fec5d0",
+        printed: PrintedCharacteristics {
+            name: "Plague of Vermin".into(),
+            mana_cost: Some(ManaCost::parse("{6}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::PayLifeBid {
+                token: "token.black_rat".into(),
+            }],
+            text_box: "Starting with you, each player may pay any amount of life. Repeat this process until no one pays life. Each player creates a 1/1 black Rat creature token for each 1 life they paid this way.".into(),
             ..Default::default()
         },
         ..Default::default()

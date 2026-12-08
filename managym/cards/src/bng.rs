@@ -2,8 +2,8 @@
 use managym_cards_shared::temple;
 use managym_state::{
     ability::{
-        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, ObjectSelector,
-        PlayerSelector, TargetRequirement, TargetSpec,
+        DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, ObjectSelector, PlayerSelector,
+        TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
     effect::Modification,
@@ -40,11 +40,10 @@ fn searing_blood() -> CardDefinition {
                     event: DelayedEvent::Dies,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
-                    program: vec![Effect::DealDamageToPlayer {
-                        by: None,
-                        player: PlayerSelector::TriggeringPlayer,
-                        amount: EffectValue::Fixed(3),
-                    }]
+                    program: vec![Effect::deal_damage(
+                        3,
+                        ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    )]
                     .into(),
                 },
                 Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),

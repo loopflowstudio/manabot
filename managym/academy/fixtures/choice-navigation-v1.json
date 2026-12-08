@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "bc7b9dc873faf66fcfb05462908790a72e9d541c4958431e013aa6ac99bafb5a",
+      "digest": "b09ea71d5557011c656c8b566d9de0c01fa92692a52b1becf110110b5ee1f16b",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.choose_target",
@@ -3081,7 +3081,7 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "e5eae230cc07680fff9707f8d03a9a4ed10bd134d50ee3bdbe86cceae41080a5",
+      "digest": "604f6d590b5e0b23b350272790ae8549cf53919cb74e23bd32e47c55131c41e2",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.declare_blocker",

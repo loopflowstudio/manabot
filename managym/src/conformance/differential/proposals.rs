@@ -62,6 +62,7 @@ fn player_counters(player: PlayerId, delta: i32) -> ProposedEvent {
         player,
         kind: CounterKind::Poison,
         delta,
+        by: None,
     }
 }
 
@@ -427,6 +428,7 @@ mod tests {
                         ("Forest".into(), 20),
                         ("Gray Ogre".into(), 4),
                         ("Fearful Villager".into(), 4),
+                        ("Twinflame Tyrant".into(), 2),
                     ]
                     .into(),
                 )
@@ -665,6 +667,34 @@ mod tests {
         assert!(checked.applied >= 3);
         assert!(checked.choices >= 2);
         assert_eq!(before, checkpoint(&game).unwrap());
+    }
+
+    #[test]
+    fn audit_sees_both_doublers_before_filtering_each_round() {
+        let (mut game, _, source) = fixture();
+        for _ in 0..2 {
+            game.scenario_force_battlefield(PlayerId(0), "Twinflame Tyrant", true)
+                .unwrap();
+        }
+        let mut checked = ReplacementChecks::default();
+        audit_proposal(
+            &game,
+            "Damage to player",
+            damage(
+                Some(source),
+                ProposedDamageTarget::Player(PlayerId(1)),
+                2,
+                true,
+            ),
+            &mut ChaCha8Rng::seed_from_u64(1),
+            &mut checked,
+        )
+        .unwrap();
+        // Both candidates are visible in each of the two application rounds
+        // and in the final round before the applied identities are filtered.
+        assert_eq!(checked.candidates, 6);
+        assert_eq!(checked.applied, 2);
+        assert_eq!(checked.choices, 0);
     }
 
     #[test]
