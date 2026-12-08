@@ -2,7 +2,7 @@
 // Spell casting, land plays, and activated abilities.
 //
 // Casting is a staged pipeline driven by `PendingChoice`:
-//   X (if any) -> optional and hybrid costs -> spell mode (if any) -> targets
+//   free cast -> X (if any) -> optional and hybrid costs -> modes -> targets
 //   per clause -> payment.
 // Activations announce X (if any) and choose targets, then pay. Both
 // pipelines end in `PendingChoice::Pay`; every cost, crew and waterbend
@@ -56,8 +56,16 @@ fn single_mode_pending(rule: &Modes, chosen: &[usize]) -> bool {
     chosen.is_empty() && rule.up_to.is_none() && rule.when_kicked.is_none()
 }
 
-fn permits_alternative_cost(cast: CastChoices, permission: Option<&PlayPermission<'_>>) -> bool {
-    !cast.free && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+fn permits_alternative_cost(
+    cast: CastChoices,
+    permission: Option<&PlayPermission<'_>>,
+    spell: &PrintedCharacteristics,
+) -> bool {
+    !cast.free
+        && cast.web_slinging != Some(true)
+        && cast.profile != SpellProfile::Cleaved
+        && !(cast.kicked && spell.sneak_cost().is_some())
+        && !permission.is_some_and(|p| p.terms.cost.is_alternative())
 }
 
 /// The parts of one offered cast that an unlimited permission can change.
@@ -149,24 +157,26 @@ impl CastChoices {
         }
     }
 
-    /// In a pending cost choice, a spell without a printed option was offered
-    /// a free cast. Choosing it fixes X at zero (CR 107.3b).
-    pub(crate) fn with_optional_cost(self, option: Option<CastOption<'_>>, pay: bool) -> Self {
+    /// Replacing the printed mana cost fixes its X at zero (CR 107.3b).
+    pub(crate) fn without_mana_cost(self) -> Self {
+        Self {
+            free: true,
+            x: 0,
+            ..self
+        }
+    }
+
+    pub(crate) fn with_optional_cost(self, option: CastOption<'_>, pay: bool) -> Self {
         match option {
-            None => Self {
-                free: pay,
-                x: 0,
-                ..self
-            },
-            Some(CastOption::WebSlinging(_)) => Self {
+            CastOption::WebSlinging(_) => Self {
                 web_slinging: Some(pay),
                 ..self
             },
-            Some(CastOption::FlashSurcharge(_)) => Self {
+            CastOption::FlashSurcharge(_) => Self {
                 flash_surcharge: pay,
                 ..self
             },
-            Some(_) => Self {
+            _ => Self {
                 kicked: pay,
                 ..self
             },
@@ -284,11 +294,20 @@ impl Game {
         let permission = self.resolve_play_permission(object, route);
         let cast =
             self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
-        if cast.route.is_none() && !cast.flash_surcharge && profile != SpellProfile::Cleaved {
+        let free_cast = self.free_cast_offered(player, object, cast);
+        if cast.route.is_none()
+            && !cast.flash_surcharge
+            && profile != SpellProfile::Cleaved
+            && !free_cast
+        {
             return None;
         }
         let mut price = self.priority_cast_terms(object, cast, spell, permission.as_ref());
-        if cast.flash_surcharge {
+        if free_cast {
+            price.mana = self
+                .fixed_cast_cost_choices(player, object, cast)
+                .and_then(|cast| self.effective_spell_cost(player, object, cast, None));
+        } else if cast.flash_surcharge {
             let surcharge = spell.flash_surcharge()?;
             price.mana = price.mana.map(|cost| cost.plus(surcharge));
         }
@@ -1059,9 +1078,8 @@ impl Game {
         self.begin_cast(player, object, cast)
     }
 
-    /// CR 601.2b — announce X (or a replicate count), then any optional additional cost, before
-    /// modes and targets. Replacing a printed X cost with a free cast or a
-    /// fixed alternative fixes X to zero (CR 107.3b).
+    /// CR 601.2b — choose the free cast before announcing X (or a replicate
+    /// count), then choose other costs before modes and targets.
     pub(super) fn begin_cast(
         &mut self,
         player: PlayerId,
@@ -1071,7 +1089,9 @@ impl Game {
         if self.nonmana_priority_locked(player) || self.cast_source_prohibited(player, object) {
             return Err(AgentError("casting this spell is prohibited".into()));
         }
-        if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty()) {
+        if self.with_layer_board(|board| !board.play_rules[player.0].cast_prohibitions.is_empty())
+            && !self.free_cast_offered(player, object, cast)
+        {
             let board = self.layer_board();
             self.check_cast_prohibitions(
                 player,
@@ -1082,20 +1102,60 @@ impl Game {
         }
         self.announce(Announcement::Spell, |game| {
             let (object, cast) = game.announce_spell_on_stack(player, object, cast)?;
-            // CR 118.9d/107.3b: a free cast fixes X at zero, so the free-cast
-            // choice comes first and X is announced only when it is declined.
-            if game.cast_needs_x_announcement(object, cast)
-                && !game.free_cast_offered(player, object, cast)
-            {
-                game.pending_choice = Some(PendingChoice::AnnounceX {
-                    player,
-                    object,
-                    cast,
-                });
-                return Ok(());
+            match game.settle_free_cast_choice(player, object, cast) {
+                Some(fixed) => game.after_free_cast_choice(player, object, fixed),
+                None => {
+                    game.pending_choice = Some(PendingChoice::FreeCastChoice {
+                        player,
+                        object,
+                        cast,
+                    });
+                    Ok(())
+                }
             }
-            game.begin_kicker_choice(player, object, cast)
         })
+    }
+
+    pub(crate) fn free_cast_choice_action(
+        &mut self,
+        player: PlayerId,
+        use_free: bool,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::FreeCastChoice {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no free cast choice is pending".into()));
+        };
+        if chooser != player {
+            return Err(AgentError("wrong player for free cast choice".into()));
+        }
+        self.pending_choice = None;
+        let chosen = if use_free {
+            cast.without_mana_cost()
+        } else {
+            cast
+        };
+        self.after_free_cast_choice(player, object, chosen)
+    }
+
+    fn after_free_cast_choice(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Result<(), AgentError> {
+        if self.cast_needs_x_announcement(object, cast) {
+            self.pending_choice = Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast,
+            });
+            return Ok(());
+        }
+        self.begin_kicker_choice(player, object, cast)
     }
 
     /// CR 601.2a. Later choices name the stack object, while permissions and
@@ -1622,12 +1682,7 @@ impl Game {
             return Err(AgentError("illegal value of X".into()));
         }
         self.pending_choice = None;
-        let cast = CastChoices { x, ..cast };
-        if self.free_cast_offered(player, object, cast) {
-            // The free cast was already declined before X was announced.
-            return self.begin_mode_selection(player, object, cast);
-        }
-        self.begin_kicker_choice(player, object, cast)
+        self.begin_kicker_choice(player, object, CastChoices { x, ..cast })
     }
 
     /// CR 601.2b — offer the optional additional cost when the total cost
@@ -1638,7 +1693,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        match self.fixed_cast_cost_choices(player, object, cast) {
+        match self.fixed_kicker_cost_choices(player, object, cast) {
             Some(fixed) => self.begin_mode_selection(player, object, fixed),
             None => {
                 self.pending_choice = Some(PendingChoice::KickerChoice {
@@ -1651,9 +1706,32 @@ impl Game {
         }
     }
 
-    /// The announcement and preview share forced cost choices. None means
-    /// both the base and optional/alternative payment are still possible.
+    /// Quote the casting cost only when the remaining announcements cannot
+    /// change it.
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn fixed_cast_cost_choices(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<CastChoices> {
+        let cast = self.settle_free_cast_choice(player, object, cast)?;
+        if self.cast_needs_x_announcement(object, cast) {
+            return None;
+        }
+        let cast = self.fixed_kicker_cost_choices(player, object, cast)?;
+        (!self.spell_priced_by_targets(object, cast)
+            && (cast.tiered_mode.is_some()
+                || cast
+                    .spell(&self.state[object])
+                    .spell_modes()
+                    .is_none_or(|modes| modes.costs.is_empty()))
+            && self.spell_cost_branches(object, cast).len() <= 1
+            && self.hybrid_options(player, object, cast).is_none())
+        .then_some(cast)
+    }
+
+    pub(crate) fn fixed_kicker_cost_choices(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1682,19 +1760,6 @@ impl Game {
             return Some(cast);
         }
         let cast = self.settle_web_slinging(player, object, cast)?;
-        // A free-cast grant is the one alternative cost offered to a spell
-        // with no cost choice of its own.
-        if self.free_cast_offered(player, object, cast) {
-            return if self.can_pay_cast(player, object, cast) {
-                None
-            } else {
-                Some(CastChoices {
-                    free: true,
-                    x: 0,
-                    ..cast
-                })
-            };
-        }
         let kicked = CastChoices {
             kicked: true,
             ..cast
@@ -1717,6 +1782,9 @@ impl Game {
         if (alternative || optional)
             && self.can_pay_cast(player, object, kicked)
             && modes_possible(kicked)
+            && self
+                .cast_with_available_targets(player, object, kicked)
+                .is_some()
         {
             if self.can_pay_cast(player, object, cast)
                 && modes_possible(cast)
@@ -1789,10 +1857,9 @@ impl Game {
             })
     }
 
-    /// Whether a grant lets `player` cast `object` without paying its mana
-    /// cost as the yes-or-no cost choice. A spell with another alternative
-    /// or optional cost choice keeps that choice (CR 118.9a).
-    pub(crate) fn free_cast_offered(
+    /// A free-cast grant supplies an alternative cost. Optional additional
+    /// costs remain available after selecting it (CR 118.9a, d).
+    pub(super) fn free_cast_offered(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -1800,18 +1867,73 @@ impl Game {
     ) -> bool {
         if cast.free
             || cast.resolving
-            || cast.web_slinging == Some(true)
             || self
                 .matching_free_cast_grants(player, object, cast)
                 .next()
                 .is_none()
-            || cast.spell(&self.state[object]).cast_option().is_some()
         {
             return false;
         }
         let permission = self.cast_play_permission(object, cast);
-        permits_alternative_cost(cast, permission.as_ref())
-            && !self.web_slinging_offered(player, object, cast, permission.as_ref())
+        permits_alternative_cost(cast, permission.as_ref(), cast.spell(&self.state[object]))
+    }
+
+    pub(super) fn settle_free_cast_choice(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<CastChoices> {
+        if !self.free_cast_offered(player, object, cast) {
+            return Some(cast);
+        }
+        let board = self.layer_board();
+        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+        let free = cast.without_mana_cost();
+        if self
+            .free_cast_branch_cost(player, object, free, prohibitions)
+            .is_none()
+        {
+            return Some(cast);
+        }
+        self.free_cast_branch_cost(player, object, cast, prohibitions)
+            .is_none()
+            .then_some(free)
+    }
+
+    /// Use the same forced costs as the announcement. When a cost choice
+    /// remains open, the unselected branch is already payable.
+    pub(super) fn free_cast_branch_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        prohibitions: &[CastProhibition],
+    ) -> Option<ManaCost> {
+        let price = |cast: CastChoices| {
+            if cast.prohibited_by(self, object, prohibitions) {
+                return None;
+            }
+            let cast = self
+                .fixed_kicker_cost_choices(player, object, cast)
+                .unwrap_or(cast);
+            self.cast_with_available_targets(player, object, cast)
+                .filter(|available| *available == cast)?;
+            if matches!(
+                self.spell_mode_selection(player, object, cast, &[]),
+                ModeSelection::Impossible
+            ) {
+                return None;
+            }
+            self.payable_spell_cost(player, object, cast, None)
+        };
+        price(cast).or_else(|| {
+            if !self.cast_needs_x_announcement(object, cast) {
+                return None;
+            }
+            self.legal_x_values(player, object, cast, 1..=u8::MAX)
+                .find_map(|x| price(CastChoices { x, ..cast }))
+        })
     }
 
     /// Whether `player` may choose to web-sling `object` now: it has a
@@ -1824,7 +1946,7 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        permits_alternative_cost(cast, permission)
+        permits_alternative_cost(cast, permission, cast.spell(&self.state[object]))
             && self.web_slinging_cost(object, cast).is_some()
             && self.has_tapped_creature(player)
     }
@@ -1845,8 +1967,7 @@ impl Game {
             ..cast
         };
         let permission = self.cast_play_permission(object, cast);
-        if !permits_alternative_cost(cast, permission.as_ref()) || !self.has_tapped_creature(player)
-        {
+        if !self.web_slinging_offered(player, object, cast, permission.as_ref()) {
             return Some(with(false));
         }
         let possible = |cast| {
@@ -1924,7 +2045,7 @@ impl Game {
         cast: CastChoices,
         permission: Option<&PlayPermission<'_>>,
     ) -> bool {
-        if !permits_alternative_cost(cast, permission) {
+        if !permits_alternative_cost(cast, permission, cast.spell(&self.state[object])) {
             return false;
         }
         let card = cast.spell(&self.state[object]);
@@ -1985,20 +2106,14 @@ impl Game {
         if chooser != player {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
+        let answered = self
+            .describe_cast_option(object, cast, |option| {
+                option.map(|option| cast.with_optional_cost(option, pay))
+            })
+            .ok_or_else(|| AgentError("no optional cost to choose".into()))?;
         self.pending_choice = None;
-        let (is_free_choice, answered) = self.describe_cast_option(object, cast, |option| {
-            (option.is_none(), cast.with_optional_cost(option, pay))
-        });
         if answered.web_slinging != cast.web_slinging {
             return self.begin_kicker_choice(player, object, answered);
-        }
-        if is_free_choice && !pay && self.cast_needs_x_announcement(object, cast) {
-            self.pending_choice = Some(PendingChoice::AnnounceX {
-                player,
-                object,
-                cast,
-            });
-            return Ok(());
         }
         self.begin_mode_selection(player, object, answered)
     }
@@ -2463,6 +2578,7 @@ impl Game {
     pub(crate) fn pending_spell_cast(&self) -> Option<(ObjectId, CastChoices)> {
         match self.pending_choice.as_ref()? {
             PendingChoice::AnnounceX { object, cast, .. }
+            | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::AnnounceHybrid { object, cast, .. }
@@ -2505,6 +2621,11 @@ impl Game {
                 object,
                 cast,
                 ..
+            })
+            | Some(PendingChoice::FreeCastChoice {
+                player,
+                object,
+                cast,
             })
             | Some(PendingChoice::KickerChoice {
                 player,

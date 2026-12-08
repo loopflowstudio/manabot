@@ -1173,6 +1173,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::FreeCastChoice {
+                player: _,
+                object,
+                cast,
+            }
             | PendingChoice::KickerChoice {
                 player: _,
                 object,
@@ -2849,6 +2854,7 @@ impl Game {
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
+                | PendingChoice::FreeCastChoice { .. }
                 | PendingChoice::KickerChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }

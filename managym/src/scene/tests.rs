@@ -2604,6 +2604,69 @@ fn scene_reads_the_free_cast_choice_with_both_prices() {
 }
 
 #[test]
+fn scene_reads_free_cast_then_kicker_prices() {
+    use crate::flow::game::PendingChoice;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["World War Hulk", "Goblin Bushwhacker"]);
+    game.state.players[player.0]
+        .mana_pool
+        .add(&Mana::parse("3GG"), None);
+    let hulk = hand_card(&mut game, player, "World War Hulk");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == hulk),
+    );
+    while !game.stack_is_empty() {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    game.state.players[player.0]
+        .mana_pool
+        .add(&Mana::parse("RR"), None);
+    let goblin = hand_card(&mut game, player, "Goblin Bushwhacker");
+    game.scenario_refresh_priority().unwrap();
+    let mana_value = |offer: &Edge| {
+        offer
+            .literal
+            .windows(2)
+            .find_map(|words| (words[0] == field("mana_value")).then_some(words[1].1))
+    };
+    let priority_quote = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        let actions = &game.action_space().unwrap().actions;
+        let offer = offers(&scene)
+            .find(|edge| matches!(actions[edge.offered.unwrap()], Action::CastSpell { object, .. } if object == goblin))
+            .unwrap();
+        mana_value(offer)
+    };
+    assert_eq!(priority_quote(&game), None);
+    let mut forced_free = game.clone();
+    forced_free.state.players[player.0].mana_pool = Default::default();
+    forced_free.scenario_refresh_priority().unwrap();
+    assert_eq!(priority_quote(&forced_free), Some(0));
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == goblin),
+    );
+    let mana_values = |game: &Game| {
+        let scene = project(game).unwrap().admit().unwrap();
+        offers(&scene).map(mana_value).collect::<Vec<_>>()
+    };
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::FreeCastChoice { .. })
+    ));
+    assert_eq!(mana_values(&game), [Some(0), Some(1)]);
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    assert!(matches!(
+        game.pending_choice,
+        Some(PendingChoice::KickerChoice { .. })
+    ));
+    assert_eq!(mana_values(&game), [Some(1), Some(0)]);
+}
+
+#[test]
 fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     use crate::state::permanent::SpellEntry;
     use std::sync::Arc;

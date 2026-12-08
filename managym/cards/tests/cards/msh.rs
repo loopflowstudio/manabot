@@ -10190,6 +10190,135 @@ fn world_war_hulk_free_cast_of_an_x_creature_fixes_x_at_zero() {
     }
 }
 
+#[test]
+fn world_war_hulk_free_cast_and_kicker_are_independent() {
+    use crate::support::play::{command, enter_and_settle};
+
+    for (pool, free, kicked, spent) in [
+        ("RR", Some(true), Some(true), 1),
+        ("RR", Some(true), Some(false), 0),
+        ("RR", Some(false), Some(true), 2),
+        ("RR", Some(false), Some(false), 1),
+        ("R", Some(false), None, 1),
+        ("", None, None, 0),
+    ] {
+        let mut s = five_color_unfunded_setup(&["World War Hulk", "Goblin Bushwhacker"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let goblin = hand_card(&mut s, "Goblin Bushwhacker", pool);
+
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            free.is_some(),
+            "pool={pool}"
+        );
+        if let Some(free) = free {
+            let before = s.snapshot();
+            let (_, answer) = command(&mut s, |a| {
+                if free {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            let next = s.snapshot();
+            s.restore(&before);
+            s.game_mut().execute_semantic_command(&answer).unwrap();
+            assert_eq!(s.snapshot().state_digest(), next.state_digest());
+        }
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            kicked.is_some(),
+            "pool={pool}, free={free:?}"
+        );
+        if let Some(kicked) = kicked {
+            choose(&mut s, |a| {
+                if kicked {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+        }
+
+        let spell = top_spell(&s);
+        assert_eq!(spell.kicked, kicked.unwrap_or(false));
+        assert_eq!(spell.spent.total(), spent);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, goblin),
+            Some(managym::state::zone::ZoneType::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn world_war_hulk_free_cast_can_pay_a_kicker_costlier_than_the_printed_cost() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_unfunded_setup(&["World War Hulk", "Gnarlid Colony"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_and_settle(&mut s, "World War Hulk");
+    hand_card(&mut s, "Gnarlid Colony", "2G");
+
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(top_spell(&s).kicked);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+#[test]
+fn world_war_hulk_free_cast_and_web_slinging_are_exclusive() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{enter_and_settle, pay_rest},
+    };
+    use managym::state::zone::ZoneType;
+    for (pool, free) in [("RG", true), ("RG", false), ("1RG", false)] {
+        let mut s = five_color_unfunded_setup(&[
+            "World War Hulk",
+            "Scarlet Spider, Ben Reilly",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_and_settle(&mut s, "World War Hulk");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+
+        hand_card(&mut s, "Scarlet Spider, Ben Reilly", pool);
+        assert!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            "the free cast is a choice with pool={pool}"
+        );
+        choose(&mut s, |a| {
+            if free {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        // With only RG, declining the free cast forces web-slinging.
+        let can_choose_web = !free && pool == "1RG";
+        assert_eq!(
+            s.action_space().kind == ActionSpaceKind::PayOrNot,
+            can_choose_web
+        );
+        if can_choose_web {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pay_rest(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), if free { 0 } else { 2 });
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(if free {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Hand
+            }),
+        );
+    }
+}
+
 /// Two World War Hulk grants are both used up by one matching spell (CR 601.2i).
 #[test]
 fn stacked_world_war_hulk_grants_are_both_consumed_by_one_cast() {
