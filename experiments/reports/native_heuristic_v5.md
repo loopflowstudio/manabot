@@ -1,10 +1,9 @@
 # Native heuristic attack planning and timing
 
-Keep `native-v4`. Reserving mana for a payable reactive spell was the only
-candidate to show a training gain. On held-out pools it scored **49.20% in TLA**
-and **49.95% in FDN** against `native-v4`. Both intervals include 50%. The
-experiment evaluated eleven changes to attack planning, printed combat-trigger
-accounting, and spell timing. None earned promotion.
+Keep `native-v4`. Of eleven changes to attack planning, combat triggers, and
+spell timing, only reserving mana for a reactive spell showed a training gain,
+in TLA. Its held-out win rate was **49.20% in TLA** and **49.95% in FDN**.
+Both 95% intervals include 50%.
 
 ## Held-out confirmation
 
@@ -13,12 +12,12 @@ accounting, and spell timing. None earned promotion.
 | TLA | 927–957 | 49.20% (48.30%–50.05%) | 572 of 873 |
 | FDN | 941–943 | 49.95% (49.20%–50.69%) | 721 of 1,655 |
 
-The single confirmatory run played 471 four-leg deals per format with
-`open_mana` enabled, for 3,768 games and zero draws. It used benchmark seeds
-on the held-out trophy pools, with distinct pools within each deal and pairs
-sampled with replacement across deals. Each deal crossed decks and seats.
-Bootstrap intervals resampled complete deals and are conditional on these
-pools. The standing trophy evaluation panel uses a different schedule.
+Each comparison against `native-v4` used 471 closed-deck deals per format.
+Each deal drew two distinct trophy pools and crossed decks and seats over
+four games. The benchmark sampled pool pairs with replacement, skipped forced
+decisions, and considered the first 64 actions. The bootstrap resampled whole
+deals, so the intervals are conditional on these pools. The 3,768 held-out
+games used benchmark seeds separate from the standing trophy panel.
 
 The rule penalized main-phase plays that would leave too little mana for a
 payable counterspell, removal spell, trick, or flash creature. In TLA, the
@@ -41,17 +40,9 @@ experiment supplies no comparison against Forge or trained policies.
 
 ## Training screen
 
-The screen ran each of the eleven candidate rules against `native-v4` on
-471 TLA and 471 FDN training deals per rule. In both stages the benchmark
-used closed decklists, skipped forced decisions, and capped choices at the
-first 64 actions. The games ran serially on local CPU through the Rust
-`bench_heuristic` example with USD 0 in rental spend.
-
-Keeping mana open for a payable reactive spell was the only lever whose
-95% interval was entirely above 50% in either format. It scored 50.96%
-on TLA and 49.79% on FDN, where the interval included 50%. The screen reused
-the same training deals for all eleven rules. We froze `open_mana` alone
-before scoring the held-out sets.
+We tested each rule alone on the same training deals. Only `open_mana` had
+a 95% interval entirely above 50% in either format, so we selected it for
+held-out play.
 
 | Lever | TLA score (95% interval) | FDN score (95% interval) |
 | --- | ---: | ---: |
@@ -79,10 +70,10 @@ opponent's turn from 3.2% to 6.6%, while scoring 48.62%. Wider attack
 search declared fewer offered attackers in both formats, down from
 38.87% to 38.49% in TLA and from 46.41% to 45.81% in FDN.
 
-The screen completed 41,448 games with zero draws. Each lever saw
-888 distinct TLA pools and 907 distinct FDN pools. The 128-game pilot peaked
-at 221 MiB RSS. The full screen peaked at 297 MiB and took 277 seconds of
-wall time across the eleven runs.
+The 41,448 training games covered 888 distinct TLA pools and 907 distinct
+FDN pools per rule. The 128-game pilot peaked at 221 MiB RSS. The full screen
+took 277 seconds and peaked at 297 MiB. All training and held-out games ran
+serially on local CPU with zero draws and USD 0 in rental spend.
 
 ## Reproduction
 
