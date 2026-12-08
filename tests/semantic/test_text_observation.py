@@ -1481,6 +1481,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "damage": "damage",
         "is_summoning_sick": "summoning sick",
         "attacked_this_turn": "attacked this turn",
+        "kicked": "kicked",
         "entered_this_turn": "entered this turn",
         "plus1_counters": "+1/+1 counters",
         "cant_be_blocked_this_turn": "cannot be blocked this turn",

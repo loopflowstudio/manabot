@@ -215,7 +215,7 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
             id="pre-fra",
         ),
         pytest.param(
-            "8b99b46c7667ac831d0db12f167c5adac56c66349333080f27f3e2978d2973b7",
+            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
             KICKED,
             id="pre-kicked",
         ),
