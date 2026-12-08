@@ -609,6 +609,12 @@ pub enum Restriction {
     CantAttackAlone,
     /// "Can't attack" (CR 508.1c), checked only as attackers are declared.
     CantAttack,
+    /// "Can't attack you" (CR 508.1c): the source's controller is not a legal
+    /// defender, though planeswalkers they control still are (CR 506.3).
+    CantAttackYou,
+    /// "Can't block creatures you control" (CR 509.1b), "you" being the
+    /// source's controller.
+    CantBlockYourCreatures,
     /// "Its activated abilities can't be activated" (CR 602.5): mana
     /// abilities included, unlike `CantActivateNonmanaAbilities`.
     CantActivateAbilities,
@@ -633,6 +639,8 @@ impl Restriction {
         Self::BlocksEachCombat,
         Self::CantAttackAlone,
         Self::CantAttack,
+        Self::CantAttackYou,
+        Self::CantBlockYourCreatures,
         Self::CantActivateAbilities,
         Self::MustBeBlocked,
         Self::MustBeBlockedByAllAble,
@@ -1410,7 +1418,17 @@ impl ActivatedAbilityDefinition {
     }
 
     pub fn announces_x(&self) -> bool {
-        self.mana_cost.x > 0 || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
+        self.mana_cost.x > 0
+            || self.loyalty_cost() == Some(LoyaltyCost::MinusX)
+            || self.remove_counters_x().is_some()
+    }
+
+    /// The kind of counter the source removes in the announced number X.
+    pub fn remove_counters_x(&self) -> Option<CounterKind> {
+        self.costs.iter().find_map(|cost| match cost {
+            PaymentCost::RemoveCountersX { kind } => Some(*kind),
+            _ => None,
+        })
     }
 
     /// Whether activating the ability spends one of its uses on the object.
@@ -1621,6 +1639,7 @@ impl ActivatedAbilityDefinition {
                 | PaymentCost::Sacrifice(_)
                 | PaymentCost::Life(_)
                 | PaymentCost::Loyalty(_)
+                | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::RemoveCounters {
                     from: ObjectSelector::This,
                     ..
@@ -2613,6 +2632,12 @@ pub enum AdditionalCost {
     /// more." Chosen like kicker, which marks the spell kicked ("if this
     /// spell was cast using teamwork").
     Teamwork(u8),
+    /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
+    /// return an unblocked attacker you control to its owner's hand during
+    /// the declare blockers step." Chosen like kicker, which marks the spell
+    /// kicked; the cost replaces the mana cost (CR 118.9). Not a yes-or-no
+    /// choice: the cast is forced to sneak exactly when timing needs it.
+    Sneak(ManaCost),
     /// Delve (CR 702.66): each card its caster exiles from their graveyard
     /// while casting it pays for {1}.
     Delve,
@@ -3097,6 +3122,8 @@ pub enum CastOption<'a> {
     Gift(GiftKind),
     /// Tap creatures with total power N or more (CR 702.194a).
     Teamwork(u8),
+    /// Sneak (CR 702.190a): this mana, returning an unblocked attacker.
+    Sneak(&'a ManaCost),
 }
 
 impl CastOption<'_> {
@@ -3108,6 +3135,7 @@ impl CastOption<'_> {
             Self::FlashSurcharge(_) => ("cast as though it had flash", "flash surcharge"),
             Self::Bargain => ("bargained", "bargain"),
             Self::Teamwork(_) => ("cast using teamwork", "teamwork"),
+            Self::Sneak(_) => ("cast using sneak", "sneak"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::AlternativeMana(_) | Self::ExileFromHand => {
                 ("cast for its alternative cost", "alternative cost")
@@ -3187,6 +3215,7 @@ impl PrintedCharacteristics {
             | AdditionalCost::Convoke
             | AdditionalCost::Improvise
             | AdditionalCost::Teamwork(_)
+            | AdditionalCost::Sneak(_)
             | AdditionalCost::Delve
             | AdditionalCost::Bargain
             | AdditionalCost::Gift(_)
@@ -3227,6 +3256,8 @@ impl PrintedCharacteristics {
             Some(CastOption::Bargain)
         } else if let Some(gift) = self.gift() {
             Some(CastOption::Gift(gift))
+        } else if let Some(cost) = self.sneak_cost() {
+            Some(CastOption::Sneak(cost))
         } else {
             self.has_optional_cost().then_some(CastOption::Kicker)
         }
@@ -3243,6 +3274,14 @@ impl PrintedCharacteristics {
     pub fn gift(&self) -> Option<GiftKind> {
         self.additional_costs.iter().find_map(|cost| match cost {
             AdditionalCost::Gift(gift) => Some(*gift),
+            _ => None,
+        })
+    }
+
+    /// The sneak cost (CR 702.190a), paid rather than the mana cost.
+    pub fn sneak_cost(&self) -> Option<&ManaCost> {
+        self.additional_costs.iter().find_map(|cost| match cost {
+            AdditionalCost::Sneak(cost) => Some(cost),
             _ => None,
         })
     }

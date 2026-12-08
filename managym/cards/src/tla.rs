@@ -2683,6 +2683,7 @@ fn destined_confrontation() -> CardDefinition {
                 from: ObjectSelector::each(ObjectClause::creature()),
                 own: true,
                 starting_with_you: false,
+                chooser: None,
                 per_chooser: false,
                 min: 0.into(),
                 max: None,
@@ -7493,7 +7494,7 @@ fn redirect_lightning() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::ChangeTarget {
                 may_keep: false,
-                target: TargetSpec::spell_or_ability_with_single_target(),
+                what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
             }],
             additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
                 PaymentCost::Life(5),
@@ -9111,6 +9112,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                         )),
                         own: false,
                         starting_with_you: true,
+                        chooser: None,
                         per_chooser: false,
                         min: 0.into(),
                         max: Some(1.into()),
@@ -9157,6 +9159,7 @@ fn the_legend_of_yangchen() -> CardDefinition {
                     predicate: CardPredicate::default(),
                     nth: Some(2),
                     targets: SpellTargetFilter::Any,
+                    cast_from: None,
                 },
                 program: vec![Effect::TargetClause {
                     requirement: TargetRequirement {

@@ -203,6 +203,7 @@ impl BoardArithmeticProfile {
             | LoseLandTypes
             | BecomeCreature
             | Nonlegendary
+            | Legendary
             | LoseAllAbilities
             | LoseNonManaAbilities
             | PhasedOut
@@ -222,6 +223,10 @@ impl BoardArithmeticProfile {
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
+            | SpellCost(_)
+            | NextSpellFree(_)
+            | CombatRule(_)
+            | CantBeBlockedBy(_)
             | CantCast(_)
             | SkipsCombatPhasesNextTurn
             | Hexproof

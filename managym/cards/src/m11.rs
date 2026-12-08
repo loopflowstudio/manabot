@@ -143,7 +143,7 @@ fn redirect() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::ChangeTarget {
-                target: TargetSpec::spell(),
+                what: ObjectSelector::Target(TargetSpec::spell()),
                 may_keep: true,
             }],
             text_box: "You may choose new targets for target spell.".into(),

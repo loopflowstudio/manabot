@@ -575,6 +575,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Forage { exiled: 1 },
         GetCounters(counter, 1),
         ExileFromGraveyard { predicate: creature(), remaining: 1 },
+        ExileFromGraveyardSymbols {
+            predicate: creature(),
+            color: Color::Black,
+            min_symbols: 15,
+            symbols: 1,
+        },
         Mana { cost: ManaCost::parse("{1}"), help },
         RemoveCounters {
             from: this.clone(),
@@ -604,6 +610,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         ReturnToHand(sacrifice()),
         RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
+        RemoveCountersX { kind: counter },
         Exile { what: this.clone() },
         Behold(creature()),
         Object { what: this, how: How::Tapped },
@@ -612,6 +619,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddCounters { kind: counter, count: 1 },
         Loyalty(LoyaltyCost::MinusX),
         ExileFromGraveyard { predicate: creature(), count: 1 },
+        ExileFromGraveyardSymbols { predicate: creature(), color: Color::Black, min_symbols: 15 },
     );
     register_rules(
         out,
@@ -629,6 +637,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         GrantStaticIfAbsent(static_ability()),
         Nonlegendary,
+        SetName("Absorbing Man".into()),
+        Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
     );
@@ -652,11 +662,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         })),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
-            BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
+            BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
-            NextCreatureCastFlash, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
+            NextCreatureCastFlash, SpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
+            SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes,
@@ -798,6 +809,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::Connived { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &ObjectSelector::NextSpellYouCast);
+    register_rules(out, &ObjectSelector::TriggeringSpellTargets);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,

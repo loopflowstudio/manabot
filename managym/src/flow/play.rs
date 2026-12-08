@@ -37,8 +37,8 @@ use crate::{
     state::{
         ability::{Effect, Modes, TargetRequirement, TurnOccurrence},
         card::{
-            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, Keyword,
-            PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
+            ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardType, CastOption,
+            Keyword, PrintedCharacteristics, ProhibitedAction, SpellProfile, StaticAbility,
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -145,17 +145,23 @@ impl CastChoices {
         }
     }
 
-    pub(crate) fn with_optional_cost(self, object: &Object, pay: bool) -> Self {
-        if self.spell(object).flash_surcharge().is_some() {
-            Self {
+    /// In a pending cost choice, a spell without a printed option was offered
+    /// a free cast. Choosing it fixes X at zero (CR 107.3b).
+    pub(crate) fn with_optional_cost(self, option: Option<CastOption<'_>>, pay: bool) -> Self {
+        match option {
+            None => Self {
+                free: pay,
+                x: 0,
+                ..self
+            },
+            Some(CastOption::FlashSurcharge(_)) => Self {
                 flash_surcharge: pay,
                 ..self
-            }
-        } else {
-            Self {
+            },
+            Some(_) => Self {
                 kicked: pay,
                 ..self
-            }
+            },
         }
     }
 
@@ -340,7 +346,39 @@ impl Game {
         {
             cast.flash_surcharge = true;
         }
+        // CR 702.190a: sneak makes a spell castable as an instant during its
+        // caster's declare blockers step; the alternative cost is then forced.
+        if spell.sneak_cost().is_some()
+            && !cast.free
+            && !permission.is_some_and(|p| p.terms.cost.is_alternative())
+            && !self.has_instant_timing_with_flash(
+                player,
+                object,
+                cast,
+                permission.is_some_and(|p| p.terms.flash),
+            )
+            && self.can_sneak(player)
+        {
+            cast.kicked = true;
+        }
         cast
+    }
+
+    /// CR 702.190a: during the caster's own declare blockers step they control
+    /// an unblocked attacking creature to return.
+    fn can_sneak(&self, player: PlayerId) -> bool {
+        self.is_active_player(player)
+            && self.state.turn.current_step_kind() == StepKind::DeclareBlockers
+            && self
+                .iter_battlefield_permanents(player)
+                .any(|id| self.is_unblocked_attacker(id))
+    }
+
+    pub(crate) fn is_unblocked_attacker(&self, permanent: PermanentId) -> bool {
+        self.state.combat.as_ref().is_some_and(|combat| {
+            combat.attackers().any(|attacker| attacker == permanent)
+                && !combat.is_blocked(permanent)
+        })
     }
 
     pub fn can_cast_sorceries(&self, player: PlayerId) -> bool {
@@ -791,6 +829,9 @@ impl Game {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             spell.cleave_cost().cloned()
+        } else if let (true, Some(cost)) = (cast.kicked, spell.sneak_cost()) {
+            // CR 702.190a: the sneak cost replaces the mana cost.
+            Some(cost.clone())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
         } else if let Some(permission) = permission {
@@ -1047,7 +1088,11 @@ impl Game {
         }
         self.announce(Announcement::Spell, |game| {
             let (object, cast) = game.announce_spell_on_stack(player, object, cast)?;
-            if game.cast_needs_x_announcement(object, cast) {
+            // CR 118.9d/107.3b: a free cast fixes X at zero, so the free-cast
+            // choice comes first and X is announced only when it is declined.
+            if game.cast_needs_x_announcement(object, cast)
+                && !game.free_cast_offered(player, object, cast)
+            {
                 game.pending_choice = Some(PendingChoice::AnnounceX {
                     player,
                     object,
@@ -1582,7 +1627,12 @@ impl Game {
             return Err(AgentError("illegal value of X".into()));
         }
         self.pending_choice = None;
-        self.begin_kicker_choice(player, object, CastChoices { x, ..cast })
+        let cast = CastChoices { x, ..cast };
+        if self.free_cast_offered(player, object, cast) {
+            // The free cast was already declined before X was announced.
+            return self.begin_mode_selection(player, object, cast);
+        }
+        self.begin_kicker_choice(player, object, cast)
     }
 
     /// CR 601.2b — offer the optional additional cost when the total cost
@@ -1624,6 +1674,31 @@ impl Game {
                 || !self.can_pay_cast(player, object, paid))
             .then_some(cast);
         }
+        // Sneak is forced when it is the only timing; with flash or another
+        // timely permission it is an ordinary optional cost (CR 702.190a).
+        if cast.spell(&self.state[object]).sneak_cost().is_some()
+            && (cast.kicked
+                || cast.free
+                || self
+                    .cast_play_permission(object, cast)
+                    .is_some_and(|permission| permission.terms.cost.is_alternative())
+                || !self.can_sneak(player))
+        {
+            return Some(cast);
+        }
+        // A free-cast grant is the one alternative cost offered to a spell
+        // with no cost choice of its own.
+        if self.free_cast_offered(player, object, cast) {
+            return if self.can_pay_cast(player, object, cast) {
+                None
+            } else {
+                Some(CastChoices {
+                    free: true,
+                    x: 0,
+                    ..cast
+                })
+            };
+        }
         let kicked = CastChoices {
             kicked: true,
             ..cast
@@ -1634,7 +1709,8 @@ impl Game {
         let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
-            || card.teamwork().is_some();
+            || card.teamwork().is_some()
+            || card.sneak_cost().is_some();
         let modes_possible = |cast| {
             !matches!(
                 self.spell_mode_selection(player, object, cast, &[]),
@@ -1658,6 +1734,44 @@ impl Game {
         } else {
             Some(cast)
         }
+    }
+
+    /// The free-cast grants on `player` that cover this spell.
+    fn matching_free_cast_grants(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.player_effects(player)
+            .filter_map(move |effect| match &effect.modification {
+                Modification::NextSpellFree(predicate)
+                    if cast.matches_spell(self, object, predicate, Asker::Rules) =>
+                {
+                    Some(predicate.as_ref())
+                }
+                _ => None,
+            })
+    }
+
+    /// Whether a grant lets `player` cast `object` without paying its mana
+    /// cost as the yes-or-no cost choice. A spell with another alternative
+    /// or optional cost choice keeps that choice (CR 118.9a).
+    pub(crate) fn free_cast_offered(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> bool {
+        if cast.free || cast.resolving || cast.spell(&self.state[object]).cast_option().is_some() {
+            return false;
+        }
+        let permission = self.cast_play_permission(object, cast);
+        !permission.is_some_and(|permission| permission.terms.cost.is_alternative())
+            && self
+                .matching_free_cast_grants(player, object, cast)
+                .next()
+                .is_some()
     }
 
     /// Whether `object` has an alternative cost `player` may choose now: an
@@ -1736,7 +1850,16 @@ impl Game {
             return Err(AgentError("wrong player for kicker choice".to_string()));
         }
         self.pending_choice = None;
-        let cast = cast.with_optional_cost(&self.state[object], pay);
+        let option = cast.spell(&self.state[object]).cast_option();
+        if option.is_none() && !pay && self.cast_needs_x_announcement(object, cast) {
+            self.pending_choice = Some(PendingChoice::AnnounceX {
+                player,
+                object,
+                cast,
+            });
+            return Ok(());
+        }
+        let cast = cast.with_optional_cost(option, pay);
         self.begin_mode_selection(player, object, cast)
     }
 
@@ -2283,6 +2406,17 @@ impl Game {
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);
         }
+        // Casting ends all matching grants, even when the normal cost was paid.
+        let spent: Vec<_> = self
+            .matching_free_cast_grants(player, object, cast)
+            .cloned()
+            .collect();
+        if !spent.is_empty() {
+            self.end_effects(|effect| {
+                effect.affects_player(player)
+                    && matches!(&effect.modification, Modification::NextSpellFree(p) if spent.contains(p))
+            });
+        }
         let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
         if let Some(origin) = exiled {
             if let Some(source) = origin.prepared_source {
@@ -2534,6 +2668,8 @@ impl Game {
                     ActivationSource::Permanent(permanent),
                     ability,
                 )
+        } else if let Some(kind) = ability.remove_counters_x() {
+            source.counter_count(kind)
         } else {
             i32::from(u8::MAX)
         };

@@ -946,7 +946,7 @@
     },
     "mana/pay_the_five_life_or_the_two_mana": {
       "band": "beyond_heuristic",
-      "digest": "1fbef74a2b729d0e32a3bc93288192f232ab95447ff33c94318d961e0ba679b6",
+      "digest": "7651bf3a78feca7a18f2ac07ff9c4b27effcb4408ff182059c55e56e1fa87c8b",
       "ladder": {
         "heuristic": {
           "solved": 0,
