@@ -5657,6 +5657,38 @@ fn mister_negative_exchanges_life_and_draws_for_the_life_lost() {
     }
 }
 
+/// Ruling 2025-09-19: a player who can't gain life can't exchange life totals
+/// with a player who has a higher total. Under Giant Cindermaw nobody gains
+/// life, so the exchange fizzles in both directions and nobody draws.
+#[test]
+fn mister_negative_cannot_exchange_while_a_player_cannot_gain_life() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    for (mine, theirs) in [(20, 12), (10, 18)] {
+        let mut s = five_color_setup(&["Mister Negative", "Giant Cindermaw"]);
+        s.force_permanent_on_battlefield(1, "Giant Cindermaw");
+        s.game_mut().state.players[0].life = mine;
+        s.game_mut().state.players[1].life = theirs;
+        crate::support::game::clear_hand(&mut s, 0);
+        cast(&mut s, "Mister Negative");
+        crate::support::play::pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(0), mine, "{mine} v {theirs}");
+        assert_eq!(s.life(1), theirs, "{mine} v {theirs}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
+}
+
 /// Arachne offers every card type but creature (lands included), and its tax
 /// reaches the chosen type for both players and nothing else.
 #[test]
