@@ -72,6 +72,34 @@ def new_game(
         self.obs = self.env.scenario_refresh()
         self.published_prompt = None
         return self._wire_message()
+    if isinstance(raw_config, dict) and raw_config.get("warp_fixture") is True:
+        _new_game(
+            self,
+            {
+                "hero_deck": {
+                    "Bygone Colossus": 4,
+                    "High Fae Trickster": 4,
+                    "Plains": 28,
+                    "Swords to Plowshares": 4,
+                },
+                "villain_deck": {"Island": 40},
+                "villain_type": "passive",
+                "seed": 165,
+                "auto_pass": False,
+                "mana_payment": "auto",
+            },
+        )
+        assert self.env is not None and self.obs is not None
+        keep_opening_hands(self.env, self.obs)
+        self.env.scenario_clear_hand(0)
+        self.env.scenario_force_card_in_hand(0, "Bygone Colossus")
+        self.env.scenario_force_card_in_hand(0, "Swords to Plowshares")
+        self.env.scenario_force_battlefield(0, "High Fae Trickster", ready=True)
+        for _ in range(12):
+            self.env.scenario_force_battlefield(0, "Plains", ready=True)
+        self.obs = self.env.scenario_refresh()
+        self.published_prompt = None
+        return self._wire_message()
     fixture = (
         isinstance(raw_config, dict) and raw_config.get("trigger_order_fixture") is True
     )

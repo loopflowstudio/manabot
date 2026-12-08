@@ -142,8 +142,10 @@ impl PlayGrant {
     }
 
     pub(crate) fn after_turn(&self) -> Option<u32> {
-        self.granted_turn
-            .filter(|_| self.is_keyword(PlayKeyword::Foretold))
+        self.granted_turn.filter(|_| {
+            self.is_keyword(PlayKeyword::Foretold)
+                || self.until == PlayDuration::WhileInExileAfterThisTurn
+        })
     }
 }
 
@@ -522,8 +524,11 @@ impl Game {
         PlayGrant {
             fixed_cost: (terms.cost == PlayCost::WaterbendManaValue)
                 .then(|| ManaCost::default().with_generic(self.object_mana_value(object))),
-            granted_turn: (until == PlayDuration::ThroughYourNextTurn)
-                .then_some(self.state.turn.turn_number),
+            granted_turn: matches!(
+                until,
+                PlayDuration::ThroughYourNextTurn | PlayDuration::WhileInExileAfterThisTurn
+            )
+            .then_some(self.state.turn.turn_number),
             ..PlayGrant::new(object, player, until, terms)
         }
     }
@@ -667,6 +672,7 @@ impl Game {
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
             | PlayDuration::WhileInZone
+            | PlayDuration::WhileInExileAfterThisTurn
             | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
@@ -867,7 +873,7 @@ mod tests {
                                 zone: ZoneType::Hand,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,
@@ -897,6 +903,11 @@ mod tests {
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
                             None | Some(PlayKeyword::Mayhem),
+                            PlayLimit::Unlimited,
+                        ) => 9,
+                        (
+                            PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
+                            Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 9,
                         (
