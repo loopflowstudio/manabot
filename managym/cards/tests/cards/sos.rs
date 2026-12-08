@@ -6304,3 +6304,93 @@ fn steal_the_show_both_modes_count_a_spell_discarded_to_your_graveyard() {
     assert_eq!(zone_of(&s, kept), Some(ZoneType::Hand));
     assert_eq!(permanent(&s, target).damage, 2);
 }
+
+#[test]
+fn colossus_of_the_blood_age_etb_drain_and_dies_discard_zero_or_many() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::hand,
+        play::{choose, enter_and_settle, resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&["Colossus of the Blood Age", "Lightning Bolt", "Island"]);
+    s.game_mut().skip_trivial = false;
+    let source = enter_and_settle(&mut s, "Colossus of the Blood Age");
+    assert_eq!((s.life(0), s.life(1)), (23, 17));
+    let first = move_to_hand(&mut s, "Lightning Bolt");
+    let second = move_to_hand(&mut s, "Island");
+    let draws = pin_top(&mut s, &["Forest", "Swamp", "Mountain"]);
+
+    crate::support::game::move_card(&mut s, source, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let mut zero = s.clone();
+    choose(&mut zero, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(
+        hand(&zero, 0),
+        [first, second, crate::support::inspect::now(&zero, draws[0])]
+    );
+    assert_eq!(zone_of(&zero, draws[1]), Some(ZoneType::Library));
+
+    select_card(&mut s, first);
+    select_card(&mut s, second);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
+    assert_eq!(
+        hand(&s, 0),
+        draws
+            .iter()
+            .map(|&id| crate::support::inspect::now(&s, id))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn mind_roots_uses_its_discarded_land_even_when_redirected_to_exile() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_of,
+        play::{choose, resolve_top, select_card},
+    };
+
+    for redirected in [false, true] {
+        let mut s = response_priority_setup(&["Mind Roots", "Necrodominance", "Gray Ogre"]);
+        s.game_mut().skip_trivial = false;
+        let unrelated = move_from_library(&mut s, 1, "Island", ZoneType::Graveyard);
+        if redirected {
+            s.force_permanent_on_battlefield(1, "Necrodominance");
+        }
+        let spell = move_to_hand(&mut s, "Mind Roots");
+        let land = move_from_library(&mut s, 1, "Forest", ZoneType::Hand);
+        let creature = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        select_card(&mut s, land);
+        select_card(&mut s, creature);
+
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let discard_zone = if redirected {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, land), Some(discard_zone));
+        assert_eq!(zone_of(&s, creature), Some(discard_zone));
+
+        let mut declined = s.clone();
+        choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+        assert_eq!(zone_of(&declined, land), Some(discard_zone));
+
+        let land = crate::support::inspect::now(&s, land);
+        select_card(&mut s, land);
+        let entered = permanent(&s, permanent_of(&s, land).unwrap());
+        assert_eq!(entered.controller, PlayerId(0));
+        assert!(entered.tapped);
+        assert_eq!(zone_of(&s, creature), Some(discard_zone));
+        assert_eq!(zone_of(&s, unrelated), Some(ZoneType::Graveyard));
+    }
+}

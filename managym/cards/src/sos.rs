@@ -33,6 +33,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         visionarys_dance(),
         borrowed_knowledge(),
         steal_the_show(),
+        colossus_of_the_blood_age(),
+        mind_roots(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4032,6 +4034,86 @@ fn steal_the_show() -> CardDefinition {
                 ],
                 ..Default::default()
             })],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn colossus_of_the_blood_age() -> CardDefinition {
+    CardDefinition {
+        key: "sos.colossus_of_the_blood_age",
+        scryfall_id: "bfa7f0a4-6b65-4e53-ba00-848df260d8e3",
+        printed: PrintedCharacteristics {
+            name: "Colossus of the Blood Age".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{W}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Construct".into()],
+            power: Some(6),
+            toughness: Some(6),
+            text_box: "When this creature enters, it deals 3 damage to each opponent and you gain 3 life.\nWhen this creature dies, discard any number of cards, then draw that many cards plus one.".into(),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::DealDamageToPlayer {
+                        by: None,
+                        player: PlayerSelector::EachOpponent,
+                        amount: 3.into(),
+                    },
+                    Effect::gain_life(3),
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::This),
+                    intervening_if: None,
+                    program: vec![Effect::select_cards(
+                        ObjectSelector::Zone(ZoneType::Hand),
+                        CardPredicate::default(),
+                        0,
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                        vec![
+                            Effect::Discard {
+                                what: ObjectSelector::Selected,
+                                count: ObjectSelector::Selected.count(),
+                            },
+                            Effect::draw_cards(ObjectSelector::CardsThisWay.count().plus(1)),
+                        ],
+                        vec![Effect::draw_cards(1.into())],
+                    )]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mind_roots() -> CardDefinition {
+    CardDefinition {
+        key: "sos.mind_roots",
+        scryfall_id: "9d5fdbda-ebbe-45d6-a668-5ddee057a063",
+        printed: PrintedCharacteristics {
+            name: "Mind Roots".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Target player discards two cards. Put up to one land card discarded this way onto the battlefield tapped under your control.".into(),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::player()),
+                effects: vec![
+                    Effect::Discard {
+                        what: ObjectSelector::Target(TargetSpec::player()),
+                        count: 2.into(),
+                    },
+                    // The discard can be redirected to a public zone (CR 400.7j).
+                    Effect::select_cards(
+                        ObjectSelector::CardsThisWay,
+                        CardPredicate::card_type(CardType::Land),
+                        0,
+                        1.into(),
+                        vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        vec![],
+                    ),
+                ],
+            }],
             ..Default::default()
         },
         ..Default::default()

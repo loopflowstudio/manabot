@@ -1,6 +1,7 @@
 sos.efflorescence
 sos.follow_the_lumarets
 sos.mathemagics
+sos.mind_roots
 sos.paradox_surveyor
 sos.pterafractyl
 sos.soaring_stoneglider
