@@ -5119,7 +5119,7 @@ fn lita_little_orphan_amphibian() -> CardDefinition {
         "{1}{W}",
         &["Mutant", "Ninja", "Turtle"],
         (2, 1),
-        "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on Lita.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n• Scry 1.",
+        "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn.\n• Put a +1/+1 counter on Lita.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n• Scry 1.",
         PrintedCharacteristics {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate::creature()),
