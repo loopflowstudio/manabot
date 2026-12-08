@@ -113,11 +113,10 @@ fn warleaders_call() -> CardDefinition {
             )],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::You, CardPredicate::creature(), false),
-                vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    amount: 1.into(),
-                    by: None,
-                }],
+                vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Players(PlayerSelector::EachOpponent),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()

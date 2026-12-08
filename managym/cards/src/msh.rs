@@ -3912,15 +3912,11 @@ fn armor_wars() -> CardDefinition {
                     3,
                     vec![on_target(
                         opponent.clone(),
-                        vec![Effect::DealDamageToPlayer {
-                            player: PlayerSelector::Target(Box::new(opponent)),
-                            amount: EffectValue::Property {
-                                of: Box::new(ObjectSelector::each_you_control(artifacts())),
-                                property: ObjectProperty::ManaValue,
-                                aggregate: Aggregate::Max,
-                            },
-                            by: Some(ObjectSelector::This),
-                        }],
+                        vec![Effect::deal_damage(
+                            ObjectSelector::each_you_control(artifacts())
+                                .property(ObjectProperty::ManaValue, Aggregate::Max),
+                            ObjectSelector::Target(opponent),
+                        )],
                     )],
                 ),
             ],
@@ -4012,18 +4008,13 @@ fn avengers_under_siege() -> CardDefinition {
                 Ability::chapter(1, vec![Effect::create_tokens("token.villain", 2)]),
                 Ability::chapter(
                     2,
-                    vec![
-                        Effect::DealDamage {
-                            amount: 2.into(),
-                            what: ObjectSelector::each(ObjectClause::permanent(non_villain_creatures)),
-                            by: Some(ObjectSelector::This),
-                        },
-                        Effect::DealDamageToPlayer {
-                            player: PlayerSelector::EachOpponent,
-                            amount: 2.into(),
-                            by: Some(ObjectSelector::This),
-                        },
-                    ],
+                    vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Union(vec![
+                            ObjectSelector::each(ObjectClause::permanent(non_villain_creatures)),
+                            ObjectSelector::Players(PlayerSelector::EachOpponent),
+                        ]),
+                    )],
                 ),
                 Ability::chapter(
                     3,
@@ -5473,11 +5464,7 @@ fn crossbones_malicious_mercenary() -> CardDefinition {
                 },
                 vec![
                     plus_one(ObjectSelector::This),
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::EachOpponent,
-                        amount: 2.into(),
-                        by: Some(ObjectSelector::This),
-                    },
+                    Effect::deal_damage(2, ObjectSelector::Players(PlayerSelector::EachOpponent)),
                 ],
             )],
             text_box: "Deathtouch\nWhenever another Villain you control enters, put a +1/+1 counter on Crossbones. He deals 2 damage to each opponent. This ability triggers only once each turn.".into(),
@@ -5549,9 +5536,9 @@ fn hawkeyes_bow() -> CardDefinition {
                     per: Per::Object,
 first_this_turn: false,
                 },
-                vec![Effect::DealDamageToPlayer {
-                    player: PlayerSelector::EachOpponent,
+                vec![Effect::DealDamage {
                     amount: 1.into(),
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
                     by: Some(ObjectSelector::Triggering),
                 }],
             )],
@@ -5582,11 +5569,7 @@ fn hydra_assault_robot() -> CardDefinition {
                 },
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::DealDamageToPlayer {
-                        player: PlayerSelector::Target(Box::new(target)),
-                        amount: 1.into(),
-                        by: Some(ObjectSelector::This),
-                    }],
+                    effects: vec![Effect::deal_damage(1, ObjectSelector::Target(target))],
                 }],
             )],
             text_box: "Whenever another Villain and/or artifact you control enters, this creature deals 1 damage to target opponent.".into(),

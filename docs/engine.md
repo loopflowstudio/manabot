@@ -1780,16 +1780,16 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`.
+`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`, including
+untargeted player-damage mana ability suffixes such as painlands.
 `ObjectSelector::you()` selects the resolving player. Lightning, Army of One
 uses `Players(TriggeringPlayer)` to apply its damage replacement to the
 player it hit. An empty player selection affects nobody. Object-only verbs
 ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
 
-For targeted players, use `ObjectSelector::Target(spec)` or
-`ObjectSelector::ClauseTarget(i)` so divided damage reads the amount from
-each target slot. A union can include both objects and players, and affects
-each recipient once.
+Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
+targeted players so targeting checks and divided damage read the chosen slots.
+For simultaneous damage, a union includes each recipient once.
 
 ```rust
 Effect::deal_damage(
@@ -1801,9 +1801,16 @@ Effect::deal_damage(
 )
 ```
 
+`Effect::deal_damage` leaves `by` unset. The resolving source deals the
+damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
+another object deals the damage, such as the creature that triggered an
+Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
+
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
-[Token renames](../managym/src/cards/token_renames.rs)
+The variant and structure tokens for `Effect::DealDamageToPlayer` map to
+their `Effect::DealDamage` counterparts and preserve a previously learned
+successor row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 
