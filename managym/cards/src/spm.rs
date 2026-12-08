@@ -6715,7 +6715,7 @@ fn spider_woman_stunning_savior() -> CardDefinition {
 fn eerie_gravestone() -> CardDefinition {
     CardDefinition {
         key: "spm.eerie_gravestone",
-        scryfall_id: "0d7705e8-b233-4cd0-ad8c-90d900b3cf79",
+        scryfall_id: "7675e91f-dba7-4e64-a7ff-1dd56665a4cc",
         printed: PrintedCharacteristics {
             name: "Eerie Gravestone".into(),
             mana_cost: Some(ManaCost::parse("{2}")),
