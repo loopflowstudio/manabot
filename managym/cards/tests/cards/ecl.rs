@@ -1024,8 +1024,13 @@ fn soulbright_seeker_adds_four_red_on_the_third_resolution() {
 #[test]
 fn behold_from_hand_reveals_a_kindred_card_and_keeps_it_in_hand() {
     use managym::state::zone::ZoneType;
-    let mut s = five_color_unfunded_setup(&["Kinsbaile Aspirant", "Clachan Festival"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Kinsbaile Aspirant",
+        "Clachan Festival",
+        "Changeling Wayfinder",
+    ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wayfinder = s.force_permanent_on_battlefield(0, "Changeling Wayfinder");
     let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
     let festival = force_new_card_in_hand(&mut s, 0, "Clachan Festival");
     let definition = s.game().state[festival].definition_id.0;
@@ -1033,6 +1038,10 @@ fn behold_from_hand_reveals_a_kindred_card_and_keeps_it_in_hand() {
     let other = |s: &Scenario| Observation::for_player(s.game(), PlayerId(1));
     assert!(other(&s).opponent.known_hand.is_empty());
     cast_card(&mut s, aspirant);
+    assert_eq!(
+        crate::support::inspect::offered_cards(&s),
+        [card_of(&s, wayfinder), festival]
+    );
     select_card(&mut s, festival);
     spend_colorless(&mut s);
     assert!(
@@ -1859,7 +1868,11 @@ fn kithkeeper_taps_three_creatures_for_power_and_flying() {
     let mut s = five_color_setup(&["Kithkeeper", "Hill Giant", "Savannah Lions", "Gray Ogre"]);
     let keeper = s.force_permanent_on_battlefield(0, "Kithkeeper");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!crate::support::inspect::can_activate(&s, keeper));
     let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_activate(&s, keeper));
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for p in [keeper, giant, lions, ogre] {
         clear_summoning_sickness(&mut s, p);

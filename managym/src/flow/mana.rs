@@ -4394,7 +4394,10 @@ impl Game {
             return Some(ChosenObjects {
                 how: How::Tapped,
                 remaining: tap.count,
-                candidates: self.tap_candidates(player, &tap.predicate, asker).into(),
+                candidates: self
+                    .tap_candidates(player, &tap.predicate, asker)
+                    .collect::<Vec<_>>()
+                    .into(),
             });
         }
         let sacrifice = ability.sacrifice()?;
@@ -6571,7 +6574,10 @@ impl Game {
                 ChosenObjects {
                     how: How::Tapped,
                     remaining: tap_remaining,
-                    candidates: self.tap_candidates(player, &cost.predicate, asker).into(),
+                    candidates: self
+                        .tap_candidates(player, &cost.predicate, asker)
+                        .collect::<Vec<_>>()
+                        .into(),
                 }
             });
         let sacrifices = activation

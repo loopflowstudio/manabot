@@ -1085,12 +1085,12 @@ impl Game {
         frame
     }
 
-    pub(crate) fn behold_candidates(
-        &self,
+    fn behold_candidates<'a>(
+        &'a self,
         player: PlayerId,
         source: Option<ObjectId>,
-        predicate: &CardPredicate,
-    ) -> Vec<ObjectId> {
+        predicate: &'a CardPredicate,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         self.iter_battlefield_permanents(player)
             .filter_map(|id| self.permanent_object(id))
             .chain(
@@ -1100,11 +1100,10 @@ impl Game {
                     .iter()
                     .copied(),
             )
-            .filter(|&object| {
+            .filter(move |&object| {
                 (Some(object) != source || self.state.zones.zone_of(object) != Some(ZoneType::Hand))
                     && self.object_matches_predicate(object, predicate, Asker::if_present(source))
             })
-            .collect()
     }
 
     /// Candidates for a nonmana component, independent of whether the rest
@@ -1143,11 +1142,7 @@ impl Game {
                     })
                     .collect()
             }
-            CostComponent::Tap(cost, _) => self
-                .tap_candidates(player, &cost.predicate, Asker::Frame(frame))
-                .into_iter()
-                .filter_map(|id| self.permanent_object(id))
-                .collect(),
+            CostComponent::Tap(cost, _) => self.tap_cost_objects(player, cost, frame).collect(),
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1158,7 +1153,9 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
-            CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
+            CostComponent::Behold(predicate) => {
+                self.behold_candidates(player, source, predicate).collect()
+            }
             CostComponent::Blight(_) => self.blight_candidates(player).collect(),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
@@ -1377,9 +1374,10 @@ impl Game {
                     .iter()
                     .all(|cost| self.can_pay_component(player, source, frame, cost, receipt))
             }),
-            CostComponent::Behold(predicate) => {
-                !self.behold_candidates(player, source, predicate).is_empty()
-            }
+            CostComponent::Behold(predicate) => self
+                .behold_candidates(player, source, predicate)
+                .next()
+                .is_some(),
             CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
@@ -1387,9 +1385,10 @@ impl Game {
                     >= cost.count
             }
             CostComponent::Tap(cost, _) => {
-                self.cost_objects(player, source, frame, component, receipt)
-                    .len()
-                    >= cost.count
+                self.tap_cost_objects(player, cost, frame)
+                    .take(cost.count)
+                    .count()
+                    == cost.count
             }
             CostComponent::RemoveCounters {
                 from,
@@ -2333,20 +2332,28 @@ impl Game {
     }
 
     /// The untapped permanents `player` controls matching a tap cost.
-    pub(crate) fn tap_candidates(
-        &self,
+    pub(crate) fn tap_candidates<'a>(
+        &'a self,
         player: PlayerId,
-        predicate: &CardPredicate,
-        asker: Asker<'_>,
-    ) -> Vec<PermanentId> {
-        self.iter_battlefield_permanents(player)
-            .filter(|id| {
-                self.state.permanents[*id]
-                    .as_ref()
-                    .is_some_and(|permanent| !permanent.tapped)
-                    && self.permanent_matches_predicate(*id, predicate, asker)
-            })
-            .collect()
+        predicate: &'a CardPredicate,
+        asker: Asker<'a>,
+    ) -> impl Iterator<Item = PermanentId> + 'a {
+        self.iter_battlefield_permanents(player).filter(move |&id| {
+            self.state.permanents[id]
+                .as_ref()
+                .is_some_and(|permanent| !permanent.tapped)
+                && self.permanent_matches_predicate(id, predicate, asker)
+        })
+    }
+
+    fn tap_cost_objects<'a>(
+        &'a self,
+        player: PlayerId,
+        cost: &'a TapCost,
+        frame: &'a EffectFrame,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
+        self.tap_candidates(player, &cost.predicate, Asker::Frame(frame))
+            .filter_map(|id| self.permanent_object(id))
     }
 
     /// The untapped permanents `player` controls that can pay a `Tap`
@@ -2360,7 +2367,9 @@ impl Game {
         toward: Toward,
     ) -> Vec<PermanentId> {
         let asker = Asker::if_present(self.payment_source_object(operation));
-        let mut candidates = self.tap_candidates(player, &cost.predicate, asker);
+        let mut candidates: Vec<_> = self
+            .tap_candidates(player, &cost.predicate, asker)
+            .collect();
         if let (
             Toward::Station,
             Operation::Activation {
