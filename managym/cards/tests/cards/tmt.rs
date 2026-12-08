@@ -14,7 +14,12 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
-    state::{game_object::ObjectId, permanent::CounterKind, target::Target, zone::ZoneType},
+    state::{
+        game_object::{ObjectId, PlayerId},
+        permanent::CounterKind,
+        target::Target,
+        zone::ZoneType,
+    },
 };
 
 /// Michelangelo's disappear trigger counts any permanent, a land included,
@@ -76,7 +81,19 @@ fn jennikas_technique_is_castable_for_its_sneak_cost_only_with_an_unblocked_atta
         castable(&mut s, spell),
         "Sneak {{R}} with an unblocked attacker"
     );
+    // With the full cost affordable too, sneak is an optional choice.
+    s.set_player_mana_pool(0, "RRRRR");
     cast_card(&mut s, spell);
+    // The Sneak choice is named for sneak, not a kicker.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    let context = s.game().decision_context(PlayerId(0)).unwrap();
+    assert!(
+        context
+            .instruction
+            .starts_with("Choose whether to cast with sneak, paying"),
+        "{}",
+        context.instruction
+    );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     assert!(
