@@ -3099,6 +3099,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         TargetClause { requirement, effects } => bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| {
             let count = if requirement.max_x {
                 format!("{}–X", requirement.min)
+            } else if let Some(bound) = &requirement.max_value {
+                format!("{}–{}", requirement.min, value_description(triggering, bound))
             } else if requirement.max == TargetRequirement::ANY_NUMBER {
                 if requirement.min == 0 {
                     "any number of".to_string()
@@ -4666,6 +4668,20 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("that spell to its owner's hand"), "{text}");
+    }
+
+    #[test]
+    fn dynamic_target_bound_reads_as_the_value() {
+        let text = effects_description(&[Effect::TargetClause {
+            requirement: TargetRequirement {
+                min: 0,
+                max: 5,
+                max_value: Some(Box::new(EffectValue::Fixed(2))),
+                ..TargetRequirement::one(TargetSpec::creature())
+            },
+            effects: vec![Effect::untap(ObjectSelector::Targets(TargetSpec::creature()))],
+        }]);
+        assert!(text.starts_with("Choose 0–2 target creature for this clause:"), "{text}");
     }
 
     #[test]
