@@ -18,6 +18,7 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         goblin_oriflamme(),
+        sword_of_sinew_and_steel(),
         ravenous_giant(),
         good_fortune_unicorn(),
         fists_of_flame(),
@@ -351,6 +352,58 @@ fn graveshifter() -> CardDefinition {
                     vec![],
                 )],
             }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sword_of_sinew_and_steel() -> CardDefinition {
+    use managym_state::ability::Per;
+    let text_box = "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}";
+    let destroy_up_to_one = |kind: CardType| {
+        let spec = TargetSpec::permanent(CardPredicate::card_type(kind));
+        Effect::TargetClause {
+            requirement: TargetRequirement::up_to(1, spec.clone()),
+            effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+        }
+    };
+    CardDefinition {
+        key: "mh1.sword_of_sinew_and_steel",
+        scryfall_id: "c081e5cf-81e2-4afb-a912-8267de29e88d",
+        printed: PrintedCharacteristics {
+            name: "Sword of Sinew and Steel".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                        SourceQuality::Color(Color::Black),
+                    ))),
+                    Modification::GrantStatic(Box::new(StaticAbility::Protection(
+                        SourceQuality::Color(Color::Red),
+                    ))),
+                ],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::Attached,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![
+                    destroy_up_to_one(CardType::Planeswalker),
+                    destroy_up_to_one(CardType::Artifact),
+                ]
+                .into(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

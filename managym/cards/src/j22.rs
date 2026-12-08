@@ -3,7 +3,8 @@ use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition, TurnStep,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, Per, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -13,14 +14,89 @@ use managym_state::{
     mana::ManaCost,
     permanent::CounterKind,
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        ashcoat_of_the_shadow_swarm(),
         deadly_plot(),
         lita_mechanical_engineer(),
         mild_mannered_librarian(),
     ]
+}
+
+fn ashcoat_of_the_shadow_swarm() -> CardDefinition {
+    let rats = || CardPredicate::subtype("Rat");
+    let text_box = "Whenever Ashcoat attacks or blocks, other Rats you control get +X/+X until end of turn, where X is the number of Rats you control.\nAt the beginning of your end step, you may mill four cards. If you do, return up to two Rat creature cards from your graveyard to your hand.";
+    CardDefinition {
+        key: "j22.ashcoat_of_the_shadow_swarm",
+        scryfall_id: "2fce5989-a2a0-4825-b90a-a1f78659b6e0",
+        printed: PrintedCharacteristics {
+            name: "Ashcoat of the Shadow Swarm".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Rat".into(), "Warlock".into()],
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                        TriggerCondition::Blocks {
+                            subject: TriggerSubject::This,
+                            attacker: None,
+                        },
+                    ]),
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each_other_you_control(rats()),
+                        Modification::ModifyPt {
+                            power: ObjectSelector::each_you_control(rats()).count(),
+                            toughness: ObjectSelector::each_you_control(rats()).count(),
+                        },
+                    )]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::choose_one(vec![
+                        vec![
+                            Effect::MillCards {
+                                count: 4.into(),
+                                target: None,
+                                player: None,
+                            },
+                            Effect::SelectCards {
+                                from: ObjectSelector::Zone(ZoneType::Graveyard),
+                                predicate: CardPredicate {
+                                    subtype: Some("Rat".into()),
+                                    ..CardPredicate::creature()
+                                },
+                                min: 0,
+                                max: 2.into(),
+                                max_total_mana_value: None,
+                                slots: Vec::new(),
+                                max_mana_value: None,
+                                may: false,
+                                distinct_names: false,
+                                random: false,
+                                effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                                if_declined: vec![],
+                            },
+                        ],
+                        vec![],
+                    ])]
+                    .into(),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn lita_mechanical_engineer() -> CardDefinition {

@@ -1459,7 +1459,10 @@ fn bruce_banner() -> CardDefinition {
                 }),
                 then: vec![
                     Effect::untap(ObjectSelector::This),
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ],
                 otherwise: Vec::new(),
             },
@@ -4150,6 +4153,7 @@ fn invisible_woman_sue_storm() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::You,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(hero()),
@@ -5289,6 +5293,7 @@ fn ant_man_colony_commander() -> CardDefinition {
                 trigger(
                     TriggerCondition::OnceEachTurn {
                         condition: Box::new(TriggerCondition::PutsCountersOn {
+                            players: false,
                             who: Actor::You,
                             kind: Some(CounterKind::PlusOnePlusOne),
                             subject: TriggerSubject::any(CardPredicate::creature()),
@@ -5709,6 +5714,7 @@ fn black_widow_super_spy() -> CardDefinition {
                             }],
                         },
                     ],
+                    linked: false,
                 }]
                 .into(),
             }],
@@ -6324,6 +6330,7 @@ fn knight_of_wundagore() -> CardDefinition {
             abilities: vec![trigger(
                 TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::another(CardPredicate::creature()),

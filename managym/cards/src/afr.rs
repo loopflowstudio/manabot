@@ -18,6 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         deadly_dispute(),
         power_word_kill(),
         minsc_beloved_ranger(),
+        teleportation_circle(),
     ]
 }
 
@@ -141,6 +142,44 @@ fn minsc_beloved_ranger() -> CardDefinition {
                 ..Default::default()
             }],
             text_box: "When Minsc enters, create Boo, a legendary 1/1 red Hamster creature token with trample and haste.\n{X}: Until end of turn, target creature you control has base power and toughness X/X and becomes a Giant in addition to its other types. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn teleportation_circle() -> CardDefinition {
+    use managym_state::ability::{
+        Actor, ObjectClause, TargetRequirement, TriggerCondition, TurnStep,
+    };
+
+    let target = TargetSpec::from(ObjectClause::permanent_you_control(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..CardPredicate::default()
+    }));
+    CardDefinition {
+        key: "afr.teleportation_circle",
+        scryfall_id: "90140bc0-4a9c-4422-b07c-3400c7ccde56",
+        printed: PrintedCharacteristics {
+            name: "Teleportation Circle".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        ..TargetRequirement::one(target.clone())
+                    },
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(target)),
+                        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+                    ],
+                }]
+                .into(),
+            }],
+            text_box: "At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control.".into(),
             ..Default::default()
         },
         ..Default::default()

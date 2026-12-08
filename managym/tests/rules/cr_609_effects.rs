@@ -92,6 +92,7 @@ fn cr_122_5_and_609_3_move_counters() {
                 who: Actor::AnyPlayer,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 subject: TriggerSubject::This,
+                players: false,
                 per: managym::state::ability::Per::Object,
             },
             intervening_if: None,

@@ -49,7 +49,9 @@ use crate::{
         mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
-        permission::{LeaveStack, PlayCost, PlayFace, PlayLimit, PlayScope, PlayTerms},
+        permission::{
+            LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
+        },
         predicate::CardPredicate,
         stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,
@@ -132,6 +134,7 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 
 impl SpellTargeting {
     fn write_choices_to(self, spell: &mut SpellOnStack) {
+        spell.sneaked = self.cast.alternative == Some(AlternativeCost::Sneak);
         spell.x = self.cast.x;
         spell.kicked = self.cast.marks_kicked();
         spell.chosen_modes = self.chosen_modes;
@@ -430,18 +433,7 @@ impl Game {
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
     ) -> Option<CastChoices> {
-        // A permission that replaces the cost is the cast's alternative cost;
-        // a cleaved face with one is refused (`None`).
-        let base = CastChoices::default().with_profile(profile)?;
-        let permission_alternative = permission.and_then(|p| match &p.terms().cost {
-            PlayCost::WithoutPayingManaCost => Some(AlternativeCost::Free),
-            cost if cost.is_alternative() => Some(AlternativeCost::Permission),
-            _ => None,
-        });
-        let base = match permission_alternative {
-            Some(alternative) => base.choose_alternative(alternative)?,
-            None => base,
-        };
+        let base = Self::play_terms_cast(profile, permission.map(PlayPermission::terms))?;
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
@@ -695,7 +687,7 @@ impl Game {
             PlayFace::TransformedBack => transforming_back,
         };
         permitted_face
-            && Self::play_terms_cast(profile, terms).is_some()
+            && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
             && (terms.predicate.is_default()
                 || (CastChoices {
@@ -705,14 +697,17 @@ impl Game {
                 .matches_spell(self, object, &terms.predicate, asker))
     }
 
-    /// The cast a permission's terms make of this face; `None` when the face
-    /// takes no alternative cost (a cleaved face with a cost-replacing grant).
-    fn play_terms_cast(profile: SpellProfile, terms: &PlayTerms) -> Option<CastChoices> {
+    /// Fix the cost required by the face and the route. Refuse a cost-replacing
+    /// permission on a cleaved face, which already takes an alternative.
+    fn play_terms_cast(profile: SpellProfile, terms: Option<&PlayTerms>) -> Option<CastChoices> {
         let cast = CastChoices::default().with_profile(profile)?;
-        if terms.cost.is_alternative() {
-            cast.choose_alternative(AlternativeCost::Permission)
-        } else {
-            Some(cast)
+        match terms.map(|terms| &terms.cost) {
+            Some(PlayCost::WithoutPayingManaCost) => cast.choose_alternative(AlternativeCost::Free),
+            Some(PlayCost::Sneak(_)) => cast.choose_alternative(AlternativeCost::Sneak),
+            Some(cost) if cost.is_alternative() => {
+                cast.choose_alternative(AlternativeCost::Permission)
+            }
+            _ => Some(cast),
         }
     }
 
@@ -735,6 +730,8 @@ impl Game {
         };
         let terms = permission.terms();
         (!terms.own_turn_only || self.active_player() == player)
+            // CR 702.190a: a granted sneak needs its timing and a creature to return.
+            && (permission.keyword() != Some(PlayKeyword::Sneak) || self.can_sneak(player))
             && self.play_terms_permit_face(object, profile, face, terms, asker)
             && terms.max_mana_value.as_ref().is_none_or(|limit| {
                 i32::from(face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
@@ -886,7 +883,15 @@ impl Game {
 
     /// Record a once-each-turn permission's use; a permission is counted
     /// per exact source permanent, so a new appearance has a fresh one.
-    pub(super) fn spend_play_route(&mut self, player: PlayerId, cast: CastChoices) {
+    pub(super) fn spend_play_route(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) {
+        if let Some(PlayRoute::Grant(key)) = cast.route {
+            self.state.cast_permissions.end_group_of(object, key);
+        }
         if cast.limited_route {
             if let Some(route) = cast.route {
                 self.state
@@ -918,9 +923,12 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = (cast.alternative == Some(AlternativeCost::Permission))
-            .then(|| self.cast_play_permission(object, cast))
-            .flatten();
+        let permission = matches!(
+            cast.alternative,
+            Some(AlternativeCost::Permission | AlternativeCost::Sneak)
+        )
+        .then(|| self.cast_play_permission(object, cast))
+        .flatten();
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
     }
 
@@ -938,8 +946,13 @@ impl Game {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             Some(AlternativeCost::Cleave) => spell.cleave_cost().cloned(),
-            // CR 702.190a: the sneak cost replaces the mana cost.
-            Some(AlternativeCost::Sneak) => spell.sneak_cost().cloned(),
+            // CR 702.190a: a Sneak permission sets the price for that route.
+            Some(AlternativeCost::Sneak) => match permission {
+                Some(permission) if matches!(permission.terms().cost, PlayCost::Sneak(_)) => {
+                    permission.mana_cost(spell)
+                }
+                _ => spell.sneak_cost().cloned(),
+            },
             Some(AlternativeCost::AlternativeMana) => {
                 spell.alternative_mana().map(|(cost, _)| cost.clone())
             }
@@ -1106,7 +1119,7 @@ impl Game {
         }
 
         self.announce(Announcement::Land, |game| {
-            game.spend_play_route(player, cast);
+            game.spend_play_route(player, object, cast);
             if let Some(sink) = game.presentation.as_deref_mut() {
                 sink.land_play = Some(object);
             }
@@ -1623,9 +1636,13 @@ impl Game {
                 CostPermissionContext::from_help(help),
                 life.into(),
                 sacrifice,
-                graveyard
-                    .clone()
-                    .filter(|cost| !game.graveyard_holds(player, cost)),
+                graveyard.clone().and_then(|mut cost| {
+                    // Each discarded card is one more the cost may exile.
+                    cost.count = cost
+                        .count
+                        .saturating_sub(u8::try_from(arrivals).unwrap_or(u8::MAX));
+                    (!game.graveyard_holds(player, &cost)).then_some(cost)
+                }),
                 tapped_return.clone(),
             )
         };
@@ -1638,13 +1655,13 @@ impl Game {
                 )
             })
             .count();
-        let discarded = match help.delve {
-            Some(_) if discards > 0 => self
-                .discard_candidates(player, Some(object))
+        let discarded = if discards > 0 && (help.delve.is_some() || graveyard.is_some()) {
+            self.discard_candidates(player, Some(object))
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)
-                .count(),
-            _ => 0,
+                .count()
+        } else {
+            0
         };
         let bargain = (cast.kicked && cast.spell(&self.state[object]).bargain()).then(bargain_cost);
         let sacrifice = extra

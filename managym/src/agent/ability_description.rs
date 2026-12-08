@@ -391,6 +391,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::Any => format!("{prefix} {attack}"),
                 AttackSize::Alone => format!("{prefix} {attack} alone"),
                 AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
+                AttackSize::AtLeastAtDefender(n) => {
+                    format!("{prefix} {attack} with at least {n} attackers at that defender")
+                }
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
@@ -471,6 +474,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "{} while this is attacking",
             condition_description(condition, attached)
         ),
+        TriggerCondition::BecomesClassLevel(level) => format!("When this Class becomes level {level}"),
         TriggerCondition::LastCounterRemoved { subject, kind } => format!(
             "When the last {} counter is removed from {}",
             kind.name(),
@@ -1274,6 +1278,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceAttackingAlone => "it's attacking alone".into(),
         Condition::SourceSaddled => "this is saddled".into(),
+        Condition::SourceClassLevel(level) => format!("this Class is level {level}"),
+        Condition::SourceClassLevelAtLeast(level) => {
+            format!("this Class is level {level} or greater")
+        }
         Condition::TriggeringHadCounters => "it had counters on it".into(),
         Condition::TriggeringMatches(predicate) => {
             format!("it was {}", predicate_description(predicate, "permanent"))
@@ -1407,6 +1415,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         dealt_damage_this_turn,
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
+        crewed_source_this_turn,
         equipped,
         modified,
         min_mana_value,
@@ -1540,6 +1549,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             "that you put a {} counter on this turn",
             counter_description(*kind)
         ));
+    }
+    if *crewed_source_this_turn {
+        terms.push("that crewed it this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1818,7 +1830,18 @@ fn target_description(spec: &TargetSpec) -> String {
             continue;
         } else if spells {
             let spell = predicate_description(&branch.predicate, "spell");
-            choices.push(format!("{spell}{whose}{count}{origin}"));
+            let aimed = spec
+                .targets_permanent
+                .as_deref()
+                .map_or(String::new(), |clause| {
+                    let target = predicate_description(&clause.predicate, "permanent");
+                    format!(
+                        " that targets {}{}",
+                        target,
+                        whose_description(clause.whose, false)
+                    )
+                });
+            choices.push(format!("{spell}{whose}{aimed}{count}{origin}"));
         }
         if permanents {
             let permanent = predicate_description(&branch.predicate, "permanent");
@@ -3018,6 +3041,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         },
         Prepare { what } => format!("Prepare {}", selector_description(triggering, what)),
         Unprepare { what } => format!("Unprepare {}", selector_description(triggering, what)),
+        SetClassLevel(level) => format!("Level {level}"),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
@@ -3104,6 +3128,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChooseValue { kind: crate::state::card::EntryChoiceKind::Number { min, max }, effects } => format!("Choose a number from {min} to {max}. {}", effects_description_in(triggering, effects)),
         ChooseValue { kind: crate::state::card::EntryChoiceKind::LifeToPay, effects } => format!("You may pay any amount of life. If you do, {}", effects_description_in(triggering, effects)),
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
+        PayLifeBid { token } => format!("Starting with you, each player may pay any amount of life. Repeat until all players in a row pay 0. Each player creates a {token} token for each 1 life they paid"),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(triggering, who)),
@@ -3192,7 +3217,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         WinGame => "You win the game".into(),
         LoseGame => "You lose the game".into(),
         EndTheTurn => "End the turn".into(),
-        AdditionalCombatPhase { attackers } => match attackers {
+        AdditionalCombatPhase { followed_by_main: true, .. } => {
+            "After this main phase, there is an additional combat phase followed by an additional main phase".into()
+        }
+        AdditionalCombatPhase { attackers, .. } => match attackers {
             None => "After this phase, there is an additional combat phase".into(),
             Some(predicate) => format!(
                 "After this phase, there is an additional combat phase. Only {} can attack during that combat phase",
@@ -3309,7 +3337,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             predicate_description(predicate, "card"),
             effects_description_in(triggering, effects)
         ),
-        ExileUntil { player, predicate, effects } => format!(
+        ExileUntil { player, predicate, effects, .. } => format!(
             "{} exiles cards from the top of their library until they exile a {} card: {}",
             player_description(triggering, player),
             predicate_description(predicate, "card"),
@@ -3757,6 +3785,7 @@ fn continuous_description_in(
         Modification::Saddled => format!("{subject} becomes saddled{until}"),
         Modification::Prepared => format!("{subject} becomes prepared{until}"),
         Modification::Harnessed => format!("{subject} becomes harnessed{until}"),
+        Modification::ClassLevel(level) => format!("{subject} becomes level {level}{until}"),
         Modification::Suspected => format!("{subject} becomes suspected{until}"),
         Modification::LoseKeywords(keywords) => {
             format!("{subject} loses {}{until}", keywords_description(keywords))
@@ -3921,6 +3950,9 @@ fn continuous_replacement_description(
             "{subject} enters with additional {} counters: {}",
             kind.name(),
             value_description(triggering, count)
+        ),
+        ReplacementEffect::Riot { .. } => format!(
+            "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
         ReplacementEffect::GraveyardInstead { to: Redirect::Exile, .. } => format!(
             "If {} would die{until}, exile it instead",
@@ -4424,6 +4456,7 @@ mod tests {
             ),
             (
                 TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::Opponent,
                     kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::any(CardPredicate::creature()),
@@ -4433,6 +4466,7 @@ mod tests {
             ),
             (
                 TriggerCondition::PutsCountersOn {
+                    players: false,
                     who: Actor::You,
                     kind: None,
                     subject: TriggerSubject::you_control(CardPredicate {

@@ -500,6 +500,8 @@ impl<'a> ReferenceCensus<'a> {
             additional_combats: _,
             additional_end_steps: _,
             combat_attackers: _,
+            combat_followed_by_main: _,
+            extra_main_resume: _,
             day_night: _,
             current_phase: _,
             current_step: _,
@@ -623,6 +625,7 @@ impl<'a> ReferenceCensus<'a> {
                 granted_turn: _,
                 fixed_cost: _,
                 keyword: _,
+                group: _,
             } = grant;
             self.mark_object(*object);
             self.mark_opt_object(*source);
@@ -728,6 +731,7 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             kicked: _,
+            sneaked: _,
             x: _,
             chosen_modes: _,
             spent,
@@ -953,6 +957,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             GameEvent::CardRevealed { .. }
             | GameEvent::LifeChanged { .. }
+            | GameEvent::PlayerCountersPut { .. }
             | GameEvent::CardDrawn { .. }
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
@@ -1068,6 +1073,7 @@ impl<'a> ReferenceCensus<'a> {
             GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentUntapped { permanent }
             | GameEvent::CountersPut { permanent, .. }
+            | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
@@ -1783,6 +1789,7 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 question: EntryQuestion { object, kind: _ },
                 scope: _,
+                bid: _,
             } => {
                 if let Some(object) = object {
                     self.mark_object(*object);

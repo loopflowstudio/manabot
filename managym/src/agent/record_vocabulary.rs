@@ -462,6 +462,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
+            followed_by_main: true,
         },
     );
     register_rules(out, &PLAYER_HISTORY_WITNESS);
@@ -583,7 +584,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        WaterbendManaValue, Foretell, PayLifeManaValue,
+        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
@@ -632,6 +633,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 spending: Some(ManaSpending::AnyType),
                 leave_stack: LeaveStack::Exile,
                 enters_with: Some(CounterKind::Finality),
+                one_of: true,
             }),
         },
         Milled,
@@ -736,6 +738,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
         NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
+        ClassLevel(2),
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
@@ -775,6 +778,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ConniveInstead { whose, predicate: creature(), effects: vec![] },
         ModifyLifeGain { who: Actor::You, multiplier: 1, additional: 1 },
         ModifyMill { who: Actor::Opponent, multiplier: 1, additional: 4 },
+        SkipExtraTurn { who: Actor::Opponent },
         ModifyDamage {
             source: DamageSource::This,
             recipient: DamageRecipient::This,
@@ -861,6 +865,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             pay_life: true,
             put_lore_counter_on_source: true,
             until_your_next_end_step: true,
+            one_of: true,
         },
     );
     register_rules(
@@ -912,6 +917,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             by: Some(creature()),
         },
     );
+    register_rules(out, &TriggerCondition::BecomesClassLevel(2));
     register_rules(
         out,
         &TriggerCondition::LastCounterRemoved {

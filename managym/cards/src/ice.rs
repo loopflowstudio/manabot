@@ -11,7 +11,12 @@ use managym_state::{
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![mystic_remora(), pyroclasm(), lost_order_of_jarkeld()]
+    vec![
+        mystic_remora(),
+        pyroclasm(),
+        lost_order_of_jarkeld(),
+        brainstorm(),
+    ]
 }
 
 fn pyroclasm() -> CardDefinition {
@@ -83,6 +88,39 @@ fn mystic_remora() -> CardDefinition {
                 },
             ],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn brainstorm() -> CardDefinition {
+    use managym_state::{ability::LibraryEnd, zone::ZoneType};
+
+    let put_on_top = Effect::select_cards(
+        ObjectSelector::Zone(ZoneType::Hand),
+        CardPredicate::default(),
+        1,
+        EffectValue::Fixed(1),
+        vec![Effect::put_in_library(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+        vec![],
+    );
+    CardDefinition {
+        key: "ice.brainstorm",
+        scryfall_id: "8d42d7aa-7f53-4cfc-842a-086aab2448d1",
+        printed: PrintedCharacteristics {
+            name: "Brainstorm".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::draw_cards(EffectValue::Fixed(3)),
+                put_on_top.clone(),
+                put_on_top,
+            ],
+            text_box: "Draw three cards, then put two cards from your hand on top of your library in any order.".into(),
             ..Default::default()
         },
         ..Default::default()

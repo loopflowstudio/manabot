@@ -2,12 +2,16 @@
 use managym_state::ability::{
     Ability, Actor, Aggregate, Effect, LibraryEnd, ObjectProperty, ObjectSelector, PaymentCost,
     Per, PlayerSelector, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-    TriggerSubject,
+    TriggerSubject, Whose,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+    PrintedCharacteristics, ReplacementEffect,
 };
+use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
+use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -16,6 +20,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         macabre_waltz(),
         condemn(),
         loaming_shaman(),
+        cytoplast_manipulator(),
     ]
 }
 
@@ -155,6 +160,70 @@ fn loaming_shaman() -> CardDefinition {
                 ],
             )],
             text_box: "When this creature enters, target player shuffles any number of target cards from their graveyard into their library.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cytoplast_manipulator() -> CardDefinition {
+    let text_box = "Graft 2 (This creature enters with two +1/+1 counters on it. Whenever another creature enters, you may move a +1/+1 counter from this creature onto it.)\n{U}, {T}: Gain control of target creature with a +1/+1 counter on it for as long as this creature remains on the battlefield.";
+    let countered = || {
+        TargetSpec::permanent(CardPredicate {
+            with_counter: Some(CounterKind::PlusOnePlusOne),
+            ..CardPredicate::creature()
+        })
+    };
+    CardDefinition {
+        key: "dis.cytoplast_manipulator",
+        scryfall_id: "cfb6b06d-b132-44e9-a743-61187afb6152",
+        printed: PrintedCharacteristics {
+            name: "Cytoplast Manipulator".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into(), "Mutant".into()],
+            power: Some(0),
+            toughness: Some(0),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 2.into(),
+                condition: None,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::Matching {
+                        whose: Whose::ANY,
+                        predicate: Box::new(CardPredicate::creature()),
+                        another: true,
+                    },
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                // "You may": the catalog's zero-cost optional payment.
+                program: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::default()),
+                    if_paid: vec![Effect::MoveCounters {
+                        from: ObjectSelector::This,
+                        to: ObjectSelector::Triggering,
+                        kind: CounterKind::PlusOnePlusOne,
+                        count: 1.into(),
+                    }],
+                    if_declined: vec![],
+                }]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{U}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::ApplyContinuous {
+                    affected: ObjectSelector::Target(countered()),
+                    modification: Modification::Control,
+                    duration: EffectDuration::WhileSourceOnBattlefield,
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
