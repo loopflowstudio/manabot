@@ -968,7 +968,7 @@ impl TurnState {
         // they run before the main phase the current combat is anchored to.
         if kind == StepKind::EndOfCombat
             && self.combat_followed_by_main
-            && self.additional_combats.is_empty()
+            && !self.additional_combats.last().is_some_and(|c| !c.followed_by_main)
         {
             return (PhaseKind::PostcombatMain as usize, 0);
         }
@@ -1010,7 +1010,7 @@ impl TurnState {
             }
         } else if ended == StepKind::EndOfCombat
             && self.combat_followed_by_main
-            && self.additional_combats.is_empty()
+            && !self.additional_combats.last().is_some_and(|c| !c.followed_by_main)
         {
             self.combat_followed_by_main = false;
             self.combat_attackers = None;
@@ -1313,6 +1313,26 @@ mod schedule_tests {
             ]
         );
         assert!(turn.extra_main_resume.is_none() && !turn.combat_followed_by_main);
+    }
+
+    #[test]
+    fn stacked_followed_by_main_combats_each_get_their_main() {
+        use StepKind::*;
+        let mut turn = TurnState::new(PlayerId(0));
+        while turn.current_step_kind() != Main {
+            turn.advance_step();
+        }
+        for _ in 0..2 {
+            turn.additional_combats
+                .push(AdditionalCombat { attackers: None, followed_by_main: true });
+        }
+        let mut seen = vec![turn.current_step_kind()];
+        while turn.current_step_kind() != End {
+            turn.advance_step();
+            seen.push(turn.current_step_kind());
+        }
+        assert_eq!(seen.iter().filter(|k| **k == PostcombatMain).count(), 3);
+        assert_eq!(seen.iter().filter(|k| **k == BeginningOfCombat).count(), 3);
     }
 
     #[test]
