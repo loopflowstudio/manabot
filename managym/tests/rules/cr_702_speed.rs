@@ -97,18 +97,23 @@ fn start_your_engines_sets_speed_as_sba_including_control_change() {
 /// inherent trigger raises it once per turn, only on its controller's turn.
 #[test]
 fn speed_persists_after_leaving_and_increases_once_per_own_turn() {
-    use crate::support::play::settle;
-    use managym::flow::turn::StepKind;
-    let mut s = five_color_setup(&["Lightning Bolt"]);
-    set_speed(&mut s, 0, 1);
-    bolt_face(&mut s);
+    use crate::support::play::{enter_and_settle, move_and_settle, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Lightning Bolt", "Gastal Thrillseeker"]);
+    let engine = enter_and_settle(&mut s, "Gastal Thrillseeker");
+    // Start your engines! sets speed 1, then its entry damage raises it to 2.
     assert_eq!(speed(&s, 0), 2);
+    move_and_settle(&mut s, engine, ZoneType::Graveyard);
+    assert_eq!(speed(&s, 0), 2, "speed persists without the permanent");
     bolt_face(&mut s);
     assert_eq!(speed(&s, 0), 2, "once per turn");
-    // The opponent's turn: their own life loss never raises my speed.
+    // The opponent's turn: they lose life, but it is not my turn.
     s.advance_to_active_step(1, StepKind::Main);
     settle(&mut s);
-    assert_eq!(speed(&s, 0), 2);
+    let life = s.life(1);
+    enter_and_settle(&mut s, "Gastal Thrillseeker");
+    assert_eq!(s.life(1), life - 1, "the opponent really lost life");
+    assert_eq!(speed(&s, 0), 2, "only my own turn raises my speed");
     s.advance_to_active_step(0, StepKind::Main);
     bolt_face(&mut s);
     assert_eq!(speed(&s, 0), 3, "a new turn of mine triggers again");

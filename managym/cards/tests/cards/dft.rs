@@ -1555,6 +1555,59 @@ fn boom_scholar_reduces_other_exhaust_costs_including_mana_abilities_to_zero() {
     );
     s.force_permanent_on_battlefield(0, "Boom Scholar");
     assert!(offers_ability(&mut s, refueler, 0), "{{4}} - {{2}} = {{2}}");
+    // A second Scholar takes the {4} to {0} (Oracle ruling f88e710a183b).
+    s.force_permanent_on_battlefield(0, "Boom Scholar");
+    s.set_player_mana_pool(0, "");
+    assert!(offers_ability(&mut s, refueler, 0), "{{4}} - {{4}} = {{0}}");
+}
+
+/// XMage BoomScholarTest: a granted exhaust mana ability costing {2} is free
+/// beside Boom Scholar; a granted non-exhaust one keeps its {2}.
+#[test]
+fn boom_scholar_reduces_granted_exhaust_mana_abilities_not_plain_ones() {
+    use crate::support::play::offers_ability;
+    use managym::state::{
+        ability::Effect,
+        card::{ActivatedAbilityDefinition, ActivationRestrictions},
+        player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&["Boom Scholar", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mana_ability = |exhaust| ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            exhaust,
+            ..Default::default()
+        },
+        costs: vec![managym::state::ability::PaymentCost::source(
+            managym::state::payment::How::Tapped,
+        )],
+        mana_cost: managym::state::mana::ManaCost::parse("{2}"),
+        effects: vec![Effect::add_mana(managym::state::mana::Mana::parse("G"))],
+        ..Default::default()
+    };
+    for exhaust in [true, false] {
+        crate::support::game::until_end_of_turn(
+            &mut s,
+            ogre,
+            managym::state::effect::Modification::GrantActivated(Box::new(mana_ability(exhaust))),
+        );
+    }
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "2");
+    assert!(offers_ability(&mut s, ogre, 0), "baseline: pay {{2}}");
+    s.set_player_mana_pool(0, "");
+    s.force_permanent_on_battlefield(0, "Boom Scholar");
+    assert!(
+        offers_ability(&mut s, ogre, 0),
+        "exhaust {{2}} - {{2}} = {{0}}"
+    );
+    assert!(
+        !offers_ability(&mut s, ogre, 1),
+        "the plain {{2}} is not reduced"
+    );
 }
 
 /// Afterburner Expert returns from the graveyard above the exhaust ability
@@ -1583,8 +1636,19 @@ fn afterburner_expert_returns_from_graveyard_and_resets_exhaust() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     s.set_player_mana_pool(0, "1G");
     activate(&mut s, refueler, 0);
-    settle(&mut s);
+    // The trigger sits above the exhaust ability (CR 603.3b): it resolves first.
+    assert_eq!(s.game().state.stack_objects.len(), 2, "ability and trigger");
+    s.pass_priority();
+    s.pass_priority();
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the exhaust ability waits"
+    );
+    settle(&mut s);
+    assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 1);
     let returned = s.battlefield_permanents_named(0, "Afterburner Expert")[0];
     s.set_player_mana_pool(0, "2GG");
     assert!(
