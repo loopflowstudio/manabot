@@ -708,7 +708,7 @@ fn surveil_land_ability_bins_or_keeps_the_top_card() {
         pin_top(&mut s, &["Gray Ogre"]);
         s.set_player_mana_pool(0, "4");
         let gy = s.zone_size(0, ZoneType::Graveyard);
-        activate(&mut s, land, 0);
+        activate(&mut s, land, 1);
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         if bin {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
@@ -4051,10 +4051,16 @@ fn heroes_hangout_date_night_card_follows_normal_timing() {
     settle(&mut s);
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.set_player_mana_pool(0, "RRRGG");
-    assert!(!castable(&mut s, offered[0]), "no sorcery-speed play on their turn");
+    assert!(
+        !castable(&mut s, offered[0]),
+        "no sorcery-speed play on their turn"
+    );
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "RRRGG");
-    assert!(castable(&mut s, offered[0]), "playable again on your next turn");
+    assert!(
+        castable(&mut s, offered[0]),
+        "playable again on your next turn"
+    );
 }
 
 /// Alien Symbiosis cast from the graveyard still obeys sorcery timing for Auras.
@@ -4073,7 +4079,10 @@ fn alien_symbiosis_graveyard_cast_follows_normal_timing() {
     force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     let aura = plant_in_graveyard(&mut s, 0, "Alien Symbiosis");
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!castable(&mut s, aura), "an Aura is not castable on their turn");
+    assert!(
+        !castable(&mut s, aura),
+        "an Aura is not castable on their turn"
+    );
 }
 
 /// Electro keeps red mana across turns but still loses other mana.
@@ -4097,11 +4106,7 @@ fn electro_mana_is_lost_at_step_end_after_he_leaves() {
         game::{five_color_unfunded_setup, move_card},
         play::{pass_until, settle},
     };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        flow::turn::StepKind,
-        state::zone::ZoneType,
-    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
     let mut s = five_color_unfunded_setup(&["Electro, Assaulting Battery"]);
     let electro = s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
     s.set_player_mana_pool(0, "R");
@@ -4159,7 +4164,10 @@ fn terrific_team_up_ignores_x_on_a_battlefield_permanent() {
     s.set_player_mana_pool(0, "1G");
     assert!(!castable(&mut s, spell), "X counts as 0 so no discount");
     s.force_permanent_on_battlefield(0, "Craw Wurm");
-    assert!(castable(&mut s, spell), "a real MV 4 permanent discounts it");
+    assert!(
+        castable(&mut s, spell),
+        "a real MV 4 permanent discounts it"
+    );
 }
 
 /// A transformed double-faced card exiled by Hide on the Ceiling returns with
@@ -4189,7 +4197,9 @@ fn hide_on_the_ceiling_returns_a_double_faced_card_front_face_up() {
     settle(&mut s);
     let back = s.battlefield_permanents_named(1, "Afflicted Deserter");
     assert_eq!(back.len(), 1, "returned front face up");
-    assert!(s.battlefield_permanents_named(1, "Werewolf Ransacker").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Werewolf Ransacker")
+        .is_empty());
 }
 
 /// Friendly Neighborhood counts your creatures as its ability resolves, not
@@ -4248,4 +4258,134 @@ fn molten_man_leaving_before_his_enter_trigger_sacrifices_before_searching() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
     assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+}
+
+/// Peter Parker's Camera copies a targeted triggered ability and may choose a
+/// new target for the copy.
+#[test]
+fn peter_parkers_camera_copies_a_trigger_with_a_new_target() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::pt_modifications,
+        play::{activate, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&[
+        "Ezekiel Sims, Spider-Totem",
+        "Spider-Rex, Daring Dino",
+        "Peter Parker's Camera",
+    ]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let ezekiel = s.force_permanent_on_battlefield(0, "Ezekiel Sims, Spider-Totem");
+    let rex = s.force_permanent_on_battlefield(0, "Spider-Rex, Daring Dino");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ezekiel)));
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(trigger)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(rex)), "copy may retarget");
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ezekiel), (2, 2));
+    assert_eq!(pt_modifications(&s, rex), (2, 2));
+}
+
+/// A copied modal triggered ability keeps its chosen mode; only targets can
+/// change.
+#[test]
+fn peter_parkers_camera_copy_of_a_modal_trigger_keeps_the_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{activate, cast, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_unfunded_setup(&[
+        "Damage Control Crew",
+        "Pictures of Spider-Man",
+        "Peter Parker's Camera",
+    ]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let first = s.force_permanent_on_battlefield(1, "Pictures of Spider-Man");
+    let second = s.force_permanent_on_battlefield(1, "Pictures of Spider-Man");
+    s.set_player_mana_pool(0, "3G");
+    cast(&mut s, "Damage Control Crew");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(first)));
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(trigger)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Pictures of Spider-Man")
+        .is_empty());
+}
+
+/// The copy has the original's source, and choices made as it resolves are
+/// made separately: Electro's copy is paid for while the original is declined.
+#[test]
+fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{activate, choose, choose_mode, pass_until, resolve_top, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            stack_object::StackObject,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Electro, Assaulting Battery",
+        "Peter Parker's Camera",
+        "Lightning Bolt",
+    ]);
+    let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+    set_counters(&mut s, camera, CounterKind::Film, 3);
+    let electro = s.force_permanent_on_battlefield(0, "Electro, Assaulting Battery");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    crate::support::play::bolt(&mut s, electro);
+    resolve_top(&mut s);
+    s.set_player_mana_pool(0, "CCR");
+    let trigger = s.game().state.stack_objects.last().unwrap().id();
+    let before = s.life(1);
+    activate(&mut s, camera, 0);
+    assert!(s.choose_target(Target::StackAbility(trigger)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let sources: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|o| match o {
+            StackObject::TriggeredAbility(t) => Some(t.source_identity.object()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sources.len(), 2);
+    assert_eq!(sources[0], sources[1], "copy shares the original's source");
+    // The copy resolves first and is paid for; the original is declined.
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 1);
 }
