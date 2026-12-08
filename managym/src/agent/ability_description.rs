@@ -1208,6 +1208,16 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             condition => format!("not ({})", condition_text_in(triggering, condition)),
         },
         Condition::Kicked => "it was kicked".into(),
+        Condition::PaidToward(Toward::WebSlinging) => "it was cast using web-slinging".into(),
+        Condition::PaidToward(toward) => {
+            format!("it paid a {} cost", format!("{toward:?}").to_lowercase())
+        }
+        Condition::CastWithKeyword(keyword) => {
+            format!(
+                "its {} cost was paid",
+                format!("{keyword:?}").to_lowercase()
+            )
+        }
         Condition::AllTargetsLegal => "all targets are still legal".into(),
         Condition::TargetMatches(predicate) => format!(
             "that target is a {}",
@@ -1337,6 +1347,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
+        discarded_this_turn,
         subtypes_any,
         colors_any,
         no_abilities,
@@ -1358,6 +1369,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         equipped,
+        modified,
         min_mana_value,
         max_mana_value,
     } = p;
@@ -1367,6 +1379,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *equipped {
         terms.push("equipped".into());
+    }
+    if *modified {
+        terms.push("modified".into());
     }
     if !colors_any.is_empty() {
         terms.push(
@@ -1522,6 +1537,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *put_into_graveyard_this_turn {
         terms.push("put into a graveyard this turn".into());
+    }
+    if *discarded_this_turn {
+        terms.push("discarded this turn".into());
     }
     if *attacking {
         terms.insert(0, "attacking".into());
