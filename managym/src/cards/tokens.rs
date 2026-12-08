@@ -129,7 +129,20 @@ const PROGRAM_FIELDS: [&str; 6] = [
 
 /// Stable token value for a Rust name or printed category.
 pub fn name_value(name: &str) -> i32 {
-    let hash = blake3::hash(name.as_bytes());
+    token_value(blake3::hash(name.as_bytes()))
+}
+
+/// Hash the same UTF-8 spelling as `name_value` without allocating a String.
+pub(crate) fn name_value_fmt(name: std::fmt::Arguments<'_>) -> i32 {
+    use std::io::Write;
+    let mut hasher = blake3::Hasher::new();
+    hasher
+        .write_fmt(name)
+        .expect("writing a name to an in-memory hash");
+    token_value(hasher.finalize())
+}
+
+fn token_value(hash: blake3::Hash) -> i32 {
     let bytes = hash.as_bytes();
     (u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) & 0x7fff_ffff) as i32
 }
@@ -863,6 +876,21 @@ mod tests {
     use super::*;
     use crate::cards::content_pack::default_content_pack;
     use crate::state::ability::{Aggregate, EffectValue, HistoryTurn, PlayerSelector, TurnCount};
+
+    #[test]
+    fn formatted_names_match_the_single_string_token() {
+        for suffix in ["charge", "", "Æther", &"x".repeat(1024)] {
+            assert_eq!(
+                name_value_fmt(format_args!("CounterKind::{suffix}")),
+                name_value(&format!("CounterKind::{suffix}"))
+            );
+        }
+        let color = crate::state::mana::Color::Blue;
+        assert_eq!(
+            name_value_fmt(format_args!("Color::{color:?}")),
+            name_value("Color::Blue")
+        );
+    }
 
     #[cfg(debug_assertions)]
     #[test]

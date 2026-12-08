@@ -318,14 +318,13 @@ Etude declares the beta screen by default. `MANABOT_SEARCH_WAVE=allocation`
 reads the selected `MANABOT_SEARCH_BETA`. `MANABOT_SEARCH_WAVE=horizons` uses
 the same beta and screen deals to play each turn-boundary arm directly against
 fixed depths 12 and 24. `MANABOT_SEARCH_WAVE=confirm` and `gates` read
-the u1868 end-of-turn reference (β = 0.05, 32 worlds per retained offer,
-48-ply cap). Set `MANABOT_SEARCH_WINNER` to a JSON `SearchArm` for a different
-reference. Pass each held
-launch to the reader with a separate `--run` to pool TLA and FDN and pair
-matched controls from earlier launches. When a retry filled missing deals,
-pass both held run IDs to recover the complete panel. The tree starts at 1,536 Commands.
-Set `MANABOT_SEARCH_TREE_COMMANDS` from screen latency measurements and report
-the observed latency ratio.
+`END_OF_TURN_SEARCH` from `manabot.eval.search_benchmark` as the u1868
+reference. Set `MANABOT_SEARCH_WINNER` to a JSON `SearchArm` for a different
+reference. Pass each held launch to the reader with a separate `--run` to pool
+TLA and FDN and pair matched controls from earlier launches. When a retry
+filled missing deals, pass both held run IDs to recover the complete panel.
+The tree starts at 1,536 Commands. Set `MANABOT_SEARCH_TREE_COMMANDS` from
+screen latency measurements and report the observed latency ratio.
 
 ### Search Expert Iteration (ExIt) experiment
 

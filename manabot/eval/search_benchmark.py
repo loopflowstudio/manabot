@@ -154,6 +154,10 @@ class DecisionContext:
 
 type Chooser = Callable[[DecisionContext, SearchArm], SearchChoice]
 RAW = SearchArm(algorithm="raw")
+END_OF_TURN_SEARCH = SearchArm(
+    algorithm="flat_mirror",
+    params={"beta": 0.05, "worlds": 32, "turns": 1, "depth": 48},
+)
 STANDARD_ANCHORS = (RAW, None)  # None seats the versioned native trophy heuristic.
 
 
@@ -175,7 +179,7 @@ def gate_skips(ctx: DecisionContext, arm: SearchArm) -> bool:
 
 
 def flat_mirror_choice(ctx: DecisionContext, arm: SearchArm) -> SearchChoice:
-    """Floor-gated plain-interior flat mirror search (MTG-720) with MTG-794 beta=0.02 default."""
+    """Run floor-gated flat mirror search with the arm's allocation and cutoff."""
     worlds = arm.positive_int("worlds", 32) if "worlds" in arm.params else None
     if worlds is not None and arm.budget is not None:
         raise ValueError(

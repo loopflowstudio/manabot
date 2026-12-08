@@ -412,6 +412,7 @@ pub(crate) enum LibraryTopAccess {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct PlayerPlayRules {
     pub library_top: LibraryTopAccess,
+    pub pay_life_for_mana: u8,
     reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     pub cast_only_from_hand: bool,
@@ -580,6 +581,8 @@ pub(super) struct LayerBoard {
     pub(super) storied: [bool; 2],
     /// The legend rule can only apply when at least two layered views are legendary.
     pub(super) multiple_legends: bool,
+    /// Any layered view with the Aura subtype (including an unattached Aura).
+    pub(super) has_auras: bool,
     /// Sagas with chapter abilities, in permanent slot order.
     pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
@@ -594,6 +597,20 @@ pub(crate) struct CastProhibition {
 }
 
 impl LayerBoard {
+    /// Auras can test their host directly, Sagas inspect chapter triggers,
+    /// and conditional player rules can inspect the turn outside the layers.
+    pub(super) fn sba_reads_turn_or_stack(&self) -> bool {
+        self.has_auras
+            || !self.final_chapters.is_empty()
+            || self.reads.mana
+            || self.reads.tapped
+            || self.reads.history
+            || self
+                .player_modifications
+                .iter()
+                .any(|rules| !rules.is_empty())
+    }
+
     pub(super) fn has_blocking_requirements(&self) -> bool {
         self.restrictions
             .iter()
@@ -874,6 +891,9 @@ impl Game {
                             }
                         }
                     }
+                    StaticAbility::PayLifeForMana { color } => {
+                        permissions.pay_life_for_mana |= color.bit();
+                    }
                     StaticAbility::CostModification(modifier) => {
                         for (seat, rules) in play_rules.iter_mut().enumerate() {
                             if modifier.who.includes(controller, PlayerId(seat)) {
@@ -932,6 +952,7 @@ impl Game {
             let mut day_night_bound = Vec::new();
             let mut storied = [false; 2];
             let mut legends = 0usize;
+            let mut has_auras = false;
             let mut final_chapters = Vec::new();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
@@ -944,9 +965,11 @@ impl Game {
                     control_changes.push((id, entry.controller));
                 }
                 if use_seed_summaries && entry.shares_seed_details {
+                    has_auras |= entry.seed.is_aura;
                     dynamic_activations |= entry.seed.has_dynamic_activations;
                     arithmetic.merge(entry.seed.arithmetic);
                 } else {
+                    has_auras = has_auras || entry.view.has_subtype("Aura");
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
                     arithmetic.merge(BoardArithmeticProfile::of(
@@ -1068,6 +1091,7 @@ impl Game {
                 day_night_bound,
                 storied,
                 multiple_legends: legends >= 2,
+                has_auras,
                 final_chapters,
             }
         })
