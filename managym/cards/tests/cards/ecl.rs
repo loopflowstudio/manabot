@@ -917,7 +917,11 @@ fn soulbright_seeker_adds_four_red_on_the_third_resolution() {
         spend_colorless(&mut s);
         resolve_everything(&mut s);
         let pool = s.game().state.players[0].mana_pool.total();
-        assert_eq!(pool, if round == 3 { 4 } else { 3 - round }, "round {round}");
+        assert_eq!(
+            pool,
+            if round == 3 { 4 } else { 3 - round },
+            "round {round}"
+        );
     }
     assert!(s
         .game()
@@ -942,9 +946,17 @@ fn behold_from_hand_reveals_a_kindred_card_and_keeps_it_in_hand() {
     cast_card(&mut s, aspirant);
     select_card(&mut s, festival);
     spend_colorless(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "the spell is on the stack"
+    );
     assert_eq!(other(&s).opponent.known_hand.get(&definition), Some(&1));
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Kinsbaile Aspirant").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kinsbaile Aspirant")
+            .len(),
+        1
+    );
     assert!(s
         .game()
         .state
@@ -992,7 +1004,10 @@ fn rooftop_percher_gains_three_with_no_targets_and_exiles_up_to_two() {
     let before = life(&s);
     crate::support::play::enter_and_settle(&mut s, "Rooftop Percher");
     assert_eq!(life(&s), before + 3);
-    assert_eq!(s.battlefield_permanents_named(0, "Rooftop Percher").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Rooftop Percher").len(),
+        1
+    );
     let a = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
     let b = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
     let _ = (a, b);
@@ -1016,7 +1031,11 @@ fn flock_impostor_and_chomping_changeling_targets_are_optional() {
     crate::support::play::enter_and_settle(&mut s, "Flock Impostor");
     assert_eq!(s.battlefield_permanents_named(0, "Flock Impostor").len(), 1);
     crate::support::play::enter_and_settle(&mut s, "Chomping Changeling");
-    assert_eq!(s.battlefield_permanents_named(0, "Chomping Changeling").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Chomping Changeling")
+            .len(),
+        1
+    );
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     crate::support::play::enter_until_target(&mut s, "Flock Impostor");
     let space = s.action_space().clone();
@@ -1061,7 +1080,10 @@ fn blight_may_choose_a_creature_the_counters_will_kill() {
     let lions_card = card_of(&s, lions);
     select_card(&mut s, lions_card);
     resolve_everything(&mut s);
-    assert!(s.game().state.permanents[lions].is_none(), "2/2 with two -1/-1 dies");
+    assert!(
+        s.game().state.permanents[lions].is_none(),
+        "2/2 with two -1/-1 dies"
+    );
 }
 
 /// CR 704.5q: +1/+1 and -1/-1 counters on one permanent cancel in pairs,
@@ -1177,7 +1199,11 @@ fn requiting_hex_does_nothing_against_an_illegal_target() {
     move_card(&mut s, lions_card, ZoneType::Hand);
     resolve_everything(&mut s);
     s.assert_life(0, 20);
-    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1, "the cost stays paid");
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+        1,
+        "the cost stays paid"
+    );
 }
 
 /// Rooftop Percher's trigger does nothing, and gains no life, when every
@@ -1215,7 +1241,11 @@ fn soulbright_seeker_adds_nothing_on_the_fourth_resolution_and_uses_the_stack() 
         }
         spend_colorless(&mut s);
         if round == 1 {
-            assert_eq!(s.game().state.stack_objects.len(), 1, "it can be responded to");
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                1,
+                "it can be responded to"
+            );
         }
         resolve_everything(&mut s);
         let pool = s.game().state.players[0].mana_pool.total();
@@ -1271,8 +1301,148 @@ fn persist_does_not_return_a_card_that_left_the_graveyard() {
     spend_colorless(&mut s);
     s.pass_priority();
     s.pass_priority();
-    assert_eq!(s.game().state.stack_objects.len(), 1, "the persist trigger waits");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the persist trigger waits"
+    );
     move_card(&mut s, giant_card, ZoneType::Hand);
     resolve_everything(&mut s);
     assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+}
+
+/// Rise of the Dark Realms returns Morcant and another Elf together, so Morcant's
+/// trigger fires for both and each opponent blights twice.
+#[test]
+fn high_perfect_morcant_triggers_for_other_elves_entering_with_it() {
+    use crate::support::game::plant_in_graveyard;
+
+    let mut s = five_color_setup(&[
+        "Rise of the Dark Realms",
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Hill Giant",
+    ]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    plant_in_graveyard(&mut s, 0, "High Perfect Morcant");
+    plant_in_graveyard(&mut s, 0, "Heartstring Puller");
+    let rise = force_new_card_in_hand(&mut s, 0, "Rise of the Dark Realms");
+    cast_card(&mut s, rise);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "High Perfect Morcant")
+            .len(),
+        1
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Heartstring Puller")
+            .len(),
+        1
+    );
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 2);
+}
+
+/// "[Subtype] card" means a card with that subtype: Dragon Fodder makes Goblin tokens but is
+/// no Goblin card, so Mudbutton Cursetosser can only be cast by paying {2}.
+#[test]
+fn behold_ignores_a_card_that_only_makes_a_token_of_the_subtype() {
+    let mut s = five_color_unfunded_setup(&["Mudbutton Cursetosser", "Dragon Fodder"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let cursetosser = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "BBB");
+    cast_card(&mut s, cursetosser);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+}
+
+/// Retched Wretch's loss of abilities lasts indefinitely: after the cleanup step and a whole
+/// new turn it still has no ability, so a death with a -1/-1 counter is final.
+#[test]
+fn retched_wretch_stays_without_abilities_across_turns() {
+    use crate::support::game::set_counters;
+
+    let mut s = five_color_setup(&["Retched Wretch"]);
+    let wretch = s.force_permanent_on_battlefield(0, "Retched Wretch");
+    set_counters(&mut s, wretch, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    let returned = s.battlefield_permanents_named(0, "Retched Wretch")[0];
+    let turn = s.game().state.turn.turn_number;
+    for _ in 0..200 {
+        if s.game().state.turn.turn_number >= turn + 2 {
+            break;
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert!(
+        s.game().state.turn.turn_number >= turn + 2,
+        "two turn changes passed"
+    );
+    assert!(s.game().state.permanents[returned].is_some());
+    set_counters(&mut s, returned, CounterKind::MinusOneMinusOne, 2);
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Retched Wretch")
+        .is_empty());
+}
+
+/// Morcant's proliferate taps three Elves, lets the controller pick only the permanents they
+/// want (including an opponent's), and adds one counter of each kind already there.
+#[test]
+fn high_perfect_morcant_proliferates_only_the_chosen_permanents() {
+    use crate::support::{
+        game::set_counters, inspect::offered_targets_with_aliases, play::resolve_top,
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "High Perfect Morcant",
+        "Heartstring Puller",
+        "Chitinous Graspling",
+        "Hill Giant",
+    ]);
+    let morcant = s.force_permanent_on_battlefield(0, "High Perfect Morcant");
+    let elves = [
+        morcant,
+        s.force_permanent_on_battlefield(0, "Heartstring Puller"),
+        s.force_permanent_on_battlefield(0, "Chitinous Graspling"),
+    ];
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, theirs, CounterKind::PlusOnePlusOne, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, morcant, 0);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            if s.game().state.stack_objects.is_empty() {
+                s.step_action(0);
+            } else {
+                resolve_top(&mut s);
+            }
+        }
+    }
+    assert!(
+        elves.iter().all(|&elf| tapped(&s, elf)),
+        "three Elves tapped"
+    );
+    let offered = offered_targets_with_aliases(&s);
+    assert!(
+        offered.contains(&Target::Permanent(theirs)),
+        "opponent's permanents are eligible"
+    );
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+        1,
+        "unchosen stays"
+    );
 }
