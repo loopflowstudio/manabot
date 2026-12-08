@@ -1132,6 +1132,7 @@ class Player:
     hexproof: bool
     no_maximum_hand_size: bool
     enduring_story: bool
+    speed: int
     # What this player has done this turn.
     turn_history: PlayerTurnHistory
     noncombat_damage_taken_last_turn: int
@@ -1176,6 +1177,7 @@ class PlayerTurnHistory:
     warped_this_turn: bool
     loyalty_abilities_activated: int
     exhaust_abilities_activated: int
+    speed_trigger_fired: bool
     cards_discarded: int
     cards_from_library_to_graveyard: int
     scried: bool

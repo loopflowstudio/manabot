@@ -141,6 +141,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
         | Keyword::Daybound
         | Keyword::Nightbound
         | Keyword::Storied
+        | Keyword::StartYourEngines
         | Keyword::Shroud => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
@@ -255,6 +256,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
         starting_life: _,
         drew_when_empty: _,
         enduring_story: _,
+        speed: _,
         counters: _,
         mana_pool: _,
     } = player;
@@ -285,6 +287,7 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             "enduring_story",
             Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
         ),
+        ("speed", Seen::Player(player::SPEED, player::SPEED + 1)),
         ("counters", Seen::Fact(FactKind::Counter)),
         (
             "mana_pool",
@@ -675,6 +678,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         warped_this_turn: _,
         loyalty_abilities_activated: _,
         exhaust_abilities_activated: _,
+        speed_trigger_fired: _,
         cards_discarded: _,
         cards_from_library_to_graveyard: _,
         scried: _,
@@ -714,6 +718,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("casts.unidentified", Seen::Via("PlayerData.spells_cast")),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
+        (
+            "history.speed_trigger_fired",
+            Seen::Transient("the engine queues the speed trigger itself; it is never offered as a choice"),
+        ),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
         ("history.max_attack_batch_power", Seen::Via("player turn state")),
         ("history.combat_phases", Seen::Via("player turn state")),
@@ -895,6 +903,7 @@ effect_variants! {
     SetDayNight,
     ControlPlayer,
     TakeExtraTurn,
+    ChangeSpeed,
     WinGame,
     LoseGame,
     EndTheTurn,
@@ -1429,6 +1438,11 @@ fn effect_witnesses() -> Vec<Effect> {
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
         },
         Effect::take_extra_turn(),
+        Effect::ChangeSpeed {
+            player: PlayerSelector::You,
+            delta: 1,
+            floor: 1,
+        },
         Effect::TakeExtraTurn {
             during: vec![Effect::LoseGame],
         },
@@ -1891,6 +1905,7 @@ fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
+        Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::DayNight(_) => "Condition::DayNight",
         Condition::DuringCombat => "Condition::DuringCombat",
         Condition::FirstOfTurn(_) => "Condition::FirstOfTurn",
@@ -1949,6 +1964,7 @@ fn condition_witnesses() -> Vec<Condition> {
     vec![
         Condition::YourTurn,
         Condition::HasEnduringStory,
+        Condition::HasMaxSpeed,
         Condition::DayNight(DayNight::Day),
         Condition::DuringCombat,
         Condition::FirstOfTurn(TurnOccurrence::EndStep),
@@ -3483,6 +3499,7 @@ fn player_life_and_mana_move_their_named_columns() {
             "life" => player.life = 7,
             "mana_pool" => player.mana_pool = Mana::parse("R").into(),
             "enduring_story" => player.enduring_story = true,
+            "speed" => player.speed = 3,
             other => panic!("no directed mutation for {other}"),
         }
         let (_, after) = observe(&game, 0);
@@ -4258,6 +4275,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         hexproof => [column(Player, player::HEXPROOF)],
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
         enduring_story => [column(Player, player::ENDURING_STORY)],
+        speed => [column(Player, player::SPEED)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
         noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
@@ -4282,6 +4300,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
         exhaust_abilities_activated => [column(PlayerTurnState, turn_state::EXHAUST_ABILITIES_ACTIVATED)],
+        speed_trigger_fired => [Encoded::Excluded("the engine queues the speed trigger itself; it is never offered as a choice")],
         cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
         cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
         scried => [column(PlayerTurnState, turn_state::SCRIED)],

@@ -265,6 +265,7 @@ columns! { player {
     77: IS_NIGHT => ("is_night", ValueLayout::FLAG),
     78: ENDURING_STORY => ("enduring_story", ValueLayout::FLAG),
     79: ADDITIONAL_END_STEPS => ("additional_end_steps", ValueLayout::COUNT),
+    80: SPEED => ("speed", ValueLayout::COUNT),
 } }
 
 // One turn-state row per seat, viewer first.
@@ -1221,7 +1222,7 @@ mod tests {
             }
             // Numeric ABI: changing a width is a layout change that checkpoints see.
             for (key, width, abi) in [
-                ("agent_player", player::WIDTH, 80),
+                ("agent_player", player::WIDTH, 81),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 67),
                 ("player_turn_state", turn_state::WIDTH, 35),

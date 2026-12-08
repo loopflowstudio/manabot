@@ -5693,7 +5693,7 @@ fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
         .stack_objects
         .iter()
         .filter_map(|o| match o {
-            StackObject::TriggeredAbility(t) => Some(t.source_identity.object()),
+            StackObject::TriggeredAbility(t) => Some(t.source_identity.as_ref().map(|s| s.object())),
             _ => None,
         })
         .collect();
@@ -6528,7 +6528,7 @@ fn superior_spider_man_reflexive_trigger_is_the_arrived_permanent_with_a_fixed_4
     assert!(
         s.game().state.stack_objects.iter().any(|object| matches!(
             object,
-            StackObject::TriggeredAbility(t) if t.source_identity.object() == spider_object
+            StackObject::TriggeredAbility(t) if t.source_identity.as_ref().map(|s| s.object()) == Some(spider_object)
         )),
         "the trigger's source is the permanent, not the spell"
     );

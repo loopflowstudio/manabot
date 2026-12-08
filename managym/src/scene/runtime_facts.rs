@@ -118,6 +118,9 @@ pub(super) fn player_programs(
         programs.push(program(&counter)?);
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
+    if player.speed > 0 {
+        programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
+    }
     flag(
         programs,
         turn.last_turn_player() == Some(seat),

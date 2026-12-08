@@ -7715,7 +7715,7 @@ fn copy_sacrifice_is_intrinsic_to_each_electroduplicate_driver() {
             );
             assert_eq!(
                 s.game().state.stack_objects.last().unwrap().source_object(),
-                source
+                Some(source)
             );
             resolve_top(&mut s);
             assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));

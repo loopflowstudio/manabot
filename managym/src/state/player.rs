@@ -97,7 +97,7 @@ pub const DEFAULT_STARTING_LIFE: i32 = 20;
 /// The highest speed (CR 702.179b).
 pub const MAX_SPEED: u8 = 4;
 
-fn is_zero_speed(speed: &u8) -> bool {
+pub(crate) fn is_zero_speed(speed: &u8) -> bool {
     *speed == 0
 }
 

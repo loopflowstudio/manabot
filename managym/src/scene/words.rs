@@ -132,6 +132,7 @@ scene_words!(TextTerm {
     EffectiveName => field("effective_name"),
     EffectiveSubtypes => field("effective_subtypes"),
     EnduringStory => field("enduring_story"),
+    Speed => field("speed"),
     EnteredThisTurn => field("entered_this_turn"),
     ExtraTurn => field("extra_turn"),
     Face => field("face"),

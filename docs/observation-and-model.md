@@ -796,7 +796,8 @@ Desert Were-Worm's first 12-power attack has already happened. The
 begun during that seat's turn; skipped ones never begin (CR 500.11). With the
 `additional_end_steps` player column beside `additional_combats`, they show
 whether Genji Glove's and Y'shtola Rhul's first-of-turn conditions still
-hold. The model appends each seat's
+hold. The `speed` player column holds each seat's speed (CR 702.179): `0` is
+no speed, `1..=4` otherwise. The model appends each seat's
 `player_turn_state` row to its player row and each `card_turn_state` value to
 its card row before embedding them.
 

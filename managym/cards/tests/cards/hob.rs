@@ -10717,7 +10717,7 @@ fn bolg_has_separate_response_windows_and_only_its_own_sacrifice_triggers_damage
     let initial = s.game().state.stack_objects.last().unwrap().clone();
     assert_eq!(
         initial.source_object(),
-        crate::support::inspect::now(&s, bolg)
+        Some(crate::support::inspect::now(&s, bolg))
     );
     assert!(initial.targets().is_empty());
     cast(&mut s, "Altar's Reap");

@@ -72,7 +72,7 @@ fn intruder_alarm_triggers_for_each_creature_in_the_same_entry_batch() {
     assert_eq!(stack.len(), 2);
     assert!(stack
         .iter()
-        .all(|trigger| trigger.source_object() == card_of(&s, alarm)));
+        .all(|trigger| trigger.source_object() == Some(card_of(&s, alarm))));
 }
 
 #[test]
