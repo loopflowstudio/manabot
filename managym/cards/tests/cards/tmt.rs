@@ -6371,3 +6371,212 @@ fn lita_triggers_for_creatures_entering_with_her_and_spends_modes_across_instanc
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters(&s, lita), 2, "modes reset on the next turn");
 }
+
+/// Library and outside-game legends pool into one exact-four selection with
+/// different names; the opponent keeps two for the hand and the rest, a
+/// sideboard card included, shuffle into the library (CR 701.23, 400.11).
+#[test]
+fn turtles_forever_pools_library_and_outside_game_legends() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::hand,
+        play::{select_card, resolve_top},
+    };
+    use managym::state::player::{DecklistDisclosure, ManaPayment};
+
+    let mut s = Scenario::with_sideboards(
+        deck(&[
+            ("Swamp", 20),
+            ("Turtles Forever", 4),
+            ("Michelangelo, Game Master", 2),
+            ("Michelangelo, Mutant BFF", 1),
+        ]),
+        deck(&[("Island", 40)]),
+        deck(&[
+            ("Donatello, Turtle Techie", 1),
+            ("Armaggon, Future Shark", 1),
+            ("Michelangelo, Game Master", 1),
+            ("Gray Ogre", 1),
+        ]),
+        deck(&[]),
+        7,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3W");
+    // Return drawn legends to the library so the deck's pool is fixed.
+    let drawn: Vec<_> = s
+        .game()
+        .state
+        .latest_objects()
+        .filter_map(|(index, object)| {
+            (object.owner == PlayerId(0)
+                && object.name.starts_with("Michelangelo")
+                && s.game().state.zones.zone_of(index) == Some(ZoneType::Hand))
+            .then_some(index)
+        })
+        .collect();
+    for object in drawn {
+        s.game_mut().state.place_object(object, PlayerId(0), ZoneType::Library);
+    }
+    let spell = force_new_card_in_hand(&mut s, 0, "Turtles Forever");
+    let library_before = s.game().state.zone_cards(ZoneType::Library, PlayerId(0)).count();
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let pick = |s: &mut crate::support::game::Scenario, name: &str| {
+        let object = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|action| match action {
+                Action::SelectCard { object, .. } if s.game().state.objects[object.slot()].name == name => {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{name} not offered"));
+        select_card(s, object);
+    };
+    let offered: std::collections::BTreeSet<String> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(s.game().state.objects[object.slot()].name.to_string()),
+            _ => None,
+        })
+        .collect();
+    assert!(offered.contains("Donatello, Turtle Techie"));
+    assert!(offered.contains("Michelangelo, Mutant BFF"));
+    assert!(!offered.contains("Gray Ogre"));
+    pick(&mut s, "Donatello, Turtle Techie");
+    pick(&mut s, "Michelangelo, Game Master");
+    // The second Game Master (library or sideboard) is no longer offered.
+    assert!(!s.action_space().actions.iter().any(|action| matches!(
+        action,
+        Action::SelectCard { object, .. } if s.game().state.objects[object.slot()].name == "Michelangelo, Game Master"
+    )));
+    pick(&mut s, "Armaggon, Future Shark");
+    pick(&mut s, "Michelangelo, Mutant BFF");
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    pick(&mut s, "Donatello, Turtle Techie");
+    pick(&mut s, "Michelangelo, Mutant BFF");
+    settle(&mut s);
+    let in_hand: Vec<String> = hand(&s, 0)
+        .iter()
+        .map(|&object| s.game().state[object].name.to_string())
+        .collect();
+    assert!(in_hand.contains(&"Donatello, Turtle Techie".to_string()));
+    assert!(in_hand.contains(&"Michelangelo, Mutant BFF".to_string()));
+    let library_names: Vec<String> = s
+        .game()
+        .state
+        .zone_cards(ZoneType::Library, PlayerId(0))
+        .map(|card| s.game().state[s.game().state.object_of(card)].name.to_string())
+        .collect();
+    assert!(library_names.contains(&"Armaggon, Future Shark".to_string()));
+    assert!(library_names.contains(&"Michelangelo, Game Master".to_string()));
+    assert!(!in_hand.contains(&"Armaggon, Future Shark".to_string()));
+    assert!(library_names.len() >= library_before - 1);
+}
+
+/// Declining the four-card search finds nothing and leaves the sideboard whole.
+#[test]
+fn turtles_forever_may_fail_to_find() {
+    use crate::support::{
+        game::{deck, Scenario},
+        play::resolve_top,
+    };
+    use managym::state::player::{DecklistDisclosure, ManaPayment};
+
+    let mut s = Scenario::with_sideboards(
+        deck(&[("Swamp", 20), ("Turtles Forever", 4), ("Michelangelo, Game Master", 4)]),
+        deck(&[("Island", 40)]),
+        deck(&[
+            ("Donatello, Turtle Techie", 1),
+            ("Armaggon, Future Shark", 1),
+            ("Michelangelo, Mutant BFF", 1),
+        ]),
+        deck(&[]),
+        11,
+    );
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3W");
+    let spell = force_new_card_in_hand(&mut s, 0, "Turtles Forever");
+    cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+            .agent_sideboard
+            .len(),
+        3
+    );
+}
+
+/// Only a cast North Wind Avatar fetches a card from outside the game.
+#[test]
+fn north_wind_avatar_fetches_only_when_cast() {
+    use crate::support::{
+        game::{deck, Scenario},
+        inspect::hand,
+        play::{resolve_top, select_card},
+    };
+    use managym::state::player::{DecklistDisclosure, ManaPayment};
+
+    let build = |seed| {
+        let mut s = Scenario::with_sideboards(
+            deck(&[("Swamp", 20), ("North Wind Avatar", 4)]),
+            deck(&[("Island", 40)]),
+            deck(&[("Gray Ogre", 2)]),
+            deck(&[]),
+            seed,
+        );
+        s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2UURU");
+        s
+    };
+    let mut s = build(3);
+    let avatar = force_new_card_in_hand(&mut s, 0, "North Wind Avatar");
+    cast_card(&mut s, avatar);
+    resolve_top(&mut s);
+    // The enters trigger resolves from the stack.
+    resolve_top(&mut s);
+    let ogre = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|action| match action {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .expect("outside-game pickup offered after a cast");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|&object| s.game().state[object].name == "Gray Ogre"));
+
+    let mut s = build(3);
+    let avatar = force_new_card_in_hand(&mut s, 0, "North Wind Avatar");
+    s.game_mut().move_object(avatar, ZoneType::Battlefield);
+    settle(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { .. })));
+    assert_eq!(
+        managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+            .agent_sideboard
+            .len(),
+        2
+    );
+}

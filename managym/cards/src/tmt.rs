@@ -193,6 +193,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         featherbrained_filcher(),
         shredders_revenge(),
         south_wind_avatar(),
+        north_wind_avatar(),
+        turtles_forever(),
         mouser_foundry(),
         sewer_veillance_cam(),
         manhole_missile(),
@@ -4649,6 +4651,92 @@ fn south_wind_avatar() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn north_wind_avatar() -> CardDefinition {
+    creature_card(
+        "tmt.north_wind_avatar",
+        "41439cfe-bb3e-42f3-9d81-de9db537ce68",
+        "North Wind Avatar",
+        "{2}{U}{U}{R}",
+        &["Dragon", "Spirit", "Avatar"],
+        (5, 5),
+        "Flying\nWhen this creature enters, if you cast it, you may put a card you own from outside the game into your hand.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::WasCast {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                        per: Per::Object,
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::SelectCards {
+                    from: ObjectSelector::OutsideGame,
+                    predicate: CardPredicate::default(),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
+                    max_mana_value: None,
+                    min: 1,
+                    max: 1.into(),
+                    may: true,
+                    distinct_names: false,
+                    random: false,
+                    effects: vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+                    if_declined: Vec::new(),
+                }]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn turtles_forever() -> CardDefinition {
+    let legend = CardPredicate {
+        supertype: Some("Legendary".into()),
+        ..CardPredicate::creature()
+    };
+    CardDefinition {
+        key: "tmt.turtles_forever",
+        scryfall_id: "f0db974a-3289-4727-9aaf-e9cca9113c87",
+        printed: PrintedCharacteristics {
+            name: "Turtles Forever".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Search your library and/or outside the game for exactly four legendary creature cards you own with different names, then reveal those cards. An opponent chooses two of them. Put the chosen cards into your hand and shuffle the rest into your library.".into(),
+            spell_effects: vec![Effect::SelectCards {
+                from: ObjectSelector::Union(vec![
+                    ObjectSelector::Zone(ZoneType::Library),
+                    ObjectSelector::OutsideGame,
+                ]),
+                predicate: legend,
+                max_total_mana_value: None,
+                slots: Vec::new(),
+                max_mana_value: None,
+                min: 4,
+                max: 4.into(),
+                may: true,
+                distinct_names: true,
+                random: false,
+                effects: vec![Effect::OpponentChoosesRevealed {
+                    from: ObjectSelector::Selected,
+                    count: 2,
+                    effects: vec![
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                        Effect::ShuffleIntoLibrary {
+                            player: PlayerSelector::You,
+                            what: ObjectSelector::Unselected,
+                        },
+                    ],
+                }],
+                if_declined: vec![Effect::ShuffleLibrary],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn mouser_foundry() -> CardDefinition {

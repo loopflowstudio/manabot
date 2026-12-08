@@ -2868,8 +2868,21 @@ impl Game {
                         | ObjectSelector::LibraryTop(_)
                 );
                 let outside = *from == ObjectSelector::OutsideGame;
-                let pool = if outside {
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; outside-game cards match by printing.
+                let searches_both = matches!(
+                    from,
+                    ObjectSelector::Union(members)
+                        if members.contains(&ObjectSelector::OutsideGame)
+                            && members.contains(&ObjectSelector::Zone(ZoneType::Library))
+                );
+                let outside_pool = if outside || searches_both {
                     self.outside_game_candidates(frame.controller, &predicate, Asker::Frame(frame))
+                } else {
+                    Vec::new()
+                };
+                let pool = if outside {
+                    outside_pool.clone()
                 } else {
                     self.select(from, frame)
                 };
@@ -2889,6 +2902,9 @@ impl Game {
                     pool.iter()
                         .copied()
                         .filter(|&object| {
+                            if searches_both && self.state.zones.zone_of(object).is_none() {
+                                return outside_pool.contains(&object);
+                            }
                             if cards_only && self.state.card_of(object).is_none() {
                                 return false;
                             }
@@ -2951,7 +2967,7 @@ impl Game {
                 let min = (*min).min(max);
                 let can_select = max > 0 && available > 0 && (!*may || available >= min);
                 let min = min.min(available);
-                if *from == ObjectSelector::Zone(ZoneType::Library) {
+                if *from == ObjectSelector::Zone(ZoneType::Library) || searches_both {
                     frame.complete_with_event(GameEvent::LibrarySearched {
                         player: frame.controller,
                     });
@@ -2986,6 +3002,7 @@ impl Game {
                             ObjectSelector::OutsideGame => {
                                 super::decision::SelectionOrigin::OutsideGame
                             }
+                            _ if searches_both => super::decision::SelectionOrigin::OutsideGame,
                             ObjectSelector::CardsThisWay => {
                                 super::decision::SelectionOrigin::Milled
                             }
