@@ -390,6 +390,35 @@ fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
     }
 }
 
+/// Riot looks at the characteristics the permanent has as it enters: Copy
+/// Artifact (an artifact card) entering as a copy of an artifact creature is a
+/// creature, so Rhythm's riot offers the counter-or-haste choice.
+#[test]
+fn rhythm_of_the_wild_riot_applies_to_a_copy_artifact_entering_as_a_creature() {
+    use crate::support::{
+        inspect::{counters, keywords, permanent_of},
+        play::{cast, choose_mode, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, game_object::Target, player::ManaPayment};
+
+    for (choice, expect_counter) in [(1, true), (0, false)] {
+        let mut s = five_color_setup(&["Rhythm of the Wild", "Copy Artifact", "Juggernaut"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
+        let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+        let copy = cast(&mut s, "Copy Artifact");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(juggernaut)));
+        choose_mode(&mut s, choice);
+        settle(&mut s);
+        let copy = permanent_of(&s, copy).unwrap();
+        assert_eq!(s.game().characteristics(copy).name, "Juggernaut");
+        assert_eq!(counters(&s, copy), i32::from(expect_counter));
+        assert_eq!(keywords(&s, copy).has(Keyword::Haste), !expect_counter);
+    }
+}
+
 /// Each Riot instance is its own choice (XMage RiotRhythmOfTheWildDoubleBoost):
 /// two Rhythms allow two counters, one counter and haste, or double haste.
 #[test]

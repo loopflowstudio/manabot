@@ -3,7 +3,7 @@ pub(super) mod permanent;
 use permanent::{Detail, ScalarDetail};
 
 use crate::cards::names::NameOption;
-use crate::flow::decision::SelectionDomain;
+use crate::flow::decision::{SelectionDomain, SelectionOrigin};
 use crate::state::card::SpellProfile;
 use crate::state::card::{Keyword, Keywords};
 use crate::state::permission::LeaveStack;
@@ -3656,6 +3656,15 @@ pub(crate) fn visit_visible_cards(
                     from: Some(SelectionDomain::Zone(source)),
                     ..
                 } => game.selection_zone_objects(source.owner, source.zone),
+                // A search of the library and outside the game (CR 400.11)
+                // pools both; the library cards in it are as visible to the
+                // chooser as in a library-only search.
+                Decision::SelectCards {
+                    origin: SelectionOrigin::OutsideGame,
+                    from: None,
+                    pool,
+                    ..
+                } => pool.clone(),
                 decision @ Decision::DiscardFromRevealedHand { .. } => {
                     game.revealed_hand_objects(decision)
                 }

@@ -321,3 +321,37 @@ def test_turtles_forever_candidates_keep_their_library_zone_and_stay_private() -
     assert {columns(scene, focused_target(o))["zone"] for o in candidates} == {library}
     seen = env.observation_for_player(1 - actor)
     assert not [c for c in seen.opponent_cards if c.zone == managym.ZoneEnum.LIBRARY]
+
+
+def test_turtles_forever_searches_library_and_outside_game_together() -> None:
+    inside = ("Leonardo, Leader in Blue", "Dark Leo & Shredder")
+    outside = ("Kenrith, the Returned King", "Bilbo, Thief in the Night")
+    env = managym.Env(seed=23, skip_trivial=False)
+    deck = {name: 5 for name in inside} | {"Plains": 30, "Turtles Forever": 1}
+    sideboard = {name: 5 for name in outside}
+    actor = reset_to_first_main(
+        env,
+        managym.GameSetup(
+            [managym.PlayerConfig(n, deck, sideboard) for n in "ab"]
+        ),
+    )
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, "Turtles Forever")
+    for _ in range(4):
+        env.scenario_force_battlefield(actor, "Plains", ready=True)
+    env.scenario_refresh()
+    choose(env, "Cast")
+    while capture_text_decision(env).actions[0].description == "Pass priority":
+        choose(env, "Pass priority")
+
+    scene = observe(env)
+    *candidates, _decline = offer_edges(scene)
+    # Library copies are distinct objects; outside-game copies collapse to one
+    # candidate per printing.
+    assert len(candidates) == 12
+    zones = [columns(scene, focused_target(o))["zone"] for o in candidates]
+    library = int(managym.ZoneEnum.LIBRARY) + 1
+    assert zones.count(library) == 10
+    assert zones.count(0) == 2
+    seen = env.observation_for_player(1 - actor)
+    assert not [c for c in seen.opponent_cards if c.zone == managym.ZoneEnum.LIBRARY]
