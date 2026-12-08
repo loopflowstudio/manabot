@@ -9,7 +9,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        ManaAbility, PrintedCharacteristics, StaticAbility,
+        ManaAbility, PrintedCharacteristics, Restriction, StaticAbility,
     },
     effect::Modification,
     mana::{Mana, ManaCost},
@@ -180,7 +180,7 @@ fn rogues_passage() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature()),
-                    Modification::CantBeBlocked,
+                    Modification::Restriction(Restriction::CantBeBlocked),
                 )],
                 ..Default::default()
             }],

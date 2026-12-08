@@ -1,0 +1,1 @@
+{"card":"tmt.michelangelo_game_master","published_at":"2026-01-27","ruling_hash":"7cd814e18f35","status":"tested","test":"cards::tmt::michelangelo_grows_after_your_permanent_left_this_turn","summary":"A disappear intervening-if trigger does not trigger if none of your permanents has left this turn by the relevant event."}

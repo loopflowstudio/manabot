@@ -1,4 +1,5 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
+use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
 use managym::state::permission::{PlayDuration, PlayTerms};
@@ -4387,9 +4388,15 @@ fn old_fat_spider_duration_control_change_ability_loss_and_unpreventable() {
     assert!(s.choose_target(Target::Permanent(pacified)));
     settle(&mut s);
     let prevents = |s: &crate::support::game::Scenario| {
-        s.game()
-            .effects_on(pacified)
-            .any(|effect| effect.modification == Modification::PreventDamageDealtBy)
+        s.game().effects_on(pacified).any(|effect| {
+            effect.modification
+                == Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::This,
+                    recipient: DamageRecipient::any(),
+                    combat: None,
+                    transform: DamageTransform::PreventAll,
+                })
+        })
     };
     assert!(prevents(&s));
 
@@ -8336,8 +8343,8 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         agent::action::{Action, ActionSpaceKind},
         flow::event::GameEvent,
         state::{
-            effect::Affected, effect::EffectDuration, effect::Modification, game_object::PlayerId,
-            zone::ZoneType,
+            card::StaticAbility, effect::Affected, effect::EffectDuration, effect::Modification,
+            game_object::PlayerId, zone::ZoneType,
         },
     };
 
@@ -8350,7 +8357,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
             None,
             PlayerId(0),
             [Affected::Object(ogre)],
-            Modification::CantBeCountered,
+            Modification::GrantStatic(Box::new(StaticAbility::CantBeCountered)),
             EffectDuration::EndOfTurn,
         );
         let gambit = force_new_card_in_hand(&mut s, 0, "Bilbo's Gambit");

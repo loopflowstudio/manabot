@@ -353,7 +353,10 @@ impl Game {
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => {
-                    match cast.spell(&self.state[*object]).cast_option()? {
+                    let Some(option) = cast.spell(&self.state[*object]).cast_option() else {
+                        return Some("Cast without paying its mana cost".into());
+                    };
+                    match option {
                         CastOption::ExileFromHand => Some(
                             "Exile a card from your hand instead of paying the mana cost".into(),
                         ),
@@ -374,6 +377,10 @@ impl Game {
                         CastOption::Teamwork(power) => Some(format!(
                             "Teamwork {power}: tap creatures with total power {power} or more"
                         )),
+                        CastOption::Sneak(cost) => Some(format!(
+                            "Sneak {}: return an unblocked attacker you control",
+                            cost_description(cost)
+                        )),
                         CastOption::Kicker => None,
                     }
                 }
@@ -386,6 +393,9 @@ impl Game {
                         }
                         .into(),
                     ),
+                    CostComponent::ExileFromGraveyardSymbols { .. } => {
+                        Some("Finish exiling cards".into())
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -419,7 +429,8 @@ impl Game {
                     }
                     CostComponent::Sacrifice(..) => Some(format!("Sacrifice {name}")),
                     CostComponent::ReturnToHand(_) => Some(format!("Return {name} to hand")),
-                    CostComponent::ExileFromGraveyard { .. } => {
+                    CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. } => {
                         Some(format!("Exile {name} to pay"))
                     }
                     CostComponent::Forage { .. } => {
@@ -474,7 +485,9 @@ impl Game {
                             counter_description(*kind)
                         )),
                         Some(
-                            CostComponent::Exile { .. } | CostComponent::ExileFromGraveyard { .. },
+                            CostComponent::Exile { .. }
+                            | CostComponent::ExileFromGraveyard { .. }
+                            | CostComponent::ExileFromGraveyardSymbols { .. },
                         ) => Some(format!("Exile {name} to pay")),
                         Some(CostComponent::Behold(_)) => Some(self.behold_label(*object_id)),
                         _ => None,
@@ -1326,7 +1339,7 @@ impl Game {
         if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
             return Some(cost.mana_value);
         }
-        (self.alternative_cost_available(player, object, cast)
+        ((self.alternative_cost_available(player, object, cast)
             && self.can_pay_cast(
                 player,
                 object,
@@ -1335,6 +1348,8 @@ impl Game {
                     ..cast
                 },
             ))
+            || (self.free_cast_offered(player, object, cast)
+                && self.can_pay_cast(player, object, CastChoices { free: true, ..cast })))
         .then_some(0)
     }
 
@@ -1576,6 +1591,17 @@ impl Game {
                 select(self.graveyard_exile_objects(player, payment)),
                 Vec::new(),
             ),
+            CostComponent::ExileFromGraveyardSymbols {
+                min_symbols,
+                symbols,
+                ..
+            } => {
+                let mut actions = select(self.graveyard_exile_objects(player, payment));
+                if *symbols >= *min_symbols {
+                    actions.push(Action::PayCost { player });
+                }
+                (ActionSpaceKind::LookAndSelect, actions, Vec::new())
+            }
             CostComponent::Forage { .. } => (
                 ActionSpaceKind::LookAndSelect,
                 select(self.forage_objects(player, payment)),

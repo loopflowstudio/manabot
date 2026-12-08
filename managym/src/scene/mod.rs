@@ -2,14 +2,17 @@
 //! name slots in that decision, and node indexes name occurrences in this view.
 mod choices;
 mod combat;
+mod coverage;
 mod delayed;
 mod execution;
 mod instructions;
 mod nodes;
+pub(crate) mod numeric;
 mod objects;
-#[cfg(feature = "python")]
 pub(crate) mod packed;
+pub(crate) mod prepare;
 mod replacements;
+pub(crate) mod slabs;
 #[cfg(test)]
 pub(crate) mod tests;
 mod words;
@@ -247,11 +250,8 @@ pub struct Scene {
 #[pymethods]
 impl Scene {
     #[staticmethod]
-    fn pack<'py>(
-        py: Python<'py>,
-        scenes: Vec<PyRef<'py, Self>>,
-    ) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
-        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).tables(py)
+    fn pack(scenes: Vec<PyRef<'_, Self>>) -> packed::PackedScenesHandle {
+        packed::PackedScenes::from_scenes(scenes.iter().map(|scene| &**scene)).into()
     }
 
     #[staticmethod]
@@ -534,6 +534,7 @@ impl Projection<'_> {
             let perm = game.state.permanents[id].as_ref().unwrap();
             let object = &game.state[perm.object];
             let (power, toughness) = view.pt();
+            let (exhausted_abilities, power_up_activations) = view.spent_activation_counts(perm);
             let frame = self.card_frames.then(|| CardFrame {
                 plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
                 ..CardFrame::new(
@@ -561,7 +562,7 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
-                    exhausted_abilities: view.exhausted_abilities(perm),
+                    exhausted_abilities,
                     ..ObjectNode::default()
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
@@ -579,6 +580,17 @@ impl Projection<'_> {
                 let mut put = vec![TextTerm::CounterPutThisTurn.word()];
                 put.extend(program(&kind)?);
                 self.nodes[node].programs.push(put);
+            }
+            if perm.entered_this_turn(game.state.turn.turn_number) {
+                self.nodes[node]
+                    .programs
+                    .push(vec![TextTerm::EnteredThisTurn.word()]);
+            }
+            if power_up_activations > 0 {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::PowerUpActivations.word(),
+                    (TokenKind::Integer as u16, power_up_activations as i32),
+                ]);
             }
             // The layer view starts from the showing face, including the public
             // nameless face of a concealed permanent.
@@ -1049,12 +1061,12 @@ pub(crate) fn project_with_offer_limit(
     view.board(&space.actions)?;
     view.exile_permissions()?;
     view.delayed_triggers()?;
-    let turn = &game.state.turn;
+    let clock = &game.state.turn;
     let playing = game.state.opening().is_none();
     let turn = Turn {
-        turn: turn.turn_number as i32,
+        turn: clock.turn_number as i32,
         phase: if playing {
-            turn.current_phase_kind() as i32 + 1
+            clock.current_phase_kind() as i32 + 1
         } else {
             0
         },
@@ -1072,7 +1084,13 @@ pub(crate) fn project_with_offer_limit(
         },
         remaining: 0,
     };
-    view.turn = view.node(NodeData::Turn(turn), None, Vec::new());
+    let day_night = clock
+        .day_night
+        .as_ref()
+        .map(program)
+        .transpose()?
+        .unwrap_or_default();
+    view.turn = view.node(NodeData::Turn(turn), None, day_night);
     view.decision(space.kind, actions)?;
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);

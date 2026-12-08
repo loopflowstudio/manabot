@@ -23,6 +23,8 @@ from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
+from tests.fixtures.scene_nodes import word
+from tests.model.scene_reference import reference_catalog
 
 
 def test_scene_layouts_share_card_rules() -> None:
@@ -30,10 +32,7 @@ def test_scene_layouts_share_card_rules() -> None:
     frames = ScenePolicy(16, 2, depth=1, card_frames=True)
     assert base.vocabulary.columns != frames.vocabulary.columns
     assert base.vocabulary.catalog is frames.vocabulary.catalog
-    assert (
-        base.vocabulary.catalog.bound_card_rules
-        is frames.vocabulary.catalog.bound_card_rules
-    )
+    assert base.vocabulary.catalog.binding is frames.vocabulary.catalog.binding
 
 
 @torch.no_grad()
@@ -83,7 +82,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
             "vocabulary": SceneVocabulary.from_vocabulary(
                 policy.vocabulary
             ).model_dump(),
-            "printed": policy.vocabulary.catalog.card_bank,
+            "printed": reference_catalog(policy.vocabulary.catalog).card_bank,
         }
     )
     assert "policy_input_version" not in meta["hypers"]["observation_hypers"]
@@ -103,13 +102,31 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     del architecture["card_frames"]
     metadata["architecture"] = json.dumps(architecture)
     catalog = json.loads(metadata["writer_catalog"])
-    catalog["words"].reverse()
-    arrays["words.weight"] = arrays["words.weight"][::-1].copy()
+    added_words = {
+        word("field", "entered_this_turn"),
+        word("field", "power_up_activations"),
+    }
+    saved_rows = [
+        i
+        for i, key in reversed(list(enumerate(catalog["words"])))
+        if tuple(key) not in added_words
+    ]
+    assert len(saved_rows) == len(catalog["words"]) - len(added_words)
+    catalog["words"] = [catalog["words"][i] for i in saved_rows]
+    arrays["words.weight"] = arrays["words.weight"][saved_rows]
     metadata["writer_catalog"] = json.dumps(catalog)
     write_safetensors(path, arrays, metadata)
     rebound, rebound_space = BACKEND.load_policy(path)
     assert isinstance(rebound, ScenePolicy)
     assert rebound_space == space
+    assert (
+        torch.count_nonzero(
+            rebound.words.weight[
+                [rebound.vocabulary.catalog.words[key] for key in added_words]
+            ]
+        )
+        == 0
+    )
     torch.testing.assert_close(scores(rebound), expected, atol=0, rtol=0)
 
     columns = catalog["columns"]

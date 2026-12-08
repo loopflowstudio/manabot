@@ -134,6 +134,7 @@ fn every_object_property_reaches_tokens_and_description() {
         ManaValue => ManaValue, "mana value";
         ManaSpent => ManaSpent, "mana spent to cast";
         ColorsSpent => ColorsSpent, "number of colors of mana spent to cast";
+        ManaSymbols(..) => ManaSymbols(Color::Blue), "number of blue mana symbols in the mana cost";
         Colors => Colors, "number of colors";
         BasicLandTypes => BasicLandTypes, "number of basic land types";
         CardTypes => CardTypes, "number of card types";

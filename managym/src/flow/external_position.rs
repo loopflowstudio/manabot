@@ -35,7 +35,9 @@ use crate::{
             Effect, EffectValue, InlineTrigger, Modes, ObjectSelector, PaymentCost, PlayerSelector,
             TriggerEvent,
         },
-        card::{CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics},
+        card::{
+            CardDefId, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, Restriction,
+        },
         effect::{Affected, ContinuousEffect, EffectDuration, Modification},
         game_object::{
             AbilitySource, AttachmentTarget, Object, ObjectId, ObjectKind, PermanentId, PlayerId,
@@ -1149,8 +1151,10 @@ impl Game {
             }
             for label in &card.keywords {
                 match label.trim_end_matches('.').to_ascii_lowercase().as_str() {
-                    "can't be blocked" => push(Modification::CantBeBlocked),
-                    "can't block" => push(Modification::CantBlock),
+                    "can't be blocked" => {
+                        push(Modification::Restriction(Restriction::CantBeBlocked))
+                    }
+                    "can't block" => push(Modification::Restriction(Restriction::CantBlock)),
                     _ => (),
                 }
             }
@@ -1290,6 +1294,7 @@ impl Game {
                         chosen_modes: announced.modes.clone(),
                         spent: Default::default(),
                         extra_entry_counters: None,
+                        sneak_defender: None,
                     })
                 }
                 StackKind::Ability => {

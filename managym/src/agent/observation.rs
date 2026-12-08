@@ -24,7 +24,7 @@ use crate::{
             AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
             TurnCount,
         },
-        card::{CardDefId, CardType, CardTypes},
+        card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
@@ -690,7 +690,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 60] = [
+pub const MODIFICATION_NAMES: [&str; 72] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -715,8 +715,8 @@ pub const MODIFICATION_NAMES: [&str; 60] = [
     "CantActivateAbilities",
     "MustBeBlockedByAllAble",
     "LoseKeywords",
-    "ExileIfWouldDie",
     "ExileIfWouldLeave",
+    "GraveyardInstead",
     "KeepUnspentMana",
     "NextCreatureCastFlash",
     "SkipsCombatPhasesNextTurn",
@@ -729,28 +729,40 @@ pub const MODIFICATION_NAMES: [&str; 60] = [
     "Saddled",
     "AdditionalLandPlay",
     "SetName",
-    "PreventCombatDamage",
     "MustBeBlocked",
     "Hexproof",
     "AllCreatureTypes",
     "LoyaltyAtInstantSpeed",
-    "CantBeCountered",
     "Copy",
     "StateBasedActionDoesntApply",
     "MultiplyTokens",
     "MaxHandSize",
     "DamageCantBePrevented",
-    "PreventDamageDealtBy",
+    "ModifyDamage",
     "CantCast",
     "Prepared",
     "EntersWithCounters",
-    "PreventDamageTo",
     "CantActivatePowerUp",
-    "DoubleDamageReceived",
     "ProtectionFromOpponents",
     "LoseLandTypes",
     "Harnessed",
     "CantBecomeUntapped",
+    Restriction::CantActivateNonmanaAbilities.name(),
+    Restriction::CantAttackOrBlock.name(),
+    Restriction::CantBeBlockedByMoreThanOne.name(),
+    Restriction::MinBlockers(0).name(),
+    Restriction::CantBeAttackedByMoreThanOne.name(),
+    Restriction::AttacksEachCombat.name(),
+    Restriction::BlocksEachCombat.name(),
+    Restriction::CantAttackAlone.name(),
+    Restriction::CantAttack.name(),
+    "SpellCost",
+    "NextSpellFree",
+    "Legendary",
+    "CombatRule",
+    "CantBeBlockedBy",
+    Restriction::CantAttackYou.name(),
+    Restriction::CantBlockYourCreatures.name(),
 ];
 
 impl ContinuousEffectData {
@@ -761,6 +773,11 @@ impl ContinuousEffectData {
             effect.source,
             effect.timestamp.0 as i32,
         );
+        if let (Modification::StateBasedActionDoesntApply(action), Affected::Object(_)) =
+            (&effect.modification, effect.affected)
+        {
+            data.description = Some(format!("{action:?} does not apply to this permanent"));
+        }
         if matches!(effect.affected, Affected::NextSpell(_)) {
             let selector = crate::state::ability::ObjectSelector::NextSpellYouCast;
             let mut program = crate::cards::tokens::rules_tokens(&selector, default_content_pack())
@@ -776,6 +793,20 @@ impl ContinuousEffectData {
         data
     }
 
+    fn describe_program(
+        &mut self,
+        modification: &Modification,
+        affected: &crate::state::ability::ObjectSelector,
+    ) {
+        self.program = crate::cards::tokens::rules_tokens(modification, default_content_pack())
+            .expect("registered rules payload");
+        self.description = Some(super::ability_description::continuous_description(
+            affected,
+            &modification.map_amount(|amount| (*amount).into()),
+            crate::state::effect::EffectDuration::Indefinite,
+        ));
+    }
+
     /// One modification with its provenance: a record's, or a copy
     /// exception's (`CopyData`).
     fn of_modification(
@@ -784,8 +815,15 @@ impl ContinuousEffectData {
         source: Option<CardDefId>,
         timestamp: i32,
     ) -> Self {
+        use crate::state::ability::{EffectValue, ObjectSelector};
+
+        let name = modification.record_name();
+        debug_assert!(
+            MODIFICATION_NAMES.contains(&name),
+            "unknown modification {name}"
+        );
         let mut data = Self {
-            modification: String::new(),
+            modification: name.to_owned(),
             duration,
             source_registry_key: source.map(|id| id.0 as i32),
             source_name: source
@@ -794,10 +832,9 @@ impl ContinuousEffectData {
             timestamp,
             ..Default::default()
         };
-        let name = match modification {
+        match modification {
             Modification::Copy(values) => {
                 data.description = Some(format!("Copy of {}", values.definition.name));
-                "Copy"
             }
             Modification::StateBasedActionDoesntApply(action) => {
                 data.description = Some(format!(
@@ -805,16 +842,12 @@ impl ContinuousEffectData {
                 ));
                 data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
                     .expect("SBA token program");
-                "StateBasedActionDoesntApply"
             }
-            Modification::SetCreatureTypes(subtypes) => {
+            Modification::SetCreatureTypes(subtypes) | Modification::AddSubtypes(subtypes) => {
                 data.subtypes = subtypes.clone();
-                "SetCreatureTypes"
             }
             Modification::LoyaltyAtInstantSpeed(_)
             | Modification::CantCast(_)
-            | Modification::PreventDamageTo(_)
-            | Modification::DoubleDamageReceived
             | Modification::SetName(_)
             | Modification::AddTypes(_)
             | Modification::SetTypes { .. }
@@ -823,97 +856,30 @@ impl ContinuousEffectData {
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
-                data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::This,
-                    &modification.map_amount(|n| crate::state::ability::EffectValue::Fixed(*n)),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered rules payload");
-                match modification {
-                    Modification::LoyaltyAtInstantSpeed(_) => "LoyaltyAtInstantSpeed",
-                    Modification::CantCast(_) => "CantCast",
-                    Modification::PreventDamageTo(_) => "PreventDamageTo",
-                    Modification::DoubleDamageReceived => "DoubleDamageReceived",
-                    Modification::SetName(_) => "SetName",
-                    Modification::AddTypes(_) => "AddTypes",
-                    Modification::SetTypes { .. } => "SetTypes",
-                    Modification::SetColors(_) => "SetColors",
-                    Modification::AddColors(_) => "AddColors",
-                    Modification::GrantActivated(_) => "GrantActivated",
-                    Modification::GrantTriggered(_) => "GrantTriggered",
-                    Modification::GrantStatic(_) => "GrantStatic",
-                    _ => unreachable!(),
-                }
+                data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::SwitchPt => "SwitchPt",
-            Modification::LoseNonManaAbilities => "LoseNonManaAbilities",
-            Modification::AddSubtypes(subtypes) => {
-                data.subtypes = subtypes.clone();
-                "AddSubtypes"
-            }
-            Modification::LoseLandTypes => "LoseLandTypes",
-            Modification::BecomeCreature => "BecomeCreature",
-            Modification::AllCreatureTypes => "AllCreatureTypes",
-            Modification::Nonlegendary => "Nonlegendary",
-            Modification::AddKeywords(keywords) => {
+            Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
-                "AddKeywords"
             }
-            Modification::LoseAllAbilities => "LoseAllAbilities",
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
-                "Firebending"
             }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
-                "SetBasePt"
             }
             Modification::ModifyPt { power, toughness } => {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
-                "ModifyPt"
             }
-            Modification::CantBeBlocked => "CantBeBlocked",
-            Modification::CantBlock => "CantBlock",
-            Modification::DoesntUntap => "DoesntUntap",
-            Modification::CantBecomeUntapped => "CantBecomeUntapped",
-            Modification::Saddled => "Saddled",
-            Modification::Prepared => "Prepared",
-            Modification::Harnessed => "Harnessed",
-            Modification::CantActivateAbilities => "CantActivateAbilities",
-            Modification::MustBeBlocked => "MustBeBlocked",
-            Modification::MustBeBlockedByAllAble => "MustBeBlockedByAllAble",
-            Modification::LoseKeywords(keywords) => {
-                data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
-                "LoseKeywords"
+            Modification::Restriction(kind) => {
+                if let Restriction::MinBlockers(count) = kind {
+                    data.amount = Some(i32::from(*count));
+                }
             }
-            Modification::ExileIfWouldDie => "ExileIfWouldDie",
-            Modification::PreventCombatDamage => "PreventCombatDamage",
-            Modification::ExileIfWouldLeave => "ExileIfWouldLeave",
             Modification::KeepUnspentMana(color) => {
                 data.color = Some(format!("{color:?}"));
-                "KeepUnspentMana"
             }
-            Modification::AdditionalLandPlay => "AdditionalLandPlay",
-            Modification::CantBeCountered => "CantBeCountered",
-            Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
-            Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
-            Modification::LifeTotalCantChange => "LifeTotalCantChange",
-            Modification::CantActivatePowerUp => "CantActivatePowerUp",
-            Modification::Hexproof => "Hexproof",
-            Modification::ProtectionFromEverything => "ProtectionFromEverything",
-            Modification::ProtectionFromOpponents => "ProtectionFromOpponents",
-            Modification::PhasedOut => "PhasedOut",
-            Modification::Control => "Control",
             Modification::ModeChosen { mode } => {
                 data.amount = Some(i32::from(*mode));
-                "ModeChosen"
-            }
-            Modification::HasAbilitiesOfSource => "HasAbilitiesOfSource",
-            Modification::MultiplyTokens(multiplier) => {
-                data.amount = Some(*multiplier);
-                "MultiplyTokens"
             }
             Modification::MaxHandSize(change) => {
                 data.amount = match change {
@@ -921,39 +887,64 @@ impl ContinuousEffectData {
                     MaxHandSize::Adjust(delta) => Some(*delta),
                     MaxHandSize::Unlimited => None,
                 };
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered hand size modification");
-                data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::This,
-                    &modification.map_amount(|n| (*n).into()),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                "MaxHandSize"
+                data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::DamageCantBePrevented => "DamageCantBePrevented",
-            Modification::PreventDamageDealtBy => "PreventDamageDealtBy",
-            Modification::EntersWithCounters { count, .. } => {
-                data.amount = match count.as_ref() {
-                    crate::state::ability::EffectValue::Fixed(n) => Some(*n),
+            Modification::Replacement(effect) => {
+                data.amount = match effect.as_ref() {
+                    ReplacementEffect::MultiplyTokens { multiplier } => Some(*multiplier),
+                    ReplacementEffect::EntersWithCounters {
+                        count: EffectValue::Fixed(n),
+                        ..
+                    } => Some(*n),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::Double,
+                        ..
+                    } => Some(2),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::Prevent(n),
+                        ..
+                    } => i32::try_from(*n).ok(),
                     _ => None,
                 };
-                data.program =
-                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
-                        .expect("registered entry counter modification");
-                data.description = Some(super::ability_description::continuous_description(
-                    &crate::state::ability::ObjectSelector::Triggering,
-                    &modification.map_amount(|n| (*n).into()),
-                    crate::state::effect::EffectDuration::Indefinite,
-                ));
-                "EntersWithCounters"
+                let affected = if matches!(
+                    effect.as_ref(),
+                    ReplacementEffect::EntersWithCounters { .. }
+                ) {
+                    ObjectSelector::Triggering
+                } else {
+                    ObjectSelector::This
+                };
+                data.describe_program(modification, &affected);
             }
-        };
-        debug_assert!(
-            MODIFICATION_NAMES.contains(&name),
-            "{name} is missing from MODIFICATION_NAMES"
-        );
-        data.modification = name.to_string();
+            Modification::SwitchPt
+            | Modification::LoseNonManaAbilities
+            | Modification::LoseLandTypes
+            | Modification::BecomeCreature
+            | Modification::AllCreatureTypes
+            | Modification::Nonlegendary
+            | Modification::Legendary
+            | Modification::LoseAllAbilities
+            | Modification::Saddled
+            | Modification::Prepared
+            | Modification::Harnessed
+            | Modification::ExileIfWouldLeave
+            | Modification::AdditionalLandPlay
+            | Modification::NextCreatureCastFlash
+            | Modification::SpellCost(_)
+            | Modification::NextSpellFree(_)
+            | Modification::CombatRule(_)
+            | Modification::CantBeBlockedBy(_)
+            | Modification::SkipsCombatPhasesNextTurn
+            | Modification::LifeTotalCantChange
+            | Modification::CantActivatePowerUp
+            | Modification::Hexproof
+            | Modification::ProtectionFromEverything
+            | Modification::ProtectionFromOpponents
+            | Modification::PhasedOut
+            | Modification::Control
+            | Modification::HasAbilitiesOfSource
+            | Modification::DamageCantBePrevented => {}
+        }
         data
     }
 
@@ -1829,6 +1820,8 @@ impl Observation {
         let face = object.definition_id;
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
+        let (exhausted_abilities, power_up_activations) =
+            characteristics.spent_activation_counts(permanent);
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
@@ -1881,7 +1874,8 @@ impl Observation {
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
             dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
-            exhausted_abilities: characteristics.exhausted_abilities(permanent),
+            exhausted_abilities,
+            power_up_activations,
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game

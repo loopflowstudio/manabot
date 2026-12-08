@@ -58,6 +58,48 @@ describe('effective battlefield state', () => {
     ]);
   });
 
+  it('shows Harnessed provenance and the number of power-up activations', () => {
+    expect(board(creature({ power_up_activations: 0 }))).toEqual([]);
+    const p = creature({ power_up_activations: 1, effects: [
+      { modification: 'Harnessed', duration: 'Indefinite', source: 'The Mind Stone', timestamp: 1 },
+    ] });
+    expect(board(p).map(badgeReading)).toEqual(['Harnessed · The Mind Stone', 'Powered up']);
+    expect(board({ ...p, power_up_activations: 2 }).map(b => b.label)).toEqual(['Harnessed', 'Powered up ×2']);
+  });
+
+  it('shows one blocker chip per threshold, with source and duration in Inspect', () => {
+    const p = creature({ restrictions: [
+      { kind: 'min_blockers', amount: 3 },
+      { kind: 'min_blockers', amount: 3, source: 'Granting permanent' },
+      { kind: 'min_blockers', amount: 4 },
+    ], effects: [
+      { modification: 'MinBlockers', amount: 3, duration: 'EndOfTurn', source: 'Granting permanent', timestamp: 1 },
+      { modification: 'MinBlockers', amount: 4, duration: 'EndOfTurn', timestamp: 2 },
+    ] });
+    const badges = board(p);
+    expect(badges.map(b => b.shortLabel)).toEqual(['3+ blockers', '4+ blockers']);
+    expect(badges.map(badgeReading)).toEqual([
+      "Can't be blocked except by 3 or more creatures · Granting permanent · Granting permanent, until end of turn",
+      "Can't be blocked except by 4 or more creatures · An effect, until end of turn",
+    ]);
+  });
+
+  it('shows each replacement with its rule text and provenance', () => {
+    const p = creature({ effects: [
+      { modification: 'ModifyDamage', description: 'Prevent all combat damage that would be dealt to this',
+        duration: 'EndOfTurn', source: 'Fleeting Flight', timestamp: 1 },
+      { modification: 'ModifyDamage', description: 'Prevent all damage that would be dealt by this',
+        duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 2 },
+      { modification: 'GraveyardInstead', description: 'If this would die, exile it instead',
+        duration: 'EndOfTurn', source: 'Torch the Tower', timestamp: 3 },
+    ] });
+    expect(board(p).map(badgeReading)).toEqual([
+      'Prevent all combat damage that would be dealt to this · Fleeting Flight, until end of turn',
+      "Prevent all damage that would be dealt by this · Old Fat Spider Can't See Me, while its source remains on the battlefield",
+      'If this would die, exile it instead · Torch the Tower, until end of turn',
+    ]);
+  });
+
   it('keeps restrictions once, in priority order, and combat roles in Inspect and speech', () => {
     const p = creature({ damage: 2, summoning_sick: true, first_strike_participant: true, plus1_counters: 2,
       blocking: 0, attacking: true, entered_this_turn: true, attacked_this_turn: true, counters: { charge: 1 },

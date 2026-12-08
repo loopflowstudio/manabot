@@ -18,8 +18,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   with `allow_nan=False`. Uncut dev rows alone take over ten minutes a fit on
   CPU. Peak is 2.3 GiB.
 - Staged experiment launches: run the documented `etude launch ... --quote`
-  under `doppler run -p etude -c prd -- doppler run -p manabot -c prd
-  --preserve-env=RUNPOD_API_KEY --`. Check the selected runs and cost ceiling,
+  under `doppler run -p manabot -c prd --`. Check the selected runs and cost ceiling,
   then use `etude runs --experiment <name>` to confirm nothing launched.
   `etude report` exits 1 until the experiment has a run.
   Set the budget with `etude limit set` (`launch` has no `--max-usd`) and
@@ -60,8 +59,8 @@ Read when the change touches experiment launches or reports (`experiments/`).
   records printed by `uv run --extra artifacts python -m
   manabot.recipes.tla_trophy_cohort r2://manabot/jobs
   EXPERIMENT RUN` under the Doppler wrapper above. Quote training with
-  `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
-  doppler wrapper; without `--source` the launch refuses. Screenshot reports with
+  `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under that
+  Doppler wrapper; without `--source` the launch refuses. Screenshot reports with
   headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
   curves sit below one note per unplayed per-deal seating. `--keep` leaves the
   store under `$TMPDIR/etude-smoke-*`; move it into `.runs/` and set

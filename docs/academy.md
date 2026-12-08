@@ -649,8 +649,10 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on) and floating mana as mana
-symbols, with any restriction or expiry written under them and wrapped within
+hands is on), active player-level effects (such as `Next creature has flash`
+and `Can't power up`, also read in the plate's accessible label), and floating
+mana as mana symbols, with any restriction or expiry written under them and
+wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
 braces, and is never cut off); open a graveyard or
 exile count to list its cards. A player who can be targeted has an
@@ -678,8 +680,10 @@ land types, and a card of several colours blended left to right as printed
 hybrid frames are. Power and toughness sit on a plate at the lower right, and
 above it sit the permanent's active state chips, in priority order: damage
 marked (`2 damage` in red), a small spiral mark when a creature is summoning
-sick, active restrictions and statuses (`Can't be blocked`, `Can't block`,
-`Can't attack or block`, `Doesn't untap`, `Must attack`, `Struck first`, or
+sick, active restrictions and statuses (`Can't be blocked`, `Can't be blocked
+except by N or more creatures` — shortened to `N+ blockers` on narrow cards —
+`Can't block`, `Can't attack or block`, `Doesn't untap`, `Must attack`,
+`Harnessed`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield keywords and keyword abilities it has now (evergreen
 keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
@@ -733,7 +737,9 @@ counter, or the permanent granting the ability, such as Sokka), where its power 
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
-effects with their provenance, and ability loss). For example, a creature
+effects with their provenance — deduplicating static and continuous `MinBlockers`
+rules with the same threshold — `Harnessed` provenance, power-up activations, and
+ability loss). For example, a creature
 enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses and granted Firebending. The
@@ -2316,10 +2322,14 @@ plain Forest beside an enchanted or targeted one) remain separate offers and
 separate rows. Human usability acceptance (ETU-77)
 remains open.
 
-[managym/academy/fixtures/choice-navigation-w17-token-cards.json](../managym/academy/fixtures/choice-navigation-w17-token-cards.json)
-pins actual GameSession positions (UR Lessons versus GW Allies) for five
+[managym/academy/fixtures/choice-navigation-v1.json](../managym/academy/fixtures/choice-navigation-v1.json)
+pins actual GameSession positions reached from recorded setups and commands for five
 families: `CHOOSE_TARGET`, `DISCARD`, `LEARN`, `DECLARE_BLOCKER` and
-`PAY_OR_NOT`. `tests/academy/test_choice_navigation.py` reconstructs each
+`PAY_OR_NOT`. Retained frames store frame-local definition IDs (`0..k` in name
+order of each frame's own `definition_names`) and the four
+`*-demo-opening-v1.json` fixtures bind match-scoped decision digests, so
+adding unrelated cards to the catalog leaves Academy fixtures unchanged.
+`tests/academy/test_choice_navigation.py` reconstructs each
 prefix and checks offers and stale rejection;
 `academy/ui/e2e/choice-navigation.spec.ts` exercises them in the browser. To
 play a retained position by hand, stop any `./scripts/play` instance and run

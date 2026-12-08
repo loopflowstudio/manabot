@@ -9,6 +9,56 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};
 use crate::agent::record_vocabulary::content_names;
 
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
+    // Static restrictions already learned their own tokens. Their resolved
+    // effect records keep their existing Modification::* keys.
+    (Variant, "Modification::CantBeBlocked", None),
+    (Variant, "Modification::CantBlock", None),
+    (Variant, "Modification::DoesntUntap", None),
+    (Variant, "Modification::CantBecomeUntapped", None),
+    (Variant, "Modification::CantActivateAbilities", None),
+    (Variant, "Modification::MustBeBlocked", None),
+    (
+        Variant,
+        "Modification::MustBeBlockedByAllAble",
+        Some("Restriction::MustBeBlockedByAllAble"),
+    ),
+    // Their canonical replacement programs already have their own vectors.
+    (Variant, "Modification::ExileIfWouldDie", None),
+    (Variant, "Modification::PreventCombatDamage", None),
+    (Variant, "Modification::PreventDamageDealtBy", None),
+    (Variant, "Modification::PreventDamageTo", None),
+    (Structure, "/Modification::PreventDamageTo", None),
+    (Variant, "Modification::DoubleDamageReceived", None),
+    (Variant, "Modification::MultiplyTokens", None),
+    (Structure, "/Modification::MultiplyTokens", None),
+    (Variant, "Modification::EntersWithCounters", None),
+    (Structure, "/Modification::EntersWithCounters", None),
+    (Variant, "ReplacementEffect::PreventCombatDamage", None),
+    (Structure, "/ReplacementEffect::PreventCombatDamage", None),
+    // PlayerHas keeps the former controller rule, and also carries other seats.
+    (
+        Variant,
+        "StaticAbility::ControllerHas",
+        Some("StaticAbility::PlayerHas"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::ControllerHas",
+        Some("/StaticAbility::PlayerHas"),
+    ),
+    (Variant, "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    (Variant, "StaticAbility::CantCast", None),
+    (Structure, "/StaticAbility::CantCast", None),
+    (Variant, "StaticAbility::EntersUntapped", None),
+    (Structure, "/StaticAbility::EntersUntapped", None),
+    (Variant, "StaticAbility::StateBasedActionDoesntApply", None),
+    (
+        Structure,
+        "/StaticAbility::StateBasedActionDoesntApply",
+        None,
+    ),
+    (Field, "action", None),
+    (Variant, "Modification::CantBeCountered", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (
@@ -937,6 +987,20 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[
+    (
+        "token",
+        "Modification::ExileIfWouldDie",
+        Some("Modification::GraveyardInstead"),
+    ),
+    ("token", "Modification::PreventCombatDamage", None),
+    ("token", "Modification::PreventDamageDealtBy", None),
+    ("token", "Modification::PreventDamageTo", None),
+    ("token", "Modification::DoubleDamageReceived", None),
+    ("token", "Modification::CantBeCountered", None),
+    ("token", "StaticAbility::AdditionalLandPlayEachPlayer", None),
+    ("token", "StaticAbility::CantCast", None),
+    ("token", "StaticAbility::EntersUntapped", None),
+    ("token", "StaticAbility::StateBasedActionDoesntApply", None),
     ("token", "Modification::ControlChanged", None),
     ("token", "Modification::NoMaximumHandSize", None),
     (
@@ -1507,6 +1571,25 @@ mod tests {
                     "duplicate successor: {old} -> {new}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn folded_restrictions_keep_record_names_and_use_canonical_program_tokens() {
+        let records = record_names();
+        for rule in crate::state::card::Restriction::ALL {
+            let name = format!("Modification::{}", rule.name());
+            assert!(!PROGRAM_VOCABULARY.contains(&(Variant as u16, name_value(&name))));
+            let fact = records.iter().find(|record| record.name == name).unwrap();
+            let token = (
+                Variant as u16,
+                name_value(&format!("Restriction::{}", rule.name())),
+            );
+            assert_eq!(
+                fact.token,
+                (rule == crate::state::card::Restriction::MustBeBlockedByAllAble).then_some(token),
+            );
+            assert!(PROGRAM_VOCABULARY.contains(&token));
         }
     }
 
