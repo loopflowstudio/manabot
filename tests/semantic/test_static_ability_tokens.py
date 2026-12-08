@@ -24,6 +24,8 @@ VARIANTS = [
     ("Giant Cindermaw", "Modification::CantGainLife"),
     ("Drannith Magistrate", "Modification::CastOnlyFromHand"),
     ("Yuriko, Blade of the Mighty", "Modification::CantCastOrActivateNonmana"),
+    ("Herald of Eternal Dawn", "StaticAbility::PlayerHas"),
+    ("Herald of Eternal Dawn", "Modification::CantLoseAndOpponentsCantWin"),
     ("Proft, Sinister Mastermind", "StaticAbility::CastOnlyIf"),
     # Two tokens are named Spirit; the TLA face carries the restrictions.
     ("token.spirit", "BlockRestriction::CantBlock"),

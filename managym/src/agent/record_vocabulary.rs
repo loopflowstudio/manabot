@@ -340,7 +340,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));
-    let static_ability = || Box::new(StaticAbility::CantLoseAndOpponentsCantWin);
+    let static_ability = || Box::new(StaticAbility::CantBeCountered);
     let help = Help {
         waterbend: 1,
         convoke: true,
@@ -734,6 +734,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             NextCreatureCastFlash, SpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
+            CantLoseAndOpponentsCantWin,
             ProtectionFromEverything, ProtectionFromOpponents, LoseLandTypes, Hexproof, PhasedOut, Control, ModeChosen, Prepared,
             HasAbilitiesOfSource, AllCreatureTypes,
     );
