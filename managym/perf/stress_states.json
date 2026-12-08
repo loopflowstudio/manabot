@@ -1,0 +1,20 @@
+{
+  "timeout_s": 30.0,
+  "ceilings": {
+    "calls": 10000,
+    "states": 10000,
+    "max_plan_calls": 2500,
+    "boards": 10000,
+    "comparisons": 10000,
+    "trigger_sources": 10000,
+    "coupled_forks": 15000,
+    "plans": 2000
+  },
+  "known_heavy": {
+    "counted-tap": {"calls": 100000, "states": 100000},
+    "diverse-mana": {"calls": 100000},
+    "fin_kicker_land_sacrifice": {"boards": 100000, "coupled_forks": 100000},
+    "float-origins": {"calls": 100000, "max_plan_calls": 20000},
+    "marvel-armor-grants": {"comparisons": 1000000}
+  }
+}
