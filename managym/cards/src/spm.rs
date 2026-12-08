@@ -4477,15 +4477,23 @@ fn kravens_last_hunt() -> CardDefinition {
                             target: None,
                             player: None,
                         },
-                        Effect::WhenYouDo {
-                            x: None,
-                            program: vec![Effect::deal_damage(
-                                ObjectSelector::graveyard(Actor::You, CardPredicate::creature())
+                        // "When you do" needs at least one card actually milled.
+                        Effect::If {
+                            condition: Condition::CardsThisWayMatch(CardPredicate::default()),
+                            then: vec![Effect::WhenYouDo {
+                                x: None,
+                                program: vec![Effect::deal_damage(
+                                    ObjectSelector::graveyard(
+                                        Actor::You,
+                                        CardPredicate::creature(),
+                                    )
                                     .property(ObjectProperty::Power, Aggregate::Max)
                                     .non_negative(),
-                                ObjectSelector::Target(TargetSpec::creature()),
-                            )]
-                            .into(),
+                                    ObjectSelector::Target(TargetSpec::creature()),
+                                )]
+                                .into(),
+                            }],
+                            otherwise: Vec::new(),
                         },
                     ],
                 ),

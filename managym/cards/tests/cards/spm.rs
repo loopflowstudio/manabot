@@ -7781,6 +7781,31 @@ fn kravens_last_hunt_chapter_one_damages_by_greatest_graveyard_power() {
     );
 }
 
+/// With nothing to mill, "when you do" never happens: the damage trigger is not
+/// put on the stack even though a big creature card sits in the graveyard.
+#[test]
+fn kravens_last_hunt_chapter_one_does_nothing_without_a_milled_card() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand, plant_in_graveyard},
+        inspect::{library, permanent},
+        play::{resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre", "Craw Wurm"]);
+    let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let hunt = move_to_hand(&mut s, "Kraven's Last Hunt");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for card in library(&s, 0) {
+        move_card(&mut s, card, ZoneType::Exile);
+    }
+    crate::support::play::cast_card(&mut s, hunt);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(permanent(&s, victim).damage, 0, "nothing was milled");
+}
+
 /// Kraven's Last Hunt II pumps a creature you control; III returns a creature
 /// card from your graveyard to your hand.
 #[test]
