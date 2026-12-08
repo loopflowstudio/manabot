@@ -125,7 +125,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
     dumped = settings.model_dump()
     assert dumped["checkpoint_learner"] is False
     assert dumped["model"] is None
-    assert ("separate_critic_clip" in dumped["learning"]) == separate_critic_clip
+    assert dumped["learning"]["separate_critic_clip"] is separate_critic_clip
     recorded = resolved_settings(settings)
     assert "model" not in recorded and recorded["scene"] is not None
     assert recorded["learning"]["separate_critic_clip"] is separate_critic_clip
@@ -140,7 +140,10 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         directory=tmp_path / "track",
     )
     for update in (1, 2):
-        with record(resume=update > 1) as run, patch.object(run, "log", wraps=run.log) as log:
+        with (
+            record(resume=update > 1) as run,
+            patch.object(run, "log", wraps=run.log) as log,
+        ):
             policy = self_play(settings, run, updates=update)
         if update == 1 and separate_critic_clip:
             [sample] = [
@@ -150,9 +153,9 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
             ]
             assert sample["numerical/gradient_norm_critic_readout"] > max_grad_norm
             assert sample["numerical/gradient_norm_before"] > max_grad_norm
-            assert sample["numerical/gradient_norm_after"] / max_grad_norm == pytest.approx(
-                2**0.5, rel=0.01
-            )
+            assert sample[
+                "numerical/gradient_norm_after"
+            ] / max_grad_norm == pytest.approx(2**0.5, rel=0.01)
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
