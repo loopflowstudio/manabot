@@ -146,7 +146,7 @@
     },
     "alpha_strike/widen_then_skip_the_crackback": {
       "band": "beyond_heuristic",
-      "digest": "f29838d847c31103414b346bf374c9aa1af136e4a456c18319c428b43f3a215c",
+      "digest": "bd5e48db091af80890cf30627280ba2024d3c26bbf21e6bce54d8972700d2ef1",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -898,7 +898,7 @@
     },
     "mana/fight_for_the_last_two_spells": {
       "band": "heuristic_solvable",
-      "digest": "4028a82cf2d020d60deb4cf0f20e4ce7b38ef9a4a0a7c624d81d0b4126ad4da6",
+      "digest": "079712cf36ff3a2d15764eecc0a1fc75f3670ae9da0b08d4e8254b05c434aa4c",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -914,7 +914,7 @@
     },
     "mana/last_agni_kai_fuels_double_strike": {
       "band": "heuristic_solvable",
-      "digest": "3691da3c40d79aa44dd82265185ab08e812a990ee30f4839689edbc7171a4cdd",
+      "digest": "6153c969b7dcafad7110984e1c7166a92fdcd32b99827d6eac00993476ef5aef",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1234,7 +1234,7 @@
     },
     "race/drain_before_combat_damage": {
       "band": "beyond_heuristic",
-      "digest": "2c34e87e2f3dc3121ca7e1c40613a07d9cea3f394b2f99ba33f61d90762290d9",
+      "digest": "8a6d25d99e6c788deda17629d4acc41efc5369302855fd5e13ff20ea8ea22831",
       "ladder": {
         "heuristic": {
           "solved": 0,
@@ -1298,7 +1298,7 @@
     },
     "race/skip_only_their_combat": {
       "band": "beyond_heuristic",
-      "digest": "140ae2817966e685f1003e1e2f94f887a8f26f73076eeee1a86fdb147b6be28c",
+      "digest": "6a7641db40999393d8ec4f8c841587804ca91073591eac9f8f4d849facdb5b4f",
       "ladder": {
         "heuristic": {
           "solved": 0,

@@ -2044,6 +2044,7 @@ mod tests {
                     waiting: vec![],
                     chosen: vec![],
                     unchosen: vec![],
+                    discard_in_place: false,
                 })),
             },
             Decision::Scry {

@@ -155,9 +155,9 @@ fn bloodtithe_collector() -> CardDefinition {
                     per: managym_state::ability::Per::Object,
                 },
                 intervening_if: opponent_lost_life(),
-                program: vec![Effect::ForPlayer {
-                    player: PlayerSelector::EachOpponent,
-                    effects: vec![Effect::discard()],
+                program: vec![Effect::Discard {
+                    what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                    count: 1.into(),
                 }]
                 .into(),
             }],

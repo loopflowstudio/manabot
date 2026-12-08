@@ -2203,7 +2203,7 @@ fn don_and_raph_hard_science() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
-                    ObjectSelector::You,
+                    ObjectSelector::you(),
                     Modification::NextSpellCost(Arc::new(CostModification::reduce(
                         CostSubject::spells(CardPredicate::noncreature()),
                         ObjectSelector::each_you_control(CardPredicate::card_type(
@@ -4189,7 +4189,7 @@ fn does_machines() -> CardDefinition {
                     },
                     Effect::draw_cards(2.into()),
                     Effect::Discard {
-                        what: ObjectSelector::You,
+                        what: ObjectSelector::you(),
                         count: 2.into(),
                     },
                 ]),
@@ -4648,12 +4648,9 @@ fn shredders_revenge() -> CardDefinition {
         CardType::Sorcery,
         "Choose one —\n• Target player discards two cards.\n• Target player draws two cards and loses 2 life.",
         vec![Effect::choose_one(vec![
-            vec![Effect::ForPlayer {
-                player: player(),
-                effects: vec![Effect::Discard {
-                    what: ObjectSelector::You,
-                    count: 2.into(),
-                }],
+            vec![Effect::Discard {
+                what: ObjectSelector::Target(TargetSpec::player()),
+                count: 2.into(),
             }],
             vec![
                 Effect::DrawCards {
@@ -5011,9 +5008,9 @@ fn courier_of_comestibles() -> CardDefinition {
 }
 
 fn everything_pizza() -> CardDefinition {
+    let player = TargetSpec::player();
     let any = TargetSpec::any_target();
     let creature = TargetSpec::creature();
-    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
     let mut card = spell_card(
         "tmt.everything_pizza",
         "df2cdaa5-9ea0-4aa5-89d3-9edf40fa2a39",
@@ -5036,13 +5033,16 @@ fn everything_pizza() -> CardDefinition {
             PaymentCost::source(How::Sacrificed),
         ],
         effects: vec![
-            Effect::ForPlayer {
-                player: player(),
-                effects: vec![Effect::gain_life(3), Effect::draw_cards(1.into())],
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(player.clone()),
+                effects: vec![Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(player)),
+                    effects: vec![Effect::gain_life(3), Effect::draw_cards(1.into())],
+                }],
             },
-            Effect::ForPlayer {
-                player: PlayerSelector::EachOpponent,
-                effects: vec![Effect::discard()],
+            Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachOpponent),
+                count: 1.into(),
             },
             Effect::TargetClause {
                 requirement: TargetRequirement::one(any.clone()),
