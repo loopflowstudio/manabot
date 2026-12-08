@@ -4,7 +4,7 @@ use std::sync::Arc;
 use managym_cards_shared::{food_ability, gain_land};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, Effect, EffectValue,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind, DelayedEvent, Effect, EffectValue,
         LibraryEnd, LinkedExile, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost,
         Per, PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
         TriggerSubject, TurnStep, Whose,
@@ -171,6 +171,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         south_wind_avatar(),
         mouser_foundry(),
         sewer_veillance_cam(),
+        manhole_missile(),
+        tainted_treats(),
+        courier_of_comestibles(),
+        everything_pizza(),
+        go_ninja_go(),
+        casey_jones_jury_rig_justiciar(),
+        casey_jones_vigilante(),
     ]
 }
 
@@ -4557,4 +4564,225 @@ fn sewer_veillance_cam() -> CardDefinition {
         ..Default::default()
     }];
     card
+}
+
+fn manhole_missile() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    spell_card(
+        "tmt.manhole_missile",
+        "243e392b-48b0-4e90-ae22-9a696f45e878",
+        "Manhole Missile",
+        "{1}{R}",
+        CardType::Instant,
+        "Manhole Missile deals 3 damage to target creature. You may put a card from your hand on the bottom of your library. If you do, draw a card.",
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::deal_damage(3, ObjectSelector::Target(spec))],
+            },
+            Effect::select_cards(
+                ObjectSelector::Zone(ZoneType::Hand),
+                CardPredicate::default(),
+                0,
+                1.into(),
+                vec![
+                    Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom),
+                    Effect::if_you_do(vec![Effect::draw_cards(1.into())]),
+                ],
+                Vec::new(),
+            ),
+        ],
+    )
+}
+
+fn tainted_treats() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        any_of: vec![CardPredicate::creature(), CardPredicate::card_type(CardType::Artifact)],
+        ..Default::default()
+    });
+    spell_card(
+        "tmt.tainted_treats",
+        "fa684608-ecd3-43e2-99a1-71318f133e29",
+        "Tainted Treats",
+        "{1}{B}{G}",
+        CardType::Instant,
+        "Destroy target artifact or creature. If its mana value was 4 or less, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec.clone()),
+            effects: vec![
+                Effect::destroy(ObjectSelector::Target(spec.clone())),
+                Effect::If {
+                    condition: Condition::compare(
+                        ObjectSelector::Target(spec).property(ObjectProperty::ManaValue, Aggregate::Sum),
+                        CompareOp::Le,
+                        4,
+                    ),
+                    then: vec![Effect::create_tokens("token.food", 1)],
+                    otherwise: Vec::new(),
+                },
+            ],
+        }],
+    )
+}
+
+fn courier_of_comestibles() -> CardDefinition {
+    creature_card(
+        "tmt.courier_of_comestibles",
+        "53f5f704-2265-42bb-bff5-fd9d85bc2bfb",
+        "Courier of Comestibles",
+        "{1}{G}",
+        &["Human", "Citizen"],
+        (1, 2),
+        "When this creature enters, you may search your library for a Food card, reveal it, put it into your hand, then shuffle. If you don't put a card into your hand this way, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::search_library(
+                    CardPredicate::subtype("Food"),
+                    1.into(),
+                    vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+                ),
+                Effect::If {
+                    condition: Condition::Moved,
+                    then: Vec::new(),
+                    otherwise: vec![Effect::create_tokens("token.food", 1)],
+                },
+            ])],
+            ..Default::default()
+        },
+    )
+}
+
+fn everything_pizza() -> CardDefinition {
+    let any = TargetSpec::any_target();
+    let creature = TargetSpec::creature();
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
+    let mut card = spell_card(
+        "tmt.everything_pizza",
+        "df2cdaa5-9ea0-4aa5-89d3-9edf40fa2a39",
+        "Everything Pizza",
+        "{2}",
+        CardType::Artifact,
+        "When this artifact enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{2}{W}{U}{B}{R}{G}, {T}, Sacrifice this artifact: Target player gains 3 life and draws a card. Each of your opponents discards a card. This artifact deals 3 damage to any target. Put three +1/+1 counters on up to one target creature.",
+        Vec::new(),
+    );
+    card.printed.subtypes = vec!["Food".into()];
+    card.printed.abilities = vec![Ability::enters(vec![Effect::search_library(
+        CardPredicate::basic_land(),
+        1.into(),
+        vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+    )])];
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}{W}{U}{B}{R}{G}"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![
+            Effect::ForPlayer {
+                player: player(),
+                effects: vec![Effect::gain_life(3), Effect::draw_cards(1.into())],
+            },
+            Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![Effect::discard()],
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement::one(any.clone()),
+                effects: vec![Effect::deal_damage(3, ObjectSelector::Target(any))],
+            },
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, creature.clone()),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(creature),
+                    CounterKind::PlusOnePlusOne,
+                    3,
+                )],
+            },
+        ],
+        ..Default::default()
+    }];
+    card
+}
+
+fn go_ninja_go() -> CardDefinition {
+    let mine = TargetSpec::creature_you_control();
+    let theirs = TargetSpec::creature_opponent_controls();
+    let greatest = ObjectSelector::each_you_control(CardPredicate::creature())
+        .property(ObjectProperty::Power, Aggregate::Max);
+    spell_card(
+        "tmt.go_ninja_go",
+        "90e68cd8-ea76-4bd1-9199-474da9c3e8bf",
+        "Go Ninja Go",
+        "{R}{W}",
+        CardType::Sorcery,
+        "Choose one or both —\n• Exile target creature you control, then return it to the battlefield under its owner's control.\n• Go Ninja Go deals damage equal to the greatest power among creatures you control to target creature an opponent controls.",
+        vec![Effect::Modal(Modes {
+            min: 1,
+            up_to: Some(2.into()),
+            modes: vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(mine.clone()),
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(mine)),
+                        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+                    ],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(theirs.clone()),
+                    effects: vec![Effect::deal_damage(greatest, ObjectSelector::Target(theirs))],
+                }],
+            ],
+            ..Default::default()
+        })],
+    )
+}
+
+fn casey_jones_jury_rig_justiciar() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.casey_jones_jury_rig_justiciar",
+        "808a5bc0-0999-47cf-854c-30db6277efe5",
+        "Casey Jones, Jury-Rig Justiciar",
+        "{1}{R}",
+        &["Human", "Berserker"],
+        (2, 1),
+        "Haste\nWhen Casey Jones enters, look at the top four cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![Effect::look_at_top(
+                4,
+                CardPredicate::card_type(CardType::Artifact),
+                0,
+                1,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn casey_jones_vigilante() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.casey_jones_vigilante",
+        "a6a3258d-2e9b-4862-b2e3-bbfae9bd4d33",
+        "Casey Jones, Vigilante",
+        "{1}{R}{R}",
+        &["Human", "Berserker"],
+        (4, 3),
+        "When Casey Jones enters, draw three cards. At the beginning of your next upkeep, discard three cards at random.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![
+                Effect::draw_cards(3.into()),
+                Effect::when_next(
+                    DelayedEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                        TurnStep::Upkeep,
+                        Actor::You,
+                    ))),
+                    ObjectSelector::This,
+                    vec![Effect::discard_at_random(ObjectSelector::Zone(ZoneType::Hand), 3)],
+                ),
+            ])],
+            ..Default::default()
+        },
+    ))
 }
