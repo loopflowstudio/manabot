@@ -40,16 +40,12 @@ impl Game {
             let ProposedEvent::Damage {
                 source: Some(source),
                 amount,
-                target,
                 ..
             } = event.event
             else {
                 continue;
             };
-            if amount <= 0
-                || self.damage_is_prevented(Some(source), target)
-                || !self.source_keywords(source).has(Keyword::Lifelink)
-            {
+            if amount <= 0 || !self.source_keywords(source).has(Keyword::Lifelink) {
                 continue;
             }
             let Some(controller) = self.source_controller(source) else {
@@ -66,12 +62,6 @@ impl Game {
             }
         }
         totals
-    }
-
-    fn damage_is_prevented(&self, source: Option<ObjectId>, target: ProposedDamageTarget) -> bool {
-        matches!(target, ProposedDamageTarget::Player(player)
-            if self.player_protected_from(player, source.and_then(|object| self.source_controller(object))))
-            && self.damage_can_be_prevented()
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -113,7 +103,7 @@ impl Game {
         combat: bool,
     ) -> EventResult {
         let mut result = EventResult::default();
-        if amount <= 0 || self.damage_is_prevented(source, target) {
+        if amount <= 0 {
             return result;
         }
         let keywords = source

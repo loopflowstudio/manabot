@@ -69,7 +69,7 @@ impl Game {
                 .filter(|&id| !self.is_phased_out(id))
                 .map(|id| self.live_permanent(id))
         };
-        let replacement_source = source_object.or(source);
+        let effect_source = source_object.or(source);
         let source_object = match duration {
             EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
@@ -114,6 +114,10 @@ impl Game {
         let mut pt_objects = Vec::new();
         let phasing_out = modification == Modification::PhasedOut;
         let mut phased_out = Vec::new();
+        let keeps_player_source = matches!(
+            modification,
+            Modification::Replacement(_) | Modification::GrantStatic(_)
+        ) || modification.is_player_protection();
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
@@ -130,12 +134,8 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object: if matches!(affected, Affected::Player(_))
-                    && matches!(
-                        modification,
-                        Modification::Replacement(_) | Modification::GrantStatic(_)
-                    ) {
-                    source_object.or(replacement_source)
+                source_object: if matches!(affected, Affected::Player(_)) && keeps_player_source {
+                    effect_source
                 } else {
                     source_object
                 },
@@ -470,7 +470,6 @@ impl Game {
             .any(|effect| effect.modification == Modification::LifeTotalCantChange)
     }
 
-    /// Player rules granted by records and by effective battlefield abilities.
     /// Whether `player` is protected from a source `source_controller`
     /// controls (CR 702.16j-k): from everything, or from their opponents.
     pub(crate) fn player_protected_from(
@@ -478,11 +477,14 @@ impl Game {
         player: PlayerId,
         source_controller: Option<PlayerId>,
     ) -> bool {
-        self.player_has(player, &Modification::ProtectionFromEverything)
-            || source_controller.is_some_and(|controller| {
-                controller != player
-                    && self.player_has(player, &Modification::ProtectionFromOpponents)
-            })
+        let protects = |modification: &Modification| {
+            modification.protects_player_from(player, source_controller)
+        };
+        self.player_effects(player)
+            .any(|effect| protects(&effect.modification))
+            || self.layer_board().player_modifications[player.0]
+                .iter()
+                .any(|rule| protects(&rule.modification) && rule.applies(self))
     }
 
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
@@ -491,7 +493,7 @@ impl Game {
             || self.static_player_rules(player, modification) > 0
     }
 
-    /// How many battlefield statics give `player` this rule now: each
+    /// How many functioning statics give `player` this rule now: each
     /// unconditional one, and each conditional one whose source's condition
     /// holds for its controller.
     pub(super) fn static_player_rules(
@@ -503,12 +505,7 @@ impl Game {
         let board = self.layer_board();
         board.player_modifications[player.0]
             .iter()
-            .filter(|rule| {
-                &rule.modification == modification
-                    && rule.when.as_ref().is_none_or(|(condition, controller)| {
-                        self.check_source_condition(condition, *controller, rule.source)
-                    })
-            })
+            .filter(|rule| &rule.modification == modification && rule.applies(self))
             .count()
     }
 

@@ -2446,6 +2446,9 @@ impl StaticAbility {
         use crate::effect::Modification;
         match self {
             Self::KeepMarkedDamage | Self::Protection(_) => AbilityRating::Application,
+            Self::PlayerHas { modification, .. } if modification.is_player_protection() => {
+                AbilityRating::Application
+            }
             Self::AttachedHas(_)
             | Self::GrantsAnyColorManaAbility(_)
             | Self::HasActivatedAbilitiesOf { .. }
