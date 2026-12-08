@@ -42,23 +42,24 @@ pub(super) fn graveyard_card_programs(
     reads: HistoryReads,
     programs: &mut Vec<Program>,
 ) {
-    let turn = &game.state.turn;
-    if reads.reads(HistoryReads::GRAVEYARD_ARRIVAL) {
-        let arrival = turn.graveyard_arrival_from_battlefield(object);
+    let reads_arrival = reads.reads(HistoryReads::GRAVEYARD_ARRIVAL);
+    let reads_discard = reads.reads(HistoryReads::DISCARDED);
+    let arrival = game.graveyard_arrival(object, reads_arrival || reads_discard);
+    if reads_arrival {
         flag(
             programs,
-            arrival.is_some(),
+            arrival.put_into_graveyard_this_turn,
             TextTerm::PutIntoGraveyardThisTurn,
         );
         flag(
             programs,
-            arrival == Some(true),
+            arrival.from_battlefield_this_turn,
             TextTerm::FromBattlefieldThisTurn,
         );
     }
     flag(
         programs,
-        reads.reads(HistoryReads::DISCARDED) && turn.discarded_into_graveyard(object),
+        reads_discard && arrival.discarded_this_turn,
         TextTerm::DiscardedThisTurn,
     );
 }

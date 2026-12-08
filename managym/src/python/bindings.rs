@@ -1717,6 +1717,14 @@ impl PyCard {
     fn set_put_into_graveyard_this_turn(&mut self, value: bool) {
         self.data.put_into_graveyard_this_turn = value;
     }
+    #[getter]
+    fn discarded_this_turn(&self) -> bool {
+        self.data.discarded_this_turn
+    }
+    #[setter]
+    fn set_discarded_this_turn(&mut self, value: bool) {
+        self.data.discarded_this_turn = value;
+    }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {

@@ -1447,6 +1447,9 @@
           "counters": {
             "kind": "attribute"
           },
+          "discarded_this_turn": {
+            "kind": "attribute"
+          },
           "face_down": {
             "kind": "attribute"
           },

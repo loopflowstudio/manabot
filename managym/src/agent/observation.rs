@@ -26,6 +26,7 @@ use crate::{
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
+        predicate::GraveyardArrival,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -396,6 +397,8 @@ pub struct CardData {
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     pub put_into_graveyard_this_turn: bool,
+    /// This graveyard appearance was discarded into the graveyard this turn.
+    pub discarded_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
@@ -2121,8 +2124,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(id),
             cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: card.arrival.put_into_graveyard_this_turn,
+            discarded_this_turn: card.arrival.discarded_this_turn,
             counters: card.counters,
         }
     }
@@ -3505,21 +3509,13 @@ pub(super) struct VisibleCard {
     pub power_toughness: (i32, i32),
     pub is_token: bool,
     pub cast_permissions: Vec<CastPermissionData>,
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
+    pub arrival: GraveyardArrival,
     pub counters: BTreeMap<String, i32>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
-        let arrival = if zone == ZoneType::Graveyard {
-            game.state
-                .live(object_id)
-                .and_then(|object| game.state.turn.graveyard_arrival_from_battlefield(object))
-        } else {
-            None
-        };
         Self {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
@@ -3537,8 +3533,7 @@ impl VisibleCard {
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
-            from_battlefield_this_turn: arrival == Some(true),
-            put_into_graveyard_this_turn: arrival.is_some(),
+            arrival: game.graveyard_arrival(object_id, zone == ZoneType::Graveyard),
             counters: game
                 .state
                 .object_counters

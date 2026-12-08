@@ -1793,7 +1793,7 @@ impl Game {
         )
     }
 
-    pub(super) fn graveyard_arrival(
+    pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,
         reads_arrival: bool,
