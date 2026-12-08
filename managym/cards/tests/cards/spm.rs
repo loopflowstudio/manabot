@@ -1076,6 +1076,7 @@ fn rocket_powered_goblin_glider_attaches_only_when_cast_from_the_graveyard() {
         resolve_top(&mut s);
         if mayhem {
             resolve_top(&mut s);
+            eprintln!("DBG {:?} {:?}", s.action_space().kind, s.action_space().actions);
         }
         settle(&mut s);
         let glider = permanent_named(&s, "Rocket-Powered Goblin Glider");
@@ -6581,5 +6582,32 @@ fn rent_is_due_draws_when_two_creatures_tap_and_otherwise_sacrifices() {
             settle(&mut s);
             assert!(s.battlefield_permanents_named(0, "Rent Is Due").is_empty());
         }
+    }
+}
+
+/// Rhino's Rampage fights with +1/+0; only excess damage lets it destroy a
+/// cheap noncreature artifact.
+#[test]
+fn rhinos_rampage_destroys_an_artifact_only_on_excess_damage() {
+    use crate::support::{game::five_color_setup, inspect::{card_of, zone_of}, play::{cast, resolve_top, settle}};
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    for (victim, excess) in [("Gray Ogre", true), ("Hill Giant", false)] {
+        let mut s = five_color_setup(&["Rhino's Rampage", "Gray Ogre", "Hill Giant", "Sol Ring"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, victim);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        let foe_card = card_of(&s, foe);
+        cast(&mut s, "Rhino's Rampage");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(foe)));
+        resolve_top(&mut s);
+        if excess {
+            assert!(s.choose_target(Target::Permanent(ring)));
+            settle(&mut s);
+        }
+        let expected = if excess { ZoneType::Graveyard } else { ZoneType::Battlefield };
+        assert_eq!(zone_of(&s, ring_card), Some(expected), "{victim}");
     }
 }

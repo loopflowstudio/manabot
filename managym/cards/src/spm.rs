@@ -116,6 +116,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         vibrant_cityscape(),
         urban_retreat(),
         rent_is_due(),
+        rhinos_rampage(),
         gallant_citizen(),
         hot_dog_cart(),
         news_helicopter(),
@@ -5046,6 +5047,50 @@ fn rent_is_due() -> CardDefinition {
                 .into(),
             }],
             text_box: "At the beginning of your end step, you may tap two untapped creatures and/or Treasures you control. If you do, draw a card. Otherwise, sacrifice this enchantment.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rhinos_rampage() -> CardDefinition {
+    let artifact = || {
+        TargetSpec::permanent(CardPredicate {
+            max_mana_value: Some(3),
+            ..CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature())
+        })
+    };
+    CardDefinition {
+        key: "spm.rhinos_rampage",
+        scryfall_id: "f668817c-1cab-44c5-b6a8-95113e480d5e",
+        printed: PrintedCharacteristics {
+            name: "Rhino's Rampage".into(),
+            mana_cost: Some(ManaCost::parse("{R/G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::creature_you_control()),
+                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+            ],
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
+                    Modification::pump(1, 0),
+                ),
+                Effect::fight_last_target(),
+                Effect::If {
+                    condition: Condition::compare(EffectValue::ExcessDamage, CompareOp::Gt, 0),
+                    then: vec![Effect::WhenYouDo {
+                        x: None,
+                        program: vec![Effect::TargetClause {
+                            requirement: TargetRequirement::up_to(1, artifact()),
+                            effects: vec![Effect::destroy(ObjectSelector::Target(artifact()))],
+                        }]
+                        .into(),
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            text_box: "Target creature you control gets +1/+0 until end of turn. It fights target creature an opponent controls. When excess damage is dealt to the creature an opponent controls this way, destroy up to one target noncreature artifact with mana value 3 or less.".into(),
             ..Default::default()
         },
         ..Default::default()
