@@ -3643,7 +3643,21 @@ fn continuous_description_in(
                 }
                 _ => "spell".into(),
             };
-            format!("the next {spells} {subject} cast costs a different amount{until}")
+            let change = match &modifier.change {
+                crate::state::cost_modification::CostChange::Reduce {
+                    amount: crate::state::cost_modification::ManaAmount::Generic(amount),
+                    ..
+                } => format!("costs {{1}} less for each of {}", describe_value(amount)),
+                crate::state::cost_modification::CostChange::Reduce {
+                    amount: crate::state::cost_modification::ManaAmount::Mana(cost),
+                    ..
+                } => format!("costs {} less", cost_description(cost)),
+                crate::state::cost_modification::CostChange::Increase(_) => {
+                    "costs more".to_owned()
+                }
+                _ => "costs a different amount".to_owned(),
+            };
+            format!("the next {spells} {subject} cast {change}{until}")
         }
         Modification::NextSpellFree(predicate) => {
             let spells = predicate_description(predicate, "spell");

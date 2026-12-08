@@ -865,6 +865,9 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
+            Modification::NextSpellCost(_) => {
+                data.describe_program(modification, &ObjectSelector::You);
+            }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
             }
@@ -938,7 +941,6 @@ impl ContinuousEffectData {
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
             | Modification::SpellCost(_)
-            | Modification::NextSpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)

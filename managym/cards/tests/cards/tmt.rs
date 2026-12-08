@@ -2404,6 +2404,7 @@ fn don_and_raph_grants_resolved(
         "Think Twice",
         "Gray Ogre",
         "Thalia, Guardian of Thraben",
+        "Wildborn Preserver",
     ]);
     let mut attackers = Vec::new();
     {
@@ -2472,6 +2473,38 @@ fn don_and_raph_grants_stack_on_the_next_noncreature_spell() {
         !castable(&mut s, spell),
         "one grant leaves one generic owed"
     );
+}
+
+/// The live NextSpellCost grant, as the viewer sees it on the player.
+fn don_and_raph_grant_descriptions(s: &crate::support::game::Scenario) -> Vec<String> {
+    managym::agent::observation::Observation::for_player(s.game(), PlayerId(0))
+        .agent
+        .effects
+        .into_iter()
+        .filter(|effect| effect.modification == "NextSpellCost")
+        .map(|effect| effect.description.expect("grant description"))
+        .collect()
+}
+
+/// The grant is visible on the player as a priced description, and a creature
+/// spell is not discounted by it: flash Wildborn Preserver ({1}{G}) stays
+/// uncastable on {G} while the noncreature Think Twice gets its discount.
+#[test]
+fn don_and_raph_grant_is_visible_and_skips_creature_spells() {
+    let (mut s, spell) = don_and_raph_grants_resolved(0, 1, false);
+    let grants = don_and_raph_grant_descriptions(&s);
+    assert_eq!(grants.len(), 1, "{grants:?}");
+    assert!(grants[0].contains("noncreature"), "{}", grants[0]);
+    assert!(grants[0].contains("less"), "{}", grants[0]);
+
+    s.set_player_mana_pool(0, "G");
+    let preserver = force_new_card_in_hand(&mut s, 0, "Wildborn Preserver");
+    assert!(!castable(&mut s, preserver), "no discount on a creature");
+    s.set_player_mana_pool(0, "1G");
+    assert!(castable(&mut s, preserver));
+    s.set_player_mana_pool(0, "U");
+    assert!(castable(&mut s, spell), "one artifact discounts Think Twice");
+    assert_eq!(don_and_raph_grant_descriptions(&s).len(), 1);
 }
 
 /// Ruling 2026-01-27: cost increases apply before reductions. With three

@@ -62,7 +62,7 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
             seat.add("Don & Raph, Hard Science", 1);
             seat.add("Mountain", 2);
             seat.cycle(&["token.mutagen"], n);
-            seat.hand.extend(std::iter::repeat_n("Lightning Bolt".to_string(), n));
+            seat.hand.extend(std::iter::repeat_n("Think Twice".to_string(), n));
         }
         "tmt-michelangelo-technique-select" => {
             seat.add("Forest", 5);
@@ -242,7 +242,30 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         "tmt-improvised-arsenal-copies" | "tmt-rat-king-sac-three" => {
             vec![("priority".into(), env)]
         }
-        "tmt-don-raph-affinity" => vec![("priority".into(), env)],
+        "tmt-don-raph-affinity" => {
+            use managym::state::{
+                ability::ObjectSelector,
+                card::CardType,
+                cost_modification::{CostModification, CostSubject},
+                effect::{Affected, EffectDuration, Modification},
+                predicate::CardPredicate,
+            };
+            // The grant Don & Raph's attack trigger leaves: the next
+            // noncreature spell costs {1} less per artifact.
+            let grant = Modification::NextSpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(CardPredicate::noncreature()),
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .count(),
+            )));
+            env.fixture_game_mut().apply_continuous(
+                None,
+                managym::state::game_object::PlayerId(0),
+                [Affected::Player(managym::state::game_object::PlayerId(0))],
+                grant,
+                EffectDuration::EndOfTurn,
+            );
+            vec![("priority".into(), env)]
+        }
         "tmt-michelangelo-technique-select" => {
             cast(&mut env, "Michelangelo's Technique");
             vec![(

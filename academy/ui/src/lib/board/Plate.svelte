@@ -70,7 +70,10 @@
   const statuses = $derived(Object.entries(effectStatuses)
     .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
     .map(([, status]) => status));
-  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', counters, ...statuses]
+  const grantStatuses = $derived((player.effects ?? [])
+    .filter(effect => effect.modification === 'NextSpellCost')
+    .map(effect => effect.description ?? 'Next spell costs less'));
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', counters, ...statuses, ...grantStatuses]
     .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
@@ -94,7 +97,7 @@
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
-    {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
+    {#each [...statuses, ...grantStatuses] as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}
