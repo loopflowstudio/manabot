@@ -2748,3 +2748,50 @@ fn selfless_police_captain_moves_only_plus_one_counters() {
     assert_eq!(ogre.counter_count(CounterKind::PlusOnePlusOne), 2);
     assert_eq!(ogre.counter_count(CounterKind::Stun), 0);
 }
+
+/// Spider-Man No More makes the creature a 1/1 Citizen with defender, keeps its
+/// artifact type, and strips its other abilities (CR 613.7a: loss, then grant).
+#[test]
+fn spider_man_no_more_keeps_artifact_type_and_grants_defender() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{card::{CardType, Keyword}, game_object::Target},
+    };
+    let mut s = five_color_setup(&["Spider-Man No More", "Juggernaut"]);
+    let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+    cast(&mut s, "Spider-Man No More");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(juggernaut)));
+    settle(&mut s);
+    let c = s.game().characteristics(juggernaut);
+    assert!(c.types.types.contains(&CardType::Artifact));
+    assert_eq!(c.subtypes, vec!["Citizen".to_string()]);
+    assert_eq!(c.pt(), (1, 1));
+    assert!(c.keywords.has(Keyword::Defender));
+    assert!(c.static_abilities.is_empty());
+}
+
+/// Doc Ock is 8/8 at eight graveyard cards and has hexproof only with another
+/// Villain; the two conditions are independent.
+#[test]
+fn doc_ock_thresholds_are_independent() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Doc Ock, Sinister Scientist", "Beetle, Legacy Criminal", "Gray Ogre", "Craw Wurm"]);
+    let ock = s.force_permanent_on_battlefield(0, "Doc Ock, Sinister Scientist");
+    assert_eq!(s.game().characteristics(ock).pt(), (4, 5));
+    assert!(!s.game().characteristics(ock).keywords.has(Keyword::Hexproof));
+    s.force_permanent_on_battlefield(0, "Beetle, Legacy Criminal");
+    assert!(s.game().characteristics(ock).keywords.has(Keyword::Hexproof));
+    assert_eq!(s.game().characteristics(ock).pt(), (4, 5));
+    for name in ["Gray Ogre", "Craw Wurm"].into_iter().cycle().take(7) {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert_eq!(s.game().characteristics(ock).pt(), (4, 5));
+    plant_in_graveyard(&mut s, 0, "Craw Wurm");
+    assert_eq!(s.game().characteristics(ock).pt(), (8, 8));
+}
