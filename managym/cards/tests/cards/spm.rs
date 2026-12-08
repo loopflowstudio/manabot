@@ -3681,23 +3681,37 @@ fn spider_ham_pumps_other_animals_only() {
     assert_eq!((c.power, c.toughness), (2, 2));
 }
 
-/// Lizard, Connors's Curse strips another creature to a green 4/4 Lizard.
+/// Lizard, Connors's Curse turns a legendary artifact creature into a green 4/4
+/// Lizard: Artifact and abilities go, Legendary stays.
 #[test]
 fn lizard_connors_curse_turns_a_creature_into_a_vanilla_lizard() {
     use crate::support::play::{cast, resolve_top, settle};
-    use managym::state::game_object::Target;
-    let mut s = five_color_unfunded_setup(&["Lizard, Connors's Curse", "Spider-Gwen, Free Spirit"]);
-    let rex = s.force_permanent_on_battlefield(1, "Spider-Gwen, Free Spirit");
+    use managym::state::{
+        card::{CardType, CardTypes},
+        game_object::Target,
+        mana::{Color, Colors},
+    };
+    let mut s = five_color_unfunded_setup(&["Lizard, Connors's Curse", "SP//dr, Piloted by Peni"]);
+    let peni = s.force_permanent_on_battlefield(1, "SP//dr, Piloted by Peni");
+    let before = s.game().characteristics(peni);
+    assert!(before.types == CardTypes::new([CardType::Artifact, CardType::Creature]));
+    assert!(before.is_legendary);
     s.set_player_mana_pool(0, "2GG");
     cast(&mut s, "Lizard, Connors's Curse");
     resolve_top(&mut s);
-    assert!(s.choose_target(Target::Permanent(rex)));
+    assert!(s.choose_target(Target::Permanent(peni)));
     resolve_top(&mut s);
     settle(&mut s);
-    let c = s.game().characteristics(rex);
+    let c = s.game().characteristics(peni);
     assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(c.types == CardTypes::new([CardType::Creature]));
     assert_eq!(c.subtypes, vec!["Lizard".to_string()]);
-    assert!(!crate::support::inspect::keywords(&s, rex).has(managym::state::card::Keyword::Reach));
+    assert!(c.is_legendary);
+    assert!(c.abilities_lost);
+    assert!(c.colors == Colors::from_iter([Color::Green]));
+    assert!(
+        !crate::support::inspect::keywords(&s, peni).has(managym::state::card::Keyword::Vigilance)
+    );
 }
 
 /// Wisecrack makes the creature deal its own power to itself.
@@ -4391,40 +4405,82 @@ fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
     assert_eq!(s.life(1), before - 1);
 }
 
-/// Terrific Team-Up: each pumped creature deals its own power, not the combined total.
+/// Terrific Team-Up: two pumped creatures (1 and 2 power) each deal only their
+/// own pumped power (2 and 3) to a 0/8, so it carries exactly 5 damage, not 10.
 #[test]
 fn terrific_team_up_each_creature_deals_only_its_own_power() {
     use crate::support::{
         game::five_color_setup,
+        inspect::{permanent, pt_modifications},
         play::{cast, resolve_top, settle},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Terrific Team-Up", "Gray Ogre", "Lizard, Connors's Curse"]);
-    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let foe = s.force_permanent_on_battlefield(1, "Lizard, Connors's Curse");
+    let mut s = five_color_setup(&[
+        "Terrific Team-Up",
+        "Llanowar Elves",
+        "Gray Ogre",
+        "Wall of Stone",
+    ]);
+    let elf = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wall = s.force_permanent_on_battlefield(1, "Wall of Stone");
     s.set_player_mana_pool(0, "3G");
     cast(&mut s, "Terrific Team-Up");
-    assert!(s.choose_target(Target::Permanent(a)));
-    assert!(s.choose_target(Target::Permanent(foe)));
+    assert!(s.choose_target(Target::Permanent(elf)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(wall)));
     resolve_top(&mut s);
     settle(&mut s);
-    // One 3-power creature deals 3, not 6 (2x the sum): the 5/5 survives.
-    assert_eq!(
-        s.battlefield_permanents_named(1, "Lizard, Connors's Curse")
-            .len(),
-        1
-    );
+    assert_eq!(pt_modifications(&s, elf), (1, 0));
+    assert_eq!(pt_modifications(&s, ogre), (1, 0));
+    assert_eq!(s.game().characteristics(elf).power, 2);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.battlefield_permanents_named(1, "Wall of Stone").len(), 1);
+    assert_eq!(permanent(&s, wall).damage, 5);
 }
 
-/// Scout the City's Look Around mode gains 3 life.
+/// Scout the City's Look Around mills three, returns the chosen permanent card
+/// from among them, and gains 3 life; declining still gains the life.
 #[test]
-fn scout_the_city_look_around_gains_life() {
-    use crate::support::play::{cast, choose_mode, resolve_top, settle};
-    let mut s = five_color_unfunded_setup(&["Scout the City"]);
+fn scout_the_city_look_around_returns_a_milled_permanent() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast, choose_mode, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Scout the City", "Gray Ogre", "Wisecrack"]);
+    let pinned = pin_top(&mut s, &["Gray Ogre", "Wisecrack", "Wisecrack"]);
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Scout the City");
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    // Only the permanent card among the milled three is offered.
+    let milled = crate::support::inspect::now(&s, pinned[0]);
+    assert_eq!(crate::support::inspect::offered_cards(&s), vec![milled]);
+    select_card(&mut s, milled);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    let returned = crate::support::inspect::now(&s, pinned[0]);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+}
+
+/// Milling no permanent card offers nothing to return but still gains 3 life.
+#[test]
+fn scout_the_city_look_around_without_a_permanent_still_gains_life() {
+    use crate::support::{
+        game::pin_top,
+        play::{cast, choose_mode, resolve_top, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Scout the City", "Wisecrack"]);
+    pin_top(&mut s, &["Wisecrack", "Wisecrack", "Wisecrack"]);
     s.set_player_mana_pool(0, "1G");
     cast(&mut s, "Scout the City");
     choose_mode(&mut s, 0);
     resolve_top(&mut s);
     settle(&mut s);
     s.assert_life(0, 23);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 4);
 }
