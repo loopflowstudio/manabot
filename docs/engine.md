@@ -2359,10 +2359,11 @@ ActivatedAbilityDefinition {
   `CostTarget::This` matches abilities targeting the static's own permanent
   (Dwarven Mauler's `{2}` equip discount). `CostTarget::Matching { predicate,
   per_counter }` matches a chosen target of the spell or ability, scaling by
-  that counter kind when present. Before targets are announced, cost previews
-  report that a choice is required and castability checks affordability
-  against legal targets. Once targets lock, the reduction applies to the
-  chosen target.
+  that counter kind when present. Without counter scaling, it also matches
+  spells on the stack and card targets in graveyards or exile. Before targets
+  are announced, cost previews report that a choice is required and
+  castability checks affordability against legal targets. Once targets lock,
+  the reduction applies to the chosen target.
 - **Pricing order (CR 601.2f / 602.2b).** Castability, target filtering,
   payment preview, characteristic finalization and payment all read one fold:
   every applicable `Increase` first, then reductions — the object's own

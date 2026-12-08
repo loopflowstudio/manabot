@@ -5364,3 +5364,75 @@ fn mathemagics_offers_each_draw_to_replacements_even_when_the_library_is_empty()
     assert!(!s.game().state.players[1].drew_when_empty);
     assert!(!s.game().is_game_over());
 }
+
+#[test]
+fn brush_off_reduces_colored_and_generic_for_instant_or_sorcery_target() {
+    use crate::support::{game::move_to_hand, inspect::top_spell, play::resolve_top};
+    let mut s = response_priority_setup(&["Brush Off", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let brush = move_to_hand(&mut s, "Brush Off");
+    cast_card(&mut s, ogre);
+    let ogre_spell = top_spell(&s).object;
+    only_pool(&mut s, "CU");
+    assert!(!castable(&mut s, brush));
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt_spell = top_spell(&s).object;
+
+    let mut full = s.clone();
+    only_pool(&mut full, "CCUU");
+    cast_card(&mut full, brush);
+    let frame = full.game().semantic_decision_frame().unwrap();
+    let index = full.action_space().actions.iter().position(|action| {
+        matches!(action, Action::ChooseTarget { target: Target::StackSpell(object), .. } if *object == ogre_spell)
+    }).expect("the full price unlocks the creature spell target");
+    let offer_id = frame.offers[index].id.0;
+    let command = managym::decision::Command {
+        command_id: "brush-off-creature-spell".into(),
+        expected_revision: frame.revision,
+        offer_id,
+        object_preconditions: vec![],
+    };
+    full.assert_exact_restore(|s| {
+        s.game_mut().execute_semantic_command(&command).unwrap();
+    });
+    resolve_top(&mut full);
+    assert_eq!(zone_of(&full, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&full).object, bolt_spell);
+
+    only_pool(&mut s, "CU");
+    cast_card(&mut s, brush);
+    assert!(!s.choose_target(Target::StackSpell(ogre_spell)));
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    let spell = top_spell(&s);
+    assert_eq!(spell.targets, [Target::StackSpell(bolt_spell)]);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 4);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(top_spell(&s).object, ogre_spell);
+}
+
+#[test]
+fn ajanis_response_reduces_for_tapped_target_and_keeps_mv_five() {
+    use crate::support::{game::move_to_hand, inspect::top_spell, play::resolve_top};
+    let mut s = response_priority_setup(&["Ajani's Response", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let threatened = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let threatened_card = card_of(&s, threatened);
+    only_pool(&mut s, "CCW");
+    let untouched = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let untouched_card = card_of(&s, untouched);
+    let response = move_to_hand(&mut s, "Ajani's Response");
+    cast_card(&mut s, response);
+    assert!(!s.choose_target(Target::Permanent(untouched)));
+    assert!(s.choose_target(Target::Permanent(threatened)));
+    let spell = top_spell(&s);
+    assert_eq!(spell.targets, [Target::Permanent(threatened)]);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 5);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, threatened_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, untouched_card), Some(ZoneType::Battlefield));
+}

@@ -91,7 +91,7 @@ fn apply_mana_reduction(cost: ManaCost, (reduction, minimum_mana): (ManaCost, u8
 fn reduce_spell_cost(
     cost: ManaCost,
     modifier: &CostModification,
-    applies: impl FnOnce() -> bool,
+    multiplier: impl FnOnce() -> i32,
     value: impl FnOnce(&EffectValue) -> i32,
 ) -> ManaCost {
     let CostChange::Reduce {
@@ -101,10 +101,22 @@ fn reduce_spell_cost(
     else {
         return cost;
     };
-    if (cost.generic() == 0 && matches!(amount, ManaAmount::Generic(_))) || !applies() {
+    if cost.generic() == 0 && matches!(amount, ManaAmount::Generic(_)) {
         return cost;
     }
-    apply_mana_reduction(cost, (mana_amount(amount, value), *minimum_mana))
+    let multiplier = multiplier();
+    if multiplier <= 0 {
+        return cost;
+    }
+    let reduction = match amount {
+        ManaAmount::Generic(amount) => ManaCost::default()
+            .with_generic(generic_amount(value(amount).saturating_mul(multiplier))),
+        ManaAmount::Mana(amount) if multiplier == 1 => amount.clone(),
+        ManaAmount::Mana(amount) => {
+            (1..multiplier.min(i32::from(u8::MAX))).fold(amount.clone(), |sum, _| sum.plus(amount))
+        }
+    };
+    apply_mana_reduction(cost, (reduction, *minimum_mana))
 }
 
 impl Game {
@@ -135,21 +147,33 @@ impl Game {
         targets: impl Iterator<Item = Target>,
     ) -> i32 {
         targets
-            .filter_map(|target| {
-                let Target::Permanent(id) = target else {
-                    return None;
-                };
-                match test {
-                    CostTarget::This => (self.live_permanent(id).object == source).then_some(1),
+            .filter_map(|target| match (test, target) {
+                (CostTarget::This, Target::Permanent(id)) => {
+                    (self.live_permanent(id).object == source).then_some(1)
+                }
+                (
                     CostTarget::Matching {
                         predicate,
                         per_counter,
-                    } => self
-                        .permanent_matches_predicate(id, predicate, Asker::Source(source))
-                        .then(|| {
-                            per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
-                        }),
-                }
+                    },
+                    Target::Permanent(id),
+                ) => self
+                    .permanent_matches_predicate(id, predicate, Asker::Source(source))
+                    .then(|| {
+                        per_counter.map_or(1, |kind| self.live_permanent(id).counters.get(kind))
+                    }),
+                (
+                    CostTarget::Matching {
+                        predicate,
+                        per_counter: None,
+                    },
+                    Target::StackSpell(object)
+                    | Target::GraveyardCard(object)
+                    | Target::ExiledCard(object),
+                ) => self
+                    .object_matches_predicate(object, predicate, Asker::Source(source))
+                    .then_some(1),
+                _ => None,
             })
             .max()
             .unwrap_or(0)
@@ -361,7 +385,7 @@ impl Game {
         }
 
         for modifier in untargeted() {
-            cost = reduce_spell_cost(cost, modifier, || true, bound);
+            cost = reduce_spell_cost(cost, modifier, || 1, bound);
         }
         let mana_reduction = effects.has_spell_cost(player, SpellCostRecord::ManaReduction);
         if mana_reduction
@@ -372,7 +396,11 @@ impl Game {
                 cost = reduce_spell_cost(
                     cost,
                     modifier,
-                    || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                    || {
+                        i32::from(
+                            self.spell_modifier_applies(modifier, controller, source, object, cast),
+                        )
+                    },
                     |value| self.spell_cost_value(value, controller, source, card_ref),
                 );
                 if cost.generic() == 0 && !mana_reduction {
@@ -384,7 +412,11 @@ impl Game {
             cost = reduce_spell_cost(
                 cost,
                 modifier,
-                || self.spell_modifier_applies(modifier, controller, source, object, cast),
+                || {
+                    i32::from(
+                        self.spell_modifier_applies(modifier, controller, source, object, cast),
+                    )
+                },
                 |value| self.spell_cost_value(value, controller, source, card_ref),
             );
         }
@@ -395,25 +427,20 @@ impl Game {
             cost = reduce_spell_cost(
                 cost,
                 modifier,
-                || true,
-                |value| {
-                    let multiplier = match targets {
-                        Some(targets) => {
-                            self.target_multiplier(test, object, targets.iter().copied())
-                        }
-                        None => self.target_multiplier(
-                            test,
-                            object,
-                            card_ref
-                                .target_requirements()
-                                .iter()
-                                .flat_map(|requirement| {
-                                    self.legal_spell_targets(player, object, card_ref, requirement)
-                                }),
-                        ),
-                    };
-                    bound(value).saturating_mul(multiplier)
+                || match targets {
+                    Some(targets) => self.target_multiplier(test, object, targets.iter().copied()),
+                    None => self.target_multiplier(
+                        test,
+                        object,
+                        card_ref
+                            .target_requirements()
+                            .iter()
+                            .flat_map(|requirement| {
+                                self.legal_spell_targets(player, object, card_ref, requirement)
+                            }),
+                    ),
                 },
+                bound,
             );
         }
 

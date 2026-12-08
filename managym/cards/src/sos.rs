@@ -15,6 +15,7 @@ use managym_state::{
         EntryScope, InsetSpell, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
         ReplacementEffect, Restriction, StaticAbility, StaticContinuous, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
     mana::{Mana, ManaCost},
     payment::How,
@@ -30,6 +31,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         paradox_surveyor(),
         matterbending_mage(),
         mathemagics(),
+        brush_off(),
+        ajanis_response(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3545,6 +3548,57 @@ fn mathemagics() -> CardDefinition {
                 who: PlayerSelector::Target(Box::new(TargetSpec::player())),
                 count: EffectValue::Fixed(2).pow(EffectValue::X),
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn brush_off() -> CardDefinition {
+    CardDefinition {
+        key: "sos.brush_off",
+        scryfall_id: "151eab82-d20f-433b-b3bb-1d44e2871d5c",
+        printed: PrintedCharacteristics {
+            name: "Brush Off".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "This spell costs {1}{U} less to cast if it targets an instant or sorcery spell.\nCounter target spell.".into(),
+            statics: vec![CostModification::reduce(CostSubject::This, ManaCost::parse("{1}{U}"))
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                    per_counter: None,
+                })
+                .into()],
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ajanis_response() -> CardDefinition {
+    CardDefinition {
+        key: "sos.ajanis_response",
+        scryfall_id: "9cd1417a-badc-4abd-a8ca-5b31f85c1072",
+        printed: PrintedCharacteristics {
+            name: "Ajani's Response".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "This spell costs {3} less to cast if it targets a tapped creature.\nDestroy target creature.".into(),
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        tapped: true,
+                        ..Default::default()
+                    },
+                    per_counter: None,
+                })
+                .into()],
+            spell_effects: vec![Effect::destroy(ObjectSelector::Target(TargetSpec::creature()))],
             ..Default::default()
         },
         ..Default::default()
