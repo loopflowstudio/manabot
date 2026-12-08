@@ -3144,3 +3144,21 @@ fn friendly_neighborhood_creates_three_citizens() {
         "{names:?}"
     );
 }
+
+/// Cosmic Spider-Man's combat trigger grants keywords to other Spiders only.
+#[test]
+fn cosmic_spider_man_grants_keywords_to_other_spiders_only() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Cosmic Spider-Man", "Skyward Spider", "Gray Ogre"]);
+    let cosmic = s.force_permanent_on_battlefield(0, "Cosmic Spider-Man");
+    let spider = s.force_permanent_on_battlefield(0, "Skyward Spider");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    assert!(keywords(&s, spider).has(Keyword::Lifelink));
+    assert!(keywords(&s, spider).has(Keyword::Trample));
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+    assert!(keywords(&s, cosmic).has(Keyword::Lifelink));
+}
