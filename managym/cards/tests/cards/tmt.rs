@@ -11,7 +11,8 @@ use crate::support::{
     },
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
-        enter_and_settle, enter_until_target, fork_choosing, pass_until, settle, target_opponent,
+        enter_and_settle, enter_until_target, fork_choosing, pass_until, settle, spend_colorless,
+        target_opponent,
     },
 };
 use managym::{
@@ -3009,4 +3010,123 @@ fn leatherhead_removes_a_counter_to_destroy_an_artifact() {
             i32::from(!remove)
         );
     }
+}
+
+/// Alliance Core creatures: EPF Point Squad grows, Slash burns each
+/// opponent, Raphael targets an opponent, all only for another creature.
+#[test]
+fn core_alliance_creatures_react_to_another_creature_entering() {
+    let mut s = five_color_setup(&["EPF Point Squad", "Slash, Reptile Rampager", "Gray Ogre"]);
+    let squad = s.force_permanent_on_battlefield(0, "EPF Point Squad");
+    s.force_permanent_on_battlefield(0, "Slash, Reptile Rampager");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, squad), 1);
+    assert_eq!(s.life(1), 18);
+
+    let mut s = five_color_setup(&["Raphael, Tough Turtle", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Raphael, Tough Turtle");
+    enter_until_target(&mut s, "Gray Ogre");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 19);
+}
+
+/// Slash makes a Mutant when attacking, and that token entering triggers
+/// Slash's own Alliance.
+#[test]
+fn slash_attack_token_triggers_its_own_alliance() {
+    let mut s = combat_priority_setup(&["Slash, Reptile Rampager"]);
+    let slash = s.force_permanent_on_battlefield(0, "Slash, Reptile Rampager");
+    clear_summoning_sickness(&mut s, slash);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, slash);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutant Token").len(), 1);
+    assert_eq!(s.life(1), 18);
+}
+
+/// Primordial Pachyderm gains 2 life; Mechanized Ninja Cavalry makes a Robot.
+#[test]
+fn core_enters_triggers_gain_life_and_make_robots() {
+    let mut s = five_color_setup(&["Primordial Pachyderm", "Mechanized Ninja Cavalry"]);
+    enter_and_settle(&mut s, "Primordial Pachyderm");
+    assert_eq!(s.life(0), 22);
+    enter_and_settle(&mut s, "Mechanized Ninja Cavalry");
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 1);
+}
+
+/// Rock Soldiers destroys a noncreature artifact, never an artifact creature.
+#[test]
+fn rock_soldiers_destroys_only_noncreature_artifacts() {
+    let mut s = five_color_setup(&["Rock Soldiers", "Skateboard", "Mouser Mark III"]);
+    let board = s.force_permanent_on_battlefield(1, "Skateboard");
+    let mouser = s.force_permanent_on_battlefield(1, "Mouser Mark III");
+    enter_until_target(&mut s, "Rock Soldiers");
+    assert!(s.choose_target(Target::Permanent(board)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[board].is_none());
+    assert!(s.game().state.permanents[mouser].is_some());
+}
+
+/// Tenderize: the first target is the damage source and deals damage equal
+/// to its power to the second.
+#[test]
+fn tenderize_has_your_creature_deal_damage_equal_to_its_power() {
+    let mut s = five_color_setup(&["Tenderize", "Hill Giant", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Tenderize");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[mine].is_some());
+}
+
+/// Ravenous Robots makes a Robot for each artifact spell you cast.
+#[test]
+fn ravenous_robots_makes_a_robot_per_artifact_spell() {
+    let mut s = five_color_setup(&["Ravenous Robots", "Skateboard", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Ravenous Robots");
+    cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 0);
+    cast(&mut s, "Skateboard");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 1);
+}
+
+/// Foot Elite's attack trigger pumps and protects another creature.
+#[test]
+fn foot_elite_pumps_another_attacker_creature() {
+    let mut s = combat_priority_setup(&["Foot Elite", "Gray Ogre"]);
+    let elite = s.force_permanent_on_battlefield(0, "Foot Elite");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, elite);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, elite);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(ogre)));
+    }
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!(c.power, 3);
+    assert!(c.keywords.has(Keyword::Indestructible));
+}
+
+/// Baxter Stockman's combat trigger pumps an artifact creature only.
+#[test]
+fn baxter_stockman_pumps_an_artifact_creature_at_combat() {
+    let mut s = combat_priority_setup(&["Baxter Stockman", "Mechanized Ninja Cavalry"]);
+    s.force_permanent_on_battlefield(0, "Baxter Stockman");
+    let robot = s.force_permanent_on_battlefield(0, "Mechanized Ninja Cavalry");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(robot)));
+    }
+    settle(&mut s);
+    let c = s.game().characteristics(robot);
+    assert_eq!(c.power, 4);
+    assert!(c.keywords.has(Keyword::FirstStrike) && c.keywords.has(Keyword::Vigilance));
 }

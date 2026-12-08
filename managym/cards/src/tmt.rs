@@ -127,6 +127,17 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         saved_by_the_shell(),
         stomped_by_the_foot(),
         triceraton_commander(),
+        baxter_stockman(),
+        epf_point_squad(),
+        foot_elite(),
+        mechanized_ninja_cavalry(),
+        primordial_pachyderm(),
+        punk_frogs(),
+        raphael_tough_turtle(),
+        ravenous_robots(),
+        rock_soldiers(),
+        slash_reptile_rampager(),
+        tenderize(),
     ]
 }
 
@@ -3074,4 +3085,279 @@ fn leatherhead_swamp_stalker() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+fn artifact_creature_predicate() -> CardPredicate {
+    CardPredicate {
+        card_type: Some(CardType::Artifact),
+        card_types_any: vec![CardType::Creature],
+        ..Default::default()
+    }
+}
+
+fn baxter_stockman() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(artifact_creature_predicate());
+    let target = ObjectSelector::Target(spec.clone());
+    legendary(creature_card(
+        "tmt.baxter_stockman",
+        "117b1341-2cf0-466e-b3a8-7e1afa42cd4c",
+        "Baxter Stockman",
+        "{3}{U}{R}",
+        &["Human", "Scientist"],
+        (3, 3),
+        "When Baxter Stockman enters, create a 1/1 colorless Robot artifact creature token.\nAt the beginning of combat on your turn, target artifact creature you control gets +3/+0 and gains first strike and vigilance until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::enters(vec![Effect::create_tokens("token.robot_1_1", 1)]),
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(spec),
+                        effects: vec![
+                            Effect::until_end_of_turn(target.clone(), Modification::pump(3, 0)),
+                            Effect::until_end_of_turn(
+                                target,
+                                Modification::AddKeywords(Keywords::of(&[
+                                    Keyword::FirstStrike,
+                                    Keyword::Vigilance,
+                                ])),
+                            ),
+                        ],
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn epf_point_squad() -> CardDefinition {
+    creature_card(
+        "tmt.epf_point_squad",
+        "faab52c0-ce79-40af-a156-b193a62d439e",
+        "EPF Point Squad",
+        "{1}{R/W}{R/W}",
+        &["Human", "Soldier"],
+        (2, 1),
+        "Alliance — Whenever another creature you control enters, put a +1/+1 counter on this creature.",
+        PrintedCharacteristics {
+            abilities: vec![alliance(vec![Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            )])],
+            ..Default::default()
+        },
+    )
+}
+
+fn foot_elite() -> CardDefinition {
+    let spec = TargetSpec::permanent_you_control(CardPredicate::creature());
+    let target = ObjectSelector::Target(spec.clone());
+    creature_card(
+        "tmt.foot_elite",
+        "24bd571e-652a-4e7c-afc6-a45f0ccf62f6",
+        "Foot Elite",
+        "{2}{W/B}",
+        &["Human", "Ninja"],
+        (2, 4),
+        "Whenever this creature attacks, another target creature you control gets +1/+0 and gains indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::another_target(spec, |_| {
+                    vec![
+                        Effect::until_end_of_turn(target.clone(), Modification::pump(1, 0)),
+                        Effect::until_end_of_turn(
+                            target.clone(),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                        ),
+                    ]
+                })]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn mechanized_ninja_cavalry() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.mechanized_ninja_cavalry",
+        "2cb65388-dc6c-4e2a-93ac-49ea484849e9",
+        "Mechanized Ninja Cavalry",
+        "{1}{R/W}",
+        &["Robot", "Ninja"],
+        (1, 1),
+        "When this creature enters, create a 1/1 colorless Robot artifact creature token.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.robot_1_1", 1)])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn primordial_pachyderm() -> CardDefinition {
+    creature_card(
+        "tmt.primordial_pachyderm",
+        "e1a866e6-4108-4290-9680-8f1652fbcf77",
+        "Primordial Pachyderm",
+        "{3}{G}",
+        &["Elephant", "Avatar"],
+        (4, 4),
+        "Reach, trample\nWhen this creature enters, you gain 2 life.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
+            ..Default::default()
+        },
+    )
+}
+
+fn punk_frogs() -> CardDefinition {
+    creature_card(
+        "tmt.punk_frogs",
+        "375c91a3-53c4-4f2d-bf7b-2c79a219d3ae",
+        "Punk Frogs",
+        "{3}{G/U}{G/U}",
+        &["Frog", "Mutant", "Rebel"],
+        (4, 5),
+        "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{3}")))],
+            ..Default::default()
+        },
+    )
+}
+
+fn raphael_tough_turtle() -> CardDefinition {
+    let opponent = TargetSpec::opponent();
+    legendary(creature_card(
+        "tmt.raphael_tough_turtle",
+        "f24c90c8-ed04-4b4e-8b19-c7d07a90c6b8",
+        "Raphael, Tough Turtle",
+        "{1}{R}",
+        &["Mutant", "Ninja", "Turtle"],
+        (1, 3),
+        "Alliance — Whenever another creature you control enters, Raphael deals 1 damage to target opponent.",
+        PrintedCharacteristics {
+            abilities: vec![alliance(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(opponent.clone()),
+                effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::Target(Box::new(opponent)),
+                    amount: 1.into(),
+                }],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn ravenous_robots() -> CardDefinition {
+    artifact_creature(creature_card(
+        "tmt.ravenous_robots",
+        "3b303ea3-9f4d-4c28-9446-285a23f841a0",
+        "Ravenous Robots",
+        "{1}{R}",
+        &["Robot"],
+        (2, 1),
+        "Whenever you cast an artifact spell, create a 1/1 colorless Robot artifact creature token.\n{R}, {T}: Creature tokens you control gain haste until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate::card_type(CardType::Artifact),
+                ),
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.robot_1_1", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{R}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        token: true,
+                        ..CardPredicate::creature()
+                    }),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn rock_soldiers() -> CardDefinition {
+    let spec = TargetSpec::permanent(
+        CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
+    );
+    artifact_creature(creature_card(
+        "tmt.rock_soldiers",
+        "0fada65d-fd8d-4be9-b2bb-ea5cac78fdd7",
+        "Rock Soldiers",
+        "{3}{R}",
+        &["Elemental", "Soldier"],
+        (4, 3),
+        "When this creature enters, destroy up to one target noncreature artifact.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, spec.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(spec))],
+            }])],
+            ..Default::default()
+        },
+    ))
+}
+
+fn slash_reptile_rampager() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.slash_reptile_rampager",
+        "c6dc0dbf-0d41-4677-a200-62a966876c1d",
+        "Slash, Reptile Rampager",
+        "{3}{R}{R}",
+        &["Mutant", "Berserker", "Turtle"],
+        (7, 5),
+        "Alliance — Whenever another creature you control enters, Slash deals 2 damage to each opponent.\nWhenever Slash attacks, create a 2/2 red Mutant creature token.",
+        PrintedCharacteristics {
+            abilities: vec![
+                alliance(vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: 2.into(),
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::create_tokens("token.mutant_2_2_r", 1)].into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn tenderize() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.tenderize",
+        "bc19807b-09e8-4923-abc3-d4bbe8cde5fc",
+        "Tenderize",
+        "{1}{G}",
+        CardType::Instant,
+        "Target creature you control deals damage equal to its power to target creature an opponent controls.",
+        vec![Effect::DealDamage {
+            amount: ObjectSelector::Affected.property(ObjectProperty::Power, Aggregate::Sum),
+            what: ObjectSelector::ClauseTarget(1),
+            by: Some(ObjectSelector::ClauseTarget(0)),
+        }],
+    );
+    card.printed.targeting = vec![
+        TargetRequirement::one(TargetSpec::creature_you_control()),
+        TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+    ];
+    card
 }
