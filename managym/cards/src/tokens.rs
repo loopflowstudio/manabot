@@ -69,6 +69,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
         robot_1_1(),
+        robot_2_2(),
         dinosaur_soldier_2_2_w(),
         robot_villain_2_2(),
         robot_1_1_flying(),
@@ -2020,6 +2021,19 @@ fn robot_1_1() -> TokenDefinition {
             face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
             1,
             1,
+            [],
+        ),
+    )
+}
+
+fn robot_2_2() -> TokenDefinition {
+    token(
+        "token.robot_2_2",
+        "c46f9a07-005c-44b7-8057-b2f00b274dd6",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
+            2,
+            2,
             [],
         ),
     )

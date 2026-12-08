@@ -1153,3 +1153,195 @@ fn astelli_reclaimer_copy_spent_zero() {
         "the copy wasn't warped"
     );
 }
+
+#[test]
+fn warp_knight_and_wurm_repeat_their_entry_effects_on_normal_recast() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, pay_rest},
+    };
+
+    for (name, mana, warp_mana) in [
+        ("Knight Luminary", "3W", "1W"),
+        ("Germinating Wurm", "4G", "1G"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name]);
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, warp_mana);
+        cast_printed_warp(&mut s, card);
+        settle(&mut s);
+        let check = |s: &crate::support::game::Scenario, entries| {
+            if name == "Knight Luminary" {
+                let soldiers = s.battlefield_permanents_named(0, "Human Soldier Token");
+                assert_eq!(soldiers.len(), entries);
+                assert!(
+                    soldiers
+                        .iter()
+                        .all(|id| s.game().characteristics(*id).pt() == (1, 1))
+                );
+            } else {
+                s.assert_life(0, 20 + entries as i32 * 2);
+            }
+        };
+        check(&s, 1);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        s.advance_to_active_step(0, StepKind::Main);
+        let exiled = now(&s, card);
+        s.set_player_mana_pool(0, mana);
+        cast_card(&mut s, exiled);
+        pay_rest(&mut s);
+        settle(&mut s);
+        check(&s, 2);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+}
+
+#[test]
+fn warp_eusocial_engineering_creates_robots_only_for_its_controllers_lands() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::{cast_card, pay_rest, play_land_as},
+    };
+
+    let name = "Eusocial Engineering";
+    let mut s = five_color_unfunded_setup(&[name]);
+    let card = force_new_card_in_hand(&mut s, 0, name);
+    s.set_player_mana_pool(0, "1G");
+    cast_printed_warp(&mut s, card);
+    settle(&mut s);
+    play_land_as(&mut s, 0, "Forest");
+    settle(&mut s);
+    let robots = s.battlefield_permanents_named(0, "Robot Token");
+    assert_eq!(robots.len(), 1);
+    assert_eq!(s.game().characteristics(robots[0]).pt(), (2, 2));
+
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Main);
+    let exiled = now(&s, card);
+    s.set_player_mana_pool(0, "3GG");
+    cast_card(&mut s, exiled);
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    play_land_as(&mut s, 1, "Forest");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token"), robots);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land_as(&mut s, 0, "Island");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Robot Token").len(), 2);
+}
+
+#[test]
+fn warp_red_tiger_mechan_can_attack_before_its_delayed_exile() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{permanent_of, zone_of},
+    };
+    let name = "Red Tiger Mechan";
+    let mut s = five_color_unfunded_setup(&[name]);
+    let card = force_new_card_in_hand(&mut s, 0, name);
+    s.set_player_mana_pool(0, "1R");
+    cast_printed_warp(&mut s, card);
+    settle(&mut s);
+    let tiger = permanent_of(&s, card).unwrap();
+    s.advance_to_step(StepKind::DeclareAttackers);
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == tiger)
+    ));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+#[test]
+fn warp_cryologist_and_hellkite_offer_only_opposing_creatures() {
+    use crate::support::{game::force_new_card_in_hand, inspect::permanent, play::pass_until};
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    for (name, mana) in [("Sinister Cryologist", "U"), ("Nova Hellkite", "2R")] {
+        let mut s = five_color_unfunded_setup(&[name, "Hill Giant", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, mana);
+        cast_printed_warp(&mut s, card);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let mut targets = s.action_space().actions.iter().filter_map(|a| match a {
+            Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        });
+        let expected = [Target::Permanent(victim), Target::Permanent(other)];
+        assert!(targets.clone().all(|t| expected.contains(&t)));
+        assert_eq!(targets.by_ref().count(), 2);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        let mut departed = s.clone();
+        move_card(&mut departed, card_of(&s, victim), ZoneType::Hand);
+        settle(&mut departed);
+        assert_eq!(departed.game().characteristics(other).pt(), (2, 2));
+        assert_eq!(permanent(&departed, other).damage, 0);
+        settle(&mut s);
+        if name == "Sinister Cryologist" {
+            assert_eq!(s.game().characteristics(victim).pt(), (0, 3));
+            s.advance_to_active_step(1, StepKind::Main);
+            assert_eq!(s.game().characteristics(victim).pt(), (3, 3));
+        } else {
+            assert_eq!(permanent(&s, victim).damage, 1);
+        }
+    }
+}
+
+#[test]
+fn warp_weftblade_accepts_zero_to_two_targets_and_keeps_the_legal_survivor() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{choose, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let name = "Weftblade Enhancer";
+    let mut s = five_color_unfunded_setup(&[name, "Hill Giant", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, name);
+    s.set_player_mana_pool(0, "2W");
+    cast_printed_warp(&mut s, card);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let decline = |a: &Action| matches!(a, Action::Decline { .. });
+    let mut zero = s.clone();
+    choose(&mut zero, decline);
+    settle(&mut zero);
+    assert_eq!(counters(&zero, first), 0);
+    assert_eq!(counters(&zero, second), 0);
+
+    assert!(s.choose_target(Target::Permanent(first)));
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == first)
+    ));
+    let mut one = s.clone();
+    choose(&mut one, decline);
+    settle(&mut one);
+    assert_eq!(counters(&one, first), 1);
+    assert_eq!(counters(&one, second), 0);
+
+    assert!(s.choose_target(Target::Permanent(second)));
+    let mut two = s.clone();
+    settle(&mut two);
+    assert_eq!(counters(&two, first), 1);
+    assert_eq!(counters(&two, second), 1);
+    let departing = card_of(&s, first);
+    move_card(&mut s, departing, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(counters(&s, second), 1);
+}

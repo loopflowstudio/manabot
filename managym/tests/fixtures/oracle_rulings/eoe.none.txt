@@ -1,5 +1,12 @@
 eoe.bygone_colossus
+eoe.eusocial_engineering
+eoe.germinating_wurm
+eoe.knight_luminary
 eoe.lumen_class_frigate
+eoe.nova_hellkite
 eoe.plasma_bolt
-eoe.timeline_culler
+eoe.red_tiger_mechan
+eoe.sinister_cryologist
 eoe.tannuk_steadfast_second
+eoe.timeline_culler
+eoe.weftblade_enhancer

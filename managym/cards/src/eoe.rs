@@ -32,6 +32,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         timeline_culler(),
         tannuk_steadfast_second(),
         astelli_reclaimer(),
+        knight_luminary(),
+        eusocial_engineering(),
+        germinating_wurm(),
+        red_tiger_mechan(),
+        sinister_cryologist(),
+        nova_hellkite(),
+        weftblade_enhancer(),
         lumen_class_frigate(),
         virulent_silencer(),
         the_dominion_bracelet(),
@@ -384,6 +391,191 @@ fn astelli_reclaimer() -> CardDefinition {
                 effects: vec![Effect::put_onto_battlefield(ObjectSelector::Target(target), false)],
             }])],
             text_box: "Flying\nWhen this creature enters, return target noncreature, nonland permanent card with mana value X or less from your graveyard to the battlefield, where X is the amount of mana spent to cast this creature.\nWarp {2}{W}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn knight_luminary() -> CardDefinition {
+    let text_box = "When this creature enters, create a 1/1 white Human Soldier creature token.\nWarp {1}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.knight_luminary",
+        scryfall_id: "34334971-c1b7-4506-a6dd-77f66b3ae4e7",
+        printed: PrintedCharacteristics {
+            name: "Knight Luminary".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.human_soldier",
+                1,
+            )])],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{1}{W}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn eusocial_engineering() -> CardDefinition {
+    let text_box = "Landfall — Whenever a land you control enters, create a 2/2 colorless Robot artifact creature token.\nWarp {1}{G} (You may cast this card from your hand for its warp cost. Exile this enchantment at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.eusocial_engineering",
+        scryfall_id: "011bd7d8-6d60-482a-91b7-d3f0aad13b71",
+        printed: PrintedCharacteristics {
+            name: "Eusocial Engineering".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::land()),
+                vec![Effect::create_tokens("token.robot_2_2", 1)],
+            )],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{1}{G}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn germinating_wurm() -> CardDefinition {
+    let text_box = "When this creature enters, you gain 2 life.\nWarp {1}{G} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.germinating_wurm",
+        scryfall_id: "fcde173a-6314-4904-bddd-68b2ab1e4867",
+        printed: PrintedCharacteristics {
+            name: "Germinating Wurm".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Plant".into(), "Wurm".into()],
+            power: Some(5),
+            toughness: Some(5),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{1}{G}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn red_tiger_mechan() -> CardDefinition {
+    let text_box = "Haste\nWarp {1}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.red_tiger_mechan",
+        scryfall_id: "b7b2fa48-cd2d-42ea-afd8-8cbd7a1bcdab",
+        printed: PrintedCharacteristics {
+            name: "Red Tiger Mechan".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Cat".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{1}{R}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sinister_cryologist() -> CardDefinition {
+    let text_box = "When this creature enters, target creature an opponent controls gets -3/-0 until end of turn.\nWarp {U} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.sinister_cryologist",
+        scryfall_id: "e8fbe740-05ec-4ced-bb9d-3084c8c2b631",
+        printed: PrintedCharacteristics {
+            name: "Sinister Cryologist".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Jellyfish".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+                Modification::pump(-3, 0),
+            )])],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{U}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn nova_hellkite() -> CardDefinition {
+    let text_box = "Flying, haste\nWhen this creature enters, it deals 1 damage to target creature an opponent controls.\nWarp {2}{R} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.nova_hellkite",
+        scryfall_id: "424af0d0-398c-4d78-9ad5-2171bf1bcbd1",
+        printed: PrintedCharacteristics {
+            name: "Nova Hellkite".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dragon".into()],
+            power: Some(4),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(
+                1,
+                ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
+            )])],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{2}{R}"),
+            )))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn weftblade_enhancer() -> CardDefinition {
+    let text_box = "When this creature enters, put a +1/+1 counter on each of up to two target creatures.\nWarp {2}{W} (You may cast this card from your hand for its warp cost. Exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)";
+    CardDefinition {
+        key: "eoe.weftblade_enhancer",
+        scryfall_id: "8d72b00c-5043-4630-949a-fc17eeb962bc",
+        printed: PrintedCharacteristics {
+            name: "Weftblade Enhancer".into(),
+            mana_cost: Some(ManaCost::parse("{5}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Drix".into(), "Artificer".into()],
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Targets(TargetSpec::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    EffectValue::Fixed(1),
+                )],
+            }])],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{2}{W}"),
+            )))],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
