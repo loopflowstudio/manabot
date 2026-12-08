@@ -4016,3 +4016,52 @@ fn turtle_lair_does_not_unblock_a_blocked_creature() {
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     assert_eq!(s.life(1), life, "still blocked");
 }
+
+/// Madame Null uses the creature's last-known power when it left before the
+/// trigger resolved: the offered payment is still its power (here 2), and the
+/// vanished creature gains no counters.
+#[test]
+fn madame_null_uses_last_known_power_when_the_creature_left() {
+    let mut s = five_color_setup(&["Madame Null, Power Broker", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Madame Null, Power Broker");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
+    move_card(&mut s, ogre, ZoneType::Exile);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "trigger still waits");
+    settle_choosing(&mut s, true);
+    assert_eq!(s.life(0), 18, "paid its last-known power");
+    assert!(crate::support::inspect::permanent_of(&s, ogre).is_none());
+}
+
+/// Leonardo's permission changes where the card is cast from, not its costs
+/// or timing: the mana cost is still owed and it is not castable on an
+/// opponent's turn.
+#[test]
+fn leonardo_sewer_samurai_permission_keeps_costs_and_timing() {
+    let mut s = five_color_setup(&["Leonardo, Sewer Samurai", "Llanowar Elves"]);
+    s.force_permanent_on_battlefield(0, "Leonardo, Sewer Samurai");
+    let elves = crate::support::game::plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert!(castable(&mut s, elves), "affordable on my turn");
+    for land in s.battlefield_permanents_named(0, "Mountain") {
+        let object = s.game().state.permanents[land].as_ref().unwrap().object;
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+    for kind in ["Forest", "Island", "Plains", "Swamp"] {
+        for land in s.battlefield_permanents_named(0, kind) {
+            let object = s.game().state.permanents[land].as_ref().unwrap().object;
+            s.game_mut().move_object(object, ZoneType::Graveyard);
+        }
+    }
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, elves), "the mana cost is still owed");
+    s.set_player_mana_pool(0, "G");
+    assert!(castable(&mut s, elves));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "G");
+    assert!(!castable(&mut s, elves), "sorcery timing on an opponent's turn");
+}
