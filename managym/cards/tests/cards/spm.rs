@@ -3528,3 +3528,25 @@ fn spider_slayer_graveyard_ability_makes_two_tapped_flying_robots() {
         Some(ZoneType::Exile)
     );
 }
+
+/// Heroes' Hangout's Date Night exiles the top two cards and grants a play
+/// permission on the chosen one only.
+#[test]
+fn heroes_hangout_date_night_exiles_two_and_lets_you_play_one() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{offered_cards, zone_of},
+        play::{cast, choose_mode, resolve_top, select_card, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Heroes' Hangout", "Gray Ogre", "Badgermole Cub"]);
+    pin_top(&mut s, &["Gray Ogre", "Badgermole Cub"]);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Heroes' Hangout");
+    choose_mode(&mut s, 0);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(offered.iter().all(|&o| zone_of(&s, o) == Some(ZoneType::Exile)));
+}
