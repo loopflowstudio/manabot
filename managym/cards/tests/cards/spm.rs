@@ -6408,6 +6408,66 @@ fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
         .any(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })));
 }
 
+/// Chapter I only requires an attack that is possible and affordable: a
+/// tapped creature stays home, a creature whose attack tax cannot be paid
+/// is not forced, and no creature becomes goaded.
+#[test]
+fn maximum_carnage_does_not_force_creatures_that_cannot_attack_or_pay() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters, until_end_of_turn},
+        play::{resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            card::StaticAbility, effect::Modification, mana::ManaCost, permanent::CounterKind,
+        },
+    };
+    let mut s = five_color_setup(&["Maximum Carnage", "Gray Ogre"]);
+    let saga = s.force_permanent_on_battlefield(0, "Maximum Carnage");
+    set_counters(&mut s, saga, CounterKind::Lore, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    resolve_top(&mut s);
+    settle(&mut s);
+    // The opponent's creature is bound by chapter I but is tapped.
+    let tapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, tapped);
+    s.game_mut().state.permanents[tapped]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    // A second one is untapped but taxed with no mana to pay it.
+    let taxed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, taxed);
+    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
+    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        source,
+        Modification::GrantStatic(Box::new(StaticAbility::AttackTax {
+            cost: ManaCost::parse("{1}"),
+            condition: None,
+        })),
+    );
+    let life = s.game().state.players[0].life;
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    // Neither creature is forced: no attack is demanded of either.
+    if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })));
+    }
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    s.advance_to_active_step(1, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.players[0].life, life);
+}
+
 #[test]
 fn maximum_carnage_chapters_two_and_three_add_mana_and_burn() {
     use crate::support::{
