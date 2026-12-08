@@ -7969,3 +7969,168 @@ fn quandrix_charm_modes_and_layer_7b_interaction() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(s.game().characteristics(creature).pt(), (5, 4));
 }
+
+#[test]
+fn modal_cohort_artistic_process_damage_scope_and_temporary_haste() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{keywords, offered_targets},
+        play::{choose_mode, resolve_top},
+    };
+    let mut s = response_priority_setup(&["Artistic Process", "Gray Ogre", "Slumbering Trudge"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Artistic Process");
+    let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let enemy = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Slumbering Trudge");
+    let enemy_card = card_of(&s, enemy);
+    let big_card = card_of(&s, big);
+    let old_token = s
+        .game_mut()
+        .create_token("token.blue_red_elemental", PlayerId(0))
+        .unwrap();
+    only_pool(&mut s, "CCCRR");
+    cast_card(&mut s, spell);
+
+    let mut single = s.clone();
+    choose_mode(&mut single, 0);
+    assert!(offered_targets(&single).contains(&Target::Permanent(ally)));
+    assert!(!offered_targets(&single).contains(&Target::Player(PlayerId(1))));
+    assert!(single.choose_target(Target::Permanent(big)));
+    resolve_top(&mut single);
+    assert_eq!(zone_of(&single, big_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&single, enemy).damage, 0);
+
+    let mut sweep = s.clone();
+    let life = sweep.life(1);
+    choose_mode(&mut sweep, 1);
+    resolve_top(&mut sweep);
+    assert_eq!(zone_of(&sweep, enemy_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&sweep, big).damage, 2);
+    assert_eq!(permanent(&sweep, ally).damage, 0);
+    assert_eq!(sweep.life(1), life);
+
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    let elemental = s
+        .battlefield_permanents_named(0, "Elemental Token")
+        .into_iter()
+        .find(|id| *id != old_token)
+        .unwrap();
+    assert_eq!(s.game().characteristics(elemental).pt(), (3, 3));
+    assert!(keywords(&s, elemental).has(Keyword::Flying));
+    assert!(keywords(&s, elemental).has(Keyword::Haste));
+    assert!(!keywords(&s, old_token).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, elemental).has(Keyword::Haste));
+    assert!(keywords(&s, elemental).has(Keyword::Flying));
+}
+
+#[test]
+fn modal_cohort_silverquill_charm_counters_power_recheck_and_drain() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, offered_targets},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = response_priority_setup(&[
+        "Silverquill Charm",
+        "Gray Ogre",
+        "Slumbering Trudge",
+        "Giant Growth",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Silverquill Charm");
+    let growth = move_from_library(&mut s, 1, "Giant Growth", ZoneType::Hand);
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Slumbering Trudge");
+    let small_card = card_of(&s, small);
+    only_pool(&mut s, "WB");
+    s.set_player_mana_pool(1, "G");
+    cast_card(&mut s, spell);
+
+    let mut counters = s.clone();
+    choose_mode(&mut counters, 0);
+    assert!(counters.choose_target(Target::Permanent(big)));
+    resolve_top(&mut counters);
+    assert_eq!(counters_of(&counters, big, CounterKind::PlusOnePlusOne), 2);
+
+    let mut exile = s.clone();
+    choose_mode(&mut exile, 1);
+    assert!(offered_targets(&exile).contains(&Target::Permanent(small)));
+    assert!(!offered_targets(&exile).contains(&Target::Permanent(big)));
+    assert!(exile.choose_target(Target::Permanent(small)));
+    let mut illegal = exile.clone();
+    illegal.pass_priority();
+    cast_card(&mut illegal, growth);
+    assert!(illegal.choose_target(Target::Permanent(small)));
+    resolve_top(&mut illegal);
+    assert_eq!(illegal.game().characteristics(small).pt(), (5, 5));
+    settle(&mut illegal);
+    assert_eq!(zone_of(&illegal, small_card), Some(ZoneType::Battlefield));
+    resolve_top(&mut exile);
+    assert_eq!(zone_of(&exile, small_card), Some(ZoneType::Exile));
+
+    let (ours, theirs) = (s.life(0), s.life(1));
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (ours + 3, theirs - 3));
+}
+
+#[test]
+fn modal_cohort_witherbloom_charm_sacrifice_receipt_life_and_battlefield_x() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{offered_cards, offered_targets},
+        play::{choose, choose_mode, resolve_top, select_card},
+    };
+    let mut s = response_priority_setup(&["Witherbloom Charm", "Slumbering Trudge", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let trudge = move_to_hand(&mut s, "Slumbering Trudge");
+    only_pool(&mut s, "CCCCG");
+    cast_card(&mut s, trudge);
+    choose_mode(&mut s, 4);
+    resolve_top(&mut s);
+    let x_creature = s.battlefield_permanents_named(0, "Slumbering Trudge")[0];
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let land_card = card_of(&s, land);
+    let spell = move_to_hand(&mut s, "Witherbloom Charm");
+    let tops = pin_top(&mut s, &["Island", "Swamp"]);
+    only_pool(&mut s, "BG");
+    cast_card(&mut s, spell);
+
+    let mut sacrifice = s.clone();
+    choose_mode(&mut sacrifice, 0);
+    resolve_top(&mut sacrifice);
+    assert!(offered_cards(&sacrifice).contains(&land_card));
+    assert!(!offered_cards(&sacrifice).contains(&card_of(&sacrifice, foe)));
+    let mut decline = sacrifice.clone();
+    choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut decline);
+    assert_eq!(zone_of(&decline, land_card), Some(ZoneType::Battlefield));
+    assert!(
+        tops.iter()
+            .all(|&id| zone_of(&decline, id) == Some(ZoneType::Library))
+    );
+    select_card(&mut sacrifice, land_card);
+    settle(&mut sacrifice);
+    assert_eq!(zone_of(&sacrifice, land_card), Some(ZoneType::Graveyard));
+    assert!(
+        tops.iter()
+            .all(|&id| zone_of(&sacrifice, id) == Some(ZoneType::Hand))
+    );
+
+    let mut gain = s.clone();
+    let life = gain.life(0);
+    choose_mode(&mut gain, 1);
+    resolve_top(&mut gain);
+    assert_eq!(gain.life(0), life + 5);
+
+    choose_mode(&mut s, 2);
+    assert_eq!(offered_targets(&s), [Target::Permanent(x_creature)]);
+    assert!(s.choose_target(Target::Permanent(x_creature)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, trudge), Some(ZoneType::Graveyard));
+}

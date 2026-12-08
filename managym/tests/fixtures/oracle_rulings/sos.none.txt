@@ -25,3 +25,5 @@ sos.imperious_inkmage
 sos.muses_encouragement
 sos.wild_hypothesis
 sos.prismari_charm
+sos.artistic_process
+sos.silverquill_charm

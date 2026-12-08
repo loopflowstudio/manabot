@@ -62,6 +62,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lorehold_charm(),
         prismari_charm(),
         quandrix_charm(),
+        witherbloom_charm(),
+        silverquill_charm(),
+        artistic_process(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4996,6 +4999,93 @@ fn quandrix_charm() -> CardDefinition {
                         Modification::SetBasePt { power: Some(5.into()), toughness: Some(5.into()) },
                     )],
                 }],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn artistic_process() -> CardDefinition {
+    CardDefinition {
+        key: "sos.artistic_process",
+        scryfall_id: "bce9d933-be58-4301-beb4-07b04d0b69f0",
+        printed: PrintedCharacteristics {
+            name: "Artistic Process".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Choose one —\n• Artistic Process deals 6 damage to target creature.\n• Artistic Process deals 2 damage to each creature you don't control.\n• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(6, ObjectSelector::Target(TargetSpec::creature()))],
+                vec![Effect::deal_damage(2, ObjectSelector::each(
+                    ObjectClause::permanent_opponent_controls(CardPredicate::creature()),
+                ))],
+                vec![
+                    Effect::create_tokens("token.blue_red_elemental", 1),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::CreatedThisWay,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
+                ],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn silverquill_charm() -> CardDefinition {
+    CardDefinition {
+        key: "sos.silverquill_charm",
+        scryfall_id: "3eb73579-f1c6-4762-81d2-9568ab501fac",
+        printed: PrintedCharacteristics {
+            name: "Silverquill Charm".into(),
+            mana_cost: Some(ManaCost::parse("{W}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Put two +1/+1 counters on target creature.\n• Exile target creature with power 2 or less.\n• Each opponent loses 3 life and you gain 3 life.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+                vec![Effect::move_to(
+                    ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                        max_power: Some(2),
+                        ..CardPredicate::creature()
+                    })),
+                    ZoneType::Exile,
+                )],
+                vec![
+                    Effect::LoseLife { player: PlayerSelector::EachOpponent, amount: 3.into() },
+                    Effect::GainLife { amount: 3.into() },
+                ],
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn witherbloom_charm() -> CardDefinition {
+    CardDefinition {
+        key: "sos.witherbloom_charm",
+        scryfall_id: "254437f7-7a8a-4b11-9cea-e8e7ea23c59e",
+        printed: PrintedCharacteristics {
+            name: "Witherbloom Charm".into(),
+            mana_cost: Some(ManaCost::parse("{B}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• You may sacrifice a permanent. If you do, draw two cards.\n• You gain 5 life.\n• Destroy target nonland permanent with mana value 2 or less.".into(),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    Effect::may_sacrifice(CardPredicate::default(), false),
+                    Effect::if_you_do(vec![Effect::draw_cards(2.into())]),
+                ],
+                vec![Effect::GainLife { amount: 5.into() }],
+                vec![Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(CardPredicate {
+                    max_mana_value: Some(2),
+                    ..CardPredicate::nonland()
+                })))],
             ])],
             ..Default::default()
         },
