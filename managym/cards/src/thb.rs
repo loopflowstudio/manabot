@@ -1,11 +1,11 @@
 //! Theros Beyond Death.
 use managym_state::ability::{
-    Ability, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
+    Ability, ObjectClause, Actor, CompareOp, Condition, Effect, ObjectSelector, PaymentCost, PlayerSelector,
     TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, ReplacementEffect,
+    PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
@@ -17,6 +17,7 @@ use managym_state::zone::ZoneType;
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         nessian_hornbeetle(),
+        shadowspear(),
         terror_of_mount_velus(),
         soul_guide_lantern(),
         nyxbloom_ancient(),
@@ -150,6 +151,48 @@ fn nyxbloom_ancient() -> CardDefinition {
                 predicate: CardPredicate::default(),
                 multiplier: 3,
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shadowspear() -> CardDefinition {
+    let text_box = "Equipped creature gets +1/+1 and has trample and lifelink.\n{1}: Permanents your opponents control lose hexproof and indestructible until end of turn.\nEquip {2}";
+    CardDefinition {
+        key: "thb.shadowspear",
+        scryfall_id: "939c6e19-4b27-4023-bb9c-ae440f91e21c",
+        printed: PrintedCharacteristics {
+            name: "Shadowspear".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Equipment".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 1),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample, Keyword::Lifelink])),
+                ],
+            )],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{1}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+                            CardPredicate::default(),
+                        )),
+                        Modification::LoseKeywords(Keywords::of(&[
+                            Keyword::Hexproof,
+                            Keyword::Indestructible,
+                        ])),
+                    )],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::equip(ManaCost::parse("{2}")),
+            ],
             text_box: text_box.into(),
             ..Default::default()
         },

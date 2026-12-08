@@ -353,3 +353,55 @@ fn nyxbloom_ancient_manual_any_color_tap_floats_three_of_the_chosen_color() {
         managym::state::mana::Mana::parse("GGG")
     );
 }
+
+/// Shadowspear grants +1/+1, trample and lifelink to the equipped creature.
+#[test]
+fn shadowspear_equips_plus_one_trample_and_lifelink() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::state::{card::Keyword, target::Target};
+    let mut s = five_color_setup(&["Shadowspear", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, spear, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert_eq!(s.game().characteristics(ogre).toughness, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::Lifelink));
+}
+
+/// The {1} ability works unattached, strips indestructible from the
+/// permanents opponents control at resolution so already-marked lethal damage
+/// kills them, and leaves later entrants indestructible.
+#[test]
+fn shadowspear_removes_indestructible_from_opponent_permanents_at_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, permanent_of},
+        play::{activate, bolt, settle},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Shadowspear", "Predator Ooze", "Lightning Bolt"]);
+    let spear = s.force_permanent_on_battlefield(0, "Shadowspear");
+    let ooze = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    let ooze_card = crate::support::inspect::card_of(&s, ooze);
+    bolt(&mut s, ooze);
+    settle(&mut s);
+    assert!(permanent_of(&s, ooze_card).is_some(), "indestructible survives lethal damage");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, spear, 0);
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, ooze_card).is_none(),
+        "losing indestructible with lethal damage marked destroys it"
+    );
+    let late = s.force_permanent_on_battlefield(1, "Predator Ooze");
+    assert!(keywords(&s, late).has(Keyword::Indestructible), "later entrants are unaffected");
+}
