@@ -3205,3 +3205,80 @@ fn weather_maker_charges_on_landfall() {
     enter_and_settle(&mut s, "Mountain");
     assert_eq!(counters_of(&s, maker, CounterKind::Charge), 1);
 }
+
+/// Block restrictions are checked only on declaration (CR 509.1b): once
+/// blocked, raising the blocker's power past April's or Prehistoric Pet's
+/// limit does not unblock the attacker.
+#[test]
+fn a_restricted_attacker_stays_blocked_when_the_blocker_grows() {
+    for attacker in ["April O'Neil, Kunoichi Trainee", "Prehistoric Pet"] {
+        let mut s = combat_priority_setup(&[attacker, "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, attacker);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, mine);
+        clear_summoning_sickness(&mut s, ogre);
+        if attacker == "Prehistoric Pet" {
+            set_counters(&mut s, mine, CounterKind::PlusOnePlusOne, 1);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, mine);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.declare_block();
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        let life = s.life(1);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(s.life(1), life, "{attacker} stays blocked");
+    }
+}
+
+/// CR 506.4: Technodrome keeps attacking after its power drops below six.
+#[test]
+fn technodrome_keeps_attacking_after_its_power_drops() {
+    let mut s = combat_priority_setup(&["Technodrome"]);
+    let drome = s.force_permanent_on_battlefield(0, "Technodrome");
+    clear_summoning_sickness(&mut s, drome);
+    set_counters(&mut s, drome, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, drome);
+    set_counters(&mut s, drome, CounterKind::PlusOnePlusOne, 0);
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert!(s.life(1) < life, "still attacking, so it dealt damage");
+}
+
+/// CR 506.4: Mouser Mark III keeps attacking after the other artifact leaves.
+#[test]
+fn mouser_mark_iii_keeps_attacking_after_the_other_artifact_leaves() {
+    let mut s = combat_priority_setup(&["Mouser Mark III", "Technodrome"]);
+    let mouser = s.force_permanent_on_battlefield(0, "Mouser Mark III");
+    let other = s.force_permanent_on_battlefield(0, "Technodrome");
+    clear_summoning_sickness(&mut s, mouser);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, mouser);
+    let object = s.game().state.permanents[other].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    assert!(s.life(1) < life, "still attacking, so it dealt damage");
+}
+
+/// Tenderize: if either target is illegal on resolution, no damage is dealt.
+#[test]
+fn tenderize_deals_no_damage_when_either_target_is_illegal() {
+    for remove_mine in [true, false] {
+        let mut s = five_color_setup(&["Tenderize", "Hill Giant", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Tenderize");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        let gone = if remove_mine { mine } else { theirs };
+        let object = s.game().state.permanents[gone].as_ref().unwrap().object;
+        move_card(&mut s, object, ZoneType::Graveyard);
+        settle(&mut s);
+        let survivor = if remove_mine { theirs } else { mine };
+        let p = s.game().state.permanents[survivor].as_ref().unwrap();
+        assert_eq!(p.damage, 0, "remove_mine {remove_mine}");
+    }
+}
