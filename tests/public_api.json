@@ -3348,6 +3348,9 @@
           "plus1_counters": {
             "kind": "attribute"
           },
+          "power_up_activations": {
+            "kind": "attribute"
+          },
           "protection_from": {
             "kind": "attribute"
           },

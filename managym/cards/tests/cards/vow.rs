@@ -8094,6 +8094,7 @@ fn militia_rallier_never_attacks_alone() {
             vec![managym::experience::RestrictionView {
                 kind: managym::experience::PermanentRestriction::CantAttackAlone,
                 source: None,
+                amount: None,
             }]
         );
     }

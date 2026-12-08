@@ -474,6 +474,7 @@ pub enum PermanentRestriction {
     CantAttackAlone,
     CantAttack,
     CantBecomeUntapped,
+    MinBlockers,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -482,6 +483,8 @@ pub struct RestrictionView {
     pub kind: PermanentRestriction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, JsonSchema, Serialize)]
@@ -516,6 +519,9 @@ pub struct LegacyPermanentView {
     /// Exhaust abilities this object has used (CR 702.177a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: u32,
+    /// Power-up activations this object has used.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub power_up_activations: u32,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,

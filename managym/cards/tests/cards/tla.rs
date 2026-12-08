@@ -21105,7 +21105,8 @@ fn permanent_details_follow_public_board_and_layer_six_grants() {
         details(&s, tiger).restrictions,
         [RestrictionView {
             kind: PermanentRestriction::CantAttackOrBlock,
-            source: None
+            source: None,
+            amount: None,
         }]
     );
     let hunters = s.force_permanent_on_battlefield(0, "Foggy Swamp Hunters");
@@ -21191,7 +21192,8 @@ fn permanent_details_follow_public_board_and_layer_six_grants() {
         details(&s, vanilla).restrictions,
         [RestrictionView {
             kind: PermanentRestriction::DoesntUntap,
-            source: Some("Watery Grasp".into())
+            source: Some("Watery Grasp".into()),
+            amount: None,
         }]
     );
 }
