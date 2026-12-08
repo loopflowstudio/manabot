@@ -922,11 +922,7 @@ fn omit_variables() -> PrintedCharacteristics {
         text_box:
             "Mill three cards. (Put the top three cards of your library into your graveyard.)"
                 .into(),
-        spell_effects: vec![Effect::MillCards {
-            count: 3.into(),
-            target: None,
-            player: None,
-        }],
+        spell_effects: vec![Effect::mill(3)],
         ..Default::default()
     }
 }
@@ -3015,11 +3011,7 @@ fn liliana_the_repentant() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::another_you_control(CardPredicate::creature_or_planeswalker()),
-                vec![Effect::MillCards {
-                    count: 2.into(),
-                    target: None,
-                    player: None,
-                }],
+                vec![Effect::mill(2)],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 restrictions: ActivationRestrictions {
@@ -4743,9 +4735,7 @@ fn dark_matter_manipulator() -> CardDefinition {
             subtypes: vec!["Human".into(), "Warlock".into()],
             power: Some(1),
             toughness: Some(2),
-            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::MillCards {
-                count: 3.into(), player: None, target: None,
-            }])],
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::mill(3)])],
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
                 condition: None,
@@ -5419,11 +5409,7 @@ fn something_worth_saving() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             text_box: text_box.into(),
             spell_effects: vec![
-                Effect::MillCards {
-                    count: 4.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(4),
                 Effect::select_cards(
                     ObjectSelector::CardsThisWay,
                     CardPredicate::permanent(),
@@ -5455,11 +5441,7 @@ fn primal_witchstalker() -> CardDefinition {
             text_box: text_box.into(),
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: 4.into(),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(4),
                 Effect::If {
                     condition: Condition::CardsThisWayMatch(CardPredicate::default()),
                     then: vec![Effect::WhenYouDo {
@@ -8469,14 +8451,7 @@ fn theorix_charm() -> CardDefinition {
                     ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-2, -2),
                 )],
-                vec![
-                    Effect::MillCards {
-                        count: 3.into(),
-                        target: None,
-                        player: None,
-                    },
-                    Effect::draw_cards(1.into()),
-                ],
+                vec![Effect::mill(3), Effect::draw_cards(1.into())],
             ])],
             text_box: text_box.into(),
             ..Default::default()

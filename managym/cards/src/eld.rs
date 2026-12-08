@@ -726,9 +726,8 @@ fn syr_konrad_the_grim() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{B}"),
                 effects: vec![Effect::MillCards {
+                    player: PlayerSelector::EachPlayer,
                     count: 1.into(),
-                    target: None,
-                    player: Some(PlayerSelector::EachPlayer),
                 }],
                 ..Default::default()
             }],

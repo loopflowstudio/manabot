@@ -1780,16 +1780,19 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`ApplyContinuous`, `ControlPlayer`, `DealDamage`, and `Discard`, including
-untargeted player-damage mana ability suffixes such as painlands.
-`ObjectSelector::you()` selects the resolving player. Lightning, Army of One
-uses `Players(TriggeringPlayer)` to apply its damage replacement to the
-player it hit. An empty player selection affects nobody. Object-only verbs
-ignore player recipients. [Lightning definition](../managym/cards/src/fin.rs)
+`AddCounterOfEachKind`, `ApplyContinuous`, `ControlPlayer`, `DealDamage`,
+`Discard`, and `PutCounters`. Painlands use `ObjectSelector::you()` in their
+mana abilities. Lightning, Army of One uses `Players(TriggeringPlayer)` for
+its damage replacement. Fynn, the Fangbearer uses the same selector to put
+two poison counters on the player dealt combat damage by a deathtouch
+creature. An empty selection affects nobody. Object-only verbs ignore player
+recipients.
+[Lightning definition](../managym/cards/src/fin.rs) · [Fynn definition](../managym/cards/src/khm.rs)
 
 Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
-targeted players so targeting checks and divided damage read the chosen slots.
-For simultaneous damage, a union includes each recipient once.
+targeted players so divided damage and counters read each chosen slot.
+A union includes each recipient once. `Condition::CountersPut` records whether
+`PutCounters` placed any counters on a permanent or player.
 
 ```rust
 Effect::deal_damage(
@@ -1806,11 +1809,17 @@ damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
 another object deals the damage, such as the creature that triggered an
 Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
+Player-only verbs such as `DrawCards`, `LoseLife`, and `MillCards` take a
+`PlayerSelector`. Use `Effect::mill(count)` for self-mill. For Overture, the
+same opponent selector identifies both who mills and whose library determines
+the count. [Overture definition](../managym/cards/src/fin.rs)
+
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
 The variant and structure tokens for `Effect::DealDamageToPlayer` map to
-their `Effect::DealDamage` counterparts and preserve a previously learned
-successor row. [Token renames](../managym/src/cards/token_renames.rs)
+their `Effect::DealDamage` counterparts, and those for
+`Effect::GivePlayerCounters` map to `Effect::PutCounters`, each preserving a
+previously learned successor row. [Token renames](../managym/src/cards/token_renames.rs)
 
 ### Conditions
 

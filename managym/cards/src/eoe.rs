@@ -191,14 +191,14 @@ fn virulent_silencer() -> CardDefinition {
                         card_types_any: vec![CardType::Artifact],
                         ..CardPredicate::creature()
                     }),
-                    to: Some(Actor::Opponent),
+                    to: Some(Actor::AnyPlayer),
                     per: Per::Object,
                 },
-                program: vec![Effect::GivePlayerCounters {
-                    player: PlayerSelector::EachOpponent,
-                    kind: CounterKind::Poison,
-                    count: 2,
-                }].into(),
+                program: vec![Effect::put_counters(
+                    ObjectSelector::Players(PlayerSelector::TriggeringPlayer),
+                    CounterKind::Poison,
+                    2,
+                )].into(),
             }],
             text_box: "Whenever a nontoken artifact creature you control deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
