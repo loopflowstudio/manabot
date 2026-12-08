@@ -29,7 +29,7 @@ from etude.eval.records import (
 from etude.eval.result import Result, Row
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.records import RUNNING_HOURS, ArtifactRef
-from etude.report import Report
+from etude.report import Report, markdown_file
 from etude.run import RunListing
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
@@ -1071,7 +1071,25 @@ def report() -> Report:
     # The held-deal readout handles scores. Default Etude curves would draw
     # partial panels and would not pool the same deal index across seeds.
     return Report(
-        clock="training_seconds", evals=(), perf=PERF, ml=ML, other_metrics=True
+        title="Can search teach the warm policy faster than self-play?",
+        summary=(
+            "End-of-turn teachers at beta 0.02 cleared the held-out quality screen. "
+            "The timed beta 0.05 finalists missed the quality and throughput gate."
+        ),
+        tier="experiment",
+        verdict="deferred",
+        tags=("search", "expert-iteration", "tla"),
+        revisit=("timed beta 0.02 quality leaders", "rollout forward profile"),
+        body=markdown_file(
+            "reports/search_exit.md",
+            section="Can search teach the warm policy faster than self-play?",
+            include_heading=False,
+        ),
+        clock="training_seconds",
+        evals=(),
+        perf=PERF,
+        ml=ML,
+        other_metrics=True,
     )
 
 

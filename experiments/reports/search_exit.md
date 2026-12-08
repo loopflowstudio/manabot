@@ -1,10 +1,44 @@
 # Can search teach the warm policy faster than self-play?
 
-No playing-strength result yet. The CPU fixtures verified checkpoint selection,
-four crossed legs per deal, and calibration against a shared set of closed-deck
-roots. They did not measure GPU throughput, CUDA numerical health, or strength.
-Keep the standing self-play recipe in place while the cheaper throughput probe
-tests whether the search labels are worth buying.
+The warm `u1600` GPU probe did not clear the gate for matched training. All 14
+teachers that cleared the held-out quality threshold used end-of-turn search at
+β = 0.02. The timing stage tested β = 0.05 finalists, and the fastest of them
+produced 0.472 reproducible overrides per second against the incumbent's 0.558.
+Keep the incumbent teacher and standing self-play recipe while the β = 0.02
+candidates await timing. The six matched runs are on hold.
+
+## What the GPU probe found
+
+Stage A scored 84 teachers on 372 common roots from 64 closed-deck games.
+The incumbent gained 0.00828 in expected signed Q over its raw prior on the
+end-of-turn judge. The highest-scoring teacher used 32 total rollouts, β = 0.02,
+and no mana-payment exclusion. It gained a further 0.00342 (game-clustered SE
+0.00086). All 14 teachers that cleared the two-SE threshold scored lower than
+the incumbent on the depth-12 judge, by 0.00641 to 0.00703. The measured label
+gain therefore depends on where the critic judges the continuation.
+
+| Stage B teacher | Root sampling | Streams | Seconds per cohort | Reproducible overrides/s | Stage A paired end-of-turn gain (SE) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Depth 12, 64 rollouts, β = 0.02 | 25% | 64 | 263.4 | 0.558 | 0 (control) |
+| End of turn, 16 worlds per offer, β = 0.05 | 25% | 64 | 178.1 | 0.410 | 0.00033 (0.00092) |
+| End of turn, 16 worlds per offer, β = 0.05 | 50% | 64 | 317.7 | 0.472 | 0.00033 (0.00092) |
+| End of turn, 32 worlds per offer, β = 0.05 | 25% | 64 | 347.0 | 0.251 | 0.00033 (0.00092) |
+| End of turn, 32 worlds per offer, β = 0.05 | 50% | 64 | 498.0 | 0.325 | 0.00033 (0.00092) |
+| End of turn, 64 rollouts, β = 0.05 | 50% | 64 | 433.0 | 0.312 | 0.00038 (0.00093) |
+| End of turn, 16 worlds per offer, β = 0.05 | 50% | 32 | 176.7 | 0.351 | 0.00033 (0.00092) |
+
+Every timed end-of-turn teacher skipped mana-payment decisions. For the
+16-world, 50% cell, the 64-stream cohort produced 150 reproducible overrides on
+1,999 labels. Halving the stream count lowered the override rate by 26%. The
+timed cells peaked at 6.46 GiB process-tree RAM and 7.79 GiB reserved CUDA
+memory, below the probe thresholds, and finished without a CUDA numerical
+error or action-prefix overflow.
+
+Forward evaluation took 44–53% of the measured 64-stream cell time and shared
+GPU utilization averaged 11–14%. The forward timer includes observation
+preparation and result transfer. Split that measurement before changing the
+rollout engine. Time the β = 0.02 quality leaders against the incumbent on the
+same 64-stream allocation if a fresh quote fits the remaining probe cap.
 
 ## What we expect
 
@@ -88,10 +122,9 @@ Keep the pack in the private run store because it contains both seats' replays.
 
 ## Results and cost
 
-Raw strength, Value Lens, and the search screen are pending. Once scored, lead
-with the paired raw result, then check whether gameplay changes and critic or
-search results support the same recommendation. A tight raw result is still
-useful if the search lift replicates and the training cost is practical.
+Raw strength, Value Lens, and the search screen depend on the matched training
+runs. The CPU fixtures verified checkpoint selection, four crossed legs per
+deal, and calibration against a shared set of closed-deck roots.
 
 The December 7 hosted quote for `throughput-probe@79101` planned USD 2.45 on
 an L40S at USD 1.09/hour, within the USD 3.50 probe cap.
@@ -101,18 +134,19 @@ and showed USD 0.04 committed before resubmission.
 
 On December 8 UTC, after Etude deployed its RunPod offer refresh and guardian
 startup fixes, a fresh quote again planned USD 2.45. Etude resumed the same run
-on `rp-l40s-s6`. The third allocation cleared the guardian bootstrap and began
-job setup. The two-stage readout and matched training decision are pending.
+on `rp-l40s-s6` at commit `90133a2cbb`, delivered the quality table and all eight
+timing cells, and deleted the rental. Etude showed about USD 1.14 committed for
+the probe across all three attempts.
 [Etude run](https://server.etude.gg/runs/854f59385f354783af3cfe5790de0966)
 
 | Stage | Paid cap | Recorded spend |
 | --- | ---: | ---: |
-| GPU two-stage probe (quality + packed timing) | USD 3.50 | USD 0.04 before the active rental |
+| GPU two-stage probe (quality + packed timing) | USD 3.50 | ~USD 1.14 |
 | Matched training | USD 11.00 | USD 0.00 |
 | Raw and search evaluations | USD 5.00 | USD 0.00 |
 | Value Lens | USD 1.00 | USD 0.00 |
 | Reserve | USD 4.50 | USD 0.00 |
-| Total | USD 25.00 | USD 0.04 before the active rental |
+| Total | USD 25.00 | ~USD 1.14 |
 
 The Lens budgets 30,720 continuations before counting its opening games. Check
 the placement quote and estimate its runtime before launch. The USD 1 limit is
