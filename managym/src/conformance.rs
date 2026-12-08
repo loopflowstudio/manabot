@@ -565,15 +565,10 @@ fn atomic_write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String>
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
+    if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
-    let mut temporary = path.as_os_str().to_os_string();
-    temporary.push(".tmp");
-    let temporary = PathBuf::from(temporary);
+    let temporary = path.with_added_extension("tmp");
     fs::write(&temporary, bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
     fs::rename(&temporary, path).map_err(|error| {
         format!(

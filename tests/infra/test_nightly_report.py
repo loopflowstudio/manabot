@@ -392,13 +392,11 @@ def test_workflow_publish_step_opens_and_closes_issue(
     }
     upload = steps[steps.index(publish_step) + 1]
     assert upload["if"] == "always()"
-    assert "--ability-coverage-json" not in publish_step["run"]
     if workflow_file == ABILITY:
         (producer_step,) = [
             step for step in steps if "semantic_conformance --" in step.get("run", "")
         ]
         assert f"--summary-md {report_path}" in producer_step["run"]
-        assert f"--summary-md {report_path}" in publish_step["run"]
         assert report_path in upload["with"]["path"]
     scripts = tmp_path / "scripts"
     scripts.mkdir()

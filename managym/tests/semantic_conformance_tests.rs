@@ -216,11 +216,8 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
     let keys = expected.map(|(definition, _)| definition).join(",");
     let root = std::env::temp_dir().join(format!("semantic-coverage-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    let path = root.join("coverage.json");
-    let summary = root.join("summary.md");
     let mut command = Command::new(env!("CARGO_BIN_EXE_semantic_conformance"));
-    command.current_dir(&root);
-    command.args([
+    command.current_dir(&root).args([
         "coverage",
         "--cards",
         &keys,
@@ -229,15 +226,14 @@ fn coverage_cli_resolves_programs_with_battlefield_graveyard_and_stack_targets()
         "--max-commands",
         "128",
         "--report",
+        "coverage.json",
+        "--summary-md",
+        "summary.md",
+        "--failure-dir",
+        "failures",
     ]);
-    command
-        .arg("coverage.json")
-        .arg("--summary-md")
-        .arg("summary.md")
-        .arg("--failure-dir")
-        .arg(root.join("failures"));
-    let first = coverage_report(&mut command, &path);
-    let markdown = fs::read_to_string(summary).unwrap();
+    let first = coverage_report(&mut command, &root.join("coverage.json"));
+    let markdown = fs::read_to_string(root.join("summary.md")).unwrap();
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(first["cases"], expected.len());
     assert!(markdown.starts_with(&format!(

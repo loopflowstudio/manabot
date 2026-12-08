@@ -2233,9 +2233,8 @@ impl Sweep<'_> {
         &self,
         stopped: Option<(&str, &FailureReceipt)>,
     ) -> Result<CoverageSummary, String> {
-        let timeout_receipt = stopped
-            .map(|(key, receipt)| receipt.persist(self.failure_directory, key))
-            .transpose();
+        let timeout = stopped
+            .map(|(key, receipt)| (&receipt.error, receipt.persist(self.failure_directory, key)));
         let stopped_at = stopped.map(|(key, _)| key);
         let not_run = stopped_at.map_or_else(Vec::new, |key| {
             self.definitions
@@ -2267,8 +2266,19 @@ impl Sweep<'_> {
                 .entry(ability.status)
                 .or_default() += 1;
         }
+        let mut failures = self
+            .failures
+            .iter()
+            .map(|(error, (_, receipt))| Failure { error, receipt })
+            .collect::<Vec<_>>();
+        if let Some((error, Ok(path))) = &timeout {
+            failures.push(Failure {
+                error,
+                receipt: path,
+            });
+        }
         let status = |key| totals.values().filter_map(|row| row.get(&key)).sum();
-        let mut summary = CoverageSummary {
+        let summary = CoverageSummary {
             cases: self.completed.len(),
             commands: self.commands,
             definitions: cards.len(),
@@ -2278,20 +2288,8 @@ impl Sweep<'_> {
             never_reached: status(Status::NeverReached),
             applied: status(Status::Applied),
             never_applied: status(Status::NeverApplied),
-            failures: self.failures.len(),
+            failures: failures.len(),
         };
-        let mut failures = self
-            .failures
-            .iter()
-            .map(|(error, (_, receipt))| Failure { error, receipt })
-            .collect::<Vec<_>>();
-        if let (Some((_, receipt)), Ok(Some(path))) = (stopped, &timeout_receipt) {
-            failures.push(Failure {
-                error: &receipt.error,
-                receipt: path,
-            });
-            summary.failures += 1;
-        }
         let report = Report {
             schema_version: 2,
             content_digest: default_content_pack().content_digest(),
@@ -2313,12 +2311,11 @@ impl Sweep<'_> {
         if let Some(path) = self.summary_md_path {
             atomic_write(path, summary_markdown(&report).as_bytes())?;
         }
-        if let Some((_, receipt)) = stopped {
-            let path = timeout_receipt?.expect("a timeout writes a receipt");
+        if let Some((error, path)) = timeout {
+            let path = path?;
             println!("{summary}");
             return Err(format!(
-                "{}; replay {}; partial report {}",
-                receipt.error,
+                "{error}; replay {}; partial report {}",
                 path.display(),
                 self.report_path.display()
             ));
@@ -3079,46 +3076,6 @@ mod tests {
     }
 
     #[test]
-    fn coverage_summary_matches_the_nightly_format() {
-        let report = Report {
-            schema_version: 2,
-            content_digest: String::new(),
-            seed: 0,
-            max_commands: 10,
-            case_timeout_ms: DEFAULT_CASE_TIMEOUT_MS,
-            cases: 1,
-            commands: 10,
-            elapsed_ms: 500,
-            stopped_at: None,
-            not_run: Vec::new(),
-            totals: BTreeMap::from([(
-                AbilityKind::Activated,
-                BTreeMap::from([(Status::Resolved, 1)]),
-            )]),
-            cards: Vec::new(),
-            never_reached_by_kind: Vec::new(),
-            stacked_never_resolved_by_kind: Vec::new(),
-            failures: vec![Failure {
-                error: "timeout",
-                receipt: Path::new("coverage-failures/proof.json"),
-            }],
-        };
-        assert_eq!(
-            summary_markdown(&report),
-            concat!(
-                "# Ability Coverage\n\n",
-                "1 cases, 10 commands, 1 failures in 0.5 s.\n\n",
-                "## Coverage\n\n",
-                "- activated: resolved: 1\n\n",
-                "## Failures\n\n",
-                "- `timeout`\n",
-                "  Reproduce with `cargo run --locked --manifest-path managym/Cargo.toml ",
-                "--bin semantic_conformance -- replay coverage-failures/proof.json`.\n",
-            )
-        );
-    }
-
-    #[test]
     fn coverage_writes_a_summary_with_a_quoted_replay_for_a_failed_case() {
         let root = std::env::temp_dir().join(format!("coverage-failure-{}", std::process::id()));
         let report_path = root.join("coverage.json");
@@ -3228,12 +3185,24 @@ mod tests {
         );
         assert!(receipt.last_matching_checkpoint.is_some());
         let summary = fs::read_to_string(root.join("summary.md")).unwrap();
-        assert!(summary.contains("Stopped at `jou.dictate_of_kruphix`."));
-        assert!(summary.contains(&format!("- `{}`\n", receipt.error)));
-        assert!(summary.contains(&format!(
-            "Reproduce with `{REPLAY_COMMAND} {}`.",
-            path.display()
-        )));
+        assert_eq!(
+            summary,
+            format!(
+                concat!(
+                    "# Ability Coverage\n\n1 cases, 1 commands, 1 failures in {} s.\n",
+                    "Stopped at `jou.dictate_of_kruphix`.\n\n",
+                    "## Coverage\n\n- triggered: never_reached: 1\n\n",
+                    "## Failures\n\n- `{}`\n",
+                    "  Reproduce with {}.\n",
+                ),
+                report["elapsed_ms"].as_u64().unwrap() as f64 / 1000.0,
+                receipt.error,
+                code_span(&format!(
+                    "cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- replay {}",
+                    shell_quote(path.to_str().unwrap())
+                )),
+            )
+        );
         fs::remove_dir_all(&root).unwrap();
 
         fs::create_dir(&root).unwrap();
