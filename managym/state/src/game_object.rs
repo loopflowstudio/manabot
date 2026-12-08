@@ -1201,6 +1201,7 @@ impl Object {
     }
 
     /// The shared characteristics used to announce, pay for and stack a spell.
+    #[inline]
     pub fn front_or_inset(&self, profile: SpellProfile) -> Option<&Arc<PrintedCharacteristics>> {
         if profile.is_front() {
             Some(&self.definition)
