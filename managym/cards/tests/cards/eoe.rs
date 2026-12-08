@@ -1475,3 +1475,89 @@ fn station_uthros_requires_other_blue_and_counts_only_controlled_artifacts() {
         );
     }
 }
+
+#[test]
+fn station_other_animation_sets_base_stats() {
+    let mut s = five_color_unfunded_setup(&["Lumen-Class Frigate"]);
+    let ship = s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+    set_counters(&mut s, ship, CounterKind::Charge, 11);
+    until_end_of_turn(&mut s, ship, Modification::BecomeCreature);
+    let view = s.game().characteristics(ship);
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (0, 0));
+
+    until_end_of_turn(
+        &mut s,
+        ship,
+        Modification::SetBasePt {
+            power: Some(2.into()),
+            toughness: Some(4.into()),
+        },
+    );
+    for (charge, lifelink) in [(11, false), (12, true), (11, false)] {
+        set_counters(&mut s, ship, CounterKind::Charge, charge);
+        let view = s.game().characteristics(ship);
+        assert!(view.is_creature());
+        assert_eq!((view.power, view.toughness), (2, 4));
+        assert_eq!(view.keywords.has(Keyword::Lifelink), lifelink);
+    }
+}
+
+#[test]
+fn station_galvanizing_sawship_charges_and_tears_down() {
+    let mut s = five_color_unfunded_setup(&["Galvanizing Sawship", "Hill Giant"]);
+    let ship = s.force_permanent_on_battlefield(0, "Galvanizing Sawship");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let contributor = card_of(&s, giant);
+    for expected in [3, 6] {
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, ship, 0);
+        if s.game().state.stack_objects.is_empty() {
+            select_card(&mut s, contributor);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ship, CounterKind::Charge), expected);
+        let view = s.game().characteristics(ship);
+        assert!(view.is_creature());
+        assert_eq!((view.power, view.toughness), (6, 5));
+        assert!(view.keywords.has(Keyword::Flying));
+        assert!(view.keywords.has(Keyword::Haste));
+    }
+    set_counters(&mut s, ship, CounterKind::Charge, 2);
+    let view = s.game().characteristics(ship);
+    assert!(!view.is_creature());
+    assert!(!view.keywords.has(Keyword::Flying));
+    assert!(!view.keywords.has(Keyword::Haste));
+}
+
+#[test]
+fn station_wedgelight_rammer_uses_its_new_robot() {
+    use crate::support::{inspect::permanent_of, play::enter_and_settle};
+
+    let mut s = five_color_unfunded_setup(&["Wedgelight Rammer"]);
+    let object = enter_and_settle(&mut s, "Wedgelight Rammer");
+    let ship = permanent_of(&s, object).unwrap();
+    let robots = s.battlefield_permanents_named(0, "Robot Token");
+    assert_eq!(robots.len(), 1);
+    let robot = card_of(&s, robots[0]);
+    set_counters(&mut s, ship, CounterKind::Charge, 7);
+    assert!(!s.game().characteristics(ship).is_creature());
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, ship, 0);
+    if s.game().state.stack_objects.is_empty() {
+        select_card(&mut s, robot);
+    }
+    settle(&mut s);
+    assert!(tapped(&s, robots[0]));
+
+    assert_eq!(counters_of(&s, ship, CounterKind::Charge), 9);
+    let view = s.game().characteristics(ship);
+    assert!(view.is_creature());
+    assert_eq!((view.power, view.toughness), (3, 4));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert!(view.keywords.has(Keyword::FirstStrike));
+}

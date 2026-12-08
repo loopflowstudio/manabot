@@ -14,7 +14,7 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticKeywordGrant, StaticScope, StaticTypeGrant,
+        StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -40,6 +40,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         nova_hellkite(),
         weftblade_enhancer(),
         lumen_class_frigate(),
+        galvanizing_sawship(),
+        wedgelight_rammer(),
         the_eternity_elevator(),
         uthros_titanic_godcore(),
         virulent_silencer(),
@@ -58,6 +60,28 @@ fn charge_count() -> EffectValue {
 
 fn charge_threshold(count: i32) -> Condition {
     Condition::at_least(charge_count(), count)
+}
+
+// CR 702.184: the striation supplies P/T in layer 7b, not in the
+// copiable base characteristics or in another zone.
+fn stationed_creature(
+    count: i32,
+    power: i32,
+    toughness: i32,
+    keywords: &[Keyword],
+) -> StaticAbility {
+    StaticAbility::continuous(
+        StaticScope::This,
+        Some(charge_threshold(count)),
+        vec![
+            Modification::BecomeCreature,
+            Modification::SetBasePt {
+                power: Some(power.into()),
+                toughness: Some(toughness.into()),
+            },
+            Modification::AddKeywords(Keywords::of(keywords)),
+        ],
+    )
 }
 
 fn charged_ability(count: i32, ability: ActivatedAbilityDefinition) -> StaticAbility {
@@ -91,25 +115,13 @@ fn lumen_class_frigate() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Spacecraft".into()],
-            power: Some(3),
-            toughness: Some(5),
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::other_you_control(CardPredicate::creature()),
                     Some(charge_threshold(2)),
                     vec![Modification::pump(1, 1)],
                 ),
-                StaticAbility::TypeGrant(StaticTypeGrant {
-                    scope: StaticScope::This,
-                    types: vec![CardType::Creature],
-                    subtypes: Vec::new(),
-                    condition: Some(charge_threshold(12)),
-                }),
-                StaticAbility::KeywordGrant(StaticKeywordGrant {
-                    scope: StaticScope::This,
-                    condition: Some(charge_threshold(12)),
-                    keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
-                }),
+                stationed_creature(12, 3, 5, &[Keyword::Flying, Keyword::Lifelink]),
             ],
             activated_abilities: vec![station()],
             text_box: text_box.into(),
@@ -656,6 +668,43 @@ fn tap_for(effect: Effect) -> ActivatedAbilityDefinition {
     ActivatedAbilityDefinition {
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![effect],
+        ..Default::default()
+    }
+}
+
+fn galvanizing_sawship() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.galvanizing_sawship",
+        scryfall_id: "5bbce9fb-401f-4e78-acd5-9d3b506687fd",
+        printed: PrintedCharacteristics {
+            name: "Galvanizing Sawship".into(),
+            mana_cost: Some(ManaCost::parse("{5}{R}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(3, 6, 5, &[Keyword::Flying, Keyword::Haste])],
+            text_box: "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 3+.)\n3+ | Flying, haste".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn wedgelight_rammer() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.wedgelight_rammer",
+        scryfall_id: "2cb0984f-dc8b-4bb3-a4fd-8d6d4ae20198",
+        printed: PrintedCharacteristics {
+            name: "Wedgelight Rammer".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![station()],
+            statics: vec![stationed_creature(9, 3, 4, &[Keyword::Flying, Keyword::FirstStrike])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.robot_2_2", 1)])],
+            text_box: "When this Spacecraft enters, create a 2/2 colorless Robot artifact creature token.\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 9+.)\n9+ | Flying, first strike".into(),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

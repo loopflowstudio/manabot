@@ -1,5 +1,6 @@
 eoe.bygone_colossus
 eoe.eusocial_engineering
+eoe.galvanizing_sawship
 eoe.germinating_wurm
 eoe.knight_luminary
 eoe.lumen_class_frigate
@@ -11,4 +12,5 @@ eoe.tannuk_steadfast_second
 eoe.the_eternity_elevator
 eoe.timeline_culler
 eoe.uthros_titanic_godcore
+eoe.wedgelight_rammer
 eoe.weftblade_enhancer
