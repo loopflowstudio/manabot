@@ -87,7 +87,6 @@ struct RouteCast {
     instant_timing: bool,
     alternative_cost: bool,
     flash_surcharge: bool,
-    warped: bool,
 }
 
 /// The terms fixed by a priority offer before X, optional costs, or targets.
@@ -100,6 +99,7 @@ pub(crate) struct CastPrice {
     pub waterbend: bool,
     pub leave_stack: LeaveStack,
     pub enters_with: Option<CounterKind>,
+    pub warped: bool,
 }
 
 /// Equal prefixes price alike even when different pip choices produced them.
@@ -421,6 +421,7 @@ impl Game {
             waterbend: permission.is_some_and(|p| p.terms().cost == PlayCost::WaterbendManaValue),
             leave_stack: cast.leave_stack,
             enters_with: permission.and_then(|p| p.terms().enters_with),
+            warped: cast.alternative == Some(AlternativeCost::Warp),
         }
     }
 
@@ -826,7 +827,6 @@ impl Game {
                     ),
                     alternative_cost: self.alternative_cost_available(player, object, cast),
                     flash_surcharge: cast.flash_surcharge,
-                    warped: cast.alternative == Some(AlternativeCost::Warp),
                 };
                 if admitted.contains(&signature) {
                     return None;
