@@ -4609,3 +4609,30 @@ def test_zenos_chosen_permanents_and_brynhildr_lore_grant_reach_llm_text() -> No
         _choose(saga_env, "Pass priority")
     else:
         pytest.fail("Brynhildr's put_lore_counter_on_source did not reach LLM text")
+
+
+def test_riot_entry_text_projects_the_counters_already_chosen() -> None:
+    env = priority_root(
+        ("Gray Ogre",),
+        (
+            "Rhythm of the Wild",
+            "Rhythm of the Wild",
+            "Mountain",
+            "Mountain",
+            "Mountain",
+        ),
+    )
+    _choose(env, "Cast ")
+    while not any(
+        "Native description: Riot:" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pass priority")
+    first = capture_text_decision(env)
+    assert "entry riot counters" not in first.text
+    [counter] = [
+        a for a in first.actions if "1 +1/+1 counter, 1 haste" in a.description
+    ]
+    submit_response(env, first, counter.reference)
+    # The second Rhythm's instance sees the first instance's answer.
+    assert "entry riot counters: 1" in capture_text_decision(env).text
