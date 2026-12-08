@@ -390,16 +390,18 @@ as a read asks, so opening a long game costs nothing up front and each step
 forward adds one or two projections. [Guide](../../docs/academy.md#inspect-a-replay)
 
 A played game records the pre-decision `Env.state_digest()` on each trace event
-(`"digest"`) and the final digest at game end, which `record_of` passes through
-as `GameInputs.digests` and `GameEnd.digest`. `RecordWalker` therefore admits
+(`"digest"`) and the ending state of each saved prefix (`"final_digest"`),
+which `record_of` passes through as `GameInputs.digests` and `GameEnd.digest`.
+`RecordWalker` admits
 the game across unrelated card additions and verifies each step's digest
-alongside the stored track (each step's acting-seat board and action
-description, plus the final board and result). At the first difference —
-whether a referenced card, runtime token, rules behavior, or state-hash
-encoding changed — the walk stops; replayed views are used up to it and the
-stored track after it, and the read's `views_stopped` says how far the view was
-replayed. Earlier played games saved without step digests keep the whole-world
-`card_digest` check and are not walked when the catalog differs. The stored
+and action description, plus the final digest and result. When the card
+catalog matches, Review also compares the stored acting-seat and final boards.
+A different catalog can shift the definition IDs in those boards. When a
+referenced card, runtime token, rules behavior, or state-hash encoding changes
+the digest, Review uses the stored track from the point where the walk stops.
+The read's `views_stopped` says how far the view was replayed.
+A game with any steps saved without digests keeps the whole-world
+`card_digest` check, including an older game resumed in a newer build. The stored
 boards stay the authority for what the person saw; replayed views are never
 written back. Narration of the opponent's moves reads the stored track.
 

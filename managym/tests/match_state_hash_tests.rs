@@ -10,6 +10,7 @@ use managym::{
         ability::AbilityKey,
         card::{
             CardDefId, CardDefinition, Keyword, Keywords, PrintedCharacteristics, SpellProfile,
+            TokenDefinition,
         },
         game_object::{PlayerId, PublicId},
         permanent::{CounterKind, Counters},
@@ -344,6 +345,41 @@ fn content_schema_and_referenced_definitions_change_the_hash() {
     assert_ne!(
         trigger_hash,
         shifted_state.deterministic_hash_over(&changed)
+    );
+}
+
+#[test]
+fn a_runtime_token_binds_its_definition_when_it_enters_the_state() {
+    let mut game = make_game(19);
+    let mut original = default_content_pack().clone();
+    let mut revised = original.clone();
+    let mut token = TokenDefinition {
+        key: "token.fixture_ally",
+        scryfall_id: None,
+        printed: PrintedCharacteristics {
+            name: "Ally Token".into(),
+            power: Some(1),
+            toughness: Some(1),
+            ..Default::default()
+        },
+    };
+    original.register_token(&token);
+    token.printed.power = Some(2);
+    revised.register_token(&token);
+    let row = original.token_id(token.key).unwrap();
+    assert_eq!(Some(row), revised.token_id(token.key));
+    assert_ne!(original.content_digest(), revised.content_digest());
+    assert_eq!(
+        game.state.deterministic_hash_over(&original),
+        game.state.deterministic_hash_over(&revised)
+    );
+
+    let permanent = game.create_token("token.ally", PlayerId(0)).unwrap();
+    let object = game.permanent_object(permanent).unwrap();
+    game.state[object].definition_id = row;
+    assert_ne!(
+        game.state.deterministic_hash_over(&original),
+        game.state.deterministic_hash_over(&revised)
     );
 }
 

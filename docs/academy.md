@@ -1864,13 +1864,15 @@ and live continuation have their own prerequisites below.
 
 A game you played is also played again from its seed, decks and actions as you
 step through it, which gives your own view at every position and both hands
-after the game. Played games record `state_digest()` per step and at game end,
-so they continue to replay across unrelated card additions and verify each
-step's digest alongside the stored acting board, action, and final result. If a
-referenced card, token, rules behavior, or state-hash encoding changes — or for
-an older played game written without step digests when the catalog differs —
-the board is the recorded one, with a line saying how far your own view was
-replayed and which build recorded the game.
+after the game. Played games record `state_digest()` per step and at the end of
+each save, so they continue to replay across unrelated card additions and verify each
+step's digest, action, and final result. Review also compares the saved boards
+when the card catalog matches. A changed catalog can shift the IDs in those
+boards even when the game plays the same way. If a referenced card, token, rules
+behavior, or state-hash encoding changes, Review switches to the stored boards
+at the first difference. It uses the stored boards throughout when the catalog
+differs and any of the game's steps predate digest recording. A line says how
+far your own view was replayed and which build recorded the game.
 
 Games are stored in `play.sqlite` under the traces directory, which defaults
 to `academy/traces` in the directory you launched from. Launch from the same
