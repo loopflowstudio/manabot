@@ -1556,3 +1556,22 @@ fn karai_returns_to_hand_when_not_sneaked() {
     assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
 }
+
+/// With five or more Ninjas after the token arrives, Dark Leo & Shredder's
+/// damage also costs the defending player half their life, rounded up.
+#[test]
+fn dark_leo_and_shredder_halves_life_with_five_ninjas() {
+    let (mut s, _) = sneak_in(
+        "Dark Leo & Shredder",
+        &["Foot Ninjas", "Foot Ninjas", "Foot Ninjas"],
+    );
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Foot Ninjas");
+    }
+    let before = s.life(1);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    // Dark Leo deals 1 combat damage first, then half the remainder rounds up.
+    let after_damage = before - 1;
+    assert_eq!(s.life(1), after_damage - (after_damage + 1) / 2);
+}
