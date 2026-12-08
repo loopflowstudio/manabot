@@ -1,7 +1,7 @@
 //! Caradora's optional search and counter predicate use the shared rules paths.
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
-    game::{five_color_setup, put_onto_battlefield},
+    game::{five_color_setup, five_color_unfunded_setup, put_onto_battlefield},
     inspect::offered_cards,
     play::{choose_mode, pass_until, select_card, settle},
 };
@@ -1426,5 +1426,364 @@ mod instants_and_enters {
         assert!(s.choose_target(Target::Permanent(a)));
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
+// Oracle-ruling witnesses (referenced from `oracle_rulings/dft.jsonl`).
+
+/// Aatchik counts an artifact creature card once (CR 608.2h), and its death
+/// trigger still drains when it dies at the same time as another Insect
+/// (CR 603.10a, 704.5g): it gets no counter in time.
+#[test]
+fn aatchik_counts_artifact_creature_once_and_triggers_on_simultaneous_death() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::permanent,
+        play::{cast, enter_and_settle},
+    };
+    let mut s = five_color_setup(&[
+        "Aatchik, Emerald Radian",
+        "Sundial, Dawn Tyrant",
+        "Day of Judgment",
+    ]);
+    plant_in_graveyard(&mut s, 0, "Sundial, Dawn Tyrant");
+    enter_and_settle(&mut s, "Aatchik, Emerald Radian");
+    assert_eq!(s.battlefield_permanents_named(0, "Insect Token").len(), 1);
+    let aatchik = s.battlefield_permanents_named(0, "Aatchik, Emerald Radian")[0];
+    assert_eq!(
+        permanent(&s, aatchik)
+            .counter_count(managym::state::permanent::CounterKind::PlusOnePlusOne),
+        0
+    );
+    let before = s.life(1);
+    cast(&mut s, "Day of Judgment");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Aatchik, Emerald Radian")
+        .is_empty());
+    assert_eq!(
+        s.life(1),
+        before - 1,
+        "Aatchik's trigger sees the Insect die with it"
+    );
+}
+
+/// Collision Course's first mode counts a crewed Vehicle once, even though it
+/// is both a creature and a Vehicle (CR 608.2h); its second mode destroys an
+/// artifact.
+#[test]
+fn collision_course_counts_crewed_vehicle_once_and_destroys_artifact() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent,
+        play::{activate, cast, choose_mode},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&[
+        "Collision Course",
+        "Rover Blades",
+        "Gray Ogre",
+        "Migrating Ketradon",
+        "Guidelight Matrix",
+    ]);
+    let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, blades, 1);
+    settle(&mut s);
+    assert!(s.game().characteristics(blades).is_creature(), "crewed");
+    let target = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+    cast(&mut s, "Collision Course");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, target).damage,
+        2,
+        "the Ogre and the crewed Vehicle, once each"
+    );
+
+    let mut s = five_color_setup(&["Collision Course", "Guidelight Matrix"]);
+    let matrix = s.force_permanent_on_battlefield(1, "Guidelight Matrix");
+    cast(&mut s, "Collision Course");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(matrix)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Guidelight Matrix")
+        .is_empty());
+}
+
+/// Road Rage counts a permanent that is both a Mount and a Vehicle once
+/// (CR 608.2h).
+#[test]
+fn road_rage_counts_mount_vehicle_union_once() {
+    use crate::support::{game::until_end_of_turn, inspect::permanent, play::cast};
+    use managym::state::{effect::Modification, game_object::Target};
+    let mut s = five_color_setup(&["Road Rage", "Alacrian Jaguar", "Migrating Ketradon"]);
+    let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+    until_end_of_turn(
+        &mut s,
+        jaguar,
+        Modification::AddSubtypes(vec!["Vehicle".into()]),
+    );
+    let target = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+    cast(&mut s, "Road Rage");
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, target).damage,
+        3,
+        "2 plus the one Mount Vehicle"
+    );
+}
+
+/// Boom Scholar's reduction applies to other permanents' exhaust abilities
+/// (CR 601.2f, 602.2b): Rangers' Refueler's {4} costs {2}.
+#[test]
+fn boom_scholar_reduces_other_exhaust_costs_including_mana_abilities_to_zero() {
+    use crate::support::play::offers_ability;
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_unfunded_setup(&["Boom Scholar", "Rangers' Refueler"]);
+    let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2");
+    assert!(
+        !offers_ability(&mut s, refueler, 0),
+        "{{4}} without the Scholar"
+    );
+    s.force_permanent_on_battlefield(0, "Boom Scholar");
+    assert!(offers_ability(&mut s, refueler, 0), "{{4}} - {{2}} = {{2}}");
+}
+
+/// Afterburner Expert returns from the graveyard above the exhaust ability
+/// that triggered it, and the new object has its exhaust available again
+/// (CR 603.3, 400.7).
+#[test]
+fn afterburner_expert_returns_from_graveyard_and_resets_exhaust() {
+    use crate::support::{
+        inspect::{counters_of, zone_of},
+        play::{activate, offers_ability},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Afterburner Expert", "Elvish Refueler", "Lightning Bolt"]);
+    let expert = s.force_permanent_on_battlefield(0, "Afterburner Expert");
+    let card = crate::support::inspect::card_of(&s, expert);
+    let refueler = s.force_permanent_on_battlefield(0, "Elvish Refueler");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2GG");
+    activate(&mut s, expert, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, expert, CounterKind::PlusOnePlusOne), 2);
+    assert!(!offers_ability(&mut s, expert, 0), "exhausted");
+    crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+    let card = crate::support::inspect::now(&s, card);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, refueler, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    let returned = s.battlefield_permanents_named(0, "Afterburner Expert")[0];
+    s.set_player_mana_pool(0, "2GG");
+    assert!(
+        offers_ability(&mut s, returned, 0),
+        "a new object, a new exhaust"
+    );
+}
+
+/// Spikeshell Harrier reads no speed as 0 (CR 702.179f); The Speed Demon's X
+/// is covered by `speed_demon_draws_and_loses_x_at_end_step`.
+#[test]
+fn the_speed_demon_and_spikeshell_harrier_treat_no_speed_as_zero() {
+    use crate::support::{game::set_speed, play::enter_and_settle};
+    let mut s = five_color_unfunded_setup(&["Spikeshell Harrier", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    enter_and_settle(&mut s, "Spikeshell Harrier");
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].speed,
+        0,
+        "no speed is not faster than 0"
+    );
+
+    let mut s = five_color_unfunded_setup(&["Spikeshell Harrier", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    set_speed(&mut s, 1, 2);
+    enter_and_settle(&mut s, "Spikeshell Harrier");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].speed, 1, "no speed reads as 0");
+}
+
+/// Walking Sarcophagus's max speed bonus and Muraganda Raceway's second mana
+/// ability need speed 4 exactly (CR 702.179e).
+#[test]
+fn walking_sarcophagus_and_muraganda_raceway_require_speed_four() {
+    use crate::support::game::set_speed;
+    let mut s = five_color_unfunded_setup(&["Walking Sarcophagus", "Muraganda Raceway"]);
+    let sarcophagus = put_onto_battlefield(&mut s, 0, "Walking Sarcophagus");
+    let raceway = put_onto_battlefield(&mut s, 0, "Muraganda Raceway");
+    for (speed, max) in [(3u8, false), (4, true), (3, false)] {
+        set_speed(&mut s, 0, speed);
+        let c = s.game().characteristics(sarcophagus);
+        assert_eq!(
+            (c.power, c.toughness),
+            if max { (3, 3) } else { (2, 1) },
+            "speed {speed}"
+        );
+        assert_eq!(
+            s.game().characteristics(raceway).activated_abilities.len(),
+            if max { 2 } else { 1 }
+        );
+    }
+}
+
+/// Leonin Surveyor's and Lightwheel Enhancements's graveyard abilities
+/// function only at max speed (CR 702.178a-b).
+#[test]
+fn leonin_surveyor_and_lightwheel_enhancements_function_from_graveyard_at_max_speed() {
+    use crate::support::{
+        game::{plant_in_graveyard, set_speed},
+        inspect::{can_activate_card, can_cast},
+    };
+    let mut s = five_color_unfunded_setup(&["Lightwheel Enhancements", "Leonin Surveyor"]);
+    let aura = plant_in_graveyard(&mut s, 0, "Lightwheel Enhancements");
+    let surveyor = plant_in_graveyard(&mut s, 0, "Leonin Surveyor");
+    put_onto_battlefield(&mut s, 0, "Leonin Surveyor");
+    s.set_player_mana_pool(0, "3W");
+    s.allow_priority_floats();
+    for (speed, works) in [(3u8, false), (4, true)] {
+        set_speed(&mut s, 0, speed);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, aura), works, "aura at speed {speed}");
+        assert_eq!(
+            can_activate_card(&s, surveyor),
+            works,
+            "surveyor at speed {speed}"
+        );
+    }
+}
+
+fn cycle_card(s: &mut crate::support::game::Scenario, card: managym::state::game_object::ObjectId) {
+    crate::support::play::choose(
+        s,
+        |a| matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == card),
+    );
+}
+
+/// CR 702.29c: the cycling trigger goes on the stack above the cycling
+/// ability, so it resolves before the draw.
+#[test]
+fn cycling_trigger_resolves_before_cycling_draw() {
+    use crate::support::game::{force_new_card_in_hand, pin_top};
+    let mut s = five_color_unfunded_setup(&["Magmakin Artillerist", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Magmakin Artillerist");
+    pin_top(&mut s, &["Forest"]);
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cycle_card(&mut s, card);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "cycling ability and trigger"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "nothing drawn yet");
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.life(1), 19, "the trigger resolved first");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
+
+/// CR 702.29a, c: neither the cycling ability nor its trigger is a spell, so
+/// Spell Pierce cannot target them.
+#[test]
+fn cycling_and_cycling_triggers_are_not_spells() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        inspect::can_cast,
+    };
+    let mut s = five_color_unfunded_setup(&["Magmakin Artillerist", "Spell Pierce", "Forest"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Magmakin Artillerist");
+    let pierce = force_new_card_in_hand(&mut s, 0, "Spell Pierce");
+    pin_top(&mut s, &["Forest"]);
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, pierce), "pool lacks {{U}}");
+    cycle_card(&mut s, card);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "ability and trigger");
+    s.set_player_mana_pool(0, "U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_cast(&s, pierce),
+        "neither the cycling ability nor its trigger is a spell"
+    );
+}
+
+/// CR 702.29c: Webstrike Elite can be cycled with no legal target for its
+/// trigger, and countering the trigger leaves the cycling draw alone.
+#[test]
+fn webstrike_elite_cycles_without_target_and_abilities_counter_independently() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        play::counter_stacked_ability,
+    };
+    let mut s = five_color_unfunded_setup(&["Webstrike Elite", "Forest"]);
+    let elite = force_new_card_in_hand(&mut s, 0, "Webstrike Elite");
+    pin_top(&mut s, &["Forest"]);
+    s.set_player_mana_pool(0, "3GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cycle_card(&mut s, elite);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        1,
+        "drew with no target for X = 3"
+    );
+
+    let mut s = five_color_unfunded_setup(&[
+        "Webstrike Elite",
+        "Guidelight Matrix",
+        "Forest",
+        "Gray Ogre",
+    ]);
+    let matrix = s.force_permanent_on_battlefield(1, "Guidelight Matrix");
+    let elite = force_new_card_in_hand(&mut s, 0, "Webstrike Elite");
+    pin_top(&mut s, &["Forest"]);
+    s.set_player_mana_pool(0, "2GG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cycle_card(&mut s, elite);
+    choose_mode(&mut s, 2);
+    s.choose_target_named("Guidelight Matrix");
+    counter_stacked_ability(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[matrix].is_some(),
+        "its trigger was countered"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        1,
+        "the cycling draw still resolved"
+    );
+}
+
+/// CR 202.3e: an {X} in a permanent's mana cost is 0 for its mana value, so
+/// Ajani's Anguish ({X}{R}) has mana value 1.
+#[test]
+fn webstrike_elite_treats_x_in_permanent_mana_cost_as_zero() {
+    use crate::support::{game::force_new_card_in_hand, inspect::offered_targets};
+    for (x, offered) in [(0usize, 0usize), (1, 1)] {
+        let mut s = five_color_unfunded_setup(&["Webstrike Elite", "Ajani's Anguish"]);
+        s.force_permanent_on_battlefield(1, "Ajani's Anguish");
+        let elite = force_new_card_in_hand(&mut s, 0, "Webstrike Elite");
+        s.set_player_mana_pool(0, "1GG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cycle_card(&mut s, elite);
+        choose_mode(&mut s, x);
+        assert_eq!(offered_targets(&s).len(), offered, "X = {x}");
     }
 }

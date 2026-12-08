@@ -287,7 +287,10 @@ fn player_fields(player: &Player) -> Vec<(&'static str, Seen)> {
             "enduring_story",
             Seen::Player(player::ENDURING_STORY, player::ENDURING_STORY + 1),
         ),
-        ("speed", Seen::Via("Observation, Experience, Scene, text, and Academy (v11 frozen)")),
+        (
+            "speed",
+            Seen::Via("Observation, Experience, Scene, text, and Academy (v11 frozen)"),
+        ),
         ("counters", Seen::Fact(FactKind::Counter)),
         (
             "mana_pool",

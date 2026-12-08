@@ -3618,15 +3618,18 @@ fn scene_projects_the_source_less_speed_trigger_stack_node() {
         .nodes
         .iter()
         .enumerate()
-        .filter(|(_, node)| {
-            matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1)
-        })
+        .filter(
+            |(_, node)| matches!(&node.data, NodeData::Effect(effect) if effect.stack_depth == 1),
+        )
         .collect();
     let [(index, node)] = nodes[..] else {
         panic!("one stack ability node");
     };
     assert_eq!(node.definition, None);
-    assert!(!node.programs.is_empty(), "the ChangeSpeed program is shown");
+    assert!(
+        !node.programs.is_empty(),
+        "the ChangeSpeed program is shown"
+    );
     assert!(scene
         .edges
         .iter()

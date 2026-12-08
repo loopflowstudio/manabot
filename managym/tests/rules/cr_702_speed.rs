@@ -60,3 +60,101 @@ fn cr_702_179c_set_speed_clamps() {
     s.game_mut().set_player_speed(PlayerId(0), 9);
     assert_eq!(speed(&s, 0), 4);
 }
+
+/// Cast Lightning Bolt from player 0's library at the opponent's face.
+fn bolt_face(s: &mut Scenario) {
+    use crate::support::play::{cast, settle, target_opponent};
+    s.set_player_mana_pool(0, "R");
+    cast(s, "Lightning Bolt");
+    target_opponent(s);
+    settle(s);
+}
+
+/// CR 704.5aa — controlling a permanent with "Start your engines!" sets a
+/// speed of 1 at the next state-based check, including when control changes:
+/// Act of Treason on the opponent's Gastal Thrillseeker.
+#[test]
+fn start_your_engines_sets_speed_as_sba_including_control_change() {
+    use crate::support::play::{cast, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Act of Treason", "Gastal Thrillseeker"]);
+    let thrillseeker = s.force_permanent_on_battlefield(1, "Gastal Thrillseeker");
+    assert_eq!(speed(&s, 0), 0);
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(thrillseeker)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[thrillseeker]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(0)
+    );
+    assert_eq!(speed(&s, 0), 1, "gaining control sets speed 0 -> 1");
+}
+
+/// CR 702.179b, 702.179d — speed stays after the permanent leaves, and the
+/// inherent trigger raises it once per turn, only on its controller's turn.
+#[test]
+fn speed_persists_after_leaving_and_increases_once_per_own_turn() {
+    use crate::support::play::settle;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Lightning Bolt"]);
+    set_speed(&mut s, 0, 1);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 2);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 2, "once per turn");
+    // The opponent's turn: their own life loss never raises my speed.
+    s.advance_to_active_step(1, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(speed(&s, 0), 2);
+    s.advance_to_active_step(0, StepKind::Main);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 3, "a new turn of mine triggers again");
+}
+
+/// CR 702.179b — each player tracks their own speed; the opponent losing life
+/// on my turn changes only mine.
+#[test]
+fn players_track_speed_independently() {
+    let mut s = five_color_setup(&["Lightning Bolt"]);
+    set_speed(&mut s, 0, 2);
+    set_speed(&mut s, 1, 3);
+    bolt_face(&mut s);
+    assert_eq!((speed(&s, 0), speed(&s, 1)), (3, 3));
+}
+
+/// CR 702.179d — countering the inherent trigger leaves speed unchanged and
+/// the turn's one trigger is spent (CR 603.4's once-per-turn clause).
+#[test]
+fn countering_the_speed_trigger_leaves_speed_and_spends_the_turn() {
+    use crate::support::play::{cast, counter_stacked_ability, settle, target_opponent};
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    set_speed(&mut s, 0, 1);
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    // Resolve the Bolt only; stop with the speed trigger on the stack.
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    counter_stacked_ability(&mut s);
+    settle(&mut s);
+    assert_eq!(speed(&s, 0), 1);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 1, "the turn's trigger was already used");
+}
+
+/// CR 702.179d — at max speed the trigger does not exist, so nothing is
+/// consumed: dropping to 3 the same turn lets a later life loss raise it back.
+#[test]
+fn max_speed_life_loss_does_not_spend_the_turns_trigger() {
+    let mut s = five_color_setup(&["Lightning Bolt"]);
+    set_speed(&mut s, 0, 4);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 4);
+    set_speed(&mut s, 0, 3);
+    bolt_face(&mut s);
+    assert_eq!(speed(&s, 0), 4);
+}
