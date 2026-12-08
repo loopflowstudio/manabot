@@ -2952,3 +2952,55 @@ fn amazing_acrobatics_tap_mode_taps_two_creatures() {
         assert!(s.game().state.permanents[p].as_ref().unwrap().tapped);
     }
 }
+
+/// Daily Bugle Reporters' Puff Piece puts a counter on each of two targets.
+#[test]
+fn daily_bugle_reporters_puff_piece_counters_both_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Daily Bugle Reporters", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Daily Bugle Reporters");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(wurm)));
+    }
+    resolve_top(&mut s);
+    settle(&mut s);
+    for p in [ogre, wurm] {
+        assert_eq!(counters_of(&s, p, CounterKind::PlusOnePlusOne), 1);
+    }
+}
+
+/// Investigative Journalism returns a creature card with mana value 2 or less.
+#[test]
+fn daily_bugle_reporters_investigative_journalism_returns_cheap_creature() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, choose_mode, pass_until, resolve_top, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Daily Bugle Reporters", "Savannah Lions"]);
+    let bears = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    s.set_player_mana_pool(0, "3W");
+    cast(&mut s, "Daily Bugle Reporters");
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(bears)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bears), Some(ZoneType::Hand));
+}
