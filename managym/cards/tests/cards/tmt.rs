@@ -5555,3 +5555,143 @@ fn mikey_and_leo_draws_when_a_counter_lands_on_your_creature() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
+
+/// Casey Jones looks at four cards and may take the artifact among them; the
+/// rest go to the bottom.
+#[test]
+fn casey_jones_takes_an_artifact_from_the_top_four() {
+    let mut s = five_color_setup(&["Casey Jones, Jury-Rig Justiciar", "Chrome Dome", "Gray Ogre"]);
+    pin_top(&mut s, &["Gray Ogre", "Chrome Dome", "Gray Ogre", "Gray Ogre"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let casey = library_card(&s, 0, "Casey Jones, Jury-Rig Justiciar");
+    crate::support::game::move_card(&mut s, casey, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(hand_has(&s, "Chrome Dome"));
+}
+
+fn hand_has(s: &crate::support::game::Scenario, name: &str) -> bool {
+    crate::support::inspect::hand(s, 0)
+        .into_iter()
+        .any(|card| s.game().state[card].name == name)
+}
+
+/// Cowabunga! takes a Turtle or land from the top four; the rest go to the
+/// bottom, so the other three never reach the hand.
+#[test]
+fn cowabunga_takes_a_mutant_ninja_turtle_or_land_from_the_top_four() {
+    let mut s = five_color_setup(&["Cowabunga!", "Gray Ogre", "Forest"]);
+    pin_top(&mut s, &["Gray Ogre", "Gray Ogre", "Forest", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "G");
+    let spell = force_new_card_in_hand(&mut s, 0, "Cowabunga!");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = crate::support::inspect::offered_cards(&s);
+    assert_eq!(offered.len(), 1, "only the Forest qualifies");
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert!(hand_has(&s, "Forest"));
+}
+
+/// Sewer-veillance Cam taps a creature as it enters and untaps one as it
+/// leaves.
+#[test]
+fn sewer_veillance_cam_taps_on_entering_and_untaps_on_leaving() {
+    let mut s = five_color_setup(&["Sewer-veillance Cam", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let cam = enter_until_target(&mut s, "Sewer-veillance Cam");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    move_and_settle_until_target(&mut s, cam);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+}
+
+fn move_and_settle_until_target(s: &mut crate::support::game::Scenario, card: ObjectId) {
+    let card = now(s, card);
+    crate::support::game::move_card(s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+}
+
+/// Don & Leo's end-step blink targets an artifact and a creature you control.
+#[test]
+fn don_and_leo_blinks_an_artifact_and_a_creature_at_your_end_step() {
+    let mut s = five_color_setup(&["Don & Leo, Problem Solvers", "Chrome Dome", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Don & Leo, Problem Solvers");
+    let dome = s.force_permanent_on_battlefield(0, "Chrome Dome");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    let (dome_card, ogre_card) = (card_of(&s, dome), card_of(&s, ogre));
+    s.advance_to_active_step(0, StepKind::End);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(dome)));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    for (name, card) in [("Chrome Dome", dome_card), ("Gray Ogre", ogre_card)] {
+        let back = s.battlefield_permanents_named(0, name);
+        assert_eq!(back.len(), 1, "{name}");
+        assert_ne!(card_of(&s, back[0]), card, "{name} is a new object");
+    }
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(counters(&s, ogre), 0);
+}
+
+/// Go Ninja Go: blink your creature, then then the spell hits for the greatest
+/// power among your creatures.
+#[test]
+fn go_ninja_go_deals_damage_equal_to_your_greatest_power() {
+    let mut s = five_color_setup(&["Go Ninja Go", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "RW");
+    let spell = force_new_card_in_hand(&mut s, 0, "Go Ninja Go");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
+
+/// The Last Ronin's first chapter destroys every creature.
+#[test]
+fn the_last_ronin_chapter_one_destroys_all_creatures() {
+    let mut s = five_color_setup(&["The Last Ronin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "The Last Ronin");
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "The Last Ronin").len(), 1);
+}
+
+/// Lessons from Life draws three, then may put a land from hand onto the
+/// battlefield tapped.
+#[test]
+fn lessons_from_life_draws_three_and_may_put_a_land_tapped() {
+    let mut s = five_color_setup(&["Lessons from Life", "Forest"]);
+    pin_top(&mut s, &["Forest", "Forest", "Forest"]);
+    s.set_player_mana_pool(0, "2GU");
+    let spell = force_new_card_in_hand(&mut s, 0, "Lessons from Life");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, spell);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 3 - 1);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    assert!(forests.iter().any(|f| tapped(&s, *f)));
+}

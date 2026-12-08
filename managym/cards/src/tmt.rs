@@ -5066,13 +5066,14 @@ fn don_and_leo_problem_solvers() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, artifact.clone()),
-                        effects: vec![Effect::exile(ObjectSelector::Target(artifact))],
+                        requirement: TargetRequirement::up_to(1, artifact),
+                        effects: Vec::new(),
                     },
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, creature.clone()),
-                        effects: vec![Effect::exile(ObjectSelector::Target(creature))],
+                        requirement: TargetRequirement::up_to(1, creature),
+                        effects: Vec::new(),
                     },
+                    Effect::exile(ObjectSelector::AllTargets),
                     Effect::return_to_owner(ObjectSelector::Moved, false, None),
                 ]
                 .into(),
