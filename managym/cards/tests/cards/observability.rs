@@ -1485,6 +1485,12 @@ fn effect_witnesses() -> Vec<Effect> {
                 .property(ObjectProperty::Power, Aggregate::Sum)
                 .non_negative(),
             colors: [Color::Blue, Color::Red].into(),
+            restriction: None,
+        },
+        Effect::AddManaCombination {
+            amount: 2.into(),
+            colors: Color::COLORS.into_iter().collect(),
+            restriction: Some(managym::state::mana::ManaRestriction::OnlySpellsFrom(ZoneType::Exile)),
         },
         Effect::AddManaPerColor {
             predicate: creature(),
@@ -1727,11 +1733,13 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             min_amount: Some(4),
         },
         TriggerCondition::PlaysExiledWithThis { who: Actor::You },
-        TriggerCondition::PlaysLand {
-            who: Actor::AnyPlayer,
-            predicate: CardPredicate::default()
+        TriggerCondition::plays_land(
+            Actor::AnyPlayer,
+            CardPredicate::default()
                 .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
-        },
+        ),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).land_from_zone(ZoneType::Exile),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).land_from_outside_hand(),
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,

@@ -1118,7 +1118,7 @@ impl<'a> ReferenceCensus<'a> {
                 combat: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
-            GameEvent::LandPlayed { player: _, land } => self.mark_object(*land),
+            GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1470,7 +1470,7 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::Priority
             | FrameCompletion::Ability(_)
             | FrameCompletion::Continue
-            | FrameCompletion::PlayLand(_)
+            | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),

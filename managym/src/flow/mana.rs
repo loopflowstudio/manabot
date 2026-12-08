@@ -3797,10 +3797,15 @@ impl Game {
                 restriction.as_ref(),
                 chosen,
             )),
-            Effect::AddManaCombination { amount, colors } => {
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } => {
                 Some(crate::state::card::materialize_mana_combination(
                     self.effect_value(amount, frame),
                     colors,
+                    restriction.as_ref(),
                 ))
             }
             Effect::AddManaPerColor { predicate } => {

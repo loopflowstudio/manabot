@@ -806,6 +806,12 @@ pub enum TriggerCondition {
     PlaysLand {
         who: Actor,
         predicate: CardPredicate,
+        /// The zone the land was played from ("a land from exile").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        played_from: Option<ZoneType>,
+        /// "a land from anywhere other than your hand".
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        outside_hand: bool,
     },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
@@ -1042,6 +1048,32 @@ impl TriggerCondition {
             cast_from: None,
             cast_outside_hand: false,
         }
+    }
+
+    /// "Whenever [who] play[s] a [predicate] land", from any zone.
+    pub fn plays_land(who: Actor, predicate: CardPredicate) -> Self {
+        TriggerCondition::PlaysLand {
+            who,
+            predicate,
+            played_from: None,
+            outside_hand: false,
+        }
+    }
+
+    /// Restrict a land-play trigger to lands played from `zone`.
+    pub fn land_from_zone(mut self, zone: ZoneType) -> Self {
+        if let Self::PlaysLand { played_from, .. } = &mut self {
+            *played_from = Some(zone);
+        }
+        self
+    }
+
+    /// Restrict a land-play trigger to lands played from outside a hand.
+    pub fn land_from_outside_hand(mut self) -> Self {
+        if let Self::PlaysLand { outside_hand, .. } = &mut self {
+            *outside_hand = true;
+        }
+        self
     }
 
     /// Restrict a cast trigger to spells cast from anywhere other than a hand.
@@ -3932,6 +3964,9 @@ pub enum Effect {
     AddManaCombination {
         amount: EffectValue,
         colors: crate::mana::Colors,
+        /// A fixed spend restriction on the mana (CR 106.6).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        restriction: Option<crate::mana::ManaRestriction>,
     },
 
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to

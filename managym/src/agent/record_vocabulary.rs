@@ -544,6 +544,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
         ExceptNonartifactSpells,
         ExceptSpellsFromHand,
+        OnlySpellsFrom(ZoneType::Exile),
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {

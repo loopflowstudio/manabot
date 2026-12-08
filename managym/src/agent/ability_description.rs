@@ -728,11 +728,24 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             "Whenever {} a card exiled with this",
             actor_does(*who, "play", "plays")
         ),
-        TriggerCondition::PlaysLand { who, predicate } => format!(
-            "Whenever {} a {}",
-            actor_does(*who, "play", "plays"),
-            predicate_description(predicate, "land")
-        ),
+        TriggerCondition::PlaysLand {
+            who,
+            predicate,
+            played_from,
+            outside_hand,
+        } => {
+            let land = predicate_description(predicate, "land");
+            let land = if *outside_hand {
+                format!("{land} from anywhere other than {} hand", actor_possessive(*who))
+            } else {
+                land
+            };
+            let land = match played_from {
+                Some(zone) => format!("{land} from {}", zone_phrase(*zone)),
+                None => land,
+            };
+            format!("Whenever {} a {land}", actor_does(*who, "play", "plays"))
+        }
         TriggerCondition::InGraveyard { condition } => {
             format!(
                 "{} (while this is in your graveyard)",
@@ -3352,7 +3365,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             description
         },
-        AddManaCombination { amount, colors } => format!("Add X mana in any combination of {}, where X is {}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount)),
+        AddManaCombination { amount, colors, restriction } => format!("Add X mana in any combination of {}, where X is {}{}", colors.iter().map(|color| format!("{{{}}}", color.symbol())).collect::<Vec<_>>().join(" and/or "), value_description(triggering, amount), restriction.as_ref().map_or_else(String::new, |r| format!(". Spend this mana only on {}", r.describe()))),
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),

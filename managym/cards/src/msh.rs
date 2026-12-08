@@ -386,6 +386,7 @@ fn baxter_building() -> CardDefinition {
                         amount: 4.into(),
                         colors: [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
                             .into(),
+                        restriction: None,
                     }],
                     ..Default::default()
                 },

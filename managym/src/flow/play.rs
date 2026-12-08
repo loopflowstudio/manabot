@@ -1002,6 +1002,7 @@ impl Game {
         profile: SpellProfile,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
+        let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
@@ -1030,7 +1031,7 @@ impl Game {
             )],
         ));
         if let Some(card) = self.state.card_of(object) {
-            frame.completion = FrameCompletion::PlayLand(card);
+            frame.completion = FrameCompletion::PlayLand { card, from };
         }
         self.run_frame(frame);
     }

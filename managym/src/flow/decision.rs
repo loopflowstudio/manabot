@@ -135,7 +135,7 @@ pub enum FrameCompletion {
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
-    PlayLand(CardId),
+    PlayLand { card: CardId, from: ZoneType },
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -232,7 +232,7 @@ impl FrameCompletion {
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
             | Self::Continue
-            | Self::PlayLand(_)
+            | Self::PlayLand { .. }
             | Self::EndTurn
             | Self::Spell { .. } => true,
             Self::StateBased { .. }
@@ -1692,7 +1692,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
-                | FrameCompletion::PlayLand(_)
+                | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
             }
@@ -2354,12 +2354,13 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
-                    FrameCompletion::PlayLand(card) => {
+                    FrameCompletion::PlayLand { card, from } => {
                         let land = self.state.object_of(card);
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
                                 player: frame.controller,
                                 land,
+                                from,
                             });
                             self.process_game_events();
                         }

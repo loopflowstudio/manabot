@@ -1323,7 +1323,11 @@ pub fn materialize_one_color_mana(
 /// Materialize `Effect::AddManaCombination` once X is known: one mode per
 /// multiset of `colors` of size X (CR 106.1), in non-decreasing color order
 /// so `{U}{R}` and `{R}{U}` are one choice. Negative X adds nothing.
-pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -> Effect {
+pub fn materialize_mana_combination(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Effect {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
@@ -1331,26 +1335,35 @@ pub fn materialize_mana_combination(amount: i32, colors: &crate::mana::Colors) -
     }
     let mut outputs = Vec::new();
     let mut amounts = [0u8; 6];
-    fn split(colors: &[Color], remaining: u8, amounts: &mut [u8; 6], outputs: &mut Vec<Mana>) {
+    fn split(
+        colors: &[Color],
+        remaining: u8,
+        amounts: &mut [u8; 6],
+        outputs: &mut Vec<Mana>,
+        restriction: Option<&crate::mana::ManaRestriction>,
+    ) {
         let [color, rest @ ..] = colors else {
             return;
         };
         if rest.is_empty() {
             amounts[*color as usize] = remaining;
-            outputs.push(Mana {
-                mana: *amounts,
-                ..Default::default()
+            outputs.push(match restriction {
+                Some(r) => Mana::restricted_to(r.clone(), *amounts),
+                None => Mana {
+                    mana: *amounts,
+                    ..Default::default()
+                },
             });
             amounts[*color as usize] = 0;
             return;
         }
         for count in (0..=remaining).rev() {
             amounts[*color as usize] = count;
-            split(rest, remaining - count, amounts, outputs);
+            split(rest, remaining - count, amounts, outputs, restriction);
         }
         amounts[*color as usize] = 0;
     }
-    split(&colors, amount, &mut amounts, &mut outputs);
+    split(&colors, amount, &mut amounts, &mut outputs, restriction);
     match <[Mana; 1]>::try_from(outputs) {
         Ok([only]) => Effect::add_mana(only),
         Err(outputs) => Effect::mana_choice(outputs),

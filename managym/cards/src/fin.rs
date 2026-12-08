@@ -1053,6 +1053,7 @@ fn vivi_ornitier() -> CardDefinition {
                         .property(ObjectProperty::Power, Aggregate::Sum)
                         .non_negative(),
                     colors: [Color::Blue, Color::Red].into(),
+                    restriction: None,
                 }],
                 ..Default::default()
             }],

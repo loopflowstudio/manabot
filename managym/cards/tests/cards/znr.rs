@@ -602,10 +602,7 @@ fn glasspool_chosen_name_matches_only_the_face_cast_or_played() {
         for (condition, amount) in [
             (TriggerCondition::casts(Actor::You, named.clone()), 1),
             (
-                TriggerCondition::PlaysLand {
-                    who: Actor::You,
-                    predicate: named,
-                },
+                TriggerCondition::plays_land(Actor::You, named),
                 2,
             ),
         ] {

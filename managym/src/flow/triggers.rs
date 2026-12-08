@@ -3375,14 +3375,21 @@ impl Game {
                     })
             }
             (
-                TriggerCondition::PlaysLand { who, predicate },
-                GameEvent::LandPlayed { player, land },
+                TriggerCondition::PlaysLand {
+                    who,
+                    predicate,
+                    played_from,
+                    outside_hand,
+                },
+                GameEvent::LandPlayed { player, land, from },
             ) => {
                 let linked = set.map(|set| LinkedAbilitySource {
                     creator: source_object,
                     set,
                 });
                 who.includes(source_controller, *player)
+                    && played_from.is_none_or(|zone| zone == *from)
+                    && (!outside_hand || *from != ZoneType::Hand)
                     && self.object_matches_predicate(
                         *land,
                         predicate,

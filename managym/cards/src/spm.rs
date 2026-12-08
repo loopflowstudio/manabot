@@ -107,6 +107,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mysterio_master_of_illusion(),
         the_clone_saga(),
         spider_uk(),
+        shadow_of_the_goblin(),
+        interdimensional_web_watch(),
+        gwen_stacy_ghost_spider(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4648,4 +4651,159 @@ fn spider_uk() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn shadow_of_the_goblin() -> CardDefinition {
+    let ping = vec![Effect::DealDamageToPlayer {
+        by: None,
+        player: PlayerSelector::EachOpponent,
+        amount: EffectValue::Fixed(1),
+    }];
+    CardDefinition {
+        key: "spm.shadow_of_the_goblin",
+        scryfall_id: "854b6898-c480-435b-8952-a077c7977cec",
+        printed: PrintedCharacteristics {
+            name: "Shadow of the Goblin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+                    intervening_if: None,
+                    program: vec![
+                        Effect::discard(),
+                        Effect::If {
+                            condition: Condition::Moved,
+                            then: vec![Effect::draw_cards(1.into())],
+                            otherwise: vec![],
+                        },
+                    ]
+                    .into(),
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::AnyOf(vec![
+                        TriggerCondition::plays_land(Actor::You, CardPredicate::default())
+                            .land_from_outside_hand(),
+                        TriggerCondition::casts(Actor::You, CardPredicate::default())
+                            .from_outside_hand(),
+                    ]),
+                    intervening_if: None,
+                    program: ping.into(),
+                },
+            ],
+            text_box: "Unreliable Visions — At the beginning of your first main phase, discard a card. If you do, draw a card.\nUndying Vengeance — Whenever you play a land or cast a spell from anywhere other than your hand, this enchantment deals 1 damage to each opponent.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn interdimensional_web_watch() -> CardDefinition {
+    CardDefinition {
+        key: "spm.interdimensional_web_watch",
+        scryfall_id: "87a8e112-e72f-413f-88a3-e7ce72c2ec53",
+        printed: PrintedCharacteristics {
+            name: "Interdimensional Web Watch".into(),
+            mana_cost: Some(ManaCost::parse("{4}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(Effect::exile_top_to_play(
+                2,
+                PlayDuration::ThroughYourNextTurn,
+            ))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::AddManaCombination {
+                    amount: 2.into(),
+                    colors: Color::COLORS.into_iter().collect(),
+                    restriction: Some(managym_state::mana::ManaRestriction::OnlySpellsFrom(ZoneType::Exile)),
+                }],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n{T}: Add two mana in any combination of colors. Spend this mana only to cast spells from exile.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gwen_stacy_ghost_spider() -> CardDefinition {
+    CardDefinition {
+        key: "spm.gwen_stacy_ghost_spider",
+        scryfall_id: "b0f1597f-1dc7-465e-8fcb-0afe61bcca46",
+        printed: PrintedCharacteristics {
+            name: "Gwen Stacy".into(),
+            modal_back: true,
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Performer".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![
+                Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                Effect::GrantPlay {
+                    what: ObjectSelector::Moved,
+                    until: PlayDuration::WhileControllingSource,
+                    terms: Box::new(PlayTerms {
+                        play_lands: true,
+                        ..PlayTerms::default()
+                    }),
+                },
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions::sorcery(),
+                mana_cost: ManaCost::parse("{2}{U}{R}{W}"),
+                effects: vec![Effect::transform_this()],
+                ..Default::default()
+            }],
+            text_box: "When Gwen Stacy enters, exile the top card of your library. You may play that card for as long as you control this creature.\n{2}{U}{R}{W}: Transform Gwen Stacy. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        back_face: Some(Box::new(PrintedCharacteristics {
+            name: "Ghost-Spider".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::plays_land(Actor::You, CardPredicate::default())
+                        .land_from_zone(ZoneType::Exile),
+                    TriggerCondition::casts(Actor::You, CardPredicate::default())
+                        .from_zone(ZoneType::Exile),
+                ]),
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    count: 2,
+                }],
+                effects: vec![
+                    Effect::exile(ObjectSelector::LibraryTop(Box::new(1.into()))),
+                    Effect::GrantPlay {
+                        what: ObjectSelector::Moved,
+                        until: PlayDuration::ThisTurn,
+                        terms: Box::new(PlayTerms {
+                            play_lands: true,
+                            ..PlayTerms::default()
+                        }),
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "Flying, vigilance, haste\nWhenever you play a land from exile or cast a spell from exile, put a +1/+1 counter on Ghost-Spider.\nRemove two counters from Ghost-Spider: Exile the top card of your library. You may play that card this turn.".into(),
+            ..Default::default()
+        })),
+    }
 }

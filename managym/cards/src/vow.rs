@@ -7233,10 +7233,7 @@ fn plays_sharing_exiled_type(who: Actor, effects: Vec<Effect>) -> Ability {
         CardPredicate::default().with_source(SourceRelation::SharesCardTypeWithExiledWithSource);
     Ability::Triggered {
         condition: TriggerCondition::AnyOf(vec![
-            TriggerCondition::PlaysLand {
-                who,
-                predicate: shares.clone(),
-            },
+            TriggerCondition::plays_land(who, shares.clone()),
             TriggerCondition::casts(who, shares),
         ]),
         intervening_if: None,

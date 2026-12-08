@@ -6056,3 +6056,92 @@ fn the_clone_saga_chapter_three_draws_for_the_named_creature() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Interdimensional Web Watch exiles two cards it lets you play, and its
+/// mana pays for spells cast from exile only: a copy of the same spell in
+/// hand stays uncastable with it.
+#[test]
+fn interdimensional_web_watch_mana_only_casts_spells_from_exile() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast_card, castable, enter_and_settle, pay_rest, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Interdimensional Web Watch", "Aunt May"]);
+    let exiled = pin_library_top(&mut s, 0, &["Aunt May", "Aunt May"]);
+    let in_hand = move_to_hand(&mut s, "Aunt May");
+    let watch = enter_and_settle(&mut s, "Interdimensional Web Watch");
+    assert_eq!(zone_of(&s, now(&s, exiled[0])), Some(ZoneType::Exile));
+    let _ = watch;
+    let exile_copy = now(&s, exiled[0]);
+    assert!(castable(&mut s, exile_copy), "exile cast can use the mana");
+    assert!(!castable(&mut s, in_hand), "hand cast cannot");
+    cast_card(&mut s, exile_copy);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Aunt May").len(), 1);
+}
+
+/// Gwen Stacy exiles the top card for as long as you control her; with
+/// Shadow of the Goblin, playing that land from exile pings, a land from
+/// hand does not.
+#[test]
+fn shadow_of_the_goblin_pings_for_plays_from_outside_the_hand() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_library_top},
+        inspect::{now, zone_of},
+        play::{choose, enter_and_settle, settle},
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Shadow of the Goblin", "Gwen Stacy", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+    let top = pin_library_top(&mut s, 0, &["Forest"]);
+    enter_and_settle(&mut s, "Gwen Stacy");
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    let life = s.life(1);
+    let exiled = now(&s, top[0]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 1, "land from exile pings");
+
+    // A land played from hand does not (the land drop is spent, so use a
+    // fresh game).
+    let mut s = five_color_setup(&["Shadow of the Goblin", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
+    let land = move_to_hand(&mut s, "Forest");
+    let life = s.life(1);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    settle(&mut s);
+    assert_eq!(s.life(1), life, "land from hand does not ping");
+}
+
+/// Ghost-Spider grows only when a land or spell comes from exile; a land
+/// played from hand adds nothing.
+#[test]
+fn ghost_spider_counts_plays_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{counters_of, now},
+        play::{choose, enter_and_settle, settle},
+    };
+    use managym::{agent::action::Action, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Gwen Stacy", "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Forest"]);
+    enter_and_settle(&mut s, "Gwen Stacy");
+    let gwen = s.battlefield_permanents_named(0, "Gwen Stacy")[0];
+    s.game_mut()
+        .transform_permanent(gwen, managym::flow::zones::TransformCause::Instruction);
+    let exiled = now(&s, top[0]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
+    settle(&mut s);
+    assert_eq!(counters_of(&s, gwen, CounterKind::PlusOnePlusOne), 1);
+}
