@@ -756,11 +756,7 @@ fn vastlands_scavenger() -> CardDefinition {
                 types: CardTypes::new([CardType::Instant]),
                 text_box: spell_text.into(),
                 spell_effects: vec![
-                    Effect::MillCards {
-                        count: 7.into(),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(7),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate::creature(),
@@ -1722,11 +1718,7 @@ fn kirol_history_buff() -> CardDefinition {
                     types: CardTypes::new([CardType::Sorcery]),
                     text_box: spell_text.into(),
                     spell_effects: vec![
-                        Effect::MillCards {
-                            count: 1.into(),
-                            target: None,
-                            player: None,
-                        },
+                        Effect::mill(1),
                         Effect::put_counters(
                             ObjectSelector::Target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
@@ -2414,14 +2406,12 @@ fn exhibition_tidecaller() -> CardDefinition {
             abilities: vec![opus(vec![Effect::If {
                 condition: opus_five_or_more(),
                 then: vec![Effect::MillCards {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     count: 10.into(),
-                    target: Some(TargetSpec::player()),
-                    player: None,
                 }],
                 otherwise: vec![Effect::MillCards {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     count: 3.into(),
-                    target: Some(TargetSpec::player()),
-                    player: None,
                 }],
             }])],
             ..Default::default()

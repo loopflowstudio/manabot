@@ -1169,12 +1169,9 @@ fn avatar_destiny() -> CardDefinition {
                 condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 program: vec![
-                    Effect::MillCards {
-                        count: ObjectSelector::Triggering
-                            .property(ObjectProperty::Power, Aggregate::Sum),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
                     Effect::move_to(ObjectSelector::This, ZoneType::Hand),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
@@ -4598,9 +4595,8 @@ fn hama_the_bloodbender() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![
                 Effect::MillCards {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     count: EffectValue::Fixed(3),
-                    target: Some(TargetSpec::opponent()),
-                    player: None,
                 },
                 Effect::ExileLinked {
                     chooser: LinkedChooser::Controller,
@@ -5834,14 +5830,7 @@ fn leaves_from_the_vine() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    vec![
-                        Effect::MillCards {
-                            count: EffectValue::Fixed(3),
-                            target: None,
-                            player: None,
-                        },
-                        Effect::create_tokens("token.food", 1),
-                    ],
+                    vec![Effect::mill(3), Effect::create_tokens("token.food", 1)],
                 ),
                 Ability::chapter(
                     2,
@@ -6099,9 +6088,8 @@ fn master_pakku() -> CardDefinition {
                         first_this_turn: false,
                     },
                     program: vec![Effect::MillCards {
+                        player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                         count: lessons_in_your_graveyard(),
-                        target: Some(TargetSpec::player()),
-                        player: None,
                     }]
                     .into(),
                 },
@@ -6720,11 +6708,7 @@ fn ostrich_horse() -> CardDefinition {
             power: Some(3),
             toughness: Some(1),
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(3),
                 Effect::select_cards(
                     ObjectSelector::CardsThisWay,
                     CardPredicate {
@@ -7038,11 +7022,7 @@ fn platypus_bear() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Defender]),
-            abilities: vec![Ability::enters(vec![Effect::MillCards {
-                count: EffectValue::Fixed(2),
-                target: None,
-                player: None,
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::mill(2)])],
             statics: vec![StaticAbility::CombatRule {
                 scope: StaticScope::This,
                 rule: managym_state::card::CombatRule::AttacksDespiteDefender,
@@ -8178,11 +8158,7 @@ fn sokka_s_haiku() -> CardDefinition {
                     }],
                 },
                 Effect::draw_cards(EffectValue::Fixed(1)),
-                Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(3),
                 Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate {
                         card_type: Some(CardType::Land),
@@ -8337,11 +8313,7 @@ fn sparring_dummy() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![
-                    Effect::MillCards {
-                        count: EffectValue::Fixed(1),
-                        target: None,
-                        player: None,
-                    },
+                    Effect::mill(1),
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate {

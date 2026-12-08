@@ -3927,11 +3927,7 @@ fn rutstein_mill() -> Vec<Effect> {
         otherwise: vec![],
     };
     vec![
-        Effect::MillCards {
-            count: EffectValue::Fixed(1),
-            target: None,
-            player: None,
-        },
+        Effect::mill(1),
         milled(CardPredicate::card_type(CardType::Land), "token.treasure"),
         milled(CardPredicate::creature(), "token.insect_1_1_g"),
         milled(
@@ -4926,11 +4922,7 @@ fn undead_butler() -> CardDefinition {
         "2c9b8582-8887-4652-82e2-f9b11ee21545",
         PrintedCharacteristics {
             abilities: vec![
-                Ability::enters(vec![Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                }]),
+                Ability::enters(vec![Effect::mill(3)]),
                 // Exiled before its reflexive trigger targets, it can't
                 // return itself.
                 Ability::Triggered {
@@ -5126,11 +5118,7 @@ fn moldgraf_millipede() -> CardDefinition {
         "5252ea27-63d1-4b80-beae-8e016373d004",
         PrintedCharacteristics {
             abilities: vec![Ability::enters(vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(3),
                 Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
@@ -6463,11 +6451,7 @@ fn fear_of_death() -> CardDefinition {
         scryfall_id: "b81704d2-d555-4894-b36c-6b65d1ebe681",
         printed: PrintedCharacteristics {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
-            abilities: vec![Ability::enters(vec![Effect::MillCards {
-                count: 2.into(),
-                target: None,
-                player: None,
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::mill(2)])],
             statics: enchanted(vec![Modification::ModifyPt {
                 power: ObjectSelector::graveyard(Actor::You, CardPredicate::default())
                     .count()
@@ -7762,12 +7746,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                         Per::Object,
                     ),
                     intervening_if: None,
-                    program: vec![Effect::MillCards {
-                        count: EffectValue::Fixed(3),
-                        target: None,
-                        player: None,
-                    }]
-                    .into(),
+                    program: vec![Effect::mill(3)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::FromZone {
@@ -8816,9 +8795,8 @@ fn screaming_swarm() -> CardDefinition {
                 ),
                 intervening_if: None,
                 program: vec![Effect::MillCards {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::player())),
                     count: EffectValue::TriggeringAmount,
-                    target: Some(TargetSpec::player()),
-                    player: None,
                 }]
                 .into(),
             }],
@@ -9449,15 +9427,7 @@ fn crawling_infestation() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                     intervening_if: None,
-                    program: vec![Effect::choose_one(vec![
-                        vec![Effect::MillCards {
-                            count: EffectValue::Fixed(2),
-                            target: None,
-                            player: None,
-                        }],
-                        vec![],
-                    ])]
-                    .into(),
+                    program: vec![Effect::choose_one(vec![vec![Effect::mill(2)], vec![]])].into(),
                 },
                 // A batch of creature cards is one event per card; triggering
                 // once each turn makes "one or more" a single token.
@@ -9686,12 +9656,7 @@ fn vilespawn_spider() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
-                program: vec![Effect::MillCards {
-                    count: EffectValue::Fixed(1),
-                    target: None,
-                    player: None,
-                }]
-                .into(),
+                program: vec![Effect::mill(1)].into(),
             }],
             // Counted as it resolves, after the sacrifice put this card into
             // the graveyard.

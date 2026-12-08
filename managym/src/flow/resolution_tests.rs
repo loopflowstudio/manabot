@@ -4048,6 +4048,99 @@ fn gain_control_binds_only_permanents_that_changed_controller() {
 }
 
 #[test]
+fn divided_counters_read_each_player_and_permanent_slot() {
+    use super::{EffectFrame, ResolutionTarget};
+
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let (mut game, creature, _) = fixture(you);
+    let mut frame = EffectFrame::new(
+        you,
+        vec![Effect::put_counters(
+            ObjectSelector::ClauseTarget(0),
+            CounterKind::Charge,
+            EffectValue::TargetDivision,
+        )],
+    );
+    frame.targets = [
+        (Target::Permanent(creature), 2, true),
+        (Target::Player(opponent), 3, true),
+        (Target::Player(you), 4, false),
+    ]
+    .map(|(target, division, legal)| ResolutionTarget {
+        target,
+        division,
+        legal,
+        requirement: 0,
+    })
+    .into();
+    game.run_frame(frame);
+    assert_eq!(
+        game.state.permanents[creature]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Charge),
+        2
+    );
+    assert_eq!(game.state.players[0].counters.get(CounterKind::Charge), 0);
+    assert_eq!(game.state.players[1].counters.get(CounterKind::Charge), 3);
+}
+
+#[test]
+fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
+    use super::{EffectFrame, ResolutionTarget};
+    use crate::state::ability::PlayerSelector;
+
+    let you = PlayerId(0);
+    let opponent = PlayerId(1);
+    let player_target = |target, requirement, legal| ResolutionTarget {
+        target: Target::Player(target),
+        requirement,
+        legal,
+        division: 0,
+    };
+    let mill = |player| Effect::MillCards {
+        player,
+        count: 2.into(),
+    };
+    for (effect, slots, expected) in [
+        (Effect::mill(2), vec![], [2, 0]),
+        (mill(PlayerSelector::EachPlayer), vec![], [2, 2]),
+        (
+            mill(PlayerSelector::Target(Box::new(TargetSpec::player()))),
+            vec![player_target(opponent, 0, true)],
+            [0, 2],
+        ),
+        (
+            mill(PlayerSelector::TargetClause(1)),
+            vec![
+                player_target(you, 0, true),
+                player_target(you, 1, false),
+                player_target(opponent, 1, true),
+            ],
+            [0, 2],
+        ),
+        (
+            mill(PlayerSelector::TargetClause(1)),
+            vec![player_target(opponent, 1, false)],
+            [0, 0],
+        ),
+    ] {
+        let (mut game, _, _) = fixture(you);
+        let size = |game: &Game| {
+            [you, opponent].map(|p| game.state.zones.zone_objects(ZoneType::Library, p).len())
+        };
+        let before = size(&game);
+        let mut frame = EffectFrame::new(you, vec![effect]);
+        frame.targets = slots;
+        game.run_frame(frame);
+        let after = size(&game);
+        assert_eq!([before[0] - after[0], before[1] - after[1]], expected);
+    }
+}
+
+#[test]
 fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
     for player in [PlayerId(0), PlayerId(1)] {
         let (mut game, _, _) = fixture(player);
@@ -4071,11 +4164,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             Entry::Spell,
             player,
             vec![
-                Effect::MillCards {
-                    count: EffectValue::Fixed(3),
-                    target: None,
-                    player: None,
-                },
+                Effect::mill(3),
                 select(
                     1,
                     2,
