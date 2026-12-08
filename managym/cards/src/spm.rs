@@ -5407,19 +5407,21 @@ fn spider_verse() -> CardDefinition {
                 condition: TriggerCondition::Casts {
                     who: Actor::You,
                     predicate: CardPredicate::default(),
-                    nth: Some(1),
+                    nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     owner: Default::default(),
                     cast_from: None,
                     cast_outside_hand: true,
                 },
                 intervening_if: None,
-                program: vec![Effect::If {
-                    condition: Condition::TriggeringSpellMatches(CardPredicate::permanent()),
-                    then: vec![copy(vec![CopyException::AddKeywords(Keywords::of(&[
-                        Keyword::Haste,
-                    ]))])],
-                    otherwise: vec![copy(Vec::new())],
+                program: vec![Effect::MayOnceEachTurn {
+                    effects: vec![Effect::If {
+                        condition: Condition::TriggeringSpellMatches(CardPredicate::permanent()),
+                        then: vec![copy(vec![CopyException::AddKeywords(Keywords::of(&[
+                            Keyword::Haste,
+                        ]))])],
+                        otherwise: vec![copy(Vec::new())],
+                    }],
                 }]
                 .into(),
             }],

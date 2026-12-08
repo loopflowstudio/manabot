@@ -6165,17 +6165,17 @@ fn kraven_the_hunter_judges_simultaneous_deaths_before_departure() {
     }
 }
 
-/// Spider-Verse copies only the first spell each turn cast from outside the
-/// hand; the copy of a permanent spell has haste, and Spiders ignore the
-/// legend rule, so the original and both Kaines stay.
+/// Spider-Verse's copy is a "may, once each turn" option: declining the first
+/// outside-hand cast leaves it for the second, accepting spends it, and a
+/// third is not offered. Only the copy of a permanent spell gains haste.
 #[test]
-fn spider_verse_copies_only_the_first_spell_cast_outside_the_hand() {
+fn spider_verse_copy_is_optional_and_spent_only_by_accepting() {
     use crate::support::{
         game::five_color_setup,
         inspect::keywords,
         play::{cast_card, resolve_top, settle},
     };
-    use managym::state::card::Keyword;
+    use managym::{agent::action::{ActionSpaceKind, ActionType}, state::card::Keyword};
     let mut s = five_color_setup(&[
         "Spider-Verse",
         "Thrill of Possibility",
@@ -6183,25 +6183,41 @@ fn spider_verse_copies_only_the_first_spell_cast_outside_the_hand() {
         "Mountain",
     ]);
     s.force_permanent_on_battlefield(0, "Spider-Verse");
-    for expected in [2, 3] {
+    // (answer to the offer, Kaines on the battlefield afterwards)
+    for (answer, expected) in [
+        (Some(ActionType::DeclineChoice), 1),
+        (Some(ActionType::PayCost), 3),
+        (None, 4),
+    ] {
         let kaine = discard_for_mayhem(&mut s, "Scarlet Spider, Kaine");
         cast_card(&mut s, kaine);
-        settle(&mut s);
-        while s
-            .battlefield_permanents_named(0, "Scarlet Spider, Kaine")
-            .len()
-            < expected
-            && s.game().state.stack_objects.len() > 0
-        {
+        let mut asked = false;
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::PayOrNot {
+                asked = true;
+                assert!(s.take_action_by_type(answer.expect("no third offer")));
+                continue;
+            }
+            if s.game().state.stack_objects.is_empty() {
+                break;
+            }
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                assert!(s.take_action_by_type(ActionType::DeclineChoice));
+                continue;
+            }
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                // Kaine's own prompt: take the first mode.
+                assert!(s.take_action_by_type(ActionType::ChooseMode));
+                continue;
+            }
             resolve_top(&mut s);
-            settle(&mut s);
         }
-        // Kaine's enter trigger may offer a discard; decline by settling.
+        settle(&mut s);
+        assert_eq!(asked, answer.is_some(), "offer for {expected}");
         assert_eq!(
             s.battlefield_permanents_named(0, "Scarlet Spider, Kaine")
                 .len(),
-            expected,
-            "the first mayhem cast copies, the second does not"
+            expected
         );
     }
     let hasty = s
