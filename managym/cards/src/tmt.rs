@@ -179,6 +179,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         go_ninja_go(),
         casey_jones_jury_rig_justiciar(),
         casey_jones_vigilante(),
+        old_hob_alleycat_blues(),
+        don_and_leo_problem_solvers(),
+        broadcast_takeover(),
     ]
 }
 
@@ -4834,4 +4837,116 @@ fn casey_jones_vigilante() -> CardDefinition {
             ..Default::default()
         },
     ))
+}
+
+fn old_hob_alleycat_blues() -> CardDefinition {
+    let attacking_token = TargetSpec::permanent(CardPredicate {
+        attacking: true,
+        token: true,
+        ..CardPredicate::creature()
+    });
+    let mut card = legendary(creature_card(
+        "tmt.old_hob_alleycat_blues",
+        "1515eed9-3b21-42f0-ab57-de5df19317af",
+        "Old Hob, Alleycat Blues",
+        "{4}{R}",
+        &["Cat", "Mutant", "Rebel"],
+        (4, 4),
+        "At the beginning of combat on your turn, create a 2/2 red Mutant creature token. It gains haste until end of turn. Destroy it at the beginning of the next end step.\n{1}{W}: Target attacking creature token gains indestructible until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::create_tokens("token.mutant_2_2_r", 1),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::CreatedThisWay,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
+                    Effect::when_next(
+                        DelayedEvent::EndStep { your_turn: false },
+                        ObjectSelector::CreatedThisWay,
+                        vec![Effect::destroy(ObjectSelector::Remembered)],
+                    ),
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ));
+    card.printed.activated_abilities = vec![ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{W}"),
+        effects: vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(attacking_token.clone()),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(attacking_token),
+                Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+            )],
+        }],
+        ..Default::default()
+    }];
+    card
+}
+
+fn don_and_leo_problem_solvers() -> CardDefinition {
+    let artifact = TargetSpec::permanent_you_control(CardPredicate::card_type(CardType::Artifact));
+    let creature = TargetSpec::creature_you_control();
+    legendary(creature_card(
+        "tmt.don_and_leo_problem_solvers",
+        "d239beaf-4f5b-494e-be5c-ffa8b6e28bde",
+        "Don & Leo, Problem Solvers",
+        "{3}{W/U}{W/U}",
+        &["Mutant", "Ninja", "Turtle"],
+        (4, 6),
+        "Vigilance\nAt the beginning of your end step, exile up to one target artifact you control and up to one target creature you control. Then return them to the battlefield under their owners' control.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: None,
+                program: vec![
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, artifact.clone()),
+                        effects: vec![Effect::exile(ObjectSelector::Target(artifact))],
+                    },
+                    Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, creature.clone()),
+                        effects: vec![Effect::exile(ObjectSelector::Target(creature))],
+                    },
+                    Effect::return_to_owner(ObjectSelector::Moved, false, None),
+                ]
+                .into(),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn broadcast_takeover() -> CardDefinition {
+    let theirs = || {
+        ObjectSelector::each(ObjectClause::permanent_opponent_controls(
+            CardPredicate::card_type(CardType::Artifact),
+        ))
+    };
+    spell_card(
+        "tmt.broadcast_takeover",
+        "e640e930-0907-40f2-9015-88f8c1e8ee5c",
+        "Broadcast Takeover",
+        "{2}{R}{R}{R}",
+        CardType::Sorcery,
+        "Gain control of all artifacts your opponents control until end of turn. Untap them. They gain haste until end of turn.",
+        vec![
+            Effect::Remember { what: theirs() },
+            Effect::GainControl {
+                what: ObjectSelector::Remembered,
+                player: PlayerSelector::You,
+                duration: managym_state::effect::EffectDuration::EndOfTurn,
+            },
+            Effect::untap(ObjectSelector::Remembered),
+            Effect::until_end_of_turn(
+                ObjectSelector::Remembered,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+            ),
+        ],
+    )
 }

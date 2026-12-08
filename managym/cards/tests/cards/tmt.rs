@@ -4837,3 +4837,36 @@ fn paramecia_coloniex_mills_three_on_entering() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
     assert!(s.zone_size(0, ZoneType::Library) <= library - 3);
 }
+
+/// Broadcast Takeover steals every artifact the opponents control, untaps
+/// them, and leaves the caster's own permanents alone.
+#[test]
+fn broadcast_takeover_steals_and_untaps_opposing_artifacts() {
+    let mut s = five_color_setup(&["Broadcast Takeover", "Everything Pizza"]);
+    let pizza = s.force_permanent_on_battlefield(1, "Everything Pizza");
+    s.game_mut().state.permanents[pizza].as_mut().unwrap().tapped = true;
+    let spell = force_new_card_in_hand(&mut s, 0, "Broadcast Takeover");
+    s.set_player_mana_pool(0, "2RRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    let mine = s.battlefield_permanents_named(0, "Everything Pizza");
+    assert_eq!(mine.len(), 1);
+    assert!(!tapped(&s, mine[0]));
+    assert!(s.battlefield_permanents_named(1, "Everything Pizza").is_empty());
+}
+
+/// Old Hob makes a hasty 2/2 Mutant at the beginning of combat on its
+/// controller's turn and destroys it at the next end step.
+#[test]
+fn old_hob_creates_a_mutant_each_combat_that_dies_at_end_step() {
+    let mut s = combat_priority_setup(&["Old Hob, Alleycat Blues"]);
+    s.force_permanent_on_battlefield(0, "Old Hob, Alleycat Blues");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    settle(&mut s);
+    let tokens = s.battlefield_permanents_named(0, "Mutant Token");
+    assert_eq!(tokens.len(), 1);
+    s.advance_to_active_step(0, StepKind::Cleanup);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Mutant Token").is_empty());
+}
