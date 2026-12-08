@@ -7538,6 +7538,22 @@ fn sandman_scales_with_lands_and_returns_from_the_graveyard() {
     }
 }
 
+/// Sandman's power and toughness count your lands in every zone, not only
+/// on the battlefield.
+#[test]
+fn sandman_counts_lands_in_hand_graveyard_and_exile() {
+    use crate::support::game::{five_color_setup, force_lands, force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Sandman, Shifting Scoundrel", "Forest"]);
+    force_lands(&mut s, 0, "Forest", 2);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Sandman, Shifting Scoundrel");
+    assert_eq!(s.game().object_pt(in_hand), (2, 2), "hand");
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        let current = move_card(&mut s, in_hand, zone);
+        assert_eq!(s.game().object_pt(current), (2, 2), "{zone:?}");
+    }
+}
+
 /// Kraven's Last Hunt mills five, then hits a creature for the greatest power
 /// among creature cards in the graveyard.
 #[test]
