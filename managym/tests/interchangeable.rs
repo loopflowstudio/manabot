@@ -25,6 +25,7 @@ use managym::{
         mana::Mana,
         permanent::{CounterKind, SpellEntry},
         player::{DecklistMode, GameSetup, ManaFloats, PlayerConfig},
+        predicate::GraveyardArrival,
         zone::ZoneType,
     },
     Game,
@@ -703,7 +704,14 @@ fn graveyard_activations_fold_only_when_readable_history_matches() {
         if other_origin == ZoneType::Library {
             assert!(game.interchangeable(discarded, other));
         }
-        game.state.turn.discarded_this_turn.push(discarded);
+        let (_, origin) = game
+            .state
+            .turn
+            .graveyard_arrivals
+            .iter_mut()
+            .find(|(object, _)| *object == discarded)
+            .unwrap();
+        *origin = GraveyardArrival::Discarded;
         game.scenario_refresh_priority().unwrap();
 
         let activations: Vec<_> = game

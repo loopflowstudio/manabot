@@ -1,4 +1,7 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use rand::{RngCore, SeedableRng};
 use rand_chacha::ChaCha8Rng;
@@ -13,6 +16,7 @@ use managym::{
         },
         game_object::{PlayerId, PublicId},
         permanent::{CounterKind, Counters},
+        predicate::GraveyardArrival,
         stack_object::{SpellOnStack, StackObject},
         zone::ZoneType,
     },
@@ -452,11 +456,6 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
     ));
     assert_ne!(combat.state.deterministic_hash(), restricted);
 
-    let mut gy_from_bf = baseline.clone();
-    let card = gy_from_bf.state.zones.latest().next().unwrap();
-    gy_from_bf.state.turn.graveyard_arrivals.push((card, true));
-    assert_ne!(gy_from_bf.state.deterministic_hash(), hash);
-
     let mut declined = baseline.clone();
     declined.state.combat = Some(Box::default());
     let empty_combat_hash = declined.state.deterministic_hash();
@@ -477,6 +476,22 @@ fn pending_turn_and_combat_schedules_are_part_of_match_identity() {
         .declined_blockers
         .push(managym::state::game_object::PermanentId(1));
     assert_ne!(declined.state.deterministic_hash(), declined_att_hash);
+}
+
+#[test]
+fn match_state_hash_distinguishes_graveyard_arrival_origins() {
+    let baseline = make_game(17);
+    let card = baseline.state.zones.latest().next().unwrap();
+    let mut hashes = BTreeSet::from([baseline.state.deterministic_hash()]);
+    for origin in [
+        GraveyardArrival::Other,
+        GraveyardArrival::Battlefield,
+        GraveyardArrival::Discarded,
+    ] {
+        let mut game = baseline.clone();
+        game.state.turn.record_graveyard_arrival(card, origin);
+        assert!(hashes.insert(game.state.deterministic_hash()), "{origin:?}");
+    }
 }
 
 #[test]

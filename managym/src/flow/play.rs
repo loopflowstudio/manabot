@@ -50,7 +50,7 @@ use crate::{
         permission::{
             LeaveStack, PlayCost, PlayFace, PlayKeyword, PlayLimit, PlayScope, PlayTerms,
         },
-        predicate::{CardPredicate, GraveyardArrival},
+        predicate::CardPredicate,
         stack_object::{ActivatedAbilityOnStack, SpellOnStack},
         zone::ZoneType,
     },
@@ -231,7 +231,7 @@ impl CastChoices {
                         card.kind(),
                         mana_value,
                         face.power.unwrap_or(0),
-                        GraveyardArrival::default(),
+                        None,
                         source,
                     )
                 },

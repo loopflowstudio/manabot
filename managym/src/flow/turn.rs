@@ -8,7 +8,7 @@ use crate::state::{
         TurnCount, TurnOccurrence,
     },
     game_object::{AbilitySource, ObjectId, PlayerId},
-    predicate::CardPredicate,
+    predicate::{CardPredicate, GraveyardArrival},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
@@ -463,13 +463,11 @@ pub struct TurnState {
     pub casts: Arc<TurnCasts>,
     /// Each player's history this turn, by player index. Resets every turn.
     pub history: [PlayerTurnHistory; 2],
-    /// Graveyard objects put there this turn, paired with whether they came
-    /// from the battlefield (Brought Back vs Abyssal Harvester), as the exact
-    /// graveyard incarnation: leaving the graveyard mints a new object that
-    /// no longer qualifies (CR 400.7).
+    /// Each graveyard arrival this turn, in order, with its origin and exact
+    /// appearance. Leaving the graveyard mints a new object (CR 400.7).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub graveyard_arrivals: Vec<(ObjectId, bool)>,
+    pub graveyard_arrivals: Vec<(ObjectId, GraveyardArrival)>,
     /// Each permanent that entered the battlefield this turn, as the exact
     /// appearance and the controller it entered under (CR 400.7). Its
     /// characteristics are read through the live object or its LKI
@@ -479,12 +477,6 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact::<[_], _>"
     )]
     pub entered_this_turn: EcoVec<(ObjectId, PlayerId)>,
-
-    /// Graveyard objects their owner discarded this turn (a subset of
-    /// `graveyard_arrivals`), for "if you discarded it this turn" (CR 702.187a).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub discarded_this_turn: Vec<ObjectId>,
 
     /// Positive damage one permanent dealt another this turn; combat damage
     /// to players is `combat_hit_sources`.
@@ -788,7 +780,6 @@ impl TurnState {
             combat_hit_sources: Vec::new(),
             history: Default::default(),
             graveyard_arrivals: Vec::new(),
-            discarded_this_turn: Vec::new(),
             entered_this_turn: EcoVec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
@@ -810,22 +801,16 @@ impl TurnState {
         }
     }
 
-    pub fn record_graveyard_arrival(&mut self, object: ObjectId, from_battlefield: bool) {
-        self.graveyard_arrivals.push((object, from_battlefield));
+    pub fn record_graveyard_arrival(&mut self, object: ObjectId, origin: GraveyardArrival) {
+        debug_assert!(self.graveyard_arrival(object).is_none());
+        self.graveyard_arrivals.push((object, origin));
     }
 
-    pub fn discarded_into_graveyard(&self, object: ObjectId) -> bool {
-        self.discarded_this_turn.contains(&object)
-    }
-
-    /// Whether this graveyard appearance arrived from the battlefield, if it arrived this turn.
-    pub(crate) fn graveyard_arrival_from_battlefield(&self, object: ObjectId) -> Option<bool> {
+    /// How this exact graveyard appearance arrived, if it arrived this turn.
+    pub(crate) fn graveyard_arrival(&self, object: ObjectId) -> Option<GraveyardArrival> {
         self.graveyard_arrivals
             .iter()
-            .filter_map(|&(arrival, from_battlefield)| {
-                (arrival == object).then_some(from_battlefield)
-            })
-            .max()
+            .find_map(|&(arrival, origin)| (arrival == object).then_some(origin))
     }
 
     pub fn current_phase_kind(&self) -> PhaseKind {
@@ -1053,7 +1038,6 @@ impl TurnState {
         self.counters_put_this_turn.clear();
         let history = std::mem::take(&mut self.history);
         self.graveyard_arrivals.clear();
-        self.discarded_this_turn.clear();
         self.entered_this_turn.clear();
         let active_player = self.active_player;
         let casts = self.casts_mut();
@@ -1098,7 +1082,37 @@ impl TurnState {
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
-    use crate::state::card::CardType;
+    use crate::state::{
+        card::CardType,
+        zone::{ZoneManager, ZoneType},
+    };
+
+    #[test]
+    fn graveyard_arrival_tracks_each_origin_until_untap() {
+        let mut zones = ZoneManager::default();
+        let absent = zones.allocate();
+        let mut turn = TurnState::new(PlayerId(0));
+        let arrivals = [
+            (ZoneType::Library, false, GraveyardArrival::Other),
+            (ZoneType::Battlefield, false, GraveyardArrival::Battlefield),
+            (ZoneType::Hand, true, GraveyardArrival::Discarded),
+        ]
+        .map(|(from, discarded, expected)| {
+            let object = zones.allocate();
+            turn.record_graveyard_arrival(
+                object,
+                GraveyardArrival::from_move(Some(from), discarded),
+            );
+            (object, expected)
+        });
+        turn.advance_step();
+        assert_eq!(turn.graveyard_arrival(absent), None);
+        for (object, origin) in arrivals {
+            assert_eq!(turn.graveyard_arrival(object), Some(origin));
+        }
+        finish_turn(&mut turn);
+        assert!(turn.graveyard_arrivals.is_empty());
+    }
 
     #[test]
     fn own_turn_clock_counts_extra_turns_and_the_resumed_turn() {

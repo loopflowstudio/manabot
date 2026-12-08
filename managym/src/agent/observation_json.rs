@@ -973,6 +973,7 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     #[serde(default)]
     pub put_into_graveyard_this_turn: bool,
+    /// A graveyard card discarded there this turn (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub discarded_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
