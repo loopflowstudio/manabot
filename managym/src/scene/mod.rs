@@ -535,6 +535,12 @@ impl Projection<'_> {
             let object = &game.state[perm.object];
             let (power, toughness) = view.pt();
             let (exhausted_abilities, power_up_activations) = view.spent_activation_counts(perm);
+            // CR 400.7d: the appearance keeps the choices it was cast with (a
+            // sneaked Karai returns to hand); a face-down permanent shows none.
+            let cast = perm
+                .spell_entry
+                .as_deref()
+                .filter(|_| !object.is_face_down());
             let frame = self.card_frames.then(|| CardFrame {
                 plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
                 ..CardFrame::new(
@@ -562,6 +568,8 @@ impl Projection<'_> {
                         && view.restricted_by_summoning_sickness())
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
+                    kicked: cast.is_some_and(|entry| entry.kicked).into(),
+                    x: cast.map_or(0, |entry| i32::from(entry.x)).into(),
                     exhausted_abilities,
                     ..ObjectNode::default()
                 }),

@@ -2333,3 +2333,40 @@ fn scene_reads_the_free_cast_choice_with_both_prices() {
     assert_eq!(literals.len(), 2, "pay or decline");
     assert_ne!(literals[0], literals[1], "free and full prices differ");
 }
+
+#[test]
+fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
+    use crate::state::permanent::SpellEntry;
+    use std::sync::Arc;
+
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Hill Giant"]);
+    let [sneaked, plain] = ["Gray Ogre", "Hill Giant"].map(|name| {
+        let id = game.scenario_force_battlefield(owner, name, true).unwrap();
+        game.permanent_object(id).unwrap()
+    });
+    let permanent = game.state.permanent_of(sneaked).unwrap();
+    game.state.permanents[permanent]
+        .as_mut()
+        .unwrap()
+        .spell_entry = Some(Arc::new(SpellEntry {
+        kicked: true,
+        x: 2,
+        payment: None,
+    }));
+    game.scenario_refresh_priority().unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let cast = |object: ObjectId| {
+        let definition = game.state[object].definition_id.0;
+        scene
+            .nodes
+            .iter()
+            .find_map(|node| match (&node.data, node.definition) {
+                (NodeData::Object(o), Some(d)) if d == definition => Some((o.kicked, o.x)),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert_eq!(cast(sneaked), (1, 2));
+    assert_eq!(cast(plain), (0, 0));
+}
