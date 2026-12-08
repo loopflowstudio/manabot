@@ -1,0 +1,212 @@
+<h1>Concept Review: ExIt Throughput Optimization &amp; 6h L40S Trial</h1>
+
+<p>
+  <strong>Area &amp; setup:</strong> Search Expert Iteration (ExIt) determinization, batched rollout execution,
+  active-time checkpointing, and cohort orchestration across
+  <code>managym</code> (<code>VectorEnv</code>, <code>managym/search.py</code>),
+  <code>manabot/training/loops/</code> (<code>search_exit.py</code>, <code>self_play.py</code>), and
+  <code>experiments/search_exit.py</code> — serving <strong>3 packed training arms</strong>
+  (<code>pure-rl</code>, <code>exit-hybrid</code>, <code>exit-pure</code>) on one 12-vCPU / 48 GB RAM /
+  44.4 GiB VRAM RunPod L40S (<code>rp-l40s-s6</code>), plus hosted L40S closed-deck evaluation within a
+  <strong>$25.00 total Etude budget</strong>.
+</p>
+
+<p>
+  <strong>Review stage:</strong> Plan review (pre-implementation; no branch diff yet, no
+  <code>## Review targets</code> in <code>plan.md</code>). Clear conceptual fixes are applied directly to
+  <code>.lf/scratch/plan.md</code>.
+</p>
+
+<section>
+  <h2>Domain vs. Code Concepts</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Domain concept</th>
+        <th>Code / Plan concept</th>
+        <th>Alignment</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Unencoded rollout root</strong><br/>Snapshot restored solely to step on ply 0 (never read before stepping).</td>
+        <td><code>SlotLoadContext::prepare</code> uses <code>obs: Option&lt;Observation&gt;</code> where <code>None</code> means <code>SlotState::Poisoned</code>; <code>PackedVector.slots</code> retains prior-wave <code>ObservationBatch</code>es.</td>
+        <td><strong>Mismatch (blocks Pass 1).</strong> Skipping encoding by returning <code>obs = None</code> poisons every loaded slot; reusing <code>VectorEnv</code> without clearing <code>packed.slots</code> leaks old batches and crashes <code>truncated_action_slots</code> on <code>None</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Generation size vs. stream concurrency</strong><br/>Online ExIt wants ~2k labels/update (fast policy refresh) with bounded rollout RAM.</td>
+        <td><code>collect_search_targets</code> drains all <code>search_streams</code> games to completion before each update (~31 labels/game); <code>score_search_roots</code> has no wave slot cap.</td>
+        <td><strong>Mismatch (blocks Pass 2/3).</strong> <code>search_streams=256</code> silently forces ~8k labels/update (4× staler targets, ~35m probe) and allows 8k–12k concurrent branches to breach 14 GiB RAM.</td>
+      </tr>
+      <tr>
+        <td><strong>Two matched cohorts</strong><br/>Independent <code>u400</code> and <code>u1600</code> trials sharing one experiment file.</td>
+        <td><code>TrainingJob(name=arm)</code>, <code>study_lines</code>, <code>raw_strength_job</code>, and <code>WARM</code> assume one starting checkpoint; <code>eval_jobs</code> unconditionally launches Value Lens and search screens.</td>
+        <td><strong>Mismatch (blocks Pass 3/4).</strong> Cohort A and Cohort B collide on Etude job and tournament names; unpruned eval jobs and tight <code>$3.00</code> job caps threaten budget and quote admission.</td>
+      </tr>
+      <tr>
+        <td><strong>Execution knob vs. learning identity</strong><br/>Checkpointing cadence and forward chunk size do not alter the learned update.</td>
+        <td><code>learner_digest</code> hashes <code>SelfPlay</code>; <code>search_digest</code> hashes <code>SearchExit</code> minus <code>self_play</code>.</td>
+        <td><strong>Mismatch (breaks resume/digest).</strong> Adding <code>checkpoint_every_seconds</code> and <code>forward_rows</code> without excluding them breaks existing digests and cross-GPU resume; keeping <code>checkpoint_every=5</code> floods R2 on <code>pure-rl</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Closed-deck root determinization</strong><br/>Parallel Rust hypothesis + CRN world sampling matching <code>physical_search_worlds</code> bit-for-bit.</td>
+        <td>Plan specifies <code>PyDeck</code> (actual type is <code>Deck</code>), omits <code>offer_count</code> naming, and maps <code>None</code> onto all errors.</td>
+        <td><strong>Minor mismatch (Pass 1 polish).</strong> Out-of-bounds/unreadable slots must return <code>Err</code>, not <code>None</code>; request-balanced chunking beats static <code>SlotRanges</code>; <code>NumericalError</code> requires Torch tensors.</td>
+      </tr>
+      <tr>
+        <td><strong>Public API stability</strong><br/>Patch-clean <code>0.Y.x</code> line on <code>managym</code> and <code>manabot</code>.</td>
+        <td><code>_</code>-prefixed internal methods on <code>PyVectorEnv</code> and internal <code>_RolloutVectorCache</code> off <code>PUBLIC_MODULES</code>.</td>
+        <td><strong>Aligned.</strong> Matches existing <code>_set_step_outcomes</code>, <code>_scene_rows</code>, and <code>_acting_player_clocks</code>.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest Mismatch: Reused Rollout <code>VectorEnv</code> Lifecycle</h2>
+  <p>
+    <code>VectorEnv</code> was designed for long-lived self-play streams where every slot holds an encoded
+    <code>ObservationBatch</code> row and <code>obs.is_none()</code> exclusively signals an isolated-deal
+    failure (<code>SlotState::Poisoned</code>). Reusing <code>VectorEnv</code> for variable-sized rollout
+    waves via <code>_load_slots_unencoded</code> breaks four invariants at once:
+  </p>
+  <ol>
+    <li><code>slots.rs</code> sets <code>state = SlotState::Poisoned</code> and <code>terminal = false</code> whenever <code>obs.is_none()</code>.</li>
+    <li><code>PackedVector.slots</code> keeps old <code>Py&lt;ObservationBatch&gt;</code> handles from earlier larger waves alive in RAM unless cleared on unencoded load.</li>
+    <li><code>truncated_action_slots</code> unpacks <code>(batch, row)</code> unconditionally on every slot, crashing with <code>TypeError</code> on <code>None</code> rows from <code>_active_observation_rows(active)</code> under production <code>action_overflow="first-legal"</code>.</li>
+    <li><code>command_trace</code> emits raw physical-slot order of length <code>capacity</code> instead of logical branch order of length <code>count</code> (breaking <code>test_rollout_values.py:100</code>), and <code>test_rollout_values.py:85</code> asserts <code>load/encode &gt; 0</code>.</li>
+  </ol>
+
+  <lf-component name="before-after">
+    <div slot="before">
+      <h3>Before (Plan draft)</h3>
+      <ul>
+        <li><code>skip_encode</code> returns <code>obs = None</code> into <code>SlotLoadContext::prepare</code> → collides with <code>SlotState::Poisoned</code>.</li>
+        <li><code>_load_slots_unencoded</code> leaves previous wave's <code>PackedVector.slots</code> pinned in memory.</li>
+        <li><code>_RolloutVectorCache</code> keys by <code>id(layout)</code> without retaining <code>layout</code> and grows unbounded to <code>next_pow2(peak_count)</code> (up to 16,384 zombie <code>Game</code>s at <code>search_streams=256</code>).</li>
+        <li><code>truncated_action_slots</code> and <code>command_trace</code> assume dense <code>0..count</code> slots with non-<code>None</code> rows.</li>
+      </ul>
+    </div>
+    <div slot="after">
+      <h3>After (Corrected model)</h3>
+      <ul>
+        <li>Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code> in <code>slots.rs</code>; compute <code>terminal = !poisoned &amp;&amp; env.is_game_over()</code>.</li>
+        <li><code>_load_slots_unencoded(requests, *, clear_packed=True)</code> clears stale <code>packed.slots</code> entries so no prior-wave <code>ObservationBatch</code> leaks.</li>
+        <li>Context-managed <code>_RolloutVectorCache</code> retains strong <code>layout</code> refs, drops native memory on scope exit (even on exceptions), and pairs with wave chunking (<code>max_wave_slots</code>) in <code>score_search_roots</code> so capacity stays bounded (≤ 4,096).</li>
+        <li><code>truncated_action_slots</code> skips <code>None</code> inactive rows; <code>command_trace</code> maps physical slots back to logical branch order; <code>test_rollout_values.py</code> asserts <code>load/encode == 0</code>.</li>
+      </ul>
+    </div>
+  </lf-component>
+
+  <h3>Current code evidence</h3>
+  <lf-file path="managym/src/agent/vector_env/slots.rs" lines="394-436"></lf-file>
+  <lf-file path="managym/search.py" lines="291-311"></lf-file>
+  <lf-file path="managym/search.py" lines="494-512"></lf-file>
+</section>
+
+<section>
+  <h2>Findings &amp; Open Questions</h2>
+
+  <lf-component name="decision" id="f1" title="F1 · Separate unencoded load from SlotState::Poisoned and clear stale packed rows (this work)" recommendation="Fix here">
+    <p>
+      In <code>managym/src/agent/vector_env/slots.rs</code>, <code>obs.is_none()</code> currently encodes
+      isolated-deal failure. Separate <code>poisoned: bool</code> from <code>obs: Option&lt;Observation&gt;</code>,
+      clear stale <code>packed.slots</code> in <code>_load_slots_unencoded</code>, make
+      <code>truncated_action_slots</code> accept <code>Option</code> rows, preserve logical branch order in
+      <code>command_trace</code>, retain a strong <code>layout</code> reference in context-managed
+      <code>_RolloutVectorCache</code>, and flip <code>test_rollout_values.py:85</code> to assert
+      <code>load/encode == 0</code>.
+    </p>
+    <p><strong>Scope:</strong> This work (low cost; prevents Pass 1 breakage and wave-to-wave RAM leaks). Applied to <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="F2 · Bound rollout wave slots and account for search_streams → batch_roots coupling (this work)" recommendation="Fix here">
+    <p>
+      <code>collect_search_targets</code> starts <code>search_streams</code> games and drains all of them to
+      completion before one optimizer update (~31.2 labels/game in 8264ec). At <code>search_streams=256</code>,
+      one generation produces ~8,000 labels (4× <code>batch_roots=2048</code>), cutting online updates/hr 4×,
+      stretching a <code>batch_roots=None</code> probe to ~35 min, and risking 8k–12k branch waves past 14 GiB RAM.
+    </p>
+    <lf-file path="manabot/training/loops/search_exit.py" lines="687-708"></lf-file>
+    <p>
+      <strong>Fix:</strong> Chunk <code>score_search_roots</code> to a bounded wave-slot cap
+      (<code>max_wave_slots = max(2048, 2 * forward_rows)</code>, mirroring <code>probe_root_chunks</code>),
+      add <code>(64, 1024, auto)</code> to Pass 2's probe grid (isolating higher <code>forward_rows</code>
+      without inflating generation size), trim redundant cells so the probe finishes in ~15–20 min, and log
+      <code>updates_per_hour</code> and <code>labels_per_update</code> beside <code>retained_labels_per_wall_second</code>.
+    </p>
+    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="F3 · Make Cohort (u400 / u1600) first-class in experiments/search_exit.py and fix eval/cap math (this work)" recommendation="Fix here">
+    <p>
+      <code>experiments/search_exit.py</code> currently names jobs by <code>arm</code> alone, hardcodes
+      <code>WARM</code> in <code>train()</code> and <code>raw_strength_job()</code>, and unconditionally launches
+      Value Lens and open-deck search screens in <code>eval_jobs(state)</code>. Additionally, <code>max_hours=7.5</code>
+      with <code>max_usd=$3.00</code> on packed L40S sits right on Etude's quote cliff
+      (<code>7.5 × $1.09 / 3 × 1.12 ≈ $3.05</code>), risking a repeat of 8264ec's <code>$2.35</code> rejection.
+    </p>
+    <lf-file path="experiments/search_exit.py" lines="770-804"></lf-file>
+    <lf-file path="experiments/search_exit.py" lines="1052-1098"></lf-file>
+    <p>
+      <strong>Fix:</strong> Add <code>Cohort = Literal["u400", "u1600"]</code> to <code>Config</code>, prefix
+      job names (<code>u400-pure-rl</code>, …, <code>u1600-exit-pure</code>) and raw tournament names
+      (<code>raw-{cohort}-{hour}h-s{seed}</code>), pair each cohort with its own anchor checkpoint, score
+      <code>vs native-v4</code> + 3 pairwise H2H per hour (plus <code>0h</code> anchor vs <code>native-v4</code>
+      and <code>6h</code> arms vs anchor), remove unrequested Value Lens / search screens from default
+      <code>eval_jobs</code>, and set <code>max_usd=Decimal("3.50")</code> per 7.5h job (actual 6h spend stays
+      ~$7.10/cohort).
+    </p>
+    <p><strong>Scope:</strong> This work (low cost; prevents Etude collisions and quote failures). Applied to <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="F4 · Keep checkpoint_every_seconds and forward_rows out of learner/ExIt identity digests (this work)" recommendation="Fix here">
+    <p>
+      <code>learner_digest</code> and <code>search_digest</code> bind mathematical training identity, not
+      checkpointing cadence or GPU chunk size. Adding <code>checkpoint_every_seconds</code> to
+      <code>SelfPlay</code> or <code>forward_rows</code> to <code>SearchExit</code> without excluding them breaks
+      digest stability and cross-GPU resume. Also, leaving <code>Config.checkpoint_every=5</code> active alongside
+      <code>checkpoint_every_seconds=3600</code> would publish ~60 checkpoints (~7.2 GB) on <code>pure-rl</code>.
+    </p>
+    <lf-file path="manabot/training/state/policy_sources.py" lines="105-128"></lf-file>
+    <lf-file path="manabot/training/loops/self_play.py" lines="1537-1542"></lf-file>
+    <p>
+      <strong>Fix:</strong> Exclude <code>"checkpoint_every_seconds"</code> from <code>learner_digest</code>
+      (with <code>allow_inf_nan=False</code>), exclude <code>"forward_rows"</code> from <code>search_digest</code>,
+      and default <code>Config.checkpoint_every: int | None = None</code> on hosted runs (keeping
+      <code>checkpoint_every=1, checkpoint_every_seconds=None</code> on CPU smoke fixtures).
+    </p>
+    <p><strong>Scope:</strong> This work (trivial cost). Applied to <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="F5 · Tighten _sample_closed_deck_worlds types, error boundary, balancing, and NumericalError tensors (this work)" recommendation="Fix here">
+    <p>
+      In <code>managym</code>, the Rust deck binding type is <code>Deck</code> (<code>bindings.rs:4489</code>),
+      not <code>PyDeck</code>. Return <code>Vec&lt;Option&lt;(usize, usize, Vec&lt;PyGameSnapshot&gt;)&gt;&gt;</code>
+      explicitly as <code>(viewer, offer_count, snapshots)</code> so Python draws <code>offer_count</code>
+      branch seeds (exact RNG parity even on prefix-overflowed roots). Reject invalid/unreadable slots with
+      <code>Err(AgentError)</code> (never <code>None</code>), chunk the <code>requests</code> slice directly
+      across <code>min(self.threads, requests.len())</code> instead of static <code>SlotRanges</code>, and pass
+      Torch tensors (not NumPy arrays) into <code>rl.NumericalError</code> in <code>evaluate_search_batch</code>
+      because <code>NumericalError.__init__</code> calls <code>.detach()</code>.
+    </p>
+    <p><strong>Scope:</strong> This work (low cost). Applied to <code>plan.md</code>.</p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="F6 · Note: Persistent cross-generation search streams &amp; terminal-row encoding skip (separate outcome)" recommendation="File Task">
+    <p>
+      <strong>Observation (speculative until Pass 2 profile):</strong>
+      (1) <code>VectorEnv</code> does not own a persistent OS thread pool — <code>map_chunks</code> spawns
+      <code>std::thread::scope</code> per call (reusing <code>VectorEnv</code> still removes per-wave allocation
+      and wasted <code>load/encode</code>).
+      (2) <code>step_into_buffers</code> still encodes observations for newly terminated rollout branches, forcing
+      <code>batch.gather</code> on any ply with a terminal branch.
+      (3) Draining all <code>search_streams</code> games to completion per generation causes tail-drain GPU
+      underutilization; persistent cross-generation search streams (like <code>self_play</code>'s
+      <code>complete-games</code> collector) would eliminate tail drain and decouple <code>search_streams</code>
+      from <code>batch_roots</code>, at the cost of serializing in-flight search streams in
+      <code>continuation.py</code>.
+    </p>
+    <p><strong>Scope:</strong> Separate outcome (medium cost). Revisit only if Pass 2's L40S phase breakdown shows tail-drain or terminal-ply gather still dominates after Pass 1.</p>
+  </lf-component>
+</section>
