@@ -6866,9 +6866,7 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
     let has_disturb = |object: &managym::state::game_object::Object| {
         object
-            .statics
-            .iter()
-            .filter_map(StaticAbility::play_permission)
+            .play_permissions()
             .any(|play| play.keyword == Some(PlayKeyword::Disturb))
     };
     assert!(has_disturb(current_object(&s, card)));

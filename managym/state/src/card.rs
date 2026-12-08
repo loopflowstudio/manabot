@@ -3375,16 +3375,19 @@ impl PrintedCharacteristics {
         })
     }
 
+    pub fn play_permissions(&self) -> impl Iterator<Item = &StaticPlay> {
+        self.statics
+            .iter()
+            .filter_map(StaticAbility::play_permission)
+    }
+
     /// The front-face permission to cast the back face (CR 712.11): a modal
     /// back face, or a transforming back face cast with disturb.
     pub fn casts_back_face(&self) -> bool {
         self.modal_back
-            || self.statics.iter().any(|ability| match ability {
-                StaticAbility::PlayPermission(play) => {
-                    matches!(play.from, PlayScope::ThisCard(_))
-                        && play.terms.face == PlayFace::TransformedBack
-                }
-                _ => false,
+            || self.play_permissions().any(|play| {
+                matches!(play.from, PlayScope::ThisCard(_))
+                    && play.terms.face == PlayFace::TransformedBack
             })
     }
 
@@ -3455,13 +3458,10 @@ impl PrintedCharacteristics {
     }
 
     pub fn has_flashback(&self) -> bool {
-        self.statics
-            .iter()
-            .filter_map(StaticAbility::play_permission)
-            .any(|play| {
-                play.from == PlayScope::ThisCard(ZoneType::Graveyard)
-                    && play.keyword == Some(PlayKeyword::Flashback)
-            })
+        self.play_permissions().any(|play| {
+            play.from == PlayScope::ThisCard(ZoneType::Graveyard)
+                && play.keyword == Some(PlayKeyword::Flashback)
+        })
     }
 
     pub fn has_abilities(&self) -> bool {

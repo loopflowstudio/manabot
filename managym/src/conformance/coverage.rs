@@ -1836,9 +1836,7 @@ fn followup_origin(front: CardDefId, key: CoverageKey, needs: &[Need]) -> ZoneTy
     let pack = default_content_pack();
     let card = pack.definition(front).unwrap();
     let casts_from_graveyard = || {
-        card.statics
-            .iter()
-            .filter_map(StaticAbility::play_permission)
+        card.play_permissions()
             .any(|play| play.from == PlayScope::ThisCard(ZoneType::Graveyard))
     };
     let can_stage_permanent = card.types.is_permanent() && !card.has_subtype("Aura");
