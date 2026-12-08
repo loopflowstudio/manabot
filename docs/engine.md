@@ -3031,23 +3031,18 @@ alternative costs (CR 107.3b, 118.9a). Declining leaves those alternatives
 available. The engine skips forced choices and quotes the priority price
 when the remaining announcements leave it fixed.
 
-Amazing Spider-Man (`StaticAbility::SpellsHave` with
-`AdditionalCost::WebSlinging`) grants web-slinging `{G}{W}{U}` to legendary
-colored spells. With Amazing Spider-Man on the battlefield and a tapped
-creature (or one that can tap during payment), Scarlet Spider, Ben Reilly
-(`{1}{R}{G}`, printed web-slinging `{R}{G}`) offers its printed web-slinging
-`{R}{G}` first, then Amazing Spider-Man's `{G}{W}{U}` on decline
-(CR 702.188b), then `{1}{R}{G}` if both are declined. Unpayable web-slinging
-costs are skipped automatically, and once a granted cost is locked at pricing
-(CR 601.2f), sacrificing Amazing Spider-Man for mana during payment still
-finishes the cast at `{G}{W}{U}` and its tapped-creature return. Web-slinging
-composes with flash surcharges, kicker, bargain, and teamwork (CR 118.9d) and
-is mutually exclusive with sneak, conditional alternative mana, and
-exile-from-hand alternatives (CR 118.9a): Elektra, Daughter of the Hand
-(`{2}{B}{B}`, sneak `{1}{B}{B}`) can web-sling in a main phase, or choose
-between web-slinging and sneak during the declare blockers step when another
-effect grants flash, even when `{2}{B}{B}` is unpayable. On a spell with `{X}`
-in its printed mana cost, web-slinging is offered only at `X = 0` (CR 107.3b).
+Amazing Spider-Man grants web-slinging `{G}{W}{U}` to colored legendary
+spells. Scarlet Spider, Ben Reilly can pay its printed web-slinging `{R}{G}`,
+the granted `{G}{W}{U}`, or its normal `{1}{R}{G}`. The engine offers distinct
+payable prices in that order (CR 702.188b). After choosing the granted cost,
+the caster can sacrifice Amazing Spider-Man for mana and still finish the
+cast at that price (CR 601.2f).
+
+Spells with a printed `{X}` can web-sling only at X = 0 (CR 107.3b). Flash
+surcharges, kicker, bargain, and teamwork still apply (CR 118.9d). Declining
+web-slinging keeps other alternatives available (CR 118.9a). For example,
+Elektra, Daughter of the Hand can choose between web-slinging and sneak during
+declare blockers if another effect grants flash and both costs are payable.
 
 Sphinx of Forgotten Lore grants its chosen graveyard card flashback at that
 card’s mana cost until cleanup. The permission survives the Sphinx leaving
@@ -4016,13 +4011,9 @@ kicked, so the responding player can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
-from that selection. When a spell has both a printed and a granted web-slinging
-cost (such as Scarlet Spider, Ben Reilly under Amazing Spider-Man), Scene first
-offers the printed `{R}{G}` web-slinging prompt and, on decline, projects the
-granted `{G}{W}{U}` cost's instructions and price in the next prompt.
-An answer that forces a follow-up cost shows the resulting price. If another
-choice remains, Scene shows the current route's price when that route is
-payable.
+from that selection. For each web-slinging choice, Scene shows the current
+cost's instructions. An answer that forces a follow-up cost shows the resulting
+price. If another choice remains, Scene quotes the current route only if payable.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips

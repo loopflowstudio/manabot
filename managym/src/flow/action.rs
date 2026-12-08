@@ -1343,8 +1343,7 @@ impl Game {
                 .ok()?;
         }
 
-        self.cast_tail_cost(player, object, cast)
-            .or_else(|| self.payable_web_slinging_cost(player, object, cast))
+        self.payable_cast_cost(player, object, cast)
             .map(|cost| cost.mana_value)
     }
 

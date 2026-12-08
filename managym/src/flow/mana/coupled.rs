@@ -238,15 +238,7 @@ impl<'a> CoupledPayment<'a> {
                             .decisions()
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
-        (ordered_taps
-            || graveyard.is_some()
-            || tapped_return.is_some()
-            || help.delve.is_some() && profile.stateful_delve()
-            || sources
-                .iter()
-                .flat_map(|source| &source.abilities)
-                .any(|ability| profile.activation_mutates(ability.facts, help)))
-        .then(|| Self {
+        let payment = Self {
             game,
             player,
             ordered_taps,
@@ -254,7 +246,19 @@ impl<'a> CoupledPayment<'a> {
             help,
             graveyard,
             tapped_return,
-        })
+        };
+        (payment.tapped_return.is_some() || payment.needs_coupled_mana(sources, profile))
+            .then_some(payment)
+    }
+
+    fn needs_coupled_mana(&self, sources: &[ManaSource], profile: BoardArithmeticProfile) -> bool {
+        self.ordered_taps
+            || self.graveyard.is_some()
+            || self.help.delve.is_some() && profile.stateful_delve()
+            || sources
+                .iter()
+                .flat_map(|source| &source.abilities)
+                .any(|ability| profile.activation_mutates(ability.facts, self.help))
     }
 
     fn leaves(&self, id: PermanentId) -> bool {
@@ -267,14 +271,17 @@ impl<'a> CoupledPayment<'a> {
         self.tapped_return.is_some()
     }
 
-    fn tapped_returns<'g>(&'g self, game: &'g Game) -> impl Iterator<Item = PermanentId> + 'g {
-        self.tapped_return.iter().flat_map(move |need| {
+    fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
+        self.tapped_return.as_ref().is_none_or(|need| {
             game.sacrifice_candidates(
                 self.player,
                 &need.cost.predicate,
                 Asker::if_present(need.source),
             )
-            .filter(|&id| !self.leaves(id))
+            .filter(|&id| !self.leaves(id) && eligible(id))
+            .take(need.cost.count)
+            .count()
+                == need.cost.count
         })
     }
 
@@ -285,32 +292,15 @@ impl<'a> CoupledPayment<'a> {
         sources: &[ManaSource],
         profile: BoardArithmeticProfile,
     ) -> bool {
-        let Some(need) = &self.tapped_return else {
-            return false;
-        };
-        !self.ordered_taps
-            && self.graveyard.is_none()
+        self.tapped_return.is_some()
             && self.game.state.suspended_decision.is_none()
-            && !(self.help.delve.is_some() && profile.stateful_delve())
-            && !sources
-                .iter()
-                .flat_map(|source| &source.abilities)
-                .any(|ability| profile.activation_mutates(ability.facts, self.help))
-            && self
-                .tapped_returns(self.game)
-                .filter(|&id| {
-                    !sources.iter().any(|source| {
-                        source.abilities.iter().any(|ability| {
-                            (source.permanent == id && ability.source_departure.is_some())
-                                || ability.chosen.as_ref().is_some_and(|chosen| {
-                                    chosen.how == How::Sacrificed && chosen.candidates.contains(&id)
-                                })
-                        })
-                    })
-                })
-                .take(need.cost.count)
-                .count()
-                == need.cost.count
+            && !self.needs_coupled_mana(sources, profile)
+            && self.tapped_return_holds(self.game, |id| {
+                !sources
+                    .iter()
+                    .flat_map(ManaSource::departures)
+                    .any(|leaving| leaving == id)
+            })
     }
 
     /// A fixed mana tap and a waterbend tap spend the same permanent. Their
@@ -669,16 +659,6 @@ impl SourceClassCache<'_, (), ()> {
 }
 
 impl CoupledSearch<'_, '_> {
-    fn tapped_return_holds(&self, game: &Game) -> bool {
-        self.payment.tapped_return.as_ref().is_none_or(|need| {
-            self.payment
-                .tapped_returns(game)
-                .take(need.cost.count)
-                .count()
-                == need.cost.count
-        })
-    }
-
     fn tapped_return_reachable(
         &self,
         game: &Game,
@@ -697,24 +677,31 @@ impl CoupledSearch<'_, '_> {
         {
             return true;
         }
-        let creature = |id| {
+        let returnable_after_tap = |id| {
             !self.payment.leaves(id)
                 && game.permanent_is_battlefield_creature(id)
                 && !game.live_permanent(id).tapped
         };
+        let can_help = |source: &ManaSource| match obligations.first() {
+            Some(Obligation::Helped(helped)) if source.waterbend => !game
+                .tap_payments(&helped.cost, helped.permissions, source.permanent)
+                .is_empty(),
+            _ => false,
+        };
         model.sources.iter().any(|source| {
-            let taps_creature = source.untapped && creature(source.permanent);
-            taps_creature && (source.fixed.is_some()
-                || matches!(obligations.first(), Some(Obligation::Helped(helped))
-                    if source.waterbend && !game.tap_payments(&helped.cost, helped.permissions, source.permanent).is_empty()))
-                || source.abilities.iter().any(|ability| {
-                    taps_creature && ability.tap_source && ability.source_departure.is_none()
-                        || tapped_by_cost(ability).is_some_and(|chosen| {
-                            chosen.candidates.iter().any(|&id| {
-                                creature(id) && (id != source.permanent || ability.source_departure.is_none())
-                            })
+            let taps_creature = source.untapped && returnable_after_tap(source.permanent);
+            if taps_creature && (source.fixed.is_some() || can_help(source)) {
+                return true;
+            }
+            source.abilities.iter().any(|ability| {
+                let source_stays = ability.source_departure.is_none();
+                taps_creature && ability.tap_source && source_stays
+                    || tapped_by_cost(ability).is_some_and(|chosen| {
+                        chosen.candidates.iter().any(|&id| {
+                            (source_stays || id != source.permanent) && returnable_after_tap(id)
                         })
-                })
+                    })
+            })
         })
     }
 
@@ -922,7 +909,11 @@ impl CoupledSearch<'_, '_> {
             || matches!(obligations.first(), Some(Obligation::Helped(helped))
                 if !helped.permissions.stage.mana_abilities_open())
         {
-            model.close_mana_abilities(game, profile, !self.tapped_return_holds(game));
+            model.close_mana_abilities(
+                game,
+                profile,
+                !self.payment.tapped_return_holds(game, |_| true),
+            );
         }
         (model, profile)
     }
@@ -1034,7 +1025,7 @@ impl CoupledSearch<'_, '_> {
             }
         }
         let funding = !fee_purpose.is_empty();
-        let awaiting_return = !self.tapped_return_holds(&game);
+        let awaiting_return = !self.payment.tapped_return_holds(&game, |_| true);
         if !funding && obligations.is_empty() {
             return (!awaiting_return && self.graveyard_holds(&game)).then(Vec::new);
         }

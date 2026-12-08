@@ -870,6 +870,19 @@ struct ManaSource {
 }
 
 impl ManaSource {
+    /// Permanents this source can remove to produce mana.
+    fn departures(&self) -> impl Iterator<Item = PermanentId> + '_ {
+        self.abilities.iter().flat_map(|ability| {
+            let source = ability.source_departure.map(|_| self.permanent);
+            let chosen = ability
+                .chosen
+                .iter()
+                .filter(|cost| cost.how == How::Sacrificed)
+                .flat_map(|cost| cost.candidates.iter().copied());
+            source.into_iter().chain(chosen)
+        })
+    }
+
     fn reserve_tap(&mut self) {
         self.untapped = false;
         self.fixed = None;
@@ -2112,21 +2125,7 @@ impl PaymentModel<'_> {
         let sources = self.coupled.is_none().then(|| {
             self.sources
                 .iter()
-                .filter(|source| {
-                    source
-                        .abilities
-                        .iter()
-                        .any(|ability| ability.source_departure.is_some())
-                })
-                .map(|source| source.permanent)
-                .chain(
-                    self.sources
-                        .iter()
-                        .flat_map(|source| &source.abilities)
-                        .filter_map(|ability| ability.chosen.as_ref())
-                        .filter(|chosen| chosen.how == How::Sacrificed)
-                        .flat_map(|chosen| chosen.candidates.iter().copied()),
-                )
+                .flat_map(ManaSource::departures)
                 .collect::<FastHashSet<_>>()
         });
         move |id| sources.as_ref().is_none_or(|ids| ids.contains(&id))
@@ -3883,42 +3882,44 @@ impl Game {
     }
 
     fn payment_model(&self, player: PlayerId, sacrifice: Option<PermanentId>) -> PaymentModel<'_> {
-        let payment = match &self.pending_choice {
-            Some(PendingChoice::Pay { payment, .. }) => Some(payment.as_ref()),
-            _ => None,
+        if let Some((_, payment, _)) = self.paying() {
+            let help = payment.help().for_remaining_cost(payment.mana().0);
+            self.pending_payment_model(player, sacrifice, payment, help)
+        } else {
+            self.payment_model_with_help(player, sacrifice, Help::default(), None, None, false)
+        }
+    }
+
+    fn pending_payment_model(
+        &self,
+        player: PlayerId,
+        sacrifice: Option<PermanentId>,
+        payment: &Payment,
+        help: Help,
+    ) -> PaymentModel<'_> {
+        let graveyard = if payment.paying_mana() {
+            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed))
+        } else {
+            None
         };
-        let graveyard = payment
-            .filter(|payment| payment.paying_mana())
-            .and_then(|payment| {
-                self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed))
-            });
         self.payment_model_with_help(
             player,
             sacrifice,
-            payment.map_or_else(Help::default, |payment| {
-                payment.help().for_remaining_cost(payment.mana().0)
-            }),
+            help,
             graveyard,
-            payment.and_then(|payment| self.announced_tapped_return(payment)),
-            self.choosing_before_mana(),
+            self.announced_tapped_return(payment),
+            !payment.paying_mana(),
         )
     }
 
     fn announced_tapped_return<A>(&self, payment: &Payment<A>) -> Option<TappedReturn> {
-        payment
-            .owes_mana()
-            .then(|| {
-                TappedReturn::owed(
-                    &payment.owed,
-                    self.payment_source_object(&payment.operation),
-                )
-            })
-            .flatten()
-    }
-
-    fn choosing_before_mana(&self) -> bool {
-        self.paying()
-            .is_some_and(|(_, payment, _)| !payment.paying_mana())
+        if !payment.owes_mana() {
+            return None;
+        }
+        TappedReturn::owed(
+            &payment.owed,
+            self.payment_source_object(&payment.operation),
+        )
     }
 
     fn payment_model_with_help(
@@ -3951,13 +3952,13 @@ impl Game {
         }
         self.reserve_mana_callers(&mut model);
         self.mark_help_taps(&mut model, help);
-        if !choosing_sacrifice {
-            if let Some(coupled) = &model.coupled {
-                if coupled.has_independent_return(&model.sources, profile) {
-                    // The pure model already carries all resource reservations.
-                    model.coupled = None;
-                }
-            }
+        if !choosing_sacrifice
+            && model
+                .coupled
+                .as_ref()
+                .is_some_and(|coupled| coupled.has_independent_return(&model.sources, profile))
+        {
+            model.coupled = None;
         }
         model
     }
@@ -4470,25 +4471,8 @@ impl Game {
         operation: &Operation<impl Borrow<ActivatedAbilityDefinition>>,
         help: Help,
     ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
-        let graveyard = match self.paying() {
-            Some((_, payment, _)) => payment
-                .paying_mana()
-                .then(|| self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed)))
-                .flatten(),
-            None => self.graveyard_shortfall(player, operation, None),
-        };
-        let tapped_return = self
-            .paying()
-            .and_then(|(_, payment, _)| self.announced_tapped_return(payment));
-        let model = self.payment_model_with_help(
-            player,
-            None,
-            help,
-            graveyard,
-            tapped_return,
-            self.choosing_before_mana(),
-        );
         if let Some((_, payment, _)) = self.paying() {
+            let model = self.pending_payment_model(player, None, payment, help);
             return Some((model, [None; 2], payment.life_cost()));
         }
         let Operation::Activation {
@@ -4518,6 +4502,8 @@ impl Game {
         } else {
             None
         };
+        let graveyard = self.graveyard_shortfall(player, operation, None);
+        let model = self.payment_model_with_help(player, None, help, graveyard, None, false);
         Some((model, [source, grantor], ability.life_cost().into()))
     }
 

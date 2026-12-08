@@ -481,19 +481,15 @@ impl Game {
                 ))
     }
 
-    pub(super) fn clause_has_targets(
+    pub(super) fn spell_targets_available(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
         requirements: &[TargetRequirement],
-        index: usize,
     ) -> bool {
-        self.clause_available(
-            TargetContext::spell(player, object, cast),
-            requirements,
-            index,
-        )
+        let context = TargetContext::spell(player, object, cast);
+        (0..requirements.len()).all(|index| self.clause_available(context, requirements, index))
     }
 
     pub(crate) fn activation_targets_available(

@@ -1823,9 +1823,11 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        self.cast_with_available_targets(player, object, cast)
-            .filter(|available| *available == cast)?;
-        if let Some(rule) = cast.spell(&self.state[object]).spell_modes() {
+        let spell = cast.spell(&self.state[object]);
+        if !self.spell_targets_available(player, object, cast, &spell.target_requirements()) {
+            return None;
+        }
+        if let Some(rule) = spell.spell_modes() {
             // For a choose-one tier, pricing can prove mode legality too.
             let priced_by_mode = !rule.costs.is_empty()
                 && rule.up_to.is_none()
@@ -1844,8 +1846,18 @@ impl Game {
         self.payable_spell_cost(player, object, cast, None)
     }
 
+    pub(super) fn payable_cast_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Option<ManaCost> {
+        self.cast_tail_cost(player, object, cast)
+            .or_else(|| self.payable_web_slinging_cost(player, object, cast))
+    }
+
     /// The first payable continuation once web-slinging has been settled.
-    pub(super) fn cast_tail_cost(
+    fn cast_tail_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -2000,8 +2012,7 @@ impl Game {
             if cast.prohibited_by(self, object, prohibitions) {
                 return None;
             }
-            self.cast_tail_cost(player, object, cast)
-                .or_else(|| self.payable_web_slinging_cost(player, object, cast))
+            self.payable_cast_cost(player, object, cast)
         };
         price(cast).or_else(|| {
             if !self.cast_needs_x_announcement(object, cast) {
@@ -2068,7 +2079,7 @@ impl Game {
         })
     }
 
-    pub(super) fn payable_web_slinging_cost(
+    fn payable_web_slinging_cost(
         &self,
         player: PlayerId,
         object: ObjectId,
@@ -2089,31 +2100,14 @@ impl Game {
     /// Distinct prices in announcement order (CR 702.188b): the printed
     /// cost first, then each functioning grant to the caster.
     fn web_slinging_costs(&self, object: ObjectId, cast: CastChoices) -> SmallVec<[ManaCost; 1]> {
-        let spell = cast.spell(&self.state[object]);
         let mut costs = SmallVec::new();
-        for additional in &spell.additional_costs {
-            if let AdditionalCost::WebSlinging(cost) = additional {
-                if !costs.contains(cost) {
-                    costs.push(cost.clone());
+        self.for_each_spell_cost(self.caster_of(object, cast), object, cast, |cost| {
+            if let AdditionalCost::WebSlinging(price) = cost {
+                if !costs.contains(price) {
+                    costs.push(price.clone());
                 }
             }
-        }
-        if self.with_layer_board(|board| board.static_kinds.spells_have) {
-            let caster = self.caster_of(object, cast);
-            self.for_each_functioning_static(Some(caster), |source, ability| {
-                if let StaticAbility::SpellsHave {
-                    predicate,
-                    cost: AdditionalCost::WebSlinging(cost),
-                } = ability
-                {
-                    if !costs.contains(cost)
-                        && cast.matches_spell(self, object, predicate, Asker::Source(source.object))
-                    {
-                        costs.push(cost.clone());
-                    }
-                }
-            });
-        }
+        });
         costs
     }
 
@@ -2155,34 +2149,6 @@ impl Game {
                 .filter(|_| self.can_sneak(player))
                 .map(CastOption::Sneak)
         }
-    }
-
-    /// Each mandatory clause needs its minimum number of distinct targets
-    /// (CR 601.2c). A kicker may replace that minimum with “any number”.
-    pub(crate) fn cast_with_available_targets(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        mut cast: CastChoices,
-    ) -> Option<CastChoices> {
-        let spell = cast.spell(&self.state[object]);
-        if spell.teamwork().is_some()
-            && !cast.kicked
-            && matches!(
-                self.spell_mode_selection(player, object, cast, &[]),
-                ModeSelection::Impossible
-            )
-        {
-            cast.kicked = true;
-        }
-        let requirements = spell.target_requirements();
-        for index in 0..requirements.len() {
-            if !self.clause_has_targets(player, object, cast, &requirements, index) {
-                requirements[index].up_to_if_kicked?;
-                cast.kicked = true;
-            }
-        }
-        Some(cast)
     }
 
     /// Resolve the pending kicker choice, then continue the pipeline.
@@ -2261,24 +2227,36 @@ impl Game {
                 .min(cost.generic()),
             ..Default::default()
         };
-        let mut grant = |cost: &AdditionalCost| match cost {
+        self.for_each_spell_cost(player, object, cast, |cost| match cost {
             AdditionalCost::Convoke => help.convoke = true,
             AdditionalCost::Improvise => help.improvise = true,
             AdditionalCost::Delve => help.delve = Some(object),
             _ => {}
-        };
+        });
+        help
+    }
+
+    fn for_each_spell_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+        mut visit: impl FnMut(&AdditionalCost),
+    ) {
         cast.spell(&self.state[object])
             .additional_costs
             .iter()
-            .for_each(&mut grant);
+            .for_each(&mut visit);
+        if !self.with_layer_board(|board| board.static_kinds.spells_have) {
+            return;
+        }
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpellsHave { predicate, cost } = ability {
                 if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
-                    grant(cost);
+                    visit(cost);
                 }
             }
         });
-        help
     }
 
     pub(super) fn spell_mode_selection(
@@ -2331,8 +2309,7 @@ impl Game {
         let requirements = cast
             .spell(&self.state[object])
             .target_requirements_for_modes(&[mode]);
-        (0..requirements.len())
-            .all(|index| self.clause_has_targets(player, object, cast, &requirements, index))
+        self.spell_targets_available(player, object, cast, &requirements)
     }
 
     fn begin_mode_selection(
