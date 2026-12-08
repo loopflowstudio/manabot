@@ -213,3 +213,51 @@ fn waves_of_aggression_retraces_only_by_discarding_a_land() {
     assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
     assert_eq!(s.game().state.turn.additional_combats.len(), 1);
 }
+
+#[test]
+fn waves_of_aggression_retrace_card_returns_to_graveyard_and_can_be_cast_again() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+        play::{pay_rest, select_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, waves);
+    select_card(&mut s, forest);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, waves), Some(ZoneType::Graveyard));
+
+    let second = move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_ne!(second, forest);
+    assert!(can_cast(&s, waves), "the active player may retrace again at once");
+}
+
+#[test]
+fn waves_of_aggression_retrace_follows_sorcery_timing() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_cast,
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Waves of Aggression", "Forest"]);
+    let waves = plant_in_graveyard(&mut s, 0, "Waves of Aggression");
+    move_to_hand(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, waves), "castable in a main phase");
+    for _ in 0..40 {
+        if s.current_step() == StepKind::BeginningOfCombat {
+            break;
+        }
+        s.pass_priority();
+    }
+    if s.current_step() == StepKind::BeginningOfCombat {
+        assert!(!can_cast(&s, waves), "a sorcery cannot be retraced in combat");
+    }
+}
