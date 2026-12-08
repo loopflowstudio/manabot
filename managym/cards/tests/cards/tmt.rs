@@ -12,7 +12,7 @@ use crate::support::{
     play::{
         activate, attack_with, attack_with_group, cast, cast_card, castable, choose,
         enter_and_settle, enter_until_target, fork_choosing, pass_until, settle, spend_colorless,
-        target_opponent, tap_for_mana,
+        tap_for_mana, target_opponent,
     },
 };
 use managym::{
@@ -1925,6 +1925,96 @@ fn shark_shredder_reanimates_attacking_that_player_not_their_planeswalker() {
     );
 }
 
+/// CR 510.4: Shark Shredder hits in the first-strike step and reanimates a
+/// creature that missed that step. A first-striker deals its damage in the
+/// regular step; a double-striker deals damage once there (rulings
+/// 993d9105e444).
+#[test]
+fn shark_shredder_reanimated_first_or_double_striker_deals_damage_once_in_the_regular_step() {
+    for (name, regular_damage) in [("Sire of Seven Deaths", 7), ("Raging Redcap", 1)] {
+        let mut s = five_color_setup(&["Shark Shredder, Killer Clone", name]);
+        let shark = s.force_permanent_on_battlefield(0, "Shark Shredder, Killer Clone");
+        let returned = crate::support::game::plant_in_graveyard(&mut s, 1, name);
+        clear_summoning_sickness(&mut s, shark);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, shark);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert_eq!(s.life(1), 16, "Shark Shredder hit in the first-strike step");
+        for _ in 0..20 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+            if crate::support::inspect::permanent_of(&s, returned).is_some() {
+                break;
+            }
+            s.step_action(0);
+        }
+        settle(&mut s);
+        assert!(crate::support::inspect::permanent_of(&s, returned).is_some());
+        assert_eq!(
+            s.life(1),
+            16,
+            "the returned creature has not dealt damage yet"
+        );
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            16 - regular_damage,
+            "{name} deals damage once in the regular step (Shark Shredder has first strike only)"
+        );
+    }
+}
+
+/// With double strike Shark Shredder also connects in the regular step; a
+/// creature it returns then has missed every damage step of the combat and
+/// deals no damage (ruling 6ebffc09d316).
+#[test]
+fn shark_shredder_returns_a_creature_after_regular_damage_that_deals_no_combat_damage() {
+    let mut s = five_color_setup(&[
+        "Shark Shredder, Killer Clone",
+        "Raging Redcap",
+        "Sire of Seven Deaths",
+    ]);
+    let shark = s.force_permanent_on_battlefield(0, "Shark Shredder, Killer Clone");
+    let redcap = crate::support::game::plant_in_graveyard(&mut s, 1, "Raging Redcap");
+    let sire = crate::support::game::plant_in_graveyard(&mut s, 1, "Sire of Seven Deaths");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        shark,
+        managym::state::effect::Modification::AddKeywords(managym::state::card::Keywords::of(&[
+            Keyword::DoubleStrike,
+        ])),
+    );
+    clear_summoning_sickness(&mut s, shark);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, shark);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    for _ in 0..60 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            // Return Redcap first, then Sire of Seven Deaths.
+            let want = if crate::support::inspect::permanent_of(&s, redcap).is_none() {
+                redcap
+            } else {
+                sire
+            };
+            let object = want;
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::GraveyardCard(c), .. } if *c == object),
+            );
+        }
+        if crate::support::inspect::permanent_of(&s, sire).is_some() {
+            break;
+        }
+        s.step_action(0);
+    }
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, sire).is_some());
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    // 4 (first strike) + 4 (regular) + 1 (Redcap once) = 9; Sire adds nothing.
+    assert_eq!(s.life(1), 20 - 9);
+}
+
 /// Leonardo, Sewer Samurai lets you cast creature spells with power or
 /// toughness 1 or less from your graveyard on your turn; the creature enters
 /// with a finality counter. A 2/2 stays in the graveyard.
@@ -2429,7 +2519,10 @@ fn dimensional_exile_leaving_before_its_trigger_resolves_exiles_nothing() {
     assert!(s.choose_target(Target::Permanent(giant)));
     let aura_permanent = crate::support::inspect::permanent_of(&s, aura).expect("aura entered");
     assert!(!s.game().state.stack_objects.is_empty(), "trigger waits");
-    let object = s.game().permanent_object(aura_permanent).expect("aura object");
+    let object = s
+        .game()
+        .permanent_object(aura_permanent)
+        .expect("aura object");
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
     assert!(s.game().state.permanents[giant].is_some(), "never exiled");
@@ -2464,8 +2557,13 @@ fn dimensional_exile_sheds_auras_equipment_and_counters_from_the_creature() {
     enchant_with(&mut s, "Dimensional Exile", "1W", land);
     settle(&mut s);
     assert!(s.game().state.permanents[giant].is_none());
-    assert!(s.game().state.permanents[pacifism].is_none(), "Aura to graveyard");
-    let jitte_permanent = s.game().state.permanents[jitte].as_ref().expect("Equipment stays");
+    assert!(
+        s.game().state.permanents[pacifism].is_none(),
+        "Aura to graveyard"
+    );
+    let jitte_permanent = s.game().state.permanents[jitte]
+        .as_ref()
+        .expect("Equipment stays");
     assert!(jitte_permanent.attached_to.is_none(), "unattached");
 }
 
@@ -2498,9 +2596,17 @@ fn retro_mutation_and_mind_transfer_base_pt_follow_timestamp_order() {
     cast(&mut s, "Mind Transfer Protocol");
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (4, 5), "later setter wins");
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (4, 5),
+        "later setter wins"
+    );
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
-    assert_eq!(s.game().characteristics(ogre).pt(), (5, 6), "counters apply on top");
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 6),
+        "counters apply on top"
+    );
 
     let mut s = five_color_setup(&["Retro-Mutation", "Mind Transfer Protocol", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -2510,7 +2616,11 @@ fn retro_mutation_and_mind_transfer_base_pt_follow_timestamp_order() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 5));
     enchant_with(&mut s, "Retro-Mutation", "2U", ogre);
-    assert_eq!(s.game().characteristics(ogre).pt(), (0, 1), "later Aura wins");
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (0, 1),
+        "later Aura wins"
+    );
 }
 
 /// Uneasy Alliance: the sacrificed Aura still exiles the creature it was
@@ -2572,7 +2682,11 @@ fn improvised_arsenal_token_can_make_further_copies() {
     s.set_player_mana_pool(0, "4R");
     activate(&mut s, token, 0);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Improvised Arsenal").len(), 3);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Improvised Arsenal")
+            .len(),
+        3
+    );
 }
 
 /// The token omits tapped status and counters (ruling 9e3d3d719d4a).
@@ -2580,7 +2694,10 @@ fn improvised_arsenal_token_can_make_further_copies() {
 fn improvised_arsenal_token_is_untapped_and_has_no_counters() {
     let mut s = five_color_setup(&["Improvised Arsenal"]);
     let arsenal = s.force_permanent_on_battlefield(0, "Improvised Arsenal");
-    s.game_mut().state.permanents[arsenal].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[arsenal]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     set_counters(&mut s, arsenal, CounterKind::PlusOnePlusOne, 1);
     s.set_player_mana_pool(0, "4R");
     activate(&mut s, arsenal, 0);
@@ -2607,7 +2724,11 @@ fn improvised_arsenal_leaving_before_resolution_still_copies() {
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
     assert!(s.game().state.permanents[arsenal].is_none());
-    assert_eq!(s.battlefield_permanents_named(0, "Improvised Arsenal").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Improvised Arsenal")
+            .len(),
+        1
+    );
 }
 
 /// Quintessential Katana: +1/+1, and an entering Ninja may take it.
@@ -2725,7 +2846,11 @@ fn action_news_crew_channel_discards_as_a_cost() {
         &mut s,
         |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == crew),
     );
-    assert_eq!(zone_of(&s, crew), Some(ZoneType::Graveyard), "paid as a cost");
+    assert_eq!(
+        zone_of(&s, crew),
+        Some(ZoneType::Graveyard),
+        "paid as a cost"
+    );
     assert_eq!(s.game().state.stack_objects.len(), 1, "ability waits");
     assert_eq!(counters(&s, ogre), 0);
     settle(&mut s);
@@ -2903,7 +3028,9 @@ fn krang_draws_nothing_when_the_hand_fills_before_the_trigger_resolves() {
     s.set_player_mana_pool(0, "6UU");
     cast_card(&mut s, krang);
     for _ in 0..8 {
-        if s.battlefield_permanents_named(0, "Krang, Master Mind").len() == 1
+        if s.battlefield_permanents_named(0, "Krang, Master Mind")
+            .len()
+            == 1
             && !s.game().state.stack_objects.is_empty()
         {
             break;
@@ -3316,12 +3443,21 @@ fn baxter_stockman_pumps_an_artifact_creature_at_combat() {
 /// and to nothing else.
 #[test]
 fn krang_grants_keywords_to_other_artifact_creatures_only() {
-    let mut s = five_color_setup(&["Krang, Utrom Warlord", "Mechanized Ninja Cavalry", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Krang, Utrom Warlord",
+        "Mechanized Ninja Cavalry",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Krang, Utrom Warlord");
     let robot = s.force_permanent_on_battlefield(0, "Mechanized Ninja Cavalry");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let c = s.game().characteristics(robot);
-    for k in [Keyword::Flying, Keyword::Trample, Keyword::Indestructible, Keyword::Haste] {
+    for k in [
+        Keyword::Flying,
+        Keyword::Trample,
+        Keyword::Indestructible,
+        Keyword::Haste,
+    ] {
         assert!(c.keywords.has(k));
     }
     assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Flying));
@@ -3345,7 +3481,11 @@ fn turtle_power_pumps_only_turtles() {
 fn null_group_has_first_strike_on_your_turn() {
     let mut s = five_color_setup(&["Null Group Biological Assets"]);
     let group = s.force_permanent_on_battlefield(0, "Null Group Biological Assets");
-    assert!(s.game().characteristics(group).keywords.has(Keyword::FirstStrike));
+    assert!(s
+        .game()
+        .characteristics(group)
+        .keywords
+        .has(Keyword::FirstStrike));
 }
 
 /// Mind Transfer Protocol makes the target a 4/5 artifact creature and draws.
