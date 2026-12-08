@@ -2386,6 +2386,13 @@ ActivatedAbilityDefinition {
   spill over to `{1}`. On a creature with 14 power, the ability granted by
   The Dominion Bracelet reduces its own `{15}` cost to `{1}`. Training
   Grounds leaves that cost at `{1}`.
+- **Spell cost lock.** Read board-dependent spell modifiers after moving
+  the spell to the stack, then lock the total before mana abilities
+  (CR 601.2a, f–g). A smaller hand can shrink Maro and turn off Orysa's
+  discount. Sacrificing a creature for mana after the discount locks
+  cannot take it away. Each Witherbloom contributes its own creature-count
+  reduction to a matching spell, without reducing colored mana or changing
+  the spell's mana value.
 - **Boundaries and validation.** Rules outside CR 601.2f / 602.2b / 606.5
   stay outside `CostModification`: mana-spending permissions
   (`StaticAbility::SpendAnyManaToCast` and `PlayTerms.spending`, CR 601.2h),

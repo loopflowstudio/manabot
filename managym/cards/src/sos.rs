@@ -36,6 +36,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ajanis_response(),
         fix_whats_broken(),
         vicious_rivalry(),
+        orysa_tide_choreographer(),
+        witherbloom_the_balancer(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
         joined_researchers(),
@@ -3658,6 +3660,60 @@ fn vicious_rivalry() -> CardDefinition {
                 max_mana_value: Some(Box::new(EffectValue::X)),
                 exact_mana_value: None,
             })],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn orysa_tide_choreographer() -> CardDefinition {
+    let toughness = ObjectSelector::each_you_control(CardPredicate::creature())
+        .property(ObjectProperty::Toughness, Aggregate::Sum);
+    CardDefinition {
+        key: "sos.orysa_tide_choreographer",
+        scryfall_id: "010ed379-63f5-452c-9cd4-00d51647c0e3",
+        printed: PrintedCharacteristics {
+            name: "Orysa, Tide Choreographer".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Merfolk".into(), "Bard".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: "This spell costs {3} less to cast if creatures you control have total toughness 10 or greater.\nWhen Orysa enters, draw two cards.".into(),
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .when(Condition::at_least(toughness, 10))
+                .into()],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(2.into())])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn witherbloom_the_balancer() -> CardDefinition {
+    let creatures = ObjectSelector::each_you_control(CardPredicate::creature()).count();
+    CardDefinition {
+        key: "sos.witherbloom_the_balancer",
+        scryfall_id: "ed7b2361-97c6-49e2-bf0b-4770f4ffe2f0",
+        printed: PrintedCharacteristics {
+            name: "Witherbloom, the Balancer".into(),
+            mana_cost: Some(ManaCost::parse("{6}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Dragon".into()],
+            power: Some(5),
+            toughness: Some(5),
+            text_box: "Affinity for creatures (This spell costs {1} less to cast for each creature you control.)\nFlying, deathtouch\nInstant and sorcery spells you cast have affinity for creatures.".into(),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Deathtouch]),
+            statics: vec![
+                CostModification::reduce(CostSubject::This, creatures.clone()).into(),
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate::instant_or_sorcery()),
+                    creatures,
+                )
+                .into(),
+            ],
             ..Default::default()
         },
         ..Default::default()

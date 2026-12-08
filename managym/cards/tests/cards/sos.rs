@@ -5610,3 +5610,100 @@ fn additional_life_x_respects_free_casts_life_locks_and_mana_source_costs() {
     );
     s.assert_life(0, 3);
 }
+
+#[test]
+fn orysa_cost_reduction_reads_post_move_toughness_and_locks_before_mana() {
+    use crate::support::{
+        game::{move_to_hand, set_counters},
+        inspect::{hand, top_spell},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&[
+        "Orysa, Tide Choreographer",
+        "Maro",
+        "Bolg's Company",
+        "Goblin Glasswright",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let maro = s.force_permanent_on_battlefield(0, "Maro");
+    let goblin = s.force_permanent_on_battlefield(0, "Goblin Glasswright");
+    let orysa = move_to_hand(&mut s, "Orysa, Tide Choreographer");
+    move_to_hand(&mut s, "Forest");
+    only_pool(&mut s, "U");
+    s.force_permanent_on_battlefield(0, "Bolg's Company");
+    assert_eq!(s.game().characteristics(maro).pt(), (2, 2));
+
+    // 10 in hand, 9 on the stack. Even with two more mana from
+    // Bolg's Company the undiscounted cost cannot be paid.
+    set_counters(&mut s, goblin, CounterKind::PlusOnePlusOne, 4);
+    assert!(!castable(&mut s, orysa));
+
+    // 11 in hand, 10 on the stack. The mana ability sacrifices the
+    // Glasswright after locking the price, dropping toughness to 3.
+    set_counters(&mut s, goblin, CounterKind::PlusOnePlusOne, 5);
+    let goblin_card = card_of(&s, goblin);
+    assert!(castable(&mut s, orysa));
+    cast_card(&mut s, orysa);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 2);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 5);
+    assert_eq!(zone_of(&s, goblin_card), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, orysa), Some(ZoneType::Battlefield));
+    assert_eq!(hand(&s, 0).len(), 3);
+}
+
+#[test]
+fn witherbloom_the_balancer_affinity_and_stacking_instances_keep_mv() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, top_spell},
+        play::resolve_top,
+    };
+    let mut s = response_priority_setup(&[
+        "Witherbloom, the Balancer",
+        "Sakashima of a Thousand Faces",
+        "Divination",
+        "Thalia, Guardian of Thraben",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let dragon = move_to_hand(&mut s, "Witherbloom, the Balancer");
+    let sakashima = s.force_permanent_on_battlefield(0, "Sakashima of a Thousand Faces");
+    let copy = move_to_hand(&mut s, "Sakashima of a Thousand Faces");
+    let divination = move_to_hand(&mut s, "Divination");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    only_pool(&mut s, "CCCCBG");
+    assert!(!castable(&mut s, dragon));
+    only_pool(&mut s, "CCCCCBG");
+    cast_card(&mut s, dragon);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 7);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 8);
+    resolve_top(&mut s);
+    let dragon = permanent_of(&s, dragon).unwrap();
+
+    // One source grants {2} off the taxed {3}{U}, so {U} is not enough.
+    only_pool(&mut s, "U");
+    assert!(!castable(&mut s, divination));
+
+    // Copy the Dragon with Sakashima, then remove the original Sakashima
+    // so the two Dragons are the only creatures under our control.
+    only_pool(&mut s, "CCCCU");
+    cast_card(&mut s, copy);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    settle(&mut s);
+    let original = card_of(&s, sakashima);
+    s.game_mut().move_object(original, ZoneType::Graveyard);
+
+    // Two separate {2} reductions absorb the tax but cannot pay {U}.
+    only_pool(&mut s, "CCCC");
+    assert!(!castable(&mut s, divination));
+    only_pool(&mut s, "U");
+    cast_card(&mut s, divination);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(0), 3);
+}
