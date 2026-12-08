@@ -4636,3 +4636,21 @@ def test_riot_entry_text_projects_the_counters_already_chosen() -> None:
     submit_response(env, first, counter.reference)
     # The second Rhythm's instance sees the first instance's answer.
     assert "entry riot counters: 1" in capture_text_decision(env).text
+
+
+def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
+    env = priority_root(("Plague of Vermin",), ("Swamp",) * 7)
+    _choose(env, "Cast ")
+    while not any(
+        "Native description: Pay 2 life" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pass priority")
+    opening = capture_text_decision(env)
+    assert "life bid totals: [0, 0]" in opening.text
+    assert "life bid passes: 0" in opening.text
+    [pay] = [a for a in opening.actions if "Pay 2 life" in a.description]
+    submit_response(env, opening, pay.reference)
+    answered = capture_text_decision(env).text
+    assert "life bid totals: [2, 0]" in answered
+    assert "life bid passes: 0" in answered
