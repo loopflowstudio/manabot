@@ -888,9 +888,6 @@ pub struct StackEntryView {
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
-    /// A spell cast with kicker, sneak or a similar optional cost.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub kicked: bool,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,

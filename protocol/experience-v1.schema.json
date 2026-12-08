@@ -3875,10 +3875,6 @@
           "format": "uint64",
           "minimum": 0
         },
-        "kicked": {
-          "description": "A spell cast with kicker, sneak or a similar optional cost.",
-          "type": "boolean"
-        },
         "kind": {
           "type": "string"
         },
