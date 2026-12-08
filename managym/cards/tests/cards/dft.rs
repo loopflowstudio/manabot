@@ -1157,3 +1157,251 @@ mod core_composition {
         assert_eq!(zone_of(&s, jag), Some(ZoneType::Battlefield));
     }
 }
+
+mod instants_and_enters {
+    //! Directed witnesses for the remaining Batch A spells and enter triggers.
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup},
+        inspect::{counters, keywords, permanent, zone_of},
+        play::{activate, cast, choose_mode, enter_and_settle, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    fn power_toughness(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> (i32, i32) {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    }
+
+    /// The legendary Tyrants and Jibbirik Omnivore are vanilla bodies with printed stats.
+    #[test]
+    fn vanilla_bodies_have_their_printed_stats() {
+        let names = [
+            ("Caelorna, Coral Tyrant", (0, 8)),
+            ("Jibbirik Omnivore", (3, 2)),
+            ("Kalakscion, Hunger Tyrant", (7, 2)),
+            ("Terrian, World Tyrant", (9, 7)),
+            ("Tyrox, Saurid Tyrant", (4, 1)),
+        ];
+        for (name, stats) in names {
+            let mut s = five_color_setup(&[name]);
+            let id = s.force_permanent_on_battlefield(0, name);
+            assert_eq!(power_toughness(&s, id), stats, "{name}");
+        }
+    }
+
+    /// Bestow Greatness gives +4/+4 and trample until end of turn.
+    #[test]
+    fn bestow_greatness_pumps_and_grants_trample() {
+        let mut s = five_color_setup(&["Bestow Greatness", "Alacrian Jaguar"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let before = power_toughness(&s, jaguar);
+        cast(&mut s, "Bestow Greatness");
+        assert!(s.choose_target(Target::Permanent(jaguar)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, jaguar), (before.0 + 4, before.1 + 4));
+        assert!(keywords(&s, jaguar).has(Keyword::Trample));
+    }
+
+    /// Bounce Off returns a noncreature Vehicle as well as a creature.
+    #[test]
+    fn bounce_off_returns_a_vehicle_to_hand() {
+        let mut s = five_color_setup(&["Bounce Off", "Phoenix Fleet Airship"]);
+        let airship = s.force_permanent_on_battlefield(1, "Phoenix Fleet Airship");
+        let card = crate::support::inspect::card_of(&s, airship);
+        cast(&mut s, "Bounce Off");
+        assert!(s.choose_target(Target::Permanent(airship)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    }
+
+    /// Crash and Burn: mode one destroys a Vehicle, mode two deals 6 to a creature.
+    #[test]
+    fn crash_and_burn_destroys_a_vehicle_or_burns_a_creature() {
+        let mut s = five_color_setup(&["Crash and Burn", "Phoenix Fleet Airship"]);
+        let airship = s.force_permanent_on_battlefield(1, "Phoenix Fleet Airship");
+        let card = crate::support::inspect::card_of(&s, airship);
+        cast(&mut s, "Crash and Burn");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(airship)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+        let mut s = five_color_setup(&["Crash and Burn", "Migrating Ketradon"]);
+        let ketradon = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        let card = crate::support::inspect::card_of(&s, ketradon);
+        cast(&mut s, "Crash and Burn");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ketradon)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// Daring Mechanic's ability puts a +1/+1 counter on a Vehicle.
+    #[test]
+    fn daring_mechanic_counters_a_vehicle() {
+        let mut s = five_color_unfunded_setup(&["Daring Mechanic", "Phoenix Fleet Airship"]);
+        let mechanic = s.force_permanent_on_battlefield(0, "Daring Mechanic");
+        let airship = s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        s.set_player_mana_pool(0, "3W");
+        activate(&mut s, mechanic, 0);
+        assert!(s.choose_target(Target::Permanent(airship)));
+        settle(&mut s);
+        assert_eq!(counters(&s, airship), 1);
+    }
+
+    /// Engine Rat drains each opponent for 2 for {5}{B}.
+    #[test]
+    fn engine_rat_makes_each_opponent_lose_two() {
+        let mut s = five_color_unfunded_setup(&["Engine Rat"]);
+        let rat = s.force_permanent_on_battlefield(0, "Engine Rat");
+        s.set_player_mana_pool(0, "5B");
+        activate(&mut s, rat, 0);
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(s.life(0), 20);
+    }
+
+    /// Fang Guardian pumps a different creature, not itself.
+    #[test]
+    fn fang_guardian_pumps_another_creature() {
+        let mut s = five_color_setup(&["Fang Guardian", "Alacrian Jaguar"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let before = power_toughness(&s, jaguar);
+        let guardian = enter_and_settle(&mut s, "Fang Guardian");
+        assert_eq!(power_toughness(&s, jaguar), (before.0 + 2, before.1 + 2));
+        let guardian = crate::support::inspect::permanent_of(&s, guardian).unwrap();
+        assert_eq!(power_toughness(&s, guardian), (4, 2));
+    }
+
+    /// Fuel the Flames hits every creature; its cycling is the same card from hand.
+    #[test]
+    fn fuel_the_flames_damages_each_creature() {
+        let mut s = five_color_setup(&["Fuel the Flames", "Alacrian Jaguar", "Migrating Ketradon"]);
+        let mine = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let theirs = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        cast(&mut s, "Fuel the Flames");
+        settle(&mut s);
+        assert_eq!(permanent(&s, mine).damage, 2);
+        assert_eq!(permanent(&s, theirs).damage, 2);
+    }
+
+    /// Lightshield Parry gives +2/+2; Locust Spray gives -1/-1; Skycrash destroys an artifact.
+    #[test]
+    fn lightshield_locust_and_skycrash_resolve() {
+        let mut s = five_color_setup(&["Lightshield Parry", "Migrating Ketradon"]);
+        let k = s.force_permanent_on_battlefield(0, "Migrating Ketradon");
+        cast(&mut s, "Lightshield Parry");
+        assert!(s.choose_target(Target::Permanent(k)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, k), (8, 8));
+
+        let mut s = five_color_setup(&["Locust Spray", "Migrating Ketradon"]);
+        let k = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        cast(&mut s, "Locust Spray");
+        assert!(s.choose_target(Target::Permanent(k)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, k), (5, 5));
+
+        let mut s = five_color_setup(&["Skycrash", "Phoenix Fleet Airship"]);
+        let a = s.force_permanent_on_battlefield(1, "Phoenix Fleet Airship");
+        let card = crate::support::inspect::card_of(&s, a);
+        cast(&mut s, "Skycrash");
+        assert!(s.choose_target(Target::Permanent(a)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// Lotusguard Disciple's enter trigger grants lifelink and indestructible to a Vehicle.
+    #[test]
+    fn lotusguard_disciple_protects_a_vehicle() {
+        let mut s = five_color_setup(&["Lotusguard Disciple", "Phoenix Fleet Airship"]);
+        let airship = s.force_permanent_on_battlefield(0, "Phoenix Fleet Airship");
+        crate::support::play::enter_until_target(&mut s, "Lotusguard Disciple");
+        assert!(s.choose_target(Target::Permanent(airship)));
+        settle(&mut s);
+        let k = keywords(&s, airship);
+        assert!(k.has(Keyword::Lifelink) && k.has(Keyword::Indestructible));
+    }
+
+    /// Maximum Overdrive adds a counter, deathtouch, and indestructible.
+    #[test]
+    fn maximum_overdrive_counters_and_grants_keywords() {
+        let mut s = five_color_setup(&["Maximum Overdrive", "Alacrian Jaguar"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        cast(&mut s, "Maximum Overdrive");
+        assert!(s.choose_target(Target::Permanent(jaguar)));
+        settle(&mut s);
+        assert_eq!(counters(&s, jaguar), 1);
+        let k = keywords(&s, jaguar);
+        assert!(k.has(Keyword::Deathtouch) && k.has(Keyword::Indestructible));
+    }
+
+    /// Nimble Thopterist makes one Thopter; Pactdoll Terror drains for itself and each other artifact.
+    #[test]
+    fn thopterist_makes_a_thopter_and_pactdoll_terror_drains_per_artifact() {
+        let mut s = five_color_setup(&["Nimble Thopterist"]);
+        enter_and_settle(&mut s, "Nimble Thopterist");
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+
+        let mut s = five_color_setup(&["Pactdoll Terror", "Nimble Thopterist"]);
+        enter_and_settle(&mut s, "Pactdoll Terror");
+        assert_eq!((s.life(0), s.life(1)), (21, 19));
+        enter_and_settle(&mut s, "Nimble Thopterist");
+        assert_eq!(
+            (s.life(0), s.life(1)),
+            (22, 18),
+            "the Thopter token entering drains; the nonartifact Thopterist does not"
+        );
+    }
+
+    /// Pedal to the Metal pumps power by X and grants first strike.
+    #[test]
+    fn pedal_to_the_metal_scales_with_x() {
+        let mut s = five_color_setup(&["Pedal to the Metal", "Alacrian Jaguar"]);
+        let jaguar = s.force_permanent_on_battlefield(0, "Alacrian Jaguar");
+        let before = power_toughness(&s, jaguar);
+        cast(&mut s, "Pedal to the Metal");
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(jaguar)));
+        settle(&mut s);
+        assert_eq!(power_toughness(&s, jaguar), (before.0 + 2, before.1));
+        assert!(keywords(&s, jaguar).has(Keyword::FirstStrike));
+    }
+
+    /// Risky Shortcut draws two and costs each player 2 life.
+    #[test]
+    fn risky_shortcut_draws_two_and_each_player_loses_two() {
+        let mut s = five_color_setup(&["Risky Shortcut"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Risky Shortcut");
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+        assert_eq!((s.life(0), s.life(1)), (18, 18));
+    }
+
+    /// Shefet Archfiend shrinks every other creature, itself excepted.
+    #[test]
+    fn shefet_archfiend_gives_all_other_creatures_minus_two() {
+        let mut s = five_color_setup(&["Shefet Archfiend", "Migrating Ketradon"]);
+        let k = s.force_permanent_on_battlefield(1, "Migrating Ketradon");
+        let fiend = enter_and_settle(&mut s, "Shefet Archfiend");
+        assert_eq!(power_toughness(&s, k), (4, 4));
+        let fiend = crate::support::inspect::permanent_of(&s, fiend).unwrap();
+        assert_eq!(power_toughness(&s, fiend), (5, 5));
+    }
+
+    /// Spin Out destroys a creature or a Vehicle.
+    #[test]
+    fn spin_out_destroys_a_vehicle() {
+        let mut s = five_color_setup(&["Spin Out", "Phoenix Fleet Airship"]);
+        let a = s.force_permanent_on_battlefield(1, "Phoenix Fleet Airship");
+        let card = crate::support::inspect::card_of(&s, a);
+        cast(&mut s, "Spin Out");
+        assert!(s.choose_target(Target::Permanent(a)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
