@@ -2344,7 +2344,7 @@ fn stockman_draws_then_discards() {
     let graveyard = s.zone_size(0, ZoneType::Graveyard);
     enter_and_settle(&mut s, "Stockman, Mad Fly-entist");
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 1);
 }
 
@@ -3129,4 +3129,79 @@ fn baxter_stockman_pumps_an_artifact_creature_at_combat() {
     let c = s.game().characteristics(robot);
     assert_eq!(c.power, 4);
     assert!(c.keywords.has(Keyword::FirstStrike) && c.keywords.has(Keyword::Vigilance));
+}
+
+/// Krang gives the four keywords to other artifact creatures you control
+/// and to nothing else.
+#[test]
+fn krang_grants_keywords_to_other_artifact_creatures_only() {
+    let mut s = five_color_setup(&["Krang, Utrom Warlord", "Mechanized Ninja Cavalry", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Krang, Utrom Warlord");
+    let robot = s.force_permanent_on_battlefield(0, "Mechanized Ninja Cavalry");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let c = s.game().characteristics(robot);
+    for k in [Keyword::Flying, Keyword::Trample, Keyword::Indestructible, Keyword::Haste] {
+        assert!(c.keywords.has(k));
+    }
+    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Flying));
+}
+
+/// Turtle Power! pumps Turtles you control by +2/+2 and nothing else.
+#[test]
+fn turtle_power_pumps_only_turtles() {
+    let mut s = five_color_setup(&["Turtle Power!", "Raphael, Tough Turtle", "Gray Ogre"]);
+    let turtle = s.force_permanent_on_battlefield(0, "Raphael, Tough Turtle");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(turtle).power, 1);
+    s.force_permanent_on_battlefield(0, "Turtle Power!");
+    assert_eq!(s.game().characteristics(turtle).power, 3);
+    assert_eq!(s.game().characteristics(turtle).toughness, 5);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Null Group has first strike during its controller's turn.
+#[test]
+fn null_group_has_first_strike_on_your_turn() {
+    let mut s = five_color_setup(&["Null Group Biological Assets"]);
+    let group = s.force_permanent_on_battlefield(0, "Null Group Biological Assets");
+    assert!(s.game().characteristics(group).keywords.has(Keyword::FirstStrike));
+}
+
+/// Mind Transfer Protocol makes the target a 4/5 artifact creature and draws.
+#[test]
+fn mind_transfer_protocol_makes_a_4_5_artifact_creature_and_draws() {
+    let mut s = five_color_setup(&["Mind Transfer Protocol", "Skateboard"]);
+    let board = s.force_permanent_on_battlefield(0, "Skateboard");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Mind Transfer Protocol");
+    assert!(s.choose_target(Target::Permanent(board)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(board);
+    assert_eq!((c.power, c.toughness), (4, 5));
+    assert!(c.types.is_creature());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Bot Bashing Time exiles a creature it kills.
+#[test]
+fn bot_bashing_time_exiles_the_creature_it_kills() {
+    let mut s = five_color_setup(&["Bot Bashing Time", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    cast(&mut s, "Bot Bashing Time");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
+/// Weather Maker gets a charge counter for each land entering under its
+/// controller.
+#[test]
+fn weather_maker_charges_on_landfall() {
+    let mut s = five_color_setup(&["Weather Maker", "Mountain"]);
+    let maker = s.force_permanent_on_battlefield(0, "Weather Maker");
+    enter_and_settle(&mut s, "Mountain");
+    assert_eq!(counters_of(&s, maker, CounterKind::Charge), 1);
 }

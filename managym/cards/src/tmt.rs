@@ -12,12 +12,12 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
         CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
-        StaticRestriction, StaticScope,
+        ManaAbility, ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
+        StaticRestriction, StaticScope, TriggeredManaAbility, TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
-    mana::{Mana, ManaCost, ManaExpiry},
+    mana::{Mana, ManaCost, ManaExpiry, ManaRestriction, SpendPredicate},
     payment::How,
     permanent::CounterKind,
     permission::{PlayScope, PlayTerms, StaticPlay},
@@ -138,6 +138,20 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         rock_soldiers(),
         slash_reptile_rampager(),
         tenderize(),
+        frog_butler(),
+        groundchuck_and_dirtbag(),
+        mona_lisa_science_geek(),
+        omni_cheese_pizza(),
+        purple_dragon_punks(),
+        transdimensional_bovine(),
+        turtle_lair(),
+        weather_maker(),
+        krang_utrom_warlord(),
+        null_group_biological_assets(),
+        turtle_power(),
+        mind_transfer_protocol(),
+        pain_101(),
+        bot_bashing_time(),
     ]
 }
 
@@ -3360,4 +3374,419 @@ fn tenderize() -> CardDefinition {
         TargetRequirement::one(TargetSpec::creature_opponent_controls()),
     ];
     card
+}
+
+fn tap_cost() -> Vec<PaymentCost> {
+    vec![PaymentCost::source(How::Tapped)]
+}
+
+fn frog_butler() -> CardDefinition {
+    creature_card(
+        "tmt.frog_butler",
+        "d1a72d09-9cfc-463a-a9ec-3359003d54da",
+        "Frog Butler",
+        "{1}{G}",
+        &["Frog", "Spirit"],
+        (1, 1),
+        "Deathtouch\n{T}: Add one mana of any color.\n{2}: This creature gains reach until end of turn.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: tap_cost(),
+                    effects: vec![Effect::any_color_mana()],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+                    )],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    )
+}
+
+fn groundchuck_and_dirtbag() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.groundchuck_and_dirtbag",
+        "1563592e-0f21-4488-a3ec-ca766386e423",
+        "Groundchuck & Dirtbag",
+        "{4}{G}{G}",
+        &["Ox", "Mole", "Mutant"],
+        (8, 8),
+        "Trample\nWhenever you tap a land for mana, add {G}.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            triggered_mana_abilities: vec![TriggeredManaAbility {
+                who: Actor::You,
+                predicate: CardPredicate::card_type(CardType::Land),
+                output: TriggeredManaOutput::Fixed(Mana::parse("G")),
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn mona_lisa_science_geek() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.mona_lisa_science_geek",
+        "c2164204-120c-4dff-86ac-46ca9012ccd9",
+        "Mona Lisa, Science Geek",
+        "{2}{G}",
+        &["Lizard", "Mutant"],
+        (1, 3),
+        "Reach\n{T}: Add X mana of any one color, where X is Mona Lisa's power.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: ObjectSelector::This
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: None,
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    ))
+}
+
+fn omni_cheese_pizza() -> CardDefinition {
+    let mut card = pizza(
+        "tmt.omni_cheese_pizza",
+        "f2c8397c-2014-4a43-9ed7-41795880011f",
+        "Omni-Cheese Pizza",
+        "{2}",
+        false,
+        "When this artifact enters, draw a card.\n{1}, {T}, Sacrifice this artifact: Add one mana of any color.",
+        vec![Effect::draw_cards(1.into())],
+    );
+    card.printed.activated_abilities.insert(
+        0,
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{1}"),
+            costs: vec![
+                PaymentCost::source(How::Tapped),
+                PaymentCost::source(How::Sacrificed),
+            ],
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        },
+    );
+    card
+}
+
+fn purple_dragon_punks() -> CardDefinition {
+    let restriction = ManaRestriction::only_predicates(
+        [
+            SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::Activated {
+                source: CardPredicate::default(),
+                equip: false,
+            },
+        ]
+        .into(),
+    );
+    creature_card(
+        "tmt.purple_dragon_punks",
+        "bbe1d7e5-68e2-4458-aa3f-5e97fa8e7cae",
+        "Purple Dragon Punks",
+        "{1}{R}",
+        &["Human", "Rogue"],
+        (2, 2),
+        "{T}: Add {R}. Spend this mana only to cast an artifact spell or to activate an ability.",
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::add_mana(Mana::restricted_to(
+                    restriction,
+                    [0, 0, 0, 1, 0, 0],
+                ))],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn transdimensional_bovine() -> CardDefinition {
+    creature_card(
+        "tmt.transdimensional_bovine",
+        "56b62da5-80eb-4058-bcad-b7e2b374a9ba",
+        "Transdimensional Bovine",
+        "{2}{G}",
+        &["Ox", "Avatar"],
+        (0, 4),
+        "Flying\n{T}: Add two mana of any one color.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: tap_cost(),
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: 2.into(),
+                    chosen_color: false,
+                    creature_purposes: vec![],
+                    restriction: None,
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn ninja_or_turtle() -> CardPredicate {
+    CardPredicate {
+        subtypes_any: vec!["Ninja".into(), "Turtle".into()],
+        ..CardPredicate::creature()
+    }
+}
+
+fn turtle_lair() -> CardDefinition {
+    let spec = TargetSpec::permanent(ninja_or_turtle());
+    let mut card = spell_card(
+        "tmt.turtle_lair",
+        "c50c4580-979b-4863-86b9-16e258198972",
+        "Turtle Lair",
+        "{0}",
+        CardType::Land,
+        "{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Ninja or Turtle spell.\n{3}, {T}: Target Ninja or Turtle can't be blocked this turn.",
+        Vec::new(),
+    );
+    card.printed.mana_cost = None;
+    card.printed.mana_abilities = vec![ManaAbility {
+        mana: Mana::parse("C"),
+    }];
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: tap_cost(),
+            effects: vec![Effect::one_mana_of_any_color(Some(ManaRestriction::only(
+                ["Ninja", "Turtle"],
+                [],
+            )))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("{3}"),
+            costs: tap_cost(),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(spec.clone()),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(spec),
+                    Modification::Restriction(Restriction::CantBeBlocked),
+                )],
+            }],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn weather_maker() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.weather_maker",
+        "73a5749e-eec1-4dfc-acbc-b6e4fcabe9a4",
+        "Weather Maker",
+        "{3}",
+        CardType::Artifact,
+        "Landfall — Whenever a land you control enters, put a charge counter on this artifact.\n{T}: Add one mana of any color.\n{T}, Remove two charge counters from this artifact: Add {C}{C}.\n{T}, Remove three charge counters from this artifact: It deals 3 damage to any target.",
+        Vec::new(),
+    );
+    let any = TargetSpec::any_target();
+    let remove = |count| {
+        vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::remove_counters(CounterKind::Charge, count),
+        ]
+    };
+    card.printed.abilities = vec![Ability::when_enters(
+        TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+        vec![Effect::put_counters(ObjectSelector::This, CounterKind::Charge, 1)],
+    )];
+    card.printed.activated_abilities = vec![
+        ActivatedAbilityDefinition {
+            costs: tap_cost(),
+            effects: vec![Effect::any_color_mana()],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: remove(2),
+            effects: vec![Effect::add_mana(Mana::parse("CC"))],
+            ..Default::default()
+        },
+        ActivatedAbilityDefinition {
+            costs: remove(3),
+            effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(any.clone()),
+                effects: vec![Effect::deal_damage(3, ObjectSelector::Target(any))],
+            }],
+            ..Default::default()
+        },
+    ];
+    card
+}
+
+fn krang_utrom_warlord() -> CardDefinition {
+    let keywords = Keywords::of(&[
+        Keyword::Flying,
+        Keyword::Trample,
+        Keyword::Indestructible,
+        Keyword::Haste,
+    ]);
+    legendary(artifact_creature(creature_card(
+        "tmt.krang_utrom_warlord",
+        "51409265-aa99-423e-be34-f62e122dbac3",
+        "Krang, Utrom Warlord",
+        "{9}",
+        &["Utrom", "Robot"],
+        (9, 9),
+        "Flying, trample, indestructible, haste\nOther artifact creatures you control have flying, trample, indestructible, and haste.",
+        PrintedCharacteristics {
+            keywords: keywords.clone(),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::matching(
+                    Whose::controlled_by(Actor::You),
+                    artifact_creature_predicate(),
+                    true,
+                ),
+                condition: None,
+                keywords,
+            })],
+            ..Default::default()
+        },
+    )))
+}
+
+fn null_group_biological_assets() -> CardDefinition {
+    creature_card(
+        "tmt.null_group_biological_assets",
+        "eb44c134-fcd8-4ad8-841c-f1723ba93216",
+        "Null Group Biological Assets",
+        "{2}{R}",
+        &["Mutant", "Mercenary"],
+        (3, 1),
+        "During your turn, this creature has first strike.\nWhenever this creature attacks, you may discard a card. If you do, draw a card.",
+        PrintedCharacteristics {
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                program: vec![Effect::may_discard(1, vec![Effect::draw_cards(1.into())])].into(),
+            }],
+            ..Default::default()
+        },
+    )
+}
+
+fn turtle_power() -> CardDefinition {
+    let mut card = spell_card(
+        "tmt.turtle_power",
+        "4079ca90-dcc3-4184-9dfc-a626e0776332",
+        "Turtle Power!",
+        "{2}{G}",
+        CardType::Enchantment,
+        "Flash\nTurtles you control get +2/+2.",
+        Vec::new(),
+    );
+    card.printed.keywords = Keywords::of(&[Keyword::Flash]);
+    card.printed.statics = vec![StaticAbility::continuous(
+        StaticScope::you_control(CardPredicate::subtype("Turtle")),
+        None,
+        vec![Modification::pump(2, 2)],
+    )];
+    card
+}
+
+fn mind_transfer_protocol() -> CardDefinition {
+    let spec = TargetSpec::permanent(CardPredicate {
+        card_types_any: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    });
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.mind_transfer_protocol",
+        "2ddfcc4d-dd5f-42f1-8f33-a8e8b5354534",
+        "Mind Transfer Protocol",
+        "{2}{U}",
+        CardType::Instant,
+        "Until end of turn, target artifact or creature becomes an artifact creature with base power and toughness 4/5.\nDraw a card.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),
+                ),
+                Effect::until_end_of_turn(target, Modification::base_pt(Some(4), Some(5))),
+                Effect::draw_cards(1.into()),
+            ],
+        }],
+    )
+}
+
+fn pain_101() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.pain_101",
+        "a1c70bf2-b2bd-4585-ba50-304f4dad8e62",
+        "Pain 101",
+        "{1}{B}",
+        CardType::Instant,
+        "Until end of turn, target creature gains deathtouch and \"When this creature dies, return it to the battlefield tapped under its owner's control.\"",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::until_end_of_turn(
+                    target.clone(),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
+                ),
+                Effect::until_end_of_turn(
+                    target,
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::dies(TriggerSubject::This),
+                        intervening_if: None,
+                        program: vec![Effect::return_to_owner(ObjectSelector::This, true, None)]
+                            .into(),
+                    })),
+                ),
+            ],
+        }],
+    )
+}
+
+fn bot_bashing_time() -> CardDefinition {
+    let spec = TargetSpec::creature();
+    let target = ObjectSelector::Target(spec.clone());
+    spell_card(
+        "tmt.bot_bashing_time",
+        "08b3af61-d516-45ca-aede-2f50ba23cb07",
+        "Bot Bashing Time",
+        "{3}{R}",
+        CardType::Sorcery,
+        "Bot Bashing Time deals 6 damage to target creature. If that creature would die this turn, exile it instead.",
+        vec![Effect::TargetClause {
+            requirement: TargetRequirement::one(spec),
+            effects: vec![
+                Effect::deal_damage(6, target.clone()),
+                Effect::until_end_of_turn(
+                    target,
+                    Modification::replacement(ReplacementEffect::exile_this_instead_of_dying()),
+                ),
+            ],
+        }],
+    )
 }
