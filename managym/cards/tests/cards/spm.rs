@@ -7415,3 +7415,63 @@ fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "only the Bolts");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
+
+/// Spider-Suit gives +2/+2 and the Spider Hero types to the equipped creature.
+#[test]
+fn spider_suit_equips_plus_two_and_spider_hero_types() {
+    use crate::support::{game::five_color_setup, play::equip_hammer};
+    let mut s = five_color_setup(&["Spider-Suit", "Gray Ogre"]);
+    let suit = s.force_permanent_on_battlefield(0, "Spider-Suit");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    equip_hammer(&mut s, suit, ogre);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (4, 4));
+    let names: Vec<String> = c.subtypes.iter().map(|t| format!("{t:?}")).collect();
+    assert!(names.iter().any(|n| n.contains("Spider")), "{names:?}");
+    assert!(names.iter().any(|n| n.contains("Hero")), "{names:?}");
+}
+
+/// Vibrant Cityscape sacrifices itself to put a basic land onto the
+/// battlefield tapped.
+#[test]
+fn vibrant_cityscape_fetches_a_basic_land_tapped() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{activate, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Vibrant Cityscape", "Forest"]);
+    let land = s.force_permanent_on_battlefield(0, "Vibrant Cityscape");
+    let forest = crate::support::inspect::library_card(&s, 0, "Forest");
+    activate(&mut s, land, 0);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert!(s.game().state.permanents[land].is_none(), "sacrificed");
+    let fetched = s.battlefield_permanents_named(0, "Forest");
+    assert_eq!(fetched.len(), 1);
+    assert!(tapped(&s, fetched[0]), "enters tapped");
+}
+
+/// Spider-Woman makes artifacts and creatures your opponents control enter
+/// tapped, and not your own.
+#[test]
+fn spider_woman_taps_opposing_artifacts_and_creatures_on_entry() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::enter_and_settle};
+    let mut s = five_color_setup(&["Spider-Woman, Stunning Savior", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spider-Woman, Stunning Savior");
+    enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(
+        !tapped(&s, ogre),
+        "controller's own creature enters untapped"
+    );
+    let mut s = five_color_setup(&["Spider-Woman, Stunning Savior", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Spider-Woman, Stunning Savior");
+    enter_and_settle(&mut s, "Gray Ogre");
+    let theirs = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(
+        tapped(&s, theirs),
+        "creature entering under the opponent's Spider-Woman is tapped"
+    );
+}
