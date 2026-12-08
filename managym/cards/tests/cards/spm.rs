@@ -4669,3 +4669,28 @@ fn radioactive_spider_fetches_a_spider_hero_and_sacrifices_itself() {
         .is_empty());
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Pictures of Spider-Man's entry looks at five cards and offers only the
+/// creature cards among them.
+#[test]
+fn pictures_of_spider_man_offers_only_creatures_from_the_top_five() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, pin_top},
+        inspect::{library_card, now, offered_cards},
+        play::pass_until,
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_unfunded_setup(&["Pictures of Spider-Man", "Gray Ogre", "Wisecrack"]);
+    let pinned = pin_top(
+        &mut s,
+        &["Gray Ogre", "Wisecrack", "Gray Ogre", "Wisecrack", "Wisecrack"],
+    );
+    let id = library_card(&s, 0, "Pictures of Spider-Man");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        offered_cards(&s),
+        vec![now(&s, pinned[0]), now(&s, pinned[2])]
+    );
+}
