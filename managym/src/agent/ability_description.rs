@@ -2654,7 +2654,7 @@ fn describe_mana_classes(mana: &Mana, text: &mut String) {
     }
 }
 
-fn payment_description(cost: &PaymentCost) -> String {
+pub(crate) fn payment_description(cost: &PaymentCost) -> String {
     match cost {
         PaymentCost::Mana(cost) => cost_description(cost),
         PaymentCost::Waterbend { generic, x: 0 } => format!("waterbend {generic}"),

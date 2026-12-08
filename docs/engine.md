@@ -2191,6 +2191,9 @@ Effect::GrantPlay {
   mana value and no mana, so X is zero; additional costs and taxes such as
   Thalia's still apply. Observations mark such a grant `pay_life`.
   Warp uses a separate alternative-cost choice with the ordinary timing rules.
+  Timeline Culler adds a life payment to its Warp price and opens that route
+  from its graveyard. Tannuk supplies a hand-only choice, which can coexist
+  with a card's own Warp price.
   A paid Warp cast schedules exile for the exact permanent it becomes. If that
   trigger exiles the permanent, the card's owner can cast that exile appearance
   on a later turn. The exile permission does not itself set an alternative cost.

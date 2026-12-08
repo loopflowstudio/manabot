@@ -1,3 +1,5 @@
 eoe.bygone_colossus
 eoe.lumen_class_frigate
 eoe.plasma_bolt
+eoe.timeline_culler
+eoe.tannuk_steadfast_second

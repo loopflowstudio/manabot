@@ -573,7 +573,7 @@ fn warp_counts_for_plasma_bolt_alongside_nonland_departure() {
     s.force_permanent_on_battlefield(1, "High Fae Trickster");
     let card = force_new_card_in_hand(&mut s, 1, "Bygone Colossus");
     s.pass_priority();
-    cast_colossus_for_warp(&mut s, card);
+    cast_printed_warp(&mut s, card);
     settle(&mut s);
     assert_eq!(bolt(&mut s), 3, "the opponent warped");
 }
@@ -677,7 +677,7 @@ fn tapestry_warden_does_not_replace_power_for_fling() {
     s.assert_life(1, 18);
 }
 
-fn cast_colossus_for_warp(
+fn cast_printed_warp(
     s: &mut crate::support::game::Scenario,
     card: managym::state::game_object::ObjectId,
 ) {
@@ -724,12 +724,14 @@ fn warp_colossus_returns_from_its_exact_exile_appearance_on_a_later_turn() {
             )
             .collect();
         assert_eq!(cast_offers.len(), 2);
-        assert!(cast_offers
-            .iter()
-            .any(|(_, offer)| offer.label.contains("with warp for {3}")));
+        assert!(
+            cast_offers
+                .iter()
+                .any(|(_, offer)| offer.label.contains("with warp for {3}"))
+        );
         s.game_mut().skip_trivial = false;
         if warp {
-            s.assert_exact_restore(|s| cast_colossus_for_warp(s, card));
+            s.assert_exact_restore(|s| cast_printed_warp(s, card));
         } else {
             cast_card(&mut s, card);
         }
@@ -807,7 +809,7 @@ fn warp_delayed_exile_ignores_reentered_and_phased_out_permanents() {
         s.game_mut().mana_payment = [ManaPayment::Auto; 2];
         s.set_player_mana_pool(0, "3");
         let hand = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
-        cast_colossus_for_warp(&mut s, hand);
+        cast_printed_warp(&mut s, hand);
         let spell = top_spell(&s).object;
         settle(&mut s);
         let entered = s.game().state.zones.successor(spell).unwrap();
@@ -847,7 +849,7 @@ fn warp_countered_spell_still_counts_but_creates_no_delayed_exile() {
     let mut s = five_color_setup(&["Bygone Colossus", "Unravel"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     let hand = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
-    cast_colossus_for_warp(&mut s, hand);
+    cast_printed_warp(&mut s, hand);
     let spell = top_spell(&s).object;
     s.pass_priority();
     let unravel = force_new_card_in_hand(&mut s, 1, "Unravel");
@@ -858,4 +860,296 @@ fn warp_countered_spell_still_counts_but_creates_no_delayed_exile() {
     assert!(s.game().state.turn.history[0].warped_this_turn);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     assert!(s.game().state.delayed_triggers.is_empty());
+}
+
+#[test]
+fn timeline_culler_warps_from_graveyard_for_mana_and_life() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::permission::PlayKeyword;
+
+    let mut s = five_color_unfunded_setup(&["Timeline Culler"]);
+    let hand = force_new_card_in_hand(&mut s, 0, "Timeline Culler");
+    let grave = move_card(&mut s, hand, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "BB");
+    s.game_mut().scenario_set_life(PlayerId(0), 1);
+    assert!(
+        !castable(&mut s, grave),
+        "normal mana cannot pay for a graveyard cast"
+    );
+    s.game_mut().scenario_set_life(PlayerId(0), 20);
+    assert!(castable(&mut s, grave));
+    let frame = s.game().semantic_decision_frame().unwrap();
+    let labels: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .zip(&frame.offers)
+        .filter_map(|(action, offer)| {
+            matches!(action, Action::CastSpell { object, .. } if *object == grave)
+                .then_some(offer.label.as_str())
+        })
+        .collect();
+    assert_eq!(labels.len(), 1);
+    assert!(labels[0].contains("with warp for {B}, 2 life"));
+    s.assert_exact_restore(|s| {
+        crate::support::play::command(
+            s,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == grave),
+        );
+        crate::support::play::pay_rest(s);
+    });
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 1);
+    assert_eq!(spell.spent.life(), 2);
+    assert!(spell.spent.was_cast_with(PlayKeyword::Warp));
+    let stack = spell.object;
+    s.assert_life(0, 18);
+    settle(&mut s);
+    let entered = s.game().state.zones.successor(stack).unwrap();
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    let exiled = s.game().state.zones.successor(entered).unwrap();
+    assert_eq!(s.game().state.zones.zone_of(exiled), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, exiled);
+    crate::support::play::pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 2);
+    assert_eq!(spell.spent.life(), 0);
+    assert!(!spell.spent.was_cast_with(PlayKeyword::Warp));
+}
+
+#[test]
+fn tannuk_steadfast_second_grants_one_offer_without_replacing_printed_warp() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{keywords, top_spell},
+        play::{castable, command, pay_rest},
+    };
+    use managym::{flow::cast_permission::PlayRoute, state::permission::PlayKeyword};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Tannuk, Steadfast Second",
+        "Bygone Colossus",
+        "Gray Ogre",
+        "Machinesmith Automaton",
+    ]);
+    let tannuk = s.force_permanent_on_battlefield(0, "Tannuk, Steadfast Second");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!keywords(&s, tannuk).has(Keyword::Haste));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    let hand = force_new_card_in_hand(&mut s, 0, "Bygone Colossus");
+    let both = force_new_card_in_hand(&mut s, 0, "Machinesmith Automaton");
+    s.set_player_mana_pool(0, "8R");
+    s.game_mut().skip_trivial = true;
+    assert!(castable(&mut s, hand));
+    assert_eq!(s.action_space().actions.iter().filter(|a| matches!(a,
+        Action::CastSpell { object, route: Some(PlayRoute::Static { .. }), .. } if *object == both
+    )).count(), 1, "a red artifact creature qualifies once");
+    let route_is_granted = |a: &Action| {
+        matches!(a, Action::CastSpell {
+        object, route: Some(PlayRoute::Static { .. }), ..
+    } if *object == hand)
+    };
+    let cast_count = |s: &crate::support::game::Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == hand))
+            .count()
+    };
+    assert_eq!(cast_count(&s), 3, "normal, printed Warp, granted Warp");
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| route_is_granted(a))
+            .count(),
+        1
+    );
+    let source = s.game().state.permanents[tannuk].as_ref().unwrap().object;
+    let mut without = s.clone();
+    move_card(&mut without, source, ZoneType::Graveyard);
+    assert!(castable(&mut without, hand));
+    assert_eq!(cast_count(&without), 2);
+    assert!(!keywords(&without, ogre).has(Keyword::Haste));
+
+    s.game_mut().skip_trivial = false;
+    assert!(castable(&mut s, hand));
+    command(&mut s, route_is_granted);
+    pay_rest(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 3);
+    assert!(spell.spent.was_cast_with(PlayKeyword::Warp));
+    let stack = spell.object;
+    move_card(&mut s, source, ZoneType::Graveyard);
+    settle(&mut s);
+    let entered = s.game().state.zones.successor(stack).unwrap();
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    let exiled = s.game().state.zones.successor(entered).unwrap();
+    assert_eq!(s.game().state.zones.zone_of(exiled), Some(ZoneType::Exile));
+}
+
+fn astelli_position() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+    [managym::state::game_object::ObjectId; 3],
+) {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::state::mana::ManaCost;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Astelli Reclaimer",
+        "Lumen-Class Frigate",
+        "Gilded Lotus",
+        "Omniscience",
+        "Heartless Summoning",
+        "Geistlight Snare",
+        "Unsummon",
+    ]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.set_player_mana_pool(0, "8WW");
+    let reclaimer = force_new_card_in_hand(&mut s, 0, "Astelli Reclaimer");
+    let x = force_new_card_in_hand(&mut s, 0, "Lumen-Class Frigate");
+    s.game_mut().state[x].mana_cost = Some(ManaCost::parse("{X}"));
+    let two = force_new_card_in_hand(&mut s, 0, "Lumen-Class Frigate");
+    let five = force_new_card_in_hand(&mut s, 0, "Gilded Lotus");
+    let candidates = [x, two, five].map(|id| move_card(&mut s, id, ZoneType::Graveyard));
+    (s, reclaimer, candidates)
+}
+
+fn assert_astelli_targets(
+    s: &mut crate::support::game::Scenario,
+    candidates: [managym::state::game_object::ObjectId; 3],
+    valid: usize,
+) {
+    use managym::state::game_object::Target;
+
+    for (index, card) in candidates.into_iter().enumerate() {
+        assert_eq!(
+            s.action_space().actions.iter().any(|a| matches!(
+                a, Action::ChooseTarget { target: Target::GraveyardCard(id), .. } if *id == card
+            )),
+            index < valid,
+            "graveyard card {index}",
+        );
+    }
+    let chosen = candidates[valid - 1];
+    assert!(s.choose_target(Target::GraveyardCard(chosen)));
+    crate::support::play::resolve_top(s);
+    let entered = s.game().state.zones.successor(chosen).unwrap();
+    assert_eq!(
+        s.game().state.zones.zone_of(entered),
+        Some(ZoneType::Battlefield)
+    );
+}
+
+#[test]
+fn astelli_reclaimer_actual_spend() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, resolve_top},
+    };
+    for (warp, reduction, amount, valid) in [
+        (false, false, 5, 3),
+        (true, false, 3, 2),
+        (true, true, 1, 1),
+    ] {
+        let (mut s, reclaimer, candidates) = astelli_position();
+        if reduction {
+            s.force_permanent_on_battlefield(0, "Heartless Summoning");
+        }
+        if warp {
+            cast_printed_warp(&mut s, reclaimer);
+        } else {
+            cast_card(&mut s, reclaimer);
+        }
+        assert_eq!(top_spell(&s).spent.total(), amount);
+        resolve_top(&mut s);
+        assert_astelli_targets(&mut s, candidates, valid);
+    }
+}
+
+#[test]
+fn astelli_reclaimer_free_cast_spent_zero_and_graveyard_x_is_zero() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{castable, command, pay_rest, resolve_top},
+    };
+    use managym::flow::cast_permission::PlayRoute;
+    let (mut s, reclaimer, candidates) = astelli_position();
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    assert!(castable(&mut s, reclaimer));
+    command(&mut s, |a| {
+        matches!(a, Action::CastSpell {
+        object, route: Some(PlayRoute::Static { .. }), ..
+    } if *object == reclaimer)
+    });
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    resolve_top(&mut s);
+    assert_astelli_targets(&mut s, candidates, 1);
+}
+
+#[test]
+fn astelli_reclaimer_counter_tax_not_spent() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, choose, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let (mut s, reclaimer, candidates) = astelli_position();
+    cast_printed_warp(&mut s, reclaimer);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2U");
+    let counter = force_new_card_in_hand(&mut s, 1, "Geistlight Snare");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    resolve_top(&mut s);
+    assert_astelli_targets(&mut s, candidates, 2);
+}
+
+#[test]
+fn astelli_reclaimer_copy_spent_zero() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        game_object::Target,
+    };
+    let (mut s, reclaimer, candidates) = astelli_position();
+    cast_printed_warp(&mut s, reclaimer);
+    let original = top_spell(&s).object;
+    let copy = force_new_card_in_hand(&mut s, 0, "Unsummon");
+    s.game_mut().state[copy].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::Target(TargetSpec::spell()),
+        exceptions: Vec::new(),
+        targets: CopyTargets::MayChooseNew,
+    }];
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, copy);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    assert_ne!(top_spell(&s).object, original);
+    assert_eq!(top_spell(&s).spent.total(), 0);
+    resolve_top(&mut s);
+    assert_astelli_targets(&mut s, candidates, 1);
+    assert!(
+        s.game().state.delayed_triggers.is_empty(),
+        "the copy wasn't warped"
+    );
 }

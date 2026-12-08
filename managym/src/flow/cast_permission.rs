@@ -873,7 +873,7 @@ mod tests {
                                 zone: ZoneType::Hand,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::Warp),
                             PlayLimit::Unlimited,
                         ) => 2,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::Unlimited) => 3,

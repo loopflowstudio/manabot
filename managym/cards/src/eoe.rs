@@ -2,12 +2,14 @@
 //! another creature and whose effect reads that creature's power from the
 //! activation's receipt; a Spacecraft's "N+" lines are static abilities
 //! conditioned on its charge counters.
+use std::sync::Arc;
+
 use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetSpec, TriggerCondition,
-        TriggerSubject,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
@@ -15,16 +17,21 @@ use managym_state::{
         StaticScope, StaticTypeGrant,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Color, ManaCost},
     payment::How,
     permanent::CounterKind,
+    permission::{PlayScope, StaticPlay},
     predicate::CardPredicate,
+    zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         plasma_bolt(),
         bygone_colossus(),
+        timeline_culler(),
+        tannuk_steadfast_second(),
+        astelli_reclaimer(),
         lumen_class_frigate(),
         virulent_silencer(),
         the_dominion_bracelet(),
@@ -201,8 +208,6 @@ fn unravel() -> CardDefinition {
 }
 
 fn bygone_colossus() -> CardDefinition {
-    use managym_state::permission::{PlayScope, StaticPlay};
-    use managym_state::zone::ZoneType;
     CardDefinition {
         key: "eoe.bygone_colossus",
         scryfall_id: "4bb8f2ef-4398-4a07-9130-5005356a3b4a",
@@ -213,7 +218,7 @@ fn bygone_colossus() -> CardDefinition {
             subtypes: vec!["Robot".into(), "Giant".into()],
             power: Some(9),
             toughness: Some(9),
-            statics: vec![StaticAbility::PlayPermission(std::sync::Arc::new(StaticPlay::warp(
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
                 PlayScope::ThisCard(ZoneType::Hand),
                 ManaCost::parse("{3}"),
             )))],
@@ -274,6 +279,111 @@ fn tapestry_warden() -> CardDefinition {
                 })
                 .into(),
             text_box: "Vigilance\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.\nEach creature you control with toughness greater than its power stations permanents using its toughness rather than its power.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn timeline_culler() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.timeline_culler",
+        scryfall_id: "33410410-72f2-49c4-9e63-a72202cd075a",
+        printed: PrintedCharacteristics {
+            name: "Timeline Culler".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Drix".into(), "Warlock".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: [ZoneType::Hand, ZoneType::Graveyard]
+                .into_iter()
+                .map(|zone| {
+                    let mut play = StaticPlay::warp(PlayScope::ThisCard(zone), ManaCost::parse("{B}"));
+                    play.terms.additional_costs.push(PaymentCost::Life(2));
+                    StaticAbility::PlayPermission(Arc::new(play))
+                })
+                .collect(),
+            text_box: "Haste\nYou may cast this card from your graveyard using its warp ability.\nWarp—{B}, Pay 2 life. (You may cast this card from your hand or graveyard for its warp cost. If you do, exile this creature at the beginning of the next end step, then you may cast it from exile on a later turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tannuk_steadfast_second() -> CardDefinition {
+    let mut warp = StaticPlay::warp(
+        PlayScope::Zone {
+            zone: ZoneType::Hand,
+            owner: Actor::You,
+        },
+        ManaCost::parse("{2}{R}"),
+    );
+    warp.terms.predicate = CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate {
+                colors_any: vec![Color::Red],
+                ..CardPredicate::creature()
+            },
+        ],
+        ..CardPredicate::default()
+    };
+    CardDefinition {
+        key: "eoe.tannuk_steadfast_second",
+        scryfall_id: "44607ed3-9523-40ac-9f61-0edd011cf762",
+        printed: PrintedCharacteristics {
+            name: "Tannuk, Steadfast Second".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kavu".into(), "Pilot".into()],
+            power: Some(3),
+            toughness: Some(5),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::other_you_control(CardPredicate::creature()),
+                    condition: None,
+                    keywords: Keywords::of(&[Keyword::Haste]),
+                }),
+                StaticAbility::PlayPermission(Arc::new(warp)),
+            ],
+            text_box: "Other creatures you control have haste.\nArtifact cards and red creature cards in your hand have warp {2}{R}. (You may cast a card from your hand for its warp cost. Exile that permanent at the beginning of the next end step, then you may cast it from exile on a later turn.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn astelli_reclaimer() -> CardDefinition {
+    let target = TargetSpec::graveyard_card_you_own(CardPredicate {
+        none_of: vec![CardPredicate::creature(), CardPredicate::land()],
+        ..CardPredicate::permanent()
+    });
+    CardDefinition {
+        key: "eoe.astelli_reclaimer",
+        scryfall_id: "4fb36405-cd28-432f-b0a4-e74ff8be928d",
+        printed: PrintedCharacteristics {
+            name: "Astelli Reclaimer".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Angel".into(), "Warrior".into()],
+            power: Some(5),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::warp(
+                PlayScope::ThisCard(ZoneType::Hand),
+                ManaCost::parse("{2}{W}"),
+            )))],
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement {
+                    max_mana_value: Some(Box::new(EffectValue::ManaSpentToCast { color: None })),
+                    ..TargetRequirement::one(target.clone())
+                },
+                effects: vec![Effect::put_onto_battlefield(ObjectSelector::Target(target), false)],
+            }])],
+            text_box: "Flying\nWhen this creature enters, return target noncreature, nonland permanent card with mana value X or less from your graveyard to the battlefield, where X is the amount of mana spent to cast this creature.\nWarp {2}{W}".into(),
             ..Default::default()
         },
         ..Default::default()
