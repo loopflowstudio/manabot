@@ -56,3 +56,68 @@ fn umezawas_jitte_charges_on_combat_damage_and_spends_one_per_mode() {
     assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
     assert!(permanent_of(&s, crate::support::inspect::card_of(&s, jitte)).is_some());
 }
+
+use crate::support::{
+    game::Scenario,
+    game::{five_color_setup, set_counters},
+    inspect::{card_of, counters_of},
+    play::{activate, settle},
+};
+use managym::state::{
+    game_object::{AttachmentTarget, PermanentId},
+    permanent::CounterKind,
+    zone::ZoneType,
+};
+
+fn jitte_attach(s: &mut Scenario, jitte: PermanentId, to: PermanentId) {
+    let donor = card_of(s, to);
+    s.game_mut().state.permanents[jitte]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(donor));
+}
+
+fn jitte_setup() -> (Scenario, PermanentId, [PermanentId; 2]) {
+    let mut s = five_color_setup(&["Umezawa's Jitte", "Gray Ogre", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let jitte = s.force_permanent_on_battlefield(0, "Umezawa's Jitte");
+    set_counters(&mut s, jitte, CounterKind::Charge, 1);
+    (s, jitte, [first, second])
+}
+
+/// Ruling: the +2/+2 mode does not target, so it resolves for whatever
+/// creature the Jitte is attached to at resolution, or for the creature it
+/// last equipped if it left the battlefield (CR 608.2h, 113.7a).
+#[test]
+fn jitte_plus_two_resolves_unequipped_without_effect() {
+    let (mut s, jitte, [first, second]) = jitte_setup();
+    activate(&mut s, jitte, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
+    assert_eq!(s.game().characteristics(first).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(second).pt(), (2, 2));
+}
+
+#[test]
+fn jitte_plus_two_follows_the_jitte_to_a_new_creature() {
+    let (mut s, jitte, [first, second]) = jitte_setup();
+    jitte_attach(&mut s, jitte, first);
+    activate(&mut s, jitte, 0);
+    jitte_attach(&mut s, jitte, second);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(second).pt(), (4, 4));
+}
+
+#[test]
+fn jitte_plus_two_uses_last_known_equipped_creature_when_the_jitte_left() {
+    let (mut s, jitte, [first, second]) = jitte_setup();
+    jitte_attach(&mut s, jitte, first);
+    activate(&mut s, jitte, 0);
+    let card = card_of(&s, jitte);
+    crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(first).pt(), (4, 4));
+    assert_eq!(s.game().characteristics(second).pt(), (2, 2));
+}
