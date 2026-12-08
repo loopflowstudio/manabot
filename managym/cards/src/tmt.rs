@@ -50,6 +50,10 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         slithering_cryptid(),
         zoo_escapees(),
         genghis_frog(),
+        ooze_spill(),
+        ray_fillet_man_ray(),
+        return_to_the_sewers(),
+        mutant_chain_reaction(),
     ]
 }
 
@@ -964,6 +968,125 @@ fn genghis_frog() -> CardDefinition {
                 TriggerSubject::you_control(CardPredicate::subtype("Mutant")),
                 vec![create_mutagen()],
             )],
+            ..Default::default()
+        },
+    );
+    card.printed.supertypes = vec!["Legendary".into()];
+    card
+}
+
+fn spell_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    card_type: CardType,
+    rules: &str,
+    spell_effects: Vec<Effect>,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([card_type]),
+            spell_effects,
+            text_box: rules.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ooze_spill() -> CardDefinition {
+    spell_card(
+        "tmt.ooze_spill",
+        "beef76b7-856e-48ab-bc73-e4f456c3a100",
+        "Ooze Spill",
+        "{1}{U}{U}",
+        CardType::Instant,
+        "Counter target spell. Create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::spell()),
+                exile_if: None,
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn return_to_the_sewers() -> CardDefinition {
+    spell_card(
+        "tmt.return_to_the_sewers",
+        "52e99505-17dc-4051-99f6-e23559fc6c95",
+        "Return to the Sewers",
+        "{3}{U}",
+        CardType::Instant,
+        "Target creature's owner puts it on their choice of the top or bottom of their library. You create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::OwnerPutsIntoLibrary {
+                if_top: Vec::new(),
+                target: TargetSpec::creature(),
+                top: true,
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn mutant_chain_reaction() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate {
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::card_type(CardType::Enchantment),
+            CardPredicate {
+                keyword: Some(Keyword::Flying),
+                ..CardPredicate::creature()
+            },
+        ],
+        ..Default::default()
+    });
+    spell_card(
+        "tmt.mutant_chain_reaction",
+        "8763e0ee-a48e-424f-8bce-132582d5944b",
+        "Mutant Chain Reaction",
+        "{2}{G}",
+        CardType::Sorcery,
+        "Destroy up to one target artifact, enchantment, or creature with flying. Create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")",
+        vec![
+            Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, target.clone()),
+                effects: vec![Effect::destroy(ObjectSelector::Target(target))],
+            },
+            create_mutagen(),
+        ],
+    )
+}
+
+fn ray_fillet_man_ray() -> CardDefinition {
+    let mut card = creature_card(
+        "tmt.ray_fillet_man_ray",
+        "14e0892c-a556-43c3-974f-6be44188da2e",
+        "Ray Fillet, Man Ray",
+        "{3}{U}",
+        &["Fish", "Mutant"],
+        (3, 3),
+        "Flying\nWhen Ray Fillet enters, create a Mutagen token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.\")\n{2}, Remove a +1/+1 counter from a creature you control: Draw a card.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::enters(vec![create_mutagen()])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                costs: vec![PaymentCost::RemoveCounters {
+                    from: ObjectSelector::each_you_control(CardPredicate::creature()),
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                    count: 1,
+                }],
+                effects: vec![Effect::draw_cards(1.into())],
+                ..Default::default()
+            }],
             ..Default::default()
         },
     );

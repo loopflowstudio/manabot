@@ -262,3 +262,16 @@ fn zoo_escapees_and_genghis_frog_create_mutagens() {
     // Cryptid's own trigger plus Frog's trigger for the entering Mutant.
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 3);
 }
+
+/// "Up to one" target: with nothing to destroy the sorcery is still cast and
+/// still creates its Mutagen.
+#[test]
+fn mutant_chain_reaction_creates_a_mutagen_with_no_target() {
+    let mut s = five_color_setup(&["Mutant Chain Reaction"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Mutant Chain Reaction");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+}
