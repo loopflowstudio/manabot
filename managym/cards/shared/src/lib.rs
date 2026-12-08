@@ -24,6 +24,50 @@ pub fn threshold() -> Condition {
     )
 }
 
+/// The printed Food ability on tokens and Food cards.
+pub fn food_ability() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{2}"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ],
+        effects: vec![Effect::gain_life(3)],
+        ..Default::default()
+    }
+}
+
+/// A tapped dual land that gains its controller 1 life on entry.
+pub fn gain_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let text_box = format!(
+        "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{{T}}: Add {{{}}} or {{{}}}.",
+        colors[0], colors[1]
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            abilities: vec![Ability::enters(vec![Effect::gain_life(1)])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// A Gate of the ten-card cycle: enters tapped and taps for either of its
 /// guild's two colors. The Gatecrash five are filed in `gtc.rs`.
 pub fn guildgate(

@@ -23,7 +23,7 @@ pub fn joins(key: &str, policy_history: bool) -> &'static [Join] {
             Object(permanent::BLOCKING, 1),
             Object(permanent::ATTACKED_PERMANENT, 1),
         ],
-        "stack" => &[Object(stack::SOURCE, 1)],
+        "stack" => &[Object(stack::SOURCE, 1), Object(stack::SNEAK_DEFENDER, 1)],
         "events" if policy_history => &[
             Object(history::SOURCE_CONTEXT, 0),
             Object(history::TARGET_CONTEXT, 0),

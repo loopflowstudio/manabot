@@ -1694,6 +1694,10 @@
             "type": "string"
           }
         },
+        "kicked": {
+          "description": "Cast with an additional or alternative cost such as kicker or sneak.",
+          "type": "boolean"
+        },
         "loyalty_activated_this_turn": {
           "type": "boolean"
         },
@@ -3890,6 +3894,17 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "sneak_defender": {
+          "description": "The defender a sneaked creature spell will enter attacking.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "source_object": {
           "description": "The `id` the board draws for an ability's source while that exact\nappearance is in a public zone, a spell on the stack included. Omitted once\nit has left, for spells, and in frames recorded before it was carried.",

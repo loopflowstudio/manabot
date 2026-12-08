@@ -20,11 +20,15 @@ def batch() -> managym.ObservationBatch:
     for _ in range(33):
         obs = env.step(0)[0]
         memory = env.decision_memory_counts()[env.current_agent_index()]
-        if obs.turn.turn_number > opening.turn.turn_number and all(memory):
+        if (
+            obs.turn.turn_number > opening.turn.turn_number
+            and all(memory)
+            and obs.stack_objects
+        ):
             break
     else:
         pytest.fail(
-            "Expected a later turn with live rows in every decision memory table"
+            "Expected a later turn with a stack entry and live decision memory rows"
         )
     layout = managym.ObservationLayout(
         policy_history=True,
@@ -141,34 +145,47 @@ FRA_TABLE_SUFFIXES = {
 }
 
 
+def pre_tmt(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
+    suffixes = dict(older)
+    suffixes["stack"] = (*older.get("stack", ()), "sneak_defender")
+    for key in ("agent_permanents", "opponent_permanents"):
+        suffixes[key] = (*older.get(key, ()), "kicked")
+    return pytest.param(schema, suffixes, id=id)
+
+
 def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: str):
     suffixes = {"relations": ("mana_remaining",)}
     suffixes.update(
         (key, (*older.get(key, ()), *OCCURRENCES.get(key, ())))
         for key in older.keys() | OCCURRENCES.keys()
     )
-    return pytest.param(schema, suffixes, id=id)
+    return pre_tmt(schema, suffixes, id=id)
 
 
 @pytest.mark.parametrize(
     ("schema", "suffixes"),
     [
-        pytest.param(
+        pre_tmt(
+            "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
+            {},
+            id="pre-tmt-1",
+        ),
+        pre_tmt(
             "7c65ddb043154e3c2dae530cabfb9c6e4cdd1e39578d4df46a6b0ce4fa249cd1",
             {},
             id="pre-counter-put-facts",
         ),
-        pytest.param(
+        pre_tmt(
             "ecdc3b4b37ae8548c587aa52748c6b5e562503e97d8bdc8601fedc3a3348f18b",
             {"player_turn_state": ("flipped_coin",)},
             id="pre-flipped-coin",
         ),
-        pytest.param(
+        pre_tmt(
             "a55ed29157d50f9017821852d3c38d98a84e811af0c24b8090e34ea5e843a61c",
             {"relations": ("mana_remaining",)},
             id="pre-mana-remaining",
         ),
-        pytest.param(
+        pre_tmt(
             "01b52e6527f79fc325177b99bb564aae29d8567d0196fc4625724342c16da5b5",
             {"relations": ("mana_remaining",), "player_turn_state": ("flipped_coin",)},
             id="pre-coin-and-mana-remaining",

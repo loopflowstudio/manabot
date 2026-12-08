@@ -1724,8 +1724,7 @@ impl Game {
         let optional = card.has_optional_cost()
             || card.bargain()
             || card.gift().is_some()
-            || card.teamwork().is_some()
-            || card.sneak_cost().is_some();
+            || card.teamwork().is_some();
         let modes_possible = |cast| {
             !matches!(
                 self.spell_mode_selection(player, object, cast, &[]),
@@ -1953,6 +1952,9 @@ impl Game {
             || card
                 .alternative_mana()
                 .is_some_and(|(_, condition)| self.check_static_condition(condition, player))
+            // CR 702.190a: Sneak is an alternative cost, available only to
+            // the active player's declare blockers step with a creature to return.
+            || (card.sneak_cost().is_some() && self.can_sneak(player))
     }
 
     /// Each mandatory clause needs its minimum number of distinct targets

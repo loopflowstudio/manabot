@@ -361,6 +361,55 @@ fn rallier_counts_each_waterbend_or_mana_tap_once_at_priority() {
 }
 
 #[test]
+fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
+    use crate::state::card::AdditionalCost;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [("Gray Ogre", 4), ("Runeclaw Bear", 4), ("Forest", 32)],
+    );
+    game.keep_opening_hands();
+    let spell = only_card_in_main(&mut game, player, "Gray Ogre");
+    let soldier = game.create_token("token.soldier", player).unwrap();
+    let token = game.live_permanent(soldier).object;
+    let [ogre, bear] = ["Gray Ogre", "Runeclaw Bear"].map(|name| {
+        let id = game.scenario_force_battlefield(player, name, true).unwrap();
+        game.live_permanent(id).object
+    });
+    game.state[spell].mana_cost = Some(ManaCost::parse("2"));
+    game.state[spell].additional_costs = vec![
+        AdditionalCost::Delve,
+        AdditionalCost::Pay(PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            another: false,
+            count: 2,
+            attached_to_source: false,
+        })),
+    ];
+    game.scenario_refresh_priority().unwrap();
+    let cast = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
+        .unwrap();
+    game.step(cast).unwrap();
+
+    let select = |object| Action::SelectCard { player, object };
+    assert_eq!(
+        game.action_space().unwrap().actions,
+        [select(ogre), select(bear)]
+    );
+    assert!(game.pay_with_object(player, token).is_err());
+    step_action(&mut game, select(bear)).unwrap();
+    assert_eq!(game.action_space().unwrap().actions, [select(ogre)]);
+    assert!(game.pay_with_object(player, bear).is_err());
+    step_action(&mut game, select(ogre)).unwrap();
+}
+
+#[test]
 fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
     let player = PlayerId(0);
     let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);

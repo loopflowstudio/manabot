@@ -416,6 +416,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.kicked {
             map.serialize_entry("kicked", &true)?;
         }
+        if let Some(defender) = value.sneak_defender {
+            map.serialize_entry("sneak_defender", &defender)?;
+        }
         map.serialize_entry("kind", &(value.kind as i32))?;
         map.serialize_entry("source_card_registry_key", &value.source_card_registry_key)?;
         map.serialize_entry("source_permanent_id", &value.source_permanent_id)?;
@@ -1099,6 +1102,8 @@ pub(super) struct WirePermanentData {
     pub entered_this_turn: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
     /// Continuous effects on this permanent, in timestamp order; the
     /// effective values above already apply them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1160,6 +1165,8 @@ pub(super) struct WireStackObjectData {
     /// Whether a spell's kicker cost was paid (CR 702.33).
     #[serde(default)]
     pub kicked: bool,
+    #[serde(default)]
+    pub sneak_defender: Option<i32>,
     #[serde(default)]
     pub from_prepared: bool,
     #[serde(default)]
@@ -1263,6 +1270,7 @@ impl From<WirePermanentData> for PermanentData {
             used_abilities: w.used_abilities,
             entered_this_turn: w.entered_this_turn,
             attacked_this_turn: w.attacked_this_turn,
+            kicked: w.kicked,
             dealt_damage_this_turn: w.dealt_damage_this_turn,
             effects: w.effects,
             timestamp: w.timestamp,
@@ -1353,6 +1361,7 @@ impl Serialize for PermanentData {
             used_abilities: self.used_abilities.clone(),
             entered_this_turn: self.entered_this_turn,
             attacked_this_turn: self.attacked_this_turn,
+            kicked: self.kicked,
             dealt_damage_this_turn: self.dealt_damage_this_turn,
             effects: self.effects.clone(),
             timestamp: self.timestamp,
@@ -1386,6 +1395,7 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            sneak_defender: w.sneak_defender,
             from_prepared: w.from_prepared,
             flashback: w.flashback,
             spell: w.card.map(|mut card| {
