@@ -408,6 +408,10 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
                 if key == "GrantTriggered" {
                     return false;
                 }
+                // A spend restriction constrains mana later; paying never reads the zone.
+                if key == "restriction" {
+                    return false;
+                }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
                     // A destination is a write. Selectors may still read zones.
                     return movement

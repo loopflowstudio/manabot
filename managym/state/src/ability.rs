@@ -4278,6 +4278,15 @@ impl ObjectClause {
     pub const BATCH_ZONES: [ZoneType; 3] =
         [ZoneType::Battlefield, ZoneType::Graveyard, ZoneType::Exile];
 
+    /// Zones an entering card may copy from: the battlefield and graveyards.
+    pub fn only_entry_copy_zones(&self) -> bool {
+        self.branches().all(|branch| {
+            branch.zones.iter().all(|zone| {
+                matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard)
+            })
+        })
+    }
+
     pub fn only_batch_zones(&self) -> bool {
         self.branches().all(|branch| {
             branch

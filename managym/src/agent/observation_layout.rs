@@ -1224,7 +1224,7 @@ mod tests {
                 ("agent_player", player::WIDTH, 80),
                 ("agent_cards", card::WIDTH, 58),
                 ("agent_permanents", permanent::WIDTH, 67),
-                ("player_turn_state", turn_state::WIDTH, 34),
+                ("player_turn_state", turn_state::WIDTH, 35),
                 ("actions", action::WIDTH, 31),
                 (
                     "events",

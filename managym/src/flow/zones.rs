@@ -2077,6 +2077,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),
             targets: spell.targets.clone(),

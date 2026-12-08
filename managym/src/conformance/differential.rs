@@ -183,18 +183,22 @@ impl HistoryFold {
                         game.state
                             .spell_lki
                             .get(&object_id)
-                            .map(|spell| (spell.profile, spell.spent.total(), false))
+                            .map(|spell| (spell.profile, spell.spent.total(), spell.cast_from != ZoneType::Hand))
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;
                 equal("SpellCast.spend_before", running, &spend_before)?;
                 *running = running.saturating_add(u32::from(spent));
                 equal("SpellCast.spend_after", running, &spend_after)?;
+                history[caster.0].plays_outside_hand += u32::from(outside_hand);
                 self.turn.casts[caster.0].push(RecordedCast {
                     object: object_id,
                     profile,
                     outside_hand,
                 });
+            }
+            GameEvent::LandPlayed { player, from, .. } => {
+                history[player.0].plays_outside_hand += u32::from(from != ZoneType::Hand);
             }
             GameEvent::CardMoved {
                 object_id,

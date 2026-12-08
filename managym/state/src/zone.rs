@@ -21,6 +21,10 @@ pub enum ZoneType {
 }
 
 impl ZoneType {
+    pub fn is_hand(&self) -> bool {
+        *self == ZoneType::Hand
+    }
+
     pub const ALL: [Self; 7] = [
         Self::Library,
         Self::Hand,
