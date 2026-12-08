@@ -77,13 +77,13 @@ followed by running the short (~15 min, `~$0.60`) L40S `throughput-opt` probe co
 ## Boundaries & security
 
 - **Budget cap (`<= $25.00` total, including `$0.98` already committed on `search_exit`):**
-  - Raise `search_exit`'s server limit from `$3.50` to `$25.00` before Pass 2 (`etude.launch.client.Client.set_limit("search_exit", Decimal("25.00"))`). Always run `--quote` before launching.
+  - Raise `search_exit`'s server limit from `$3.50` to `$25.00` before Pass 3 (`etude.launch.client.Client.set_limit("search_exit", Decimal("25.00"))`). Always run `--quote` before launching.
   - Planned spend:
     - Existing committed: `$0.98`
     - Pass 2 (`throughput-opt` L40S probe, ~15 min): `~$0.60` (`max_hours=2.0`, `max_usd=$2.50`)
     - Pass 3a (Cohort A `u400`, 3 arms packed on 1 L40S × 6h active): `~$7.10` (`3 × max_usd=$3.50`, `max_hours=7.5`)
     - Pass 3b (Cohort B `u1600`, 3 arms packed on 1 L40S × 6h active): `~$7.10` (`3 × max_usd=$3.50`, `max_hours=7.5`)
-    - Pass 4 (Hourly 64-deal closed-deck evals for both cohorts on hosted L40S, ~19k games at ~28k games/hr ≈ 40 min): `~$1.50–$2.50` (`max_usd <= $4.00` total)
+    - Pass 4 (Hourly 64-deal closed-deck evals for both cohorts on hosted L40S, 20,480 games at ~28k games/hr ≈ 40 min): `~$1.50–$2.50` (`max_usd <= $4.00` total)
     - **Projected total: ~$17–$18** (`~$7` safety margin under `$25.00`).
 - **Packing & memory ceilings on `rp-l40s-s6` (12 vCPUs, 48 GB RAM, 44.4 GiB usable VRAM):**
   - `Resources(vram_gb=13, ram_gb=14, vcpus=4)` guarantees exactly 3 jobs per L40S (`39 GiB` VRAM, `42 GB` RAM, `12` vCPUs).
@@ -115,9 +115,12 @@ followed by running the short (~15 min, `~$0.60`) L40S `throughput-opt` probe co
 ### Pass 1B — Complete
 `7d74594a92` samples worlds in Rust without snapshotting live roots, validates one packed forward readback on CPU, vectorizes softmax, and publishes active-time milestones without changing learner identity. The dev extension and 10 focused tests passed, including exact snapshot and branch-seed parity with Python under prefix overflow and root fallback. Full Rust validation is deferred to CI. No hosted timing, memory, or recompilation data yet.
 
-### Pass 2 — Short L40S throughput verification probe (~15–20 min, ~$0.60–$0.80)
-- Update `experiments/search_exit.py` with the locked teacher, cohort-aware job/eval plumbing, `throughput-opt` probe sweep (`(64, 512, manual)`, `(64, 512, auto)`, `(64, 1024, auto)`, `(128, 1024, auto)`, `(256, 2048, auto)`), and Dynamo recompile + `updates_per_hour` / `labels_per_update` logging.
-- Run local `etude smoke` on fixture config, raise `search_exit` server cap to `$25.00`, check `--quote`, and launch `throughput-opt` on `rp-l40s-s6`.
+### Pass 2A — Complete
+`5ef5df2613` wires the five-cell `throughput-opt` probe, both hourly cohorts, and closed-deck readout. Six focused tests and the three-arm CPU `etude smoke --step train --fixture` passed. The L40S quote was requested but Etude reported `quote_unavailable: cannot launch on rp-l40s-s6: at its machine limit`. Etude status showed `tla_scene_program_compile/program-compile-l40s@61002` occupying the slot. No ExIt rental started and no hosted timing, memory, or compile results exist yet.
+
+### Pass 2B — Run the L40S throughput probe (~15–20 min estimated)
+- Re-quote `doppler run -p manabot -c prd -- uv run --no-sync etude launch experiments/search_exit.py --rent rp-l40s-s6 --job throughput-opt --quote --probe` once capacity is available. The server showed `$0.98 of $3.50 committed`, enough for the `$2.50` probe cap. Leave the `$25.00` experiment-limit increase for matched cohort launch if not needed for the probe.
+- Make the committed source reachable for the hosted runner, launch the quoted probe, and wait for delivery and machine teardown before choosing a default.
 - Verify: `>= 2×` retained labels/wall-s over `6.29`, detailed phase breakdown before vs after, GPU util %, zero nonfinite steps, zero post-warmup `torch.compile` recompiles, and select the fastest `(search_streams, forward_rows)` fitting within `<= 13 GiB` VRAM / `<= 14 GiB` RAM for 3-arm L40S packing.
 - **Stop/replan gate:** If throughput is `< 1.8×` baseline or recompiles/VRAM spike, inspect the L40S phase breakdown and fix the top remaining bottleneck before spending `$14` on 6h training.
 
