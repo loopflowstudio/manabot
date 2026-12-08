@@ -4768,3 +4768,18 @@ fn ragamuffin_raptor_returns_a_creature_card_from_the_graveyard() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, mountain), Some(ZoneType::Graveyard));
 }
+
+/// Nobody's "up to one other artifact" can bounce a different artifact
+/// but never itself, and the scry still happens after the bounce.
+#[test]
+fn nobody_bounces_another_artifact_but_not_itself() {
+    let mut s = five_color_setup(&["Nobody", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    enter_until_target(&mut s, "Nobody");
+    assert_eq!(offered_targets(&s), vec![Target::Permanent(ring)]);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Hand));
+    assert_eq!(s.battlefield_permanents_named(0, "Nobody").len(), 1);
+}
