@@ -532,6 +532,13 @@ impl Projection<'_> {
                 (EntryChoiceKind::BasicLandType, Some(NameOption::Name(row))) => {
                     program(&crate::state::subtype::BASIC_LAND_TYPES[row])?
                 }
+                // CR 702.136a: row 0 is the +1/+1 counter, row 1 is haste.
+                (EntryChoiceKind::Riot, Some(NameOption::Name(0))) => {
+                    program(&crate::state::permanent::CounterKind::PlusOnePlusOne)?
+                }
+                (EntryChoiceKind::Riot, Some(NameOption::Name(1))) => {
+                    program(&crate::state::card::Keyword::Haste)?
+                }
                 (EntryChoiceKind::Parity, Some(NameOption::Name(row))) => {
                     program(&crate::state::permanent::Parity::ALL[row])?
                 }
