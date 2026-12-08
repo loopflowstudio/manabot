@@ -1103,9 +1103,9 @@ merging a new state, check it against the ceilings on a release build with
 `uv run --no-project --python 3.13 python scripts/stress_states.py --states <name>`, or
 dispatch `stress-states-nightly.yml` on the branch
 (`gh workflow run stress-states-nightly.yml --ref <branch> -f states=<name>`).
-If the state legitimately measures above a default ceiling, add a `known_heavy`
-entry in `managym/perf/stress_states.json` set to the smallest `1`, `2` or
-`5 × 10^k` that is at least 2× the measured count.
+If a measured work count exceeds half its default ceiling, add a `known_heavy`
+override in `managym/perf/stress_states.json` using the smallest
+`1`, `2` or `5 × 10^k` value that is at least 2× the measured count.
 
 A large constructed board is a workload. Follow [TESTING.md](../TESTING.md)
 and keep sizes small enough that the whole harness finishes in about a

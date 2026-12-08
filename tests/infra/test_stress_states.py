@@ -21,8 +21,9 @@ def config(tmp_path, monkeypatch):
     monkeypatch.setattr(stress_states, "CONFIG", path)
 
     def write(**overrides):
-        path.write_text(json.dumps(config | overrides))
-        return config["ceilings"]
+        settings = config | overrides
+        path.write_text(json.dumps(settings))
+        return settings["ceilings"]
 
     write(known_heavy={})
     return write
@@ -166,7 +167,8 @@ def test_ceiling_breaches_report_measurement_and_cell(benchmark, config, tmp_pat
 
 def test_overrides_and_filtered_selection(benchmark, config, tmp_path):
     ceilings = config(
-        known_heavy={"alpha": {"calls": 20_000}, "retired": {"calls": 30_000}}
+        ceilings={"calls": 10},
+        known_heavy={"alpha": {"calls": 20}, "retired": {"calls": 30}},
     )
     options = ["--sizes", "8", "--layers", "search"]
     binary = benchmark(
@@ -174,7 +176,7 @@ def test_overrides_and_filtered_selection(benchmark, config, tmp_path):
         {
             "alpha": {
                 "options": options,
-                "rows": [row("alpha", ceilings, size=8, counts={"calls": 20_000})],
+                "rows": [row("alpha", ceilings, size=8, counts={"calls": 20})],
             }
         },
     )
@@ -191,7 +193,7 @@ def test_overrides_and_filtered_selection(benchmark, config, tmp_path):
     )
     report = summary(artifact)
     assert [state["state"] for state in report["states"]] == ["alpha"]
-    assert report["states"][0]["work"]["calls"]["value"] == 20_000
+    assert report["states"][0]["work"]["calls"]["value"] == 20
     assert not (artifact / "failures.json").exists()
 
 
