@@ -6340,3 +6340,60 @@ fn spider_man_2099_pings_after_a_play_from_outside_the_hand() {
         assert_eq!(s.life(1), if from_exile { life - 2 } else { life });
     }
 }
+
+/// Gallant Citizen draws, News Helicopter and Hot Dog Cart leave tokens.
+#[test]
+fn gallant_citizen_news_helicopter_and_hot_dog_cart_enter_with_their_payoffs() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    let mut s = five_color_setup(&[
+        "Gallant Citizen",
+        "News Helicopter",
+        "Hot Dog Cart",
+        "Gray Ogre",
+    ]);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Gallant Citizen");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    enter_and_settle(&mut s, "News Helicopter");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Citizen Token")
+            .len(),
+        1
+    );
+    enter_and_settle(&mut s, "Hot Dog Cart");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Web-Warriors counters every other creature, never itself.
+#[test]
+fn web_warriors_grows_the_others_but_not_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Web-Warriors", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_and_settle(&mut s, "Web-Warriors");
+    let warriors = permanent_named(&s, "Web-Warriors");
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, warriors, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Steel Wrecking Ball deals 5 to a creature on entry.
+#[test]
+fn steel_wrecking_ball_deals_five_on_entry() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_until_target, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Steel Wrecking Ball", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    enter_until_target(&mut s, "Steel Wrecking Ball");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}

@@ -113,6 +113,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         maximum_carnage(),
         parker_luck(),
         spider_man_2099(),
+        vibrant_cityscape(),
+        gallant_citizen(),
+        hot_dog_cart(),
+        news_helicopter(),
+        web_warriors(),
+        steel_wrecking_ball(),
+        spider_suit(),
+        spider_bot(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4918,6 +4926,231 @@ fn spider_man_2099() -> CardDefinition {
                 .into(),
             }],
             text_box: "From the Future — You can't cast Spider-Man 2099 during your first, second, or third turns of the game.\nDouble strike, vigilance\nAt the beginning of your end step, if you've played a land or cast a spell this turn from anywhere other than your hand, Spider-Man 2099 deals damage equal to his power to any target.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn vibrant_cityscape() -> CardDefinition {
+    CardDefinition {
+        key: "spm.vibrant_cityscape",
+        scryfall_id: "9c110fa1-2320-4652-b282-ed064a9ec9a9",
+        printed: PrintedCharacteristics {
+            name: "Vibrant Cityscape".into(),
+            types: CardTypes::new([CardType::Land]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                effects: vec![Effect::search_library(
+                    CardPredicate::basic_land(),
+                    EffectValue::Fixed(1),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )],
+                ..Default::default()
+            }],
+            text_box: "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gallant_citizen() -> CardDefinition {
+    CardDefinition {
+        key: "spm.gallant_citizen",
+        scryfall_id: "43790471-6ec8-4c1d-b6d3-74c6cdf8ce43",
+        printed: PrintedCharacteristics {
+            name: "Gallant Citizen".into(),
+            mana_cost: Some(ManaCost::parse("{G/W}{G/W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Citizen".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(EffectValue::Fixed(1))].into(),
+            }],
+            text_box: "When this creature enters, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hot_dog_cart() -> CardDefinition {
+    CardDefinition {
+        key: "spm.hot_dog_cart",
+        scryfall_id: "6ee3b883-e9f5-426f-a2ea-96fe9ff3aba9",
+        printed: PrintedCharacteristics {
+            name: "Hot Dog Cart".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.food", 1)].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::any_color_mana()],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{T}: Add one mana of any color.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn news_helicopter() -> CardDefinition {
+    CardDefinition {
+        key: "spm.news_helicopter",
+        scryfall_id: "15717af0-30cd-4417-947a-c27cca06d93a",
+        printed: PrintedCharacteristics {
+            name: "News Helicopter".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Construct".into()],
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::create_tokens("token.human_citizen_1_1_gw", 1)].into(),
+            }],
+            text_box: "Flying\nWhen this creature enters, create a 1/1 green and white Human Citizen creature token.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn web_warriors() -> CardDefinition {
+    CardDefinition {
+        key: "spm.web_warriors",
+        scryfall_id: "741f5373-b51a-421a-9a74-326f0575c99b",
+        printed: PrintedCharacteristics {
+            name: "Web-Warriors".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G/W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Hero".into()],
+            power: Some(4),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(ObjectSelector::each_other_you_control(CardPredicate::creature()), CounterKind::PlusOnePlusOne, 1)].into(),
+            }],
+            text_box: "When this creature enters, put a +1/+1 counter on each other creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn steel_wrecking_ball() -> CardDefinition {
+    CardDefinition {
+        key: "spm.steel_wrecking_ball",
+        scryfall_id: "7f2c74f5-1cfe-4918-a86b-0d58ac8b7469",
+        printed: PrintedCharacteristics {
+            name: "Steel Wrecking Ball".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![one_target(TargetSpec::creature(), |t| vec![Effect::deal_damage(5, t)])].into(),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                costs: vec![PaymentCost::source(How::Discarded)],
+                mana_cost: ManaCost::parse("{1}{R}"),
+                effects: vec![one_target(TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact)), |t| vec![Effect::destroy(t)])],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, it deals 5 damage to target creature.\n{1}{R}, Discard this card: Destroy target artifact.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_suit() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_suit",
+        scryfall_id: "436527ec-5af4-4b6d-a5a0-d21fc466a625",
+        printed: PrintedCharacteristics {
+            name: "Spider-Suit".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 2),
+                    Modification::AddSubtypes(vec!["Spider".into(), "Hero".into()]),
+                ],
+            )],
+            text_box: "Equipped creature gets +2/+2 and is a Spider Hero in addition to its other types.\nEquip {3}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn spider_bot() -> CardDefinition {
+    CardDefinition {
+        key: "spm.spider_bot",
+        scryfall_id: "24df824a-c1d6-4f09-b866-313b31fec5fb",
+        printed: PrintedCharacteristics {
+            name: "Spider-Bot".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Spider".into(), "Robot".into(), "Scout".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This,
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Library),
+                    CardPredicate::basic_land(),
+                    0,
+                    1.into(),
+                    vec![
+                        Effect::Reveal { what: ObjectSelector::Selected },
+                        Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top),
+                    ],
+                    vec![Effect::ShuffleLibrary],
+                )].into(),
+            }],
+            text_box: "Reach\nWhen this creature enters, you may search your library for a basic land card, reveal it, then shuffle and put that card on top.".into(),
             ..Default::default()
         },
         ..Default::default()
