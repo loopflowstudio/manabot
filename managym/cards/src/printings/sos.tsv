@@ -55,7 +55,7 @@ sos.lluwen_exchange_student	cb125cd4-c7c2-415d-b802-bdcfc2454403	-	-
 sos.lumaret_s_favor	d514704b-4055-48ed-9da3-e4397fca7576	-	-
 sos.maelstrom_artisan	03931270-504a-4b0b-af3f-918bf124ea07	psos	-
 sos.magmablood_archaic	c6a5adc8-ee57-421e-8235-0b3160f44568	psos	-
-sos.mathemagics	cd3cc172-5609-4bc8-9d84-50680fed6df9	-	-
+sos.mathemagics	5f56a303-b3da-41df-a959-7823a87ee60c	psos	-
 sos.matterbending_mage	94688e25-28cb-45aa-95ea-0d6f547cae57	-	-
 sos.melancholic_poet	37731c49-1238-4e0e-8993-204e36c1f4ee	-	-
 sos.mind_roots	5d32dbf3-c157-4543-8813-da88f463de0e	-	-
@@ -111,10 +111,10 @@ sos.visionarys_dance	c9f35490-462a-4c8f-9d8b-d8abca6596f7	-	-
 sos.wildgrowth_archaic	4469ff35-54ec-4ff5-bc19-3808ae0f711b	psos	-
 sos.witherbloom_the_balancer	fbb04a21-e513-4317-aac8-fa6df91c3438	psos	-
 sos.withering_curse	fddd1c39-bdf8-4aee-897c-666498cc4dd3	psos	-
-sos.planar_engineering	dc48079a-b1c4-4c43-a989-418c78a264ec	-	-
-sos.pox_plague	c505d304-9428-4532-87a2-167c69f16969	-	-
+sos.planar_engineering	dc48079a-b1c4-4c43-a989-418c78a264ec	psos	-
+sos.pox_plague	c505d304-9428-4532-87a2-167c69f16969	psos	-
 sos.end_of_the_hunt	74b8182e-54be-444a-97b1-84fc5fd3c290	-	-
-sos.erode	2e467fab-e808-44d3-99bf-e3621baeb7cb	-	-
+sos.erode	2e467fab-e808-44d3-99bf-e3621baeb7cb	psos	-
 sos.dinas_guidance	a9abed25-9256-4fc7-8afb-edb4286e18f4	psos	-
 sos.flow_state	e7194bca-0cf4-4a86-8b84-d2f9219a08b3	-	-
 sos.divergent_equation	84681f12-2978-4f62-ab89-b579033c5192	-	-
@@ -138,8 +138,8 @@ sos.wild_hypothesis	2e56507d-af77-47c8-a29a-410cf14cfe20	-	-
 sos.lorehold_charm	a5729f11-6cde-4830-b882-ab4c5251c1a9	-	-
 sos.prismari_charm	c3c25a2c-f71c-4cb7-9117-0bcda9248bfd	-	-
 sos.quandrix_charm	f43e36ea-6bf5-45bd-a4ad-cc507ae45641	-	-
-sos.artistic_process	0c061a1b-206a-4fcc-92e5-30c8ed9d65c1	-	-
+sos.artistic_process	0c061a1b-206a-4fcc-92e5-30c8ed9d65c1	plst	-
 sos.silverquill_charm	d985b12e-2731-4ccf-9f51-90218b20b42a	-	-
 sos.witherbloom_charm	ee1db746-f5c1-4dce-82eb-24b273cc9507	-	-
 sos.heated_argument	329f6434-8f1b-4a10-8feb-2a9dc5f2712b	-	-
-sos.splatter_technique	2620dcfe-8738-4f81-b23d-0c1c60cf9047	-	-
+sos.splatter_technique	2620dcfe-8738-4f81-b23d-0c1c60cf9047	psos	-
