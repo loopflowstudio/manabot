@@ -72,6 +72,8 @@ OVERRIDES: dict[tuple[str, str, str], dict] = {
         ("hob", "arena"),
     ]
 } | {
+    ("tmt", "arena", "commonNoLegend"): {"balance_colors": True},
+    ("tmt", "paper", "commonNoLegend"): {"balance_colors": True},
     # In 420,711 unopened FIN Premier Draft packs (https://www.17lands.com/public_datasets),
     # 140,538 Through the Ages cards were 72.57% U / 18.28% R / 9.15% M.
     # Stadium appeared 6,014 times, at the same rate as the other uncommons.
