@@ -2228,7 +2228,7 @@ fn thwip() -> CardDefinition {
     let target = || ObjectSelector::Target(TargetSpec::creature());
     CardDefinition {
         key: "spm.thwip",
-        scryfall_id: "f7d11254-b48a-4016-a035-c0d6642fdfae",
+        scryfall_id: "b2dac88e-1204-4640-94ce-e1aff434ea06",
         printed: PrintedCharacteristics {
             name: "Thwip!".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
@@ -2261,7 +2261,7 @@ fn spectacular_tactics() -> CardDefinition {
     });
     CardDefinition {
         key: "spm.spectacular_tactics",
-        scryfall_id: "15948fdf-3f9e-4eed-b85b-c5a554ff0571",
+        scryfall_id: "836b4246-f1f2-4495-8664-650dda70ed4f",
         printed: PrintedCharacteristics {
             name: "Spectacular Tactics".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -2298,7 +2298,7 @@ fn flash_thompson_spider_fan() -> CardDefinition {
     let untap = TargetSpec::creature();
     CardDefinition {
         key: "spm.flash_thompson_spider_fan",
-        scryfall_id: "f536a518-160e-4267-89da-3d34accc6d2c",
+        scryfall_id: "44cf372b-f668-45e9-981e-4533295dcc74",
         printed: PrintedCharacteristics {
             name: "Flash Thompson, Spider-Fan".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -2338,7 +2338,7 @@ fn daily_bugle_reporters() -> CardDefinition {
     });
     CardDefinition {
         key: "spm.daily_bugle_reporters",
-        scryfall_id: "2e677ded-7af3-4af0-81df-b70d6ee616ec",
+        scryfall_id: "530dbeb0-b0cd-473e-a43e-7b23c88650a3",
         printed: PrintedCharacteristics {
             name: "Daily Bugle Reporters".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}")),
@@ -2376,7 +2376,7 @@ fn selfless_police_captain() -> CardDefinition {
     let mine = TargetSpec::creature_you_control();
     CardDefinition {
         key: "spm.selfless_police_captain",
-        scryfall_id: "ece77a64-8d99-430e-8407-bdb321828d63",
+        scryfall_id: "fb0fd7bd-10d0-4d29-af88-387d1e07f3b7",
         printed: PrintedCharacteristics {
             name: "Selfless Police Captain".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -2420,7 +2420,7 @@ fn web_shooters() -> CardDefinition {
     let foe = TargetSpec::creature_opponent_controls();
     CardDefinition {
         key: "spm.web_shooters",
-        scryfall_id: "ec528198-a38a-4ef7-9804-78a25c94ecc1",
+        scryfall_id: "a0ca1108-6d99-4dc2-96ab-7728d65b0c06",
         printed: PrintedCharacteristics {
             name: "Web-Shooters".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -2461,7 +2461,7 @@ fn cosmic_spider_man() -> CardDefinition {
     ]);
     CardDefinition {
         key: "spm.cosmic_spider_man",
-        scryfall_id: "0334a2f8-a74a-44c9-ba64-d9b7fabe160c",
+        scryfall_id: "f82f4013-7308-4917-9042-19a5909f2134",
         printed: PrintedCharacteristics {
             name: "Cosmic Spider-Man".into(),
             mana_cost: Some(ManaCost::parse("{W}{U}{B}{R}{G}")),
@@ -2493,7 +2493,7 @@ fn origin_of_spider_man() -> CardDefinition {
     let target = |spec: &TargetSpec| ObjectSelector::Target(spec.clone());
     CardDefinition {
         key: "spm.origin_of_spider_man",
-        scryfall_id: "7fbe9056-190f-40a1-bee9-59ebd6f981f5",
+        scryfall_id: "a10a7da7-d9cb-495a-9c9f-205d355c390d",
         printed: PrintedCharacteristics {
             name: "Origin of Spider-Man".into(),
             mana_cost: Some(ManaCost::parse("{1}{W}")),
@@ -2545,7 +2545,7 @@ fn school_daze() -> CardDefinition {
     let spell = || TargetSpec::spell();
     CardDefinition {
         key: "spm.school_daze",
-        scryfall_id: "af2275ea-1085-4145-aa6b-36924d53d88a",
+        scryfall_id: "e5b61b9d-31a2-4e09-9612-4980bf8de708",
         printed: PrintedCharacteristics {
             name: "School Daze".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
@@ -2575,7 +2575,7 @@ fn amazing_acrobatics() -> CardDefinition {
     let creatures = || TargetSpec::creature();
     CardDefinition {
         key: "spm.amazing_acrobatics",
-        scryfall_id: "0466f23c-d07c-4015-82d5-eab4b226f1ff",
+        scryfall_id: "9a2f6d84-3d83-4f48-9906-11f681171930",
         printed: PrintedCharacteristics {
             name: "Amazing Acrobatics".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
@@ -2614,7 +2614,7 @@ fn beetle_legacy_criminal() -> CardDefinition {
     let creature = || TargetSpec::creature();
     CardDefinition {
         key: "spm.beetle_legacy_criminal",
-        scryfall_id: "87972de1-c1d7-408e-8d56-995590f639b8",
+        scryfall_id: "a194f930-c99f-4915-8a62-e20ab2b4ad1f",
         printed: PrintedCharacteristics {
             name: "Beetle, Legacy Criminal".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}")),
@@ -2655,7 +2655,7 @@ fn beetle_legacy_criminal() -> CardDefinition {
 fn flying_octobot() -> CardDefinition {
     CardDefinition {
         key: "spm.flying_octobot",
-        scryfall_id: "5ef8925c-5f43-49ca-83f0-e2ca8e655600",
+        scryfall_id: "ebadcd4a-f58f-4328-a765-0ea8d8028417",
         printed: PrintedCharacteristics {
             name: "Flying Octobot".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
@@ -2689,7 +2689,7 @@ fn flying_octobot() -> CardDefinition {
 fn doc_ock_sinister_scientist() -> CardDefinition {
     CardDefinition {
         key: "spm.doc_ock_sinister_scientist",
-        scryfall_id: "dbaa70e6-26de-4ce9-9543-e652cbe387c1",
+        scryfall_id: "de16ad65-c8c3-48c0-9d13-5af91b4e6f01",
         printed: PrintedCharacteristics {
             name: "Doc Ock, Sinister Scientist".into(),
             mana_cost: Some(ManaCost::parse("{4}{U}")),
@@ -2731,7 +2731,7 @@ fn doc_ock_sinister_scientist() -> CardDefinition {
 fn spider_man_no_more() -> CardDefinition {
     CardDefinition {
         key: "spm.spider_man_no_more",
-        scryfall_id: "163f1fce-70c8-44e3-a679-f97d52cd1e9a",
+        scryfall_id: "72dbab11-96ed-43db-8b59-ceca47c8cd22",
         printed: PrintedCharacteristics {
             name: "Spider-Man No More".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
@@ -2763,7 +2763,7 @@ fn secret_identity() -> CardDefinition {
     let mine = || TargetSpec::creature_you_control();
     CardDefinition {
         key: "spm.secret_identity",
-        scryfall_id: "e6637f9f-8293-43a5-a134-93799a016ecb",
+        scryfall_id: "37a31d84-e87b-406e-9249-fae1b5e23e72",
         printed: PrintedCharacteristics {
             name: "Secret Identity".into(),
             mana_cost: Some(ManaCost::parse("{U}")),
@@ -2823,7 +2823,7 @@ fn secret_identity() -> CardDefinition {
 fn chameleon_master_of_disguise() -> CardDefinition {
     CardDefinition {
         key: "spm.chameleon_master_of_disguise",
-        scryfall_id: "1ce239f2-79ad-4a30-8e8f-f985045f78dc",
+        scryfall_id: "43892ce7-f63a-4294-922b-8f879f684033",
         printed: PrintedCharacteristics {
             name: "Chameleon, Master of Disguise".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}")),
@@ -2854,7 +2854,7 @@ fn friendly_neighborhood() -> CardDefinition {
     let creature = || TargetSpec::creature();
     CardDefinition {
         key: "spm.friendly_neighborhood",
-        scryfall_id: "10fe402e-8d6f-4058-9f42-86f229055359",
+        scryfall_id: "17a18e2f-221f-4fc2-8dab-25bf12fb8756",
         printed: PrintedCharacteristics {
             name: "Friendly Neighborhood".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}")),
@@ -2903,7 +2903,7 @@ fn hide_on_the_ceiling() -> CardDefinition {
     };
     CardDefinition {
         key: "spm.hide_on_the_ceiling",
-        scryfall_id: "376fa374-ead1-4728-ab8b-aca230b72031",
+        scryfall_id: "7977e448-01fa-4fa5-a275-0d6a1357b35c",
         printed: PrintedCharacteristics {
             name: "Hide on the Ceiling".into(),
             mana_cost: Some(ManaCost::parse("{X}{U}")),
@@ -2962,7 +2962,7 @@ fn villainous_wrath() -> CardDefinition {
     let opponent = || TargetSpec::opponent();
     CardDefinition {
         key: "spm.villainous_wrath",
-        scryfall_id: "1c7c1867-20cb-4035-bb2a-42760edf0a55",
+        scryfall_id: "d78e36fd-5817-4c4a-8880-dabe6dd4ba81",
         printed: PrintedCharacteristics {
             name: "Villainous Wrath".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
@@ -2990,7 +2990,7 @@ fn venoms_hunger() -> CardDefinition {
     let target = || TargetSpec::creature();
     CardDefinition {
         key: "spm.venoms_hunger",
-        scryfall_id: "8388faa0-f64e-4b01-836e-617f99b808a4",
+        scryfall_id: "01d276cd-e4ad-488f-8447-004aefad1ebb",
         printed: PrintedCharacteristics {
             name: "Venom's Hunger".into(),
             mana_cost: Some(ManaCost::parse("{4}{B}")),
@@ -3016,7 +3016,7 @@ fn venoms_hunger() -> CardDefinition {
 fn romantic_rendezvous() -> CardDefinition {
     CardDefinition {
         key: "spm.romantic_rendezvous",
-        scryfall_id: "8ca585b5-25c4-41cc-a0b9-dc66ae803d04",
+        scryfall_id: "38120361-153f-414e-8a45-f86bb2e35a17",
         printed: PrintedCharacteristics {
             name: "Romantic Rendezvous".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
@@ -3032,7 +3032,7 @@ fn romantic_rendezvous() -> CardDefinition {
 fn masked_meower() -> CardDefinition {
     named_creature(
         "spm.masked_meower",
-        "a0037ff8-64db-45dd-bba1-db5c49095083",
+        "6aa0dc1f-6c83-4ac9-b4f2-428e0e0bbf88",
         "Masked Meower",
         "{R}",
         false,
@@ -3055,7 +3055,7 @@ fn whoosh() -> CardDefinition {
     let target = || TargetSpec::permanent(CardPredicate::nonland());
     CardDefinition {
         key: "spm.whoosh",
-        scryfall_id: "855353e2-b686-482a-b987-c6ae456f088c",
+        scryfall_id: "ccc05deb-ad8d-4fae-a7a4-2b2a118fc696",
         printed: PrintedCharacteristics {
             name: "Whoosh!".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
@@ -3080,7 +3080,7 @@ fn whoosh() -> CardDefinition {
 fn inner_demons_gangsters() -> CardDefinition {
     named_creature(
         "spm.inner_demons_gangsters",
-        "40b43763-3fbf-4ecd-8187-5d2c2c9cda82",
+        "f0252819-4eda-457d-9688-b08b83b1edc9",
         "Inner Demons Gangsters",
         "{3}{B}",
         false,
@@ -3109,7 +3109,7 @@ fn venom_evil_unleashed() -> CardDefinition {
     let creature = || TargetSpec::creature();
     named_creature(
         "spm.venom_evil_unleashed",
-        "6731d861-cc52-4a2e-8c33-154681fd50e4",
+        "ab3d51a4-40f0-4606-b5f9-2686c12fd54b",
         "Venom, Evil Unleashed",
         "{4}{B}",
         true,
@@ -3147,7 +3147,7 @@ fn venom_evil_unleashed() -> CardDefinition {
 fn risky_research() -> CardDefinition {
     CardDefinition {
         key: "spm.risky_research",
-        scryfall_id: "47d52cd7-d72f-455f-aad3-70f08d54691f",
+        scryfall_id: "1f8aa705-6177-42e9-95cb-e7f880c186e3",
         printed: PrintedCharacteristics {
             name: "Risky Research".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}")),
@@ -3170,7 +3170,7 @@ fn risky_research() -> CardDefinition {
 fn angry_rabble() -> CardDefinition {
     named_creature(
         "spm.angry_rabble",
-        "cf6dc79e-840c-4d47-8f94-c8623528acd2",
+        "938730fa-496f-4871-80ec-3e9843ecb219",
         "Angry Rabble",
         "{1}{R}",
         false,
@@ -3211,7 +3211,7 @@ fn tombstone_career_criminal() -> CardDefinition {
     let villain = || TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Villain"));
     named_creature(
         "spm.tombstone_career_criminal",
-        "6ad2cbb6-2291-420c-bfc8-ed3f079b59bf",
+        "313189ef-fe6e-4511-9386-920a88a49a88",
         "Tombstone, Career Criminal",
         "{2}{B}",
         true,
