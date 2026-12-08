@@ -5099,8 +5099,27 @@ impl Game {
                 .filter_map(|slot| self.present_target_object(slot.target))
                 .collect(),
             ObjectSelector::TargetAndSameName(_) => {
-                let Some(Target::Permanent(target)) = self.present_primary_target(frame) else {
-                    return Vec::new();
+                let target = match self.present_primary_target(frame) {
+                    Some(Target::Permanent(target)) => target,
+                    // "and all other cards with the same name from your
+                    // graveyard": the owner's graveyard holds every copy.
+                    Some(Target::GraveyardCard(card)) => {
+                        let name = self.state[card].name.clone();
+                        let owner = self.state[card].owner;
+                        return std::iter::once(card)
+                            .chain(
+                                self.state
+                                    .zones
+                                    .zone_objects(ZoneType::Graveyard, owner)
+                                    .iter()
+                                    .copied()
+                                    .filter(|other| {
+                                        *other != card && self.state[*other].name == name
+                                    }),
+                            )
+                            .collect();
+                    }
+                    _ => return Vec::new(),
                 };
                 let named = CardPredicate {
                     named: Some(self.layer_view(target).name.clone()),

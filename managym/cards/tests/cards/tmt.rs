@@ -2844,3 +2844,118 @@ fn metalhead_bounces_and_grows_by_sacrificing_an_artifact() {
     let keywords = s.game().characteristics(metalhead).keywords;
     assert!(keywords.has(Keyword::Menace) && keywords.has(Keyword::Haste));
 }
+
+/// Bebop & Rocksteady: each attack or block costs a discard or a sacrificed
+/// permanent; an empty hand leaves only the sacrifice.
+#[test]
+fn bebop_and_rocksteady_discards_or_sacrifices_when_attacking() {
+    for hand_card in [true, false] {
+        let mut s = five_color_setup(&["Bebop & Rocksteady", "Skateboard", "Gray Ogre"]);
+        let bebop = s.force_permanent_on_battlefield(0, "Bebop & Rocksteady");
+        let board = s.force_permanent_on_battlefield(0, "Skateboard");
+        clear_summoning_sickness(&mut s, bebop);
+        if hand_card {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, bebop);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let board_object = s.game().permanent_object(board);
+            let pick = s.action_space().actions.iter().position(|a| match a {
+                Action::PayCost { .. } => hand_card,
+                Action::SelectCard { object, .. } => Some(*object) == board_object || hand_card,
+                Action::PassPriority { .. } | Action::Decline { .. } => true,
+                _ => false,
+            });
+            s.step_action(pick.unwrap_or(0));
+        }
+        assert_eq!(
+            s.game().state.permanents[board].is_none(),
+            !hand_card,
+            "hand card {hand_card}"
+        );
+        assert!(s.game().state.permanents[bebop].is_some());
+    }
+}
+
+/// Ice Cream Kitty sacrifices another creature or a token to draw as a
+/// sorcery, and is itself a Food that gains 3 life.
+#[test]
+fn ice_cream_kitty_sacrifices_others_to_draw_and_is_food() {
+    let mut s = five_color_setup(&["Ice Cream Kitty", "Gray Ogre"]);
+    let kitty = s.force_permanent_on_battlefield(0, "Ice Cream Kitty");
+    clear_summoning_sickness(&mut s, kitty);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(s
+        .game()
+        .characteristics(kitty)
+        .subtypes
+        .iter()
+        .any(|t| t == "Food"));
+    let before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, kitty, 0);
+    // The Ogre is the only legal sacrifice, so it is paid without a choice.
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    assert!(
+        s.game().state.permanents[kitty].is_some(),
+        "cannot sacrifice itself"
+    );
+    activate(&mut s, kitty, 1);
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+}
+
+/// Rat King returns the chosen creature card and every other card with its
+/// name from your graveyard, tapped, for three sacrificed Rats.
+#[test]
+fn rat_king_returns_all_same_name_cards_tapped() {
+    use crate::support::game::plant_in_graveyard;
+    let mut s = five_color_setup(&[
+        "Rat King, Verminister",
+        "Redcap Gutter-Dweller",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let king = s.force_permanent_on_battlefield(0, "Rat King, Verminister");
+    clear_summoning_sickness(&mut s, king);
+    let ogres: Vec<_> = (0..2)
+        .map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre"))
+        .collect();
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    enter_and_settle(&mut s, "Redcap Gutter-Dweller");
+    enter_and_settle(&mut s, "Redcap Gutter-Dweller");
+    activate(&mut s, king, 0);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::ChooseTarget {
+                target: Target::GraveyardCard(_),
+                ..
+            }
+        )
+    });
+    for _ in 0..3 {
+        let rats = s.battlefield_permanents_named(0, "Rat Token");
+        let objects: Vec<_> = rats
+            .iter()
+            .filter_map(|r| s.game().permanent_object(*r))
+            .collect();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if objects.contains(object)),
+        );
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    for ogre in s.battlefield_permanents_named(0, "Gray Ogre") {
+        assert!(tapped(&s, ogre), "enters tapped");
+    }
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
