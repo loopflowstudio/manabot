@@ -1763,6 +1763,30 @@ def test_mechanic_rulings_shard_selects_its_offline_guard() -> None:
 
 
 @pytest.mark.parametrize(
+    ("path", "other_tests"),
+    [
+        ("managym/tests/fixtures/judge_qa_index.json", ()),
+        ("scripts/judge_qa_census.py", ()),
+        (
+            "scripts/external_census.py",
+            (
+                "tests/infra/test_external_census.py",
+                "tests/infra/test_rulings_census.py",
+            ),
+        ),
+    ],
+)
+def test_judge_qa_inputs_select_the_census_without_native_build(path, other_tests):
+    plan = verify_plan.build_plan(ROOT, (path,))
+    assert plan.python == tuple(
+        sorted(("tests/infra/test_judge_qa_census.py", *other_tests))
+    )
+    assert not plan.rust
+    assert plan.gate_jobs == {path: ("python_unit",)}
+    assert plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
     ("path", "academy_tests"),
     [
         ("managym/cards/tests/cards/check_scryfall.py", ()),
