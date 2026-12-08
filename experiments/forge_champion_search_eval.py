@@ -171,6 +171,15 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
                 )
             ),
             (
+                "tla-clean-search-forge-recovery",
+                "tla-trophies",
+                50,
+                False,
+                ("search",),
+                2.0,
+                "2.00",
+            ),
+            (
                 "random-clean-forge",
                 "random-pools",
                 30,
