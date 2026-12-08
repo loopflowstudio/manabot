@@ -13,11 +13,11 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        CombatRule, Keyword, Keywords, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
-        StaticScope, StaticTypeGrant,
+        CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
+        StaticKeywordGrant, StaticScope, StaticTypeGrant,
     },
     effect::Modification,
-    mana::{Color, ManaCost},
+    mana::{Color, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
     permission::{PlayScope, StaticPlay},
@@ -40,6 +40,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         nova_hellkite(),
         weftblade_enhancer(),
         lumen_class_frigate(),
+        the_eternity_elevator(),
+        uthros_titanic_godcore(),
         virulent_silencer(),
         the_dominion_bracelet(),
         unravel(),
@@ -47,17 +49,40 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
+fn charge_count() -> EffectValue {
+    ObjectSelector::This.property(
+        ObjectProperty::Counters(CounterKind::Charge),
+        Aggregate::Sum,
+    )
+}
+
+fn charge_threshold(count: i32) -> Condition {
+    Condition::at_least(charge_count(), count)
+}
+
+fn charged_ability(count: i32, ability: ActivatedAbilityDefinition) -> StaticAbility {
+    StaticAbility::continuous(
+        StaticScope::This,
+        Some(charge_threshold(count)),
+        vec![Modification::GrantActivated(Box::new(ability))],
+    )
+}
+
+fn station() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::station()],
+        restrictions: ActivationRestrictions::sorcery(),
+        effects: vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::Charge,
+            EffectValue::StationAmount,
+        )],
+        ..Default::default()
+    }
+}
+
 fn lumen_class_frigate() -> CardDefinition {
     let text_box = "Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 12+.)\n2+ | Other creatures you control get +1/+1.\n12+ | Flying, lifelink";
-    let charged = |count| {
-        Some(Condition::at_least(
-            ObjectSelector::This.property(
-                ObjectProperty::Counters(CounterKind::Charge),
-                Aggregate::Sum,
-            ),
-            count,
-        ))
-    };
     CardDefinition {
         key: "eoe.lumen_class_frigate",
         scryfall_id: "0cc59b5a-65fa-47cc-8ac7-b7c3f533a782",
@@ -71,31 +96,22 @@ fn lumen_class_frigate() -> CardDefinition {
             statics: vec![
                 StaticAbility::continuous(
                     StaticScope::other_you_control(CardPredicate::creature()),
-                    charged(2),
+                    Some(charge_threshold(2)),
                     vec![Modification::pump(1, 1)],
                 ),
                 StaticAbility::TypeGrant(StaticTypeGrant {
                     scope: StaticScope::This,
                     types: vec![CardType::Creature],
                     subtypes: Vec::new(),
-                    condition: charged(12),
+                    condition: Some(charge_threshold(12)),
                 }),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::This,
-                    condition: charged(12),
+                    condition: Some(charge_threshold(12)),
                     keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
                 }),
             ],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::station()],
-                restrictions: ActivationRestrictions::sorcery(),
-                effects: vec![Effect::put_counters(
-                    ObjectSelector::This,
-                    CounterKind::Charge,
-                    EffectValue::StationAmount,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![station()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -578,6 +594,68 @@ fn weftblade_enhancer() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn the_eternity_elevator() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.the_eternity_elevator",
+        scryfall_id: "1bb90ab9-43b9-4991-806a-0afc4d8caf5f",
+        printed: PrintedCharacteristics {
+            name: "The Eternity Elevator".into(),
+            mana_cost: Some(ManaCost::parse("{5}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spacecraft".into()],
+            activated_abilities: vec![tap_for(Effect::add_mana(Mana::parse("CCC"))), station()],
+            statics: vec![charged_ability(20, tap_for(Effect::AddOneColorManaValue {
+                amount: charge_count(),
+                chosen_color: false,
+                restriction: None,
+                creature_purposes: vec![],
+            }))],
+            text_box: r#"{T}: Add {C}{C}{C}.
+Station (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery.)
+20+ | {T}: Add X mana of any one color, where X is the number of charge counters on The Eternity Elevator."#.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn uthros_titanic_godcore() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.uthros_titanic_godcore",
+        scryfall_id: "11da39d6-cfa6-498d-91b1-11454cc7e5a3",
+        printed: PrintedCharacteristics {
+            name: "Uthros, Titanic Godcore".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: vec!["Planet".into()],
+            replacement_effects: vec![ReplacementEffect::enters_tapped()],
+            activated_abilities: vec![tap_for(Effect::add_mana(Mana::parse("U"))), station()],
+            statics: vec![charged_ability(12, ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{U}"),
+                ..tap_for(Effect::AddMana {
+                    mana: Mana::parse("U"),
+                    amount: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact)).count(),
+                    until_end_of_combat: false,
+                })
+            })],
+            text_box: r#"This land enters tapped.
+{T}: Add {U}.
+Station (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)
+12+ | {U}, {T}: Add {U} for each artifact you control."#.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tap_for(effect: Effect) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::source(How::Tapped)],
+        effects: vec![effect],
         ..Default::default()
     }
 }

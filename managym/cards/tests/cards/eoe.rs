@@ -1345,3 +1345,133 @@ fn warp_weftblade_accepts_zero_to_two_targets_and_keeps_the_legal_survivor() {
     settle(&mut s);
     assert_eq!(counters(&s, second), 1);
 }
+
+#[test]
+fn station_elevator_keeps_colorless_and_opens_all_five_colors_at_twenty() {
+    use crate::support::play::{choose, fork_choosing};
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["The Eternity Elevator", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let elevator = s.force_permanent_on_battlefield(0, "The Eternity Elevator");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let fixed = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == elevator);
+    let charged = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 2, .. } if *permanent == elevator);
+    set_counters(&mut s, elevator, CounterKind::Charge, 19);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, charged));
+    activate(&mut s, elevator, 1);
+    if s.game().state.stack_objects.is_empty() {
+        let object = card_of(&s, ogre);
+        select_card(&mut s, object);
+    }
+    settle(&mut s);
+    assert_eq!(counters_of(&s, elevator, CounterKind::Charge), 21);
+    assert!(!s.game().characteristics(elevator).is_creature());
+
+    let mut fixed_fork = fork_choosing(&s, fixed);
+    if fixed_fork.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+        choose(&mut fixed_fork, |a| {
+            matches!(a, Action::ChooseMode { mode: 0, .. })
+        });
+    }
+    assert_eq!(
+        fixed_fork.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("CCC")
+    );
+    set_counters(&mut s, elevator, CounterKind::Charge, 20);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&s, charged));
+    set_counters(&mut s, elevator, CounterKind::Charge, 19);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&s, charged), "charge loss removes the ability");
+    set_counters(&mut s, elevator, CounterKind::Charge, 21);
+    activate(&mut s, elevator, 2);
+    assert_eq!(
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|action| matches!(action, Action::ChooseMode { .. }))
+            .count(),
+        5
+    );
+    let mut outputs = Vec::new();
+    for index in 0..5 {
+        let fork = fork_choosing(
+            &s,
+            |action| matches!(action, Action::ChooseMode { mode, .. } if *mode == index),
+        );
+        assert!(tapped(&fork, elevator));
+        outputs.push(fork.game().state.players[0].mana_pool.mana().clone());
+    }
+    for color in ["W", "U", "B", "R", "G"] {
+        assert!(outputs.contains(&Mana::parse(&color.repeat(21))), "{color}");
+    }
+}
+
+#[test]
+fn station_uthros_requires_other_blue_and_counts_only_controlled_artifacts() {
+    use crate::support::play::{pay_rest, play_land, tap_for_mana};
+    use managym::state::mana::Mana;
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[
+            "Uthros, Titanic Godcore",
+            "The Eternity Elevator",
+            "Lumen-Class Frigate",
+            "Hill Giant",
+        ]);
+        s.game_mut().mana_payment[0] = payment;
+        s.allow_priority_floats();
+        let planet = play_land(&mut s, "Uthros, Titanic Godcore");
+        assert!(tapped(&s, planet));
+        s.game_mut().state.permanents[planet]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "The Eternity Elevator");
+        s.force_permanent_on_battlefield(0, "Lumen-Class Frigate");
+        s.force_permanent_on_battlefield(1, "The Eternity Elevator");
+        let charged = |a: &Action| matches!(a, Action::ActivateAbility { permanent, ability_index: 2, .. } if *permanent == planet);
+        set_counters(&mut s, planet, CounterKind::Charge, 11);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "U");
+        assert!(!has_action(&s, charged));
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, planet, 1);
+        if s.game().state.stack_objects.is_empty() {
+            let object = card_of(&s, giant);
+            select_card(&mut s, object);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, planet, CounterKind::Charge), 14);
+        let view = s.game().characteristics(planet);
+        assert!(view.is_land());
+        assert!(!view.is_creature());
+        assert!(!has_action(&s, charged), "Uthros cannot pay its own blue");
+
+        let mut base = s.clone();
+        tap_for_mana(&mut base, planet);
+        assert_eq!(
+            base.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("U")
+        );
+
+        s.set_player_mana_pool(0, "U");
+        set_counters(&mut s, planet, CounterKind::Charge, 11);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, charged), "charge loss removes the ability");
+        set_counters(&mut s, planet, CounterKind::Charge, 12);
+        activate(&mut s, planet, 2);
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            pay_rest(&mut s);
+        }
+        assert!(tapped(&s, planet));
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse("UU")
+        );
+    }
+}

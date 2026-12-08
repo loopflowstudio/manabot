@@ -8,5 +8,7 @@ eoe.plasma_bolt
 eoe.red_tiger_mechan
 eoe.sinister_cryologist
 eoe.tannuk_steadfast_second
+eoe.the_eternity_elevator
 eoe.timeline_culler
+eoe.uthros_titanic_godcore
 eoe.weftblade_enhancer
