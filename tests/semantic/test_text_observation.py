@@ -3630,6 +3630,48 @@ def test_drake_hatcher_text_and_decision_context_show_pending_damage() -> None:
     pytest.fail("Drake Hatcher did not deal combat damage")
 
 
+def test_live_warp_route_and_exile_gate_reach_text_and_academy() -> None:
+    env = priority_root(("Bygone Colossus",), ("Plains",) * 9)
+    caster = env.current_agent_index()
+    first_turn = env.observation_for_player(caster).turn.turn_number
+    decision = capture_text_decision(env)
+    assert sum(a.description.startswith("Cast ") for a in decision.actions) == 2
+    _choose(env, "with warp for {3}")
+
+    for _ in range(100):
+        obs = env.observation_for_player(caster)
+        card = next((card for card in obs.agent_cards if card.cast_permissions), None)
+        if card is not None and card.cast_permissions[0].after_turn is not None:
+            break
+        decision = capture_text_decision(env)
+        action = next(
+            (a for a in decision.actions if a.description == "Pass priority"),
+            None,
+        )
+        if action is None:
+            action = next(
+                a for a in decision.actions if "Tap Plains for {W}" in a.description
+            )
+        submit_response(env, decision, action.reference)
+    else:
+        pytest.fail("Warp did not exile its permanent")
+
+    assert obs.turn.turn_number == first_turn
+    rows = observation_arrays(ObservationSpace(), obs)["agent_cards"]
+    assert rows[:, column("agent_cards", "permission_not_yet")].sum() == 1
+    for viewer in (caster, 1 - caster):
+        view = decision_surface_view(env, viewer)
+        side = "agent" if viewer == caster else "opponent"
+        (exiled,) = [c for c in view[side]["exile"] if c.get("cast_permission")]
+        assert exiled["cast_permission"]["after_turn"] == first_turn
+    decision = capture_text_decision(env)
+    assert f"cast for {{9}}, only after turn {first_turn}" in decision.text
+    assert not any(
+        a.description.startswith("Cast ") and "Bygone Colossus" in a.description
+        for a in decision.actions
+    )
+
+
 def test_pending_station_amount_reaches_policy_text_and_academy() -> None:
     env = priority_root((), ("Lumen-Class Frigate", "Hill Giant", "Gray Ogre"))
     _choose(env, "Activate ability")
