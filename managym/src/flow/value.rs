@@ -35,6 +35,7 @@ pub(super) trait ValueEnv {
     fn player_quantity(&self, player: PlayerId, quantity: PlayerQuantity) -> i32 {
         self.game().player_quantity(player, quantity)
     }
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -132,6 +133,9 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                         .map(|player| turn_state.count(player, *turn, *count) as i32),
                 ),
             )
+        }
+        EffectValue::DistinctPermanentNames(predicate) => {
+            Some(env.distinct_permanent_names(predicate) as i32)
         }
         _ => env.atom(value),
     }

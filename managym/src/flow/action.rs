@@ -4,7 +4,7 @@ use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 
 use crate::agent::ability_description::{
     cost_description, counter_description, effects_description, mana_choices_description,
-    mana_description, pending_trigger_description, token_creation_description,
+    mana_description, payment_description, pending_trigger_description, token_creation_description,
 };
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
@@ -124,6 +124,10 @@ impl Game {
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
+                        } else if grant.until
+                            == crate::state::permission::PlayDuration::WhileInExileAfterThisTurn
+                        {
+                            "from exile after warp".to_string()
                         } else if grant.is_keyword(PlayKeyword::Adventure) {
                             "from exile on an adventure".to_string()
                         } else {
@@ -147,6 +151,18 @@ impl Game {
                         let play = permission.static_play()?;
                         match (route, play.from, play.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
+                            (_, _, Some(PlayKeyword::Warp)) => {
+                                let PlayCost::Mana(cost) = &play.terms.cost else {
+                                    return None;
+                                };
+                                let price = std::iter::once(cost_description(cost))
+                                    .chain(
+                                        play.terms.additional_costs.iter().map(payment_description),
+                                    )
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                format!("with warp for {price}")
+                            }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
                             (_, _, Some(PlayKeyword::Mayhem)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {

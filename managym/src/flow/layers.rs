@@ -1096,6 +1096,9 @@ impl ReadSet {
             EffectValue::GraveyardsAtLeast { .. } => {
                 self.zone(ZoneType::Graveyard);
             }
+            EffectValue::DistinctPermanentNames(predicate) => {
+                self.distinct_names(predicate);
+            }
             EffectValue::Devotion { .. } => {
                 self.zone(ZoneType::Battlefield);
             }
@@ -1141,6 +1144,11 @@ impl ReadSet {
         }
     }
 
+    fn distinct_names(&mut self, predicate: &CardPredicate) {
+        self.predicate(predicate);
+        self.fields |= NAME | CONTROL;
+    }
+
     pub(super) fn condition(&mut self, condition: &Condition) {
         match condition {
             Condition::Compare { left, right, .. } => {
@@ -1148,8 +1156,7 @@ impl ReadSet {
                 self.value(right);
             }
             Condition::ControlsDistinctNamesAtLeast { predicate, .. } => {
-                self.predicate(predicate);
-                self.fields |= NAME;
+                self.distinct_names(predicate);
             }
             Condition::SourceMatches(predicate) => self.predicate(predicate),
             Condition::AttachedTo {
@@ -2969,6 +2976,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         }
     }
 
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
+        self.eval
+            .distinct_permanent_names(self.controller, predicate, self.source, usize::MAX)
+    }
+
     fn atom(&self, _: &EffectValue) -> Option<i32> {
         None
     }
@@ -3516,6 +3528,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         )
     }
 
+    fn distinct_permanent_names(
+        &self,
+        controller: PlayerId,
+        predicate: &CardPredicate,
+        source: Option<NodeSource>,
+        limit: usize,
+    ) -> usize {
+        let matching =
+            self.live.iter().copied().filter(|&id| {
+                self.controller(id) == controller && self.matches(id, predicate, source)
+            });
+        super::statics::count_distinct_names(matching.map(|id| self.view(id).name.as_str()), limit)
+    }
+
     fn layer_value(
         &self,
         value: &EffectValue,
@@ -3594,12 +3620,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             Condition::ControlsDistinctNamesAtLeast { count, predicate } => {
                 let controller = self.controller_of(source);
-                let matching = self.live.iter().copied().filter(|&id| {
-                    self.controller(id) == controller && self.matches(id, predicate, Some(source))
-                });
-                super::statics::distinct_name_threshold(matching, *count, |id| {
-                    self.view(id).name.as_str()
-                })
+                self.distinct_permanent_names(controller, predicate, Some(source), *count) == *count
             }
             Condition::AttachedTo {
                 attachment,

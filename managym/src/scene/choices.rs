@@ -2213,6 +2213,9 @@ impl<'game> Projection<'game> {
                                 .map(pips)
                                 .transpose()?
                                 .unwrap_or_default();
+                            if price.warped {
+                                terms.extend(program(&PlayKeyword::Warp)?);
+                            }
                             if price.leave_stack == LeaveStack::Exile {
                                 match route {
                                     Some(PlayRoute::SelfCard(_)) => {

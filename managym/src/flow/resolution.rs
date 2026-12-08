@@ -748,6 +748,18 @@ impl ValueEnv for GameValueEnv<'_> {
             .players_for_selector(who, self.controller, self.frame)
     }
 
+    fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize {
+        self.game.with_layer_board(|board| {
+            board.distinct_permanent_names(
+                self.game,
+                self.controller,
+                predicate,
+                self.asker,
+                usize::MAX,
+            )
+        })
+    }
+
     fn atom(&self, value: &EffectValue) -> Option<i32> {
         if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
             let spell = self.cast_spell?;
@@ -1237,6 +1249,32 @@ impl Game {
                 self.resolve_triggered_ability(trigger, targets)
             }
         }
+    }
+
+    /// CR 702.185a: the exact permanent the paid spell becomes is the
+    /// subject of a once-only delayed trigger at the next end step.
+    pub(super) fn schedule_warp_exile(&mut self, entered: ObjectId, controller: PlayerId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::EndStep { your_turn: false },
+            controller,
+            source_identity: AbilitySource::new(entered, Some(entered)),
+            effects: DelayedEffects::new(vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::ForPlayer {
+                    player: PlayerSelector::SourceOwner,
+                    effects: vec![Effect::GrantPlay {
+                        what: ObjectSelector::Moved,
+                        until: PlayDuration::WhileInExileAfterThisTurn,
+                        terms: Box::default(),
+                    }],
+                },
+            ]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
     }
 
     fn resolve_spell_object(
@@ -3626,7 +3664,10 @@ impl Game {
                         continue;
                     }
                     let zone = self.state.zones.zone_of(object);
-                    if !matches!(zone, Some(ZoneType::Exile | ZoneType::Graveyard)) {
+                    if !matches!(zone, Some(ZoneType::Exile | ZoneType::Graveyard))
+                        || (*until == PlayDuration::WhileInExileAfterThisTurn
+                            && zone != Some(ZoneType::Exile))
+                    {
                         continue;
                     }
                     let reads_source = terms

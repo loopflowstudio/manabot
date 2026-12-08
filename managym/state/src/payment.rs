@@ -236,6 +236,15 @@ impl PaymentReceipt {
         self.paid().cast_with == Some(keyword)
     }
 
+    /// Remove a payment marker that a spell copy does not inherit.
+    pub fn clear_cast_keyword(&mut self, keyword: crate::permission::PlayKeyword) {
+        if self.was_cast_with(keyword) {
+            if let Some(paid) = &mut self.0 {
+                Arc::make_mut(paid).cast_with = None;
+            }
+        }
+    }
+
     /// Append the units one spending choice committed.
     pub fn record_mana(&mut self, units: impl IntoIterator<Item = SpentMana>) {
         let mut units = units.into_iter().peekable();
