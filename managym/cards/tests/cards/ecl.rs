@@ -1801,3 +1801,22 @@ fn explosive_prodigy_deals_damage_equal_to_the_color_count() {
     // Gray Ogre is 2/2: two damage (red + green) kills it.
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
 }
+
+/// Glister Bairn's beginning-of-combat trigger pumps another creature by the color count.
+#[test]
+fn glister_bairn_pumps_another_creature_at_beginning_of_combat() {
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Glister Bairn", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Glister Bairn");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(giant)));
+    }
+    resolve_everything(&mut s);
+    // Hybrid {G/U} Bairn is green and blue; with red Hill Giant X = 3.
+    let colors = 3;
+    assert_eq!(s.game().characteristics(giant).power, 3 + colors);
+    assert_eq!(s.game().characteristics(giant).toughness, 3 + colors);
+}
