@@ -9,7 +9,8 @@ On Avatar trophy decks, search scored 60% against Forge versus 53% for
 raw open, a gain of 7 pp [−2, +16] on matched openings. That comparison
 also includes the controller fix used by the recovered search run.
 Keep end-of-turn search as the strength arm for Forge comparisons and
-raw open as its baseline. The TLA native search control is pending.
+raw open as its baseline. On Avatar the search gain was larger inside
+Managym, at 19 pp live and 18 pp rebuilt against native-v4.
 
 ## Trophy deck results
 
@@ -27,7 +28,7 @@ finish and their opening digests agree across arms.
 | TLA | Native-v4 | 44% [34.7, 53.8] | 48% [38.5, 57.7] | 37% [28.2, 46.8] |
 | TLA | u1868 raw, closed | 55% [45.2, 64.4] | 72% [62.5, 79.9] | 59% [49.2, 68.1] |
 | TLA | u1868 raw, open | 53% [43.3, 62.5] | 60% [50.2, 69.1] | 53% [43.3, 62.5] |
-| TLA | u1868 end-of-turn, open | 60% [50.2, 69.1] | Pending | Pending |
+| TLA | u1868 end-of-turn, open | 60% [50.2, 69.1] | 79% [70.0, 85.8] | 71% [61.5, 79.0] |
 
 Against Forge on FDN, end-of-turn search gained **12 pp [2, 22]** over
 matched raw open. Both seat legs reproduced their pre-mulligan openings
@@ -42,6 +43,15 @@ matched the pre-mulligan openings of the raw-open control. The paired
 **+7 pp [−2, +16]** compares search with controller-correct battlefield
 indexing against raw open from before the fix. Pairing accounts for the
 opening deal. The revision difference limits attribution to search alone.
+
+Against native-v4 on TLA, search gained **19 pp [12, 26]** live and
+**18 pp [10, 26]** rebuilt on 50 matched deals each. Reconstruction cost
+8 pp [1, 16] with search and 7 pp [−1, 15] with raw open. The paired change
+in the rebuilt-minus-live gap was −1 pp [−11, +9]. Thus the larger native
+search gain on TLA carried through the native reconstruction control.
+The Forge reconstruction and opponent differ from this control, and the
+comparison cannot assign Forge's smaller gain to either one. All 2,400
+games in the trophy matrix finished within the clock.
 
 All 1,800 baseline games finished within the clock. One FDN raw-closed game
 against Forge ended in a draw. Against Forge, opening decklists moved raw
@@ -102,10 +112,13 @@ agreement and to continue after projection failure in the rebuilt arm.
 | TLA | Native-v4 | 715/715 | 301 | 1,368.25 |
 | TLA | u1868 raw, closed | 643/643 | 298 | 10.66 |
 | TLA | u1868 raw, open | 651/651 | 258 | 10.38 |
+| TLA | u1868 end-of-turn, open | 659/659 | 335 | 1.01 |
 
 In FDN native play, live search ran at 3,426 of 9,728 recorded decisions.
 Rebuilt search ran at 2,539 of 7,718 projected steps and skipped 30 with
 opaque stack items.
+On TLA, live search ran at 4,098 of 11,652 decisions and rebuilt search
+ran at 3,012 of 10,418 projected steps, with 297 opaque-stack skips.
 
 ## Benchmark setup
 
@@ -216,4 +229,11 @@ and steps the controller's offered activation. The Forge recovery at
 `03e4921b19f1` backports this fix to the scoring revision and replays the
 same 50 search pairs. It delivered `tla-search-forge.json` with SHA-256
 `85e1077b0f06f5d616f75f84101ba42229908eb179f5820b8e2051229c2eecc0`.
-The native control started on the original revision.
+`forge_champion_search_eval/tla-clean-search-control@60401` ran at the
+original revision and delivered `tla-search-control.json` with SHA-256
+`5a4fd7e656189fe6618a6a31dbcc10dbd93985621d11e2bd75063c3d63383966`.
+Etude confirmed deletion of `rp-l4-s2-edc2f59d0a68` at 05:23:26 UTC
+on December 8. The machine record included the failed Forge search and
+showed $1.5160 billed plus an estimated $0.2677 at the post-deletion read.
+Etude's experiment limit showed about $4.59 committed before the
+random-pool jobs.
