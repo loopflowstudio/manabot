@@ -1463,6 +1463,19 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Saddle (CR 702.171a). Tap creatures to make this Mount saddled.
+    pub fn saddle(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::saddle(power)],
+            restrictions: ActivationRestrictions::sorcery(),
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::Saddled,
+            )],
+            ..Default::default()
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])
@@ -2200,6 +2213,11 @@ pub enum CombatRule {
     AssignDamageWithToughnessWhenGreater,
     AssignDamageWithAbsolutePower,
     StationWithToughnessWhenGreater,
+    /// "Saddles Mounts and crews Vehicles using its toughness rather than its power."
+    CrewSaddleWithToughness,
+    /// "Saddles Mounts and crews Vehicles as though its power were N greater."
+    /// Instances stack.
+    CrewSaddlePowerBonus(i32),
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with

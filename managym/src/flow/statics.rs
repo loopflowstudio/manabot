@@ -2632,6 +2632,11 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::DuringMainPhase => matches!(
+                self.state.turn.current_phase_kind(),
+                crate::flow::turn::PhaseKind::PrecombatMain
+                    | crate::flow::turn::PhaseKind::PostcombatMain
+            ),
             Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
             Condition::PutCounterOnSourceThisTurn { kind } => source

@@ -536,9 +536,12 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
     },
-    /// A creature was tapped to pay a Vehicle's crew cost (CR 702.122b).
-    Crews {
+    /// A creature was tapped to pay a Vehicle's crew cost or a Mount's saddle
+    /// cost (CR 702.122b, 702.171c). Each flag selects one of the two.
+    CrewsOrSaddles {
         subject: TriggerSubject,
+        crew: bool,
+        saddle: bool,
     },
     /// "Whenever [subject] blocks" binds the blocker once. With an `attacker`
     /// predicate, "blocks a creature" binds each matching attacker (CR 509.3a–b).
@@ -859,6 +862,8 @@ pub enum Condition {
     },
     YourTurn,
     DuringCombat,
+    /// "During your main phase" pairs this with `YourTurn` (CR 505.1).
+    DuringMainPhase,
     /// "If it's the first combat phase / end step of the turn": the
     /// occurrence is under way and none like it began earlier this turn.
     /// Skipped phases and steps never began (CR 500.11).
@@ -1115,6 +1120,24 @@ impl TriggerCondition {
     }
 
     /// "Whenever [subject] attacks", whatever else attacks with it.
+    /// "Whenever [subject] crews a Vehicle".
+    pub fn crews(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: false,
+        }
+    }
+
+    /// "Whenever [subject] saddles a Mount or crews a Vehicle".
+    pub fn crews_or_saddles(subject: TriggerSubject) -> Self {
+        Self::CrewsOrSaddles {
+            subject,
+            crew: true,
+            saddle: true,
+        }
+    }
+
     pub fn attacks(subject: TriggerSubject, per: Per) -> Self {
         TriggerCondition::Attacks {
             subject,
@@ -1432,6 +1455,7 @@ impl Condition {
             | Self::Always
             | Self::DayNight(_)
             | Self::DuringCombat
+            | Self::DuringMainPhase
             | Self::FirstOfTurn(_)
             | Self::AnyGraveyardAtLeast { .. }
             | Self::UnspentManaAtLeast { .. }
@@ -6714,7 +6738,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
-            | Self::Crews { .. }
+            | Self::CrewsOrSaddles { .. }
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesTapped { .. }

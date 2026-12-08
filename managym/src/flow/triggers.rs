@@ -337,7 +337,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::ControlChanged { .. } => EventKinds::of(EventKind::ControlChanged),
         TriggerCondition::YouCycleThis => EventKinds::of(EventKind::CardCycled),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
-        TriggerCondition::Crews { .. } => EventKinds::of(EventKind::Crews),
+        TriggerCondition::CrewsOrSaddles { .. } => EventKinds::of(EventKind::CrewsOrSaddles),
         TriggerCondition::Blocks { .. } | TriggerCondition::BecomesBlocked { .. } => {
             EventKinds::of(EventKind::BlocksAssigned)
         }
@@ -2094,8 +2094,8 @@ impl Game {
             GameEvent::PermanentTargeted { by, .. } | GameEvent::PlayerTargeted { by, .. } => {
                 Some(*by)
             }
-            GameEvent::Crews { vehicle, .. } if reads_triggering => {
-                Some(Target::Permanent(*vehicle))
+            GameEvent::CrewsOrSaddles { target, .. } if reads_triggering => {
+                Some(Target::Permanent(*target))
             }
             GameEvent::ControlChanged { permanent, .. } if reads_triggering => {
                 Some(Target::Permanent(*permanent))
@@ -3539,7 +3539,20 @@ impl Game {
                         *permanent,
                     )
             }
-            (TriggerCondition::Crews { subject }, GameEvent::Crews { creature, .. }) => {
+            (
+                TriggerCondition::CrewsOrSaddles {
+                    subject,
+                    crew,
+                    saddle,
+                },
+                GameEvent::CrewsOrSaddles {
+                    creature, toward, ..
+                },
+            ) if match toward {
+                crate::state::payment::Toward::Crew => *crew,
+                _ => *saddle,
+            } =>
+            {
                 self.subject_matches_permanent(subject, source_object, source_controller, *creature)
             }
             (

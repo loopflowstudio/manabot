@@ -7,7 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, CardDefinition,
-        CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
+        CardType, CardTypes, CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
         StaticAbility, StaticScope,
     },
     cost_modification::{ActivatedKind, CostModification, CostSubject},
@@ -40,6 +40,12 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         afterburner_expert(),
         rangers_refueler(),
         boom_scholar(),
+        cloudspire_captain(),
+        interface_ace(),
+        canyon_vaulter(),
+        reckless_velocitaur(),
+        rover_blades(),
+        guidelight_matrix(),
     ]
 }
 
@@ -119,15 +125,7 @@ fn alacrian_jaguar() -> CardDefinition {
                 )]
                 .into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::saddle(1)],
-                restrictions: ActivationRestrictions::sorcery(),
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::Saddled,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::saddle(1)],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -666,6 +664,205 @@ fn boom_scholar() -> CardDefinition {
                 ],
             )],
             text_box: "Exhaust abilities of other permanents you control cost {2} less to activate.\nExhaust — {4}{R}{G}: Creatures and Vehicles you control gain trample until end of turn. Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mount_or_vehicle() -> CardPredicate {
+    CardPredicate {
+        any_of: vec![CardPredicate::subtype("Mount"), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    }
+}
+
+fn combat_rule(rule: CombatRule) -> StaticAbility {
+    StaticAbility::CombatRule {
+        scope: StaticScope::This,
+        rule,
+        condition: None,
+    }
+}
+
+fn cloudspire_captain() -> CardDefinition {
+    CardDefinition {
+        key: "dft.cloudspire_captain",
+        scryfall_id: "3380d87a-c460-409c-8d47-9b2fc5ddd2ea",
+        printed: PrintedCharacteristics {
+            name: "Cloudspire Captain".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Pilot".into()],
+            power: Some(2),
+            toughness: Some(3),
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::you_control(mount_or_vehicle()),
+                    None,
+                    vec![Modification::pump(1, 1)],
+                ),
+                combat_rule(CombatRule::CrewSaddlePowerBonus(2)),
+            ],
+            text_box: "Mounts and Vehicles you control get +1/+1.\nThis creature saddles Mounts and crews Vehicles as though its power were 2 greater.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn interface_ace() -> CardDefinition {
+    CardDefinition {
+        key: "dft.interface_ace",
+        scryfall_id: "fcfd487a-a9e6-44e3-80af-bc384316106f",
+        printed: PrintedCharacteristics {
+            name: "Interface Ace".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Robot".into(), "Pilot".into()],
+            power: Some(0),
+            toughness: Some(4),
+            statics: vec![combat_rule(CombatRule::CrewSaddleWithToughness)],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::ActiveIf {
+                        active_if: Condition::YourTurn,
+                        condition: Box::new(TriggerCondition::BecomesTapped {
+                            subject: TriggerSubject::This,
+                            toward: None,
+                            per: Per::Object,
+                            first_this_turn: false,
+                        }),
+                    }),
+                },
+                intervening_if: None,
+                program: vec![Effect::untap(ObjectSelector::This)].into(),
+            }],
+            text_box: "This creature saddles Mounts and crews Vehicles using its toughness rather than its power.\nWhenever this creature becomes tapped during your turn, untap it. This ability triggers only once each turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "Whenever this creature saddles a Mount or crews a Vehicle during your main phase".
+fn pilot_main_phase_trigger(effects: Vec<Effect>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::ActiveIf {
+            active_if: Condition::AllOf(vec![Condition::YourTurn, Condition::DuringMainPhase]),
+            condition: Box::new(TriggerCondition::crews_or_saddles(TriggerSubject::This)),
+        },
+        intervening_if: None,
+        program: effects.into(),
+    }
+}
+
+fn canyon_vaulter() -> CardDefinition {
+    CardDefinition {
+        key: "dft.canyon_vaulter",
+        scryfall_id: "cc0b15da-a45c-42f5-aafc-20ad9e38bf24",
+        printed: PrintedCharacteristics {
+            name: "Canyon Vaulter".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kor".into(), "Pilot".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![pilot_main_phase_trigger(vec![Effect::until_end_of_turn(
+                ObjectSelector::Triggering,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+            )])],
+            text_box: "Whenever this creature saddles a Mount or crews a Vehicle during your main phase, that Mount or Vehicle gains flying until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn reckless_velocitaur() -> CardDefinition {
+    CardDefinition {
+        key: "dft.reckless_velocitaur",
+        scryfall_id: "8edd18be-3861-4510-ba6d-38ccba60bb5b",
+        printed: PrintedCharacteristics {
+            name: "Reckless Velocitaur".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Minotaur".into(), "Pilot".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![pilot_main_phase_trigger(vec![
+                Effect::until_end_of_turn(ObjectSelector::Triggering, Modification::pump(2, 0)),
+                Effect::until_end_of_turn(
+                    ObjectSelector::Triggering,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                ),
+            ])],
+            text_box: "Whenever this creature saddles a Mount or crews a Vehicle during your main phase, that Mount or Vehicle gets +2/+0 and gains trample until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rover_blades() -> CardDefinition {
+    CardDefinition {
+        key: "dft.rover_blades",
+        scryfall_id: "8855a999-83f6-4c0d-9444-3ff292f77d58",
+        printed: PrintedCharacteristics {
+            name: "Rover Blades".into(),
+            mana_cost: Some(ManaCost::parse("{3}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into(), "Vehicle".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike]))],
+            )],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition::equip(ManaCost::parse("{4}")),
+                ActivatedAbilityDefinition::crew(2),
+            ],
+            text_box: "Double strike\nEquipped creature has double strike.\nEquip {4}\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn. Creatures can't be attached to other permanents.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn guidelight_matrix() -> CardDefinition {
+    let tap_for = |effect: Effect, restrictions: ActivationRestrictions| ActivatedAbilityDefinition {
+        restrictions,
+        costs: vec![PaymentCost::source(How::Tapped)],
+        mana_cost: ManaCost::parse("{2}"),
+        effects: vec![effect],
+        ..Default::default()
+    };
+    let you_control = |subtype| ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate::subtype(subtype)));
+    CardDefinition {
+        key: "dft.guidelight_matrix",
+        scryfall_id: "cccf7fb5-c043-4a1f-ad2f-edb280cb5037",
+        printed: PrintedCharacteristics {
+            name: "Guidelight Matrix".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::This,
+                vec![Effect::draw_cards(1.into())],
+            )],
+            activated_abilities: vec![
+                tap_for(
+                    Effect::until_end_of_turn(you_control("Mount"), Modification::Saddled),
+                    ActivationRestrictions::sorcery(),
+                ),
+                tap_for(
+                    Effect::until_end_of_turn(you_control("Vehicle"), Modification::BecomeCreature),
+                    ActivationRestrictions::default(),
+                ),
+            ],
+            text_box: "When this artifact enters, draw a card.\n{2}, {T}: Target Mount you control becomes saddled until end of turn. Activate only as a sorcery.\n{2}, {T}: Target Vehicle you control becomes an artifact creature until end of turn.".into(),
             ..Default::default()
         },
         ..Default::default()

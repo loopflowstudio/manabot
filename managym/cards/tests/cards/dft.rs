@@ -721,3 +721,55 @@ mod exhaust {
         assert!(offers_ability(&mut s, scholar, 0));
     }
 }
+
+mod mobility {
+    //! Crew and saddle contributions and participation triggers (CR 702.122, 702.171).
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{card_of, tapped},
+        play::{activate, choose, offers_ability, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::Keyword, player::ManaPayment},
+    };
+
+    const CREW: usize = 1;
+
+    /// Interface Ace (0/4) crews Crew 2 on toughness; a 1/1 cannot.
+    #[test]
+    fn interface_ace_crews_using_toughness_and_untaps_once_each_turn() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Interface Ace", "Llanowar Elves"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        clear_summoning_sickness(&mut s, elves);
+        assert!(!offers_ability(&mut s, blades, CREW), "1 power is not Crew 2");
+        let ace = s.force_permanent_on_battlefield(0, "Interface Ace");
+        assert!(offers_ability(&mut s, blades, CREW), "toughness 4 crews alone");
+
+        activate(&mut s, blades, CREW);
+        let rider = card_of(&s, ace);
+        select_card(&mut s, rider);
+        choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+        settle(&mut s);
+        assert!(s.game().characteristics(blades).is_creature());
+        assert!(!tapped(&s, ace), "tapped on its controller's turn, it untaps");
+        assert_eq!(s.game().characteristics(ace).power, 0);
+    }
+
+    /// Canyon Vaulter gives the crewed Vehicle flying only in a main phase of
+    /// its controller's turn.
+    #[test]
+    fn canyon_vaulter_grants_flying_to_the_vehicle_it_crews_in_a_main_phase() {
+        let mut s = five_color_unfunded_setup(&["Rover Blades", "Canyon Vaulter"]);
+        let blades = s.force_permanent_on_battlefield(0, "Rover Blades");
+        let vaulter = s.force_permanent_on_battlefield(0, "Canyon Vaulter");
+        clear_summoning_sickness(&mut s, vaulter);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        activate(&mut s, blades, CREW);
+        // The Vaulter is the only creature to tap, so the payment completes itself.
+        settle(&mut s);
+        assert!(s.game().characteristics(blades).keywords.has(Keyword::Flying));
+        assert!(!s.game().characteristics(vaulter).keywords.has(Keyword::Flying));
+    }
+}

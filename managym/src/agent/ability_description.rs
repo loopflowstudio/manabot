@@ -358,8 +358,17 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 side(to)
             )
         }
-        TriggerCondition::Crews { subject } => {
-            format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
+        TriggerCondition::CrewsOrSaddles {
+            subject,
+            crew,
+            saddle,
+        } => {
+            let subject = subject_description(subject, attached);
+            match (crew, saddle) {
+                (true, true) => format!("Whenever {subject} saddles a Mount or crews a Vehicle"),
+                (false, true) => format!("Whenever {subject} saddles a Mount"),
+                _ => format!("Whenever {subject} crews a Vehicle"),
+            }
         }
         TriggerCondition::Blocks { subject, attacker } => {
             let subject = subject_description(subject, attached);
@@ -1081,6 +1090,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
         Condition::DuringCombat => "during combat".into(),
+        Condition::DuringMainPhase => "during a main phase".into(),
         Condition::FirstOfTurn(TurnOccurrence::CombatPhase) => {
             "it's the first combat phase of the turn".into()
         }
@@ -4722,19 +4732,25 @@ mod tests {
     }
 }
 
-fn combat_rule_description(rule: crate::state::card::CombatRule) -> &'static str {
+fn combat_rule_description(rule: crate::state::card::CombatRule) -> String {
     match rule {
         crate::state::card::CombatRule::AttacksDespiteDefender => {
-            "can attack as though they didn't have defender"
+            "can attack as though they didn't have defender".into()
         }
         crate::state::card::CombatRule::AssignDamageWithToughnessWhenGreater => {
-            "assign combat damage equal to toughness rather than power when toughness is greater"
+            "assign combat damage equal to toughness rather than power when toughness is greater".into()
         }
         crate::state::card::CombatRule::AssignDamageWithAbsolutePower => {
-            "assign combat damage equal to the absolute value of negative power"
+            "assign combat damage equal to the absolute value of negative power".into()
         }
         crate::state::card::CombatRule::StationWithToughnessWhenGreater => {
-            "station with toughness when it is greater"
+            "station with toughness when it is greater".into()
+        }
+        crate::state::card::CombatRule::CrewSaddleWithToughness => {
+            "saddle Mounts and crew Vehicles using toughness rather than power".into()
+        }
+        crate::state::card::CombatRule::CrewSaddlePowerBonus(bonus) => {
+            format!("saddle Mounts and crew Vehicles as though power were {bonus} greater")
         }
     }
 }

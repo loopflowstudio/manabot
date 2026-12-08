@@ -4158,7 +4158,7 @@ impl Game {
         let mut sources = sources.iter();
         // Both lists follow battlefield order. Consume each source at most once.
         for (id, power) in self
-            .untapped_creature_powers(player, None)
+            .untapped_creature_powers(player, None, crate::state::payment::Toward::Teamwork)
             .filter(|(id, power)| *power > 0 && !tapped.contains(id))
         {
             let source = sources.find(|source| source.permanent == id);

@@ -1217,8 +1217,8 @@ impl Game {
                 {
                     continue;
                 }
-                if ability.tap_power().is_some_and(|(power, _)| {
-                    self.crew_power_available(player, permanent_id) < i64::from(power)
+                if ability.tap_power().is_some_and(|(power, toward)| {
+                    self.crew_power_available(player, permanent_id, toward) < i64::from(power)
                 }) || !targets_available()
                 {
                     continue;

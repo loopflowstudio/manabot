@@ -412,10 +412,12 @@ pub enum GameEvent {
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
     },
-    /// A creature paid a crew cost (CR 702.122b), before the ability resolves.
-    Crews {
+    /// A creature paid a crew or saddle cost (CR 702.122b, 702.171c), before the
+    /// ability resolves; `toward` is `Toward::Crew` or `Toward::Saddle`.
+    CrewsOrSaddles {
         creature: PermanentId,
-        vehicle: PermanentId,
+        target: PermanentId,
+        toward: crate::state::payment::Toward,
     },
     /// A permanent turned over without changing appearance identity (CR 701.27).
     PermanentTransformed {
@@ -506,7 +508,7 @@ pub enum EventKind {
     PermanentTransformed,
     ControlChanged,
     DayNightChanged,
-    Crews,
+    CrewsOrSaddles,
     LastCounterRemoved,
 }
 
@@ -571,7 +573,7 @@ impl GameEvent {
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,
             GameEvent::CombatDamageTotals { .. } => EventKind::CombatDamageTotals,
             GameEvent::PermanentsDied { .. } => EventKind::PermanentsDied,
-            GameEvent::Crews { .. } => EventKind::Crews,
+            GameEvent::CrewsOrSaddles { .. } => EventKind::CrewsOrSaddles,
             GameEvent::TurnStarted { .. } => EventKind::TurnStarted,
             GameEvent::StepStarted { .. } => EventKind::StepStarted,
         }

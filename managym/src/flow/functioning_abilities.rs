@@ -198,7 +198,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
-        | TriggerCondition::Crews { .. }
+        | TriggerCondition::CrewsOrSaddles { .. }
         | TriggerCondition::Blocks { .. }
         | TriggerCondition::BecomesBlocked { .. }
         | TriggerCondition::BecomesTapped { .. }

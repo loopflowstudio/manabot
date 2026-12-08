@@ -985,9 +985,9 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             GameEvent::CardCycled { object, .. } => self.mark_object(*object),
-            GameEvent::Crews { creature, vehicle } => {
+            GameEvent::CrewsOrSaddles { creature, target, .. } => {
                 self.mark_permanent(*creature);
-                self.mark_permanent(*vehicle);
+                self.mark_permanent(*target);
             }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),

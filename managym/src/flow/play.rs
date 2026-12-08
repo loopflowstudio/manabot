@@ -3024,8 +3024,8 @@ impl Game {
                 });
                 return Ok(());
             }
-            if ability.tap_power().is_some_and(|(power, _)| {
-                game.crew_power_available(player, permanent_id) < i64::from(power)
+            if ability.tap_power().is_some_and(|(power, toward)| {
+                game.crew_power_available(player, permanent_id, toward) < i64::from(power)
             }) {
                 return Err(AgentError("not enough power to crew or saddle".into()));
             }
