@@ -1,23 +1,57 @@
 # Native heuristic attack planning and timing
 
-Do attack planning, printed combat-trigger accounting, or waiting for better
-spell windows improve native heuristic play against `native-v4`? The training
-screen runs each of the eleven candidate rules against all-off on 471 TLA and
-471 FDN trophy-pool deals per rule. Each four-game deal crosses decks and seats
-with closed decklists and the first 64 actions. Any selected combination gets a
-separate held-out comparison. Intervals resample whole deals and are conditional
-on these pools. Head-to-head gains need not generalize to trained policies or
-Forge. The games run serially on local CPU through the Rust `bench_heuristic`
-example, with a compute budget of USD 0.
+Keep `native-v4`. Reserving mana for a payable reactive spell was the only
+candidate to show a training gain. On held-out pools it scored **49.20% in TLA**
+and **49.95% in FDN** against `native-v4`. Both intervals include 50%. The
+experiment evaluated eleven changes to attack planning, printed combat-trigger
+accounting, and spell timing. None earned promotion.
 
-## Training results
+## Held-out confirmation
+
+| Format | Wins–losses | Score (95% interval) | Distinct pools sampled |
+| --- | ---: | ---: | ---: |
+| TLA | 927–957 | 49.20% (48.30%–50.05%) | 572 of 873 |
+| FDN | 941–943 | 49.95% (49.20%–50.69%) | 721 of 1,655 |
+
+The single confirmatory run played 471 four-leg deals per format with
+`open_mana` enabled, for 3,768 games and zero draws. It used benchmark seeds
+on the held-out trophy pools, with distinct pools within each deal and pairs
+sampled with replacement across deals. Each deal crossed decks and seats.
+Bootstrap intervals resampled complete deals and are conditional on these
+pools. The standing trophy evaluation panel uses a different schedule.
+
+The rule penalized main-phase plays that would leave too little mana for a
+payable counterspell, removal spell, trick, or flash creature. In TLA, the
+candidate cast 40.4% of its held instant-speed offers before its next turn,
+versus 40.8% for the control. In FDN, conversion rose to 47.6% from 46.5%.
+The candidate declared 39.38% of offered attackers in TLA against 39.84%
+for the control, and 45.00% in FDN against 44.66%. The share of committed
+attackers lost for nothing stayed within 0.04 percentage points in both
+formats. These aggregate probes do not isolate what happened in positions
+where the mana penalty changed the choice. A future timing experiment should
+measure whether the opponent gave the reserved spell a target and whether
+the opportunity repaid the board development it displaced.
+
+Mean in-process selector time was 1.70 µs versus 1.67 µs in TLA and
+1.85 µs versus 1.80 µs in FDN. The candidate p99 was 51.04 µs and
+50.04 µs respectively. These Rust timings exclude the Python binding.
+The run took 20.77 seconds wall time and peaked at 217 MiB RSS on local CPU.
+The Forge 2.0.16 transfer check required a confirmed candidate. The
+experiment supplies no comparison against Forge or trained policies.
+
+## Training screen
+
+The screen ran each of the eleven candidate rules against `native-v4` on
+471 TLA and 471 FDN training deals per rule. In both stages the benchmark
+used closed decklists, skipped forced decisions, and capped choices at the
+first 64 actions. The games ran serially on local CPU through the Rust
+`bench_heuristic` example with USD 0 in rental spend.
 
 Keeping mana open for a payable reactive spell was the only lever whose
 95% interval was entirely above 50% in either format. It scored 50.96%
-on TLA and 49.79% on FDN, where the interval included 50%. Freeze
-`open_mana` alone for the held-out comparison. These scores come from
-screening eleven levers on the same training deals. Strength still
-needs confirmation on both held-out formats.
+on TLA and 49.79% on FDN, where the interval included 50%. The screen reused
+the same training deals for all eleven rules. We froze `open_mana` alone
+before scoring the held-out sets.
 
 | Lever | TLA score (95% interval) | FDN score (95% interval) |
 | --- | ---: | ---: |
@@ -39,8 +73,26 @@ search declared fewer offered attackers in both formats, down from
 38.87% to 38.49% in TLA and from 46.41% to 45.81% in FDN.
 
 The screen completed 41,448 games with zero draws. Each lever saw
-888 distinct TLA pools and 907 distinct FDN pools. The release build
-at `101961109a` ran on an Apple M4 Max using the corpora in
-`experiments/data.manifest.json`. The 128-game pilot peaked at 221 MiB
-RSS. The full screen peaked at 297 MiB and took 277 seconds of wall time
-across the eleven runs.
+888 distinct TLA pools and 907 distinct FDN pools. The 128-game pilot peaked
+at 221 MiB RSS. The full screen peaked at 297 MiB and took 277 seconds of
+wall time across the eleven runs.
+
+## Reproduction
+
+The training and held-out runs reused one release binary built at
+`101961109a26245632b1449b05b954baed58b09e` on an Apple M4 Max.
+Its SHA-256 was
+`b5b20bb3c4dce2aca97eb30e84e9678ac6ebed6735552cb1c9d2b8a0baacc597`.
+The TLA and FDN corpus files matched the digests in
+[`experiments/data.manifest.json`](../data.manifest.json) at that revision.
+With those corpora available, run from that revision's checkout root.
+
+```sh
+CARGO_BUILD_JOBS=2 cargo run --release --example bench_heuristic --manifest-path managym/Cargo.toml -- \
+  --split held_out --deals 471 --sets tla,fdn --levers open_mana
+```
+
+| Format | Held-out schedule seed | Action digest |
+| --- | ---: | --- |
+| TLA | 5532002 | `fe74258f21a5772b346b958f8e7831c7741a9a97dd2ac57cd1dd63cd214f6a8d` |
+| FDN | 5532004 | `bf39d0e9b1426843a5edee942710a4ecbdfa5ea0ce4ff7b9960eeede02a6b2b7` |
