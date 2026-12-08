@@ -6773,6 +6773,91 @@ fn the_death_of_gwen_stacy_chapter_two_punishes_only_the_player_who_declines() {
     );
 }
 
+/// The Death of Gwen Stacy I destroys the target creature.
+#[test]
+fn the_death_of_gwen_stacy_chapter_one_destroys_the_target_creature() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["The Death of Gwen Stacy", "Craw Wurm"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Death of Gwen Stacy");
+    set_counters(&mut s, saga, CounterKind::Lore, 0);
+    let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[victim].is_none(),
+        "creature destroyed"
+    );
+}
+
+/// The Death of Gwen Stacy III exiles the chosen player's graveyard and
+/// leaves the other one alone; the Saga is then sacrificed.
+#[test]
+fn the_death_of_gwen_stacy_chapter_three_exiles_only_targeted_graveyards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::zone_of,
+        play::{choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["The Death of Gwen Stacy", "Gray Ogre", "Llanowar Elves"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Death of Gwen Stacy");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let mine = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+}
+
+/// Sandman cannot be blocked by power 2 or less, but a bigger creature may.
+#[test]
+fn sandman_cannot_be_blocked_by_power_two_or_less() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_lands},
+        play::attack_with,
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let blockers = |opponent: &str| {
+        let mut s = five_color_setup(&["Sandman, Shifting Scoundrel", opponent, "Forest"]);
+        force_lands(&mut s, 0, "Forest", 3);
+        let sandman = s.force_permanent_on_battlefield(0, "Sandman, Shifting Scoundrel");
+        let blocker = s.force_permanent_on_battlefield(1, opponent);
+        clear_summoning_sickness(&mut s, sandman);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, sandman);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker)
+        })
+    };
+    assert!(!blockers("Llanowar Elves"), "power 1 cannot block");
+    assert!(!blockers("Gray Ogre"), "power 2 cannot block");
+    assert!(blockers("Craw Wurm"), "power 6 can block");
+}
+
 /// Eddie Brock returns a creature card with mana value 1 or less from the
 /// graveyard; a mana value 3 creature card is not a legal target.
 #[test]
@@ -6870,7 +6955,7 @@ fn rhino_barreling_brute_draws_only_after_a_big_spell() {
 fn green_goblin_revenant_discards_then_draws_per_discard() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
-        inspect::{hand},
+        inspect::hand,
         play::{attack_with_group, resolve_top, select_card, settle},
     };
     use managym::flow::turn::StepKind;
@@ -6884,7 +6969,11 @@ fn green_goblin_revenant_discards_then_draws_per_discard() {
     resolve_top(&mut s);
     select_card(&mut s, ogre);
     settle(&mut s);
-    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard), "ogre discarded");
+    assert_eq!(
+        zone_of(&s, ogre),
+        Some(ZoneType::Graveyard),
+        "ogre discarded"
+    );
     assert_eq!(hand(&s, 0).len(), before, "one discarded, one drawn");
 }
 
@@ -6897,7 +6986,12 @@ fn morbius_graveyard_ability_takes_one_of_the_top_three() {
         inspect::{hand, library, now},
         play::{activate_card, resolve_top, select_card, settle},
     };
-    let mut s = five_color_setup(&["Morbius the Living Vampire", "Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
+    let mut s = five_color_setup(&[
+        "Morbius the Living Vampire",
+        "Gray Ogre",
+        "Craw Wurm",
+        "Llanowar Elves",
+    ]);
     let morbius = plant_in_graveyard(&mut s, 0, "Morbius the Living Vampire");
     let top = pin_top(&mut s, &["Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
     s.set_player_mana_pool(0, "UB");
@@ -6938,14 +7032,20 @@ fn shriek_treblemaker_discards_to_stop_a_blocker() {
             choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         }
         settle(&mut s);
-        let restricted = s
-            .game()
-            .effects_on(blocker)
-            .any(|e| matches!(e.modification, Modification::Restriction(Restriction::CantBlock)));
+        let restricted = s.game().effects_on(blocker).any(|e| {
+            matches!(
+                e.modification,
+                Modification::Restriction(Restriction::CantBlock)
+            )
+        });
         assert_eq!(restricted, discard);
         assert_eq!(
             zone_of(&s, fodder),
-            Some(if discard { ZoneType::Graveyard } else { ZoneType::Hand })
+            Some(if discard {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Hand
+            })
         );
     }
 }
@@ -6978,7 +7078,11 @@ fn living_brain_animates_and_untaps_an_artifact() {
     use crate::support::{game::five_color_setup, play::settle};
     use managym::flow::turn::StepKind;
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Living Brain, Mechanical Marvel", "Ravenous Amulet", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Living Brain, Mechanical Marvel",
+        "Ravenous Amulet",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Living Brain, Mechanical Marvel");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let rock = s.force_permanent_on_battlefield(0, "Ravenous Amulet");
@@ -7001,13 +7105,13 @@ fn living_brain_animates_and_untaps_an_artifact() {
 /// spends two counters from among artifacts to draw.
 #[test]
 fn iron_spider_spreads_counters_and_cashes_them_in() {
+    use crate::support::inspect::counters_of;
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::hand,
         play::{activate, resolve_top, settle},
     };
     use managym::state::permanent::CounterKind;
-    use crate::support::inspect::counters_of;
     let mut s = five_color_setup(&["Iron Spider, Stark Upgrade", "Gray Ogre", "Ravenous Amulet"]);
     let spider = s.force_permanent_on_battlefield(0, "Iron Spider, Stark Upgrade");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7016,7 +7120,11 @@ fn iron_spider_spreads_counters_and_cashes_them_in() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(counters_of(&s, spider, CounterKind::PlusOnePlusOne), 1);
-    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0, "not an artifact");
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        0,
+        "not an artifact"
+    );
     crate::support::game::set_counters(&mut s, spider, CounterKind::PlusOnePlusOne, 2);
     let before = hand(&s, 0).len();
     activate(&mut s, spider, 1);
@@ -7064,16 +7172,34 @@ fn kravens_last_hunt_chapter_one_damages_by_greatest_graveyard_power() {
         play::{cast, resolve_top, settle},
     };
     use managym::state::game_object::Target;
-    let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre", "Llanowar Elves", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Kraven's Last Hunt",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Craw Wurm",
+    ]);
     let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    pin_top(&mut s, &["Gray Ogre", "Llanowar Elves", "Llanowar Elves", "Llanowar Elves", "Llanowar Elves"]);
+    pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Llanowar Elves",
+            "Llanowar Elves",
+        ],
+    );
     cast(&mut s, "Kraven's Last Hunt");
     crate::support::play::spend_colorless(&mut s);
     resolve_top(&mut s);
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(victim)));
     settle(&mut s);
-    assert_eq!(permanent(&s, victim).damage, 2, "Gray Ogre is the biggest milled creature");
+    assert_eq!(
+        permanent(&s, victim).damage,
+        2,
+        "Gray Ogre is the biggest milled creature"
+    );
 }
 
 /// Kraven's Last Hunt II pumps a creature you control; III returns a creature
@@ -7119,13 +7245,10 @@ fn kravens_last_hunt_chapters_two_and_three_pump_then_return() {
 /// refills the hand to eight at the beginning of your end step.
 #[test]
 fn doctor_octopus_pumps_villains_and_refills_hand_to_eight() {
-    use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::hand,
-        play::settle,
-    };
+    use crate::support::{game::five_color_unfunded_setup, inspect::hand, play::settle};
     use managym::flow::turn::StepKind;
-    let mut s = five_color_unfunded_setup(&["Doctor Octopus, Master Planner", "Mob Lookout", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Doctor Octopus, Master Planner", "Mob Lookout", "Gray Ogre"]);
     let doc = s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
     let villain = s.force_permanent_on_battlefield(0, "Mob Lookout");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -7143,13 +7266,25 @@ fn doctor_octopus_pumps_villains_and_refills_hand_to_eight() {
 #[test]
 fn kraven_proud_predator_power_is_greatest_mana_value() {
     use crate::support::game::five_color_unfunded_setup;
-    let mut s = five_color_unfunded_setup(&["Kraven, Proud Predator", "Gray Ogre", "Doctor Octopus, Master Planner"]);
+    let mut s = five_color_unfunded_setup(&[
+        "Kraven, Proud Predator",
+        "Gray Ogre",
+        "Doctor Octopus, Master Planner",
+    ]);
     let kraven = s.force_permanent_on_battlefield(0, "Kraven, Proud Predator");
     assert_eq!(s.game().characteristics(kraven).power, 3);
     s.force_permanent_on_battlefield(1, "Doctor Octopus, Master Planner");
-    assert_eq!(s.game().characteristics(kraven).power, 3, "opponent's permanents do not count");
+    assert_eq!(
+        s.game().characteristics(kraven).power,
+        3,
+        "opponent's permanents do not count"
+    );
     s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
-    assert_eq!(s.game().characteristics(kraven).power, 9, "MV 7 plus Doctor Octopus on a Villain");
+    assert_eq!(
+        s.game().characteristics(kraven).power,
+        9,
+        "MV 7 plus Doctor Octopus on a Villain"
+    );
 }
 
 /// Ultimate Spider-Man: whenever you attack, each Spider and legendary
@@ -7160,7 +7295,9 @@ fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
         game::{clear_summoning_sickness, five_color_unfunded_setup},
         play::{attack_with_group, settle},
     };
-    use managym::{flow::turn::StepKind, flow::zones::TransformCause, state::permanent::CounterKind};
+    use managym::{
+        flow::turn::StepKind, flow::zones::TransformCause, state::permanent::CounterKind,
+    };
     let mut s = five_color_unfunded_setup(&["Miles Morales", "Gray Ogre", "Peter Parker"]);
     let miles = s.force_permanent_on_battlefield(0, "Miles Morales");
     let peter = s.force_permanent_on_battlefield(0, "Peter Parker");
@@ -7171,10 +7308,15 @@ fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
             .unwrap()
             .change_counters(CounterKind::PlusOnePlusOne, 2);
     }
-    s.game_mut().transform_permanent(miles, TransformCause::Instruction);
+    s.game_mut()
+        .transform_permanent(miles, TransformCause::Instruction);
     clear_summoning_sickness(&mut s, miles);
-    let count = |s: &crate::support::game::Scenario, id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().counter_count(CounterKind::PlusOnePlusOne)
+    let count = |s: &crate::support::game::Scenario,
+                 id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne)
     };
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[miles]);
@@ -7198,7 +7340,11 @@ fn symbiote_spider_man_find_new_host_grants_the_combat_damage_trigger() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let card = plant_in_graveyard(&mut s, 0, "Symbiote Spider-Man");
     s.set_player_mana_pool(0, "2U");
-    assert!(s.game().characteristics(ogre).triggered_abilities.is_empty());
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .triggered_abilities
+        .is_empty());
     activate_card(&mut s, card, 0);
     s.choose_target_named("Gray Ogre");
     resolve_top(&mut s);
@@ -7207,7 +7353,10 @@ fn symbiote_spider_man_find_new_host_grants_the_combat_damage_trigger() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     let ogre = permanent_named(&s, "Gray Ogre");
     assert_eq!(
-        s.game().state.permanents[ogre].as_ref().unwrap().counter_count(CounterKind::PlusOnePlusOne),
+        s.game().state.permanents[ogre]
+            .as_ref()
+            .unwrap()
+            .counter_count(CounterKind::PlusOnePlusOne),
         1
     );
     assert_eq!(s.game().characteristics(ogre).triggered_abilities.len(), 1);
@@ -7258,7 +7407,11 @@ fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
     bolt(&mut s, spot);
     s.pass_priority();
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1, "two Bolts drawn from the library, Spot added to it");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "two Bolts drawn from the library, Spot added to it"
+    );
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "only the Bolts");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
