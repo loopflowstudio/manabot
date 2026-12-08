@@ -224,6 +224,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
+    "entry riot counters",
     "entry modifications",
     "entry choice",
     "chosen on entry",
@@ -1252,6 +1253,10 @@ impl<'a> Projection<'a> {
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
+        }
+        if let Some(riot) = entry.riot {
+            // The stored value is one more than the instances that chose the counter.
+            self.field("entry riot counters", &(riot.get() - 1));
         }
         if let Some(entry) = &entry.entry_modifications {
             self.field("entry modifications", &entry.modifications);
