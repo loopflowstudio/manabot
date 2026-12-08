@@ -1046,6 +1046,7 @@ fn vivi_ornitier() -> CardDefinition {
                         .property(ObjectProperty::Power, Aggregate::Sum)
                         .non_negative(),
                     colors: [Color::Blue, Color::Red].into(),
+                    restriction: None,
                 }],
                 ..Default::default()
             }],
@@ -7069,6 +7070,7 @@ fn torgal_a_fine_hound() -> CardDefinition {
                     targets: SpellTargetFilter::Any,
                     owner: Actor::AnyPlayer,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
@@ -10216,6 +10218,7 @@ fn lightning_army_of_one() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::ApplyContinuous {
@@ -10304,6 +10307,7 @@ fn combat_damage_to_player(effects: Vec<Effect>) -> Ability {
             source: TriggerSubject::This,
             to: DamageRecipientFilter::Player(Actor::AnyPlayer),
             per: Per::Object,
+            min_amount: None,
         },
         intervening_if: None,
         program: effects.into(),
@@ -10494,7 +10498,10 @@ fn vaan_street_thief() -> CardDefinition {
                         predicate: CardPredicate::default(),
                         nth: None,
                         targets: managym_state::ability::SpellTargetFilter::Any,
-                        owner: Actor::Opponent, cast_from: None, },
+                        owner: Actor::Opponent,
+                        cast_from: None,
+                        cast_outside_hand: false,
+                    },
                     intervening_if: None,
                     program: vec![Effect::PutCounters {
                         on: ObjectSelector::each_you_control(thieves()),

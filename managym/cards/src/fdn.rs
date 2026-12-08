@@ -1984,6 +1984,7 @@ fn niv_mizzet_visionary() -> CardDefinition {
                     source: TriggerSubject::you_control(CardPredicate::default()),
                     to: DamageRecipientFilter::Player(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::draw_cards(EffectValue::TriggeringAmount)].into(),
@@ -4070,6 +4071,7 @@ fn kykar_zephyr_awakener() -> CardDefinition {
                     nth: None,
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: TriggerProgram::Modes(Modes {

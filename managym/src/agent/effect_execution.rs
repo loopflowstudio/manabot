@@ -224,7 +224,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
-    "entry riot counters",
+    "riot choices remaining",
     "entry modifications",
     "entry choice",
     "chosen on entry",
@@ -770,7 +770,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand { .. } => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {
@@ -1254,10 +1254,6 @@ impl<'a> Projection<'a> {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
         }
-        if let Some(riot) = entry.riot {
-            // The stored value is one more than the instances that chose the counter.
-            self.field("entry riot counters", &(riot.get() - 1));
-        }
         if let Some(entry) = &entry.entry_modifications {
             self.field("entry modifications", &entry.modifications);
         }
@@ -1513,6 +1509,9 @@ impl<'a> Projection<'a> {
                     })
                     .collect();
                 self.field("applied replacements", &applied);
+            }
+            if pending.riot_owed > 0 {
+                self.field("riot choices remaining", &pending.riot_owed);
             }
             if let Some((kind, count)) = pending.copy_counters {
                 self.field("copy entry counters", &(kind, count));
@@ -2498,8 +2497,8 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object_id("entering card", *object_id);
-            for id in candidates {
-                out.target("may copy", Target::Permanent(*id));
+            for target in candidates {
+                out.target("may copy", *target);
             }
         }
         Decision::Retarget {

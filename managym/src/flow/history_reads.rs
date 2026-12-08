@@ -64,6 +64,7 @@ player_history_facts! {
     EndSteps,
     FlippedCoin,
     SpellsCast,
+    PlaysOutsideHand,
 }
 
 impl PlayerHistoryFact {
@@ -98,6 +99,7 @@ impl PlayerHistoryFact {
             Ok(TurnCount::CombatDamageTaken) => Self::CombatDamageTaken,
             Ok(TurnCount::EquipActivations) => Self::EquipActivations,
             Ok(TurnCount::SpellsCast) => Self::SpellsCast,
+            Ok(TurnCount::PlaysOutsideHand) => Self::PlaysOutsideHand,
             Ok(TurnCount::DamageTaken) => {
                 return Self::CombatDamageTaken.bit(turn) | Self::NoncombatDamageTaken.bit(turn)
             }
@@ -333,6 +335,7 @@ impl HistoryReads {
                             }
                         }
                         ("entered_this_turn", Value::Bool(true)) => Self::ENTRY,
+                        ("PermanentsEnteredThisTurnAtLeast", _) => Self::ENTERED_PERMANENTS,
                         ("PermanentEnteredThisTurn", predicate) => {
                             if *predicate == *LAND_PREDICATE {
                                 Player::LandEntered.bit(ThisTurn)

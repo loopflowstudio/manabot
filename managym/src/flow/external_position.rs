@@ -1446,7 +1446,13 @@ impl Game {
                     .attackers_to_declare = eligible;
                 self.state
                     .next_declarer(DeclarationKind::Attackers)
-                    .map(|attacker| self.declare_attacker_action_space(viewer, attacker))
+                    .map(|attacker| {
+                        self.declare_attacker_action_space(
+                            viewer,
+                            attacker,
+                            &mut Default::default(),
+                        )
+                    })
             }
             "declareBlockers" => {
                 if self.active_player() == viewer

@@ -258,6 +258,7 @@ fn player_history(
     count!(MaxAttackBatchPower, max_attack_batch_power);
     count!(CombatPhases, combat_phases);
     count!(EndSteps, end_steps);
+    count!(PlaysOutsideHand);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

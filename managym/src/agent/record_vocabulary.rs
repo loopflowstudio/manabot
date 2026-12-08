@@ -188,6 +188,9 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
+    for card_type in crate::state::card::CardType::NONCREATURE {
+        out.variant(&format!("CardType::{card_type:?}"));
+    }
     for parity in crate::state::permanent::Parity::ALL {
         out.variant(&format!("Parity::{parity:?}"));
     }
@@ -292,6 +295,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     combat_phases: 1,
     end_steps: 1,
     flipped_coin: true,
+    plays_outside_hand: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -399,7 +403,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CardName("Mountain".into()),
         Opponent(player),
         Number(1),
-        Parity(Parity::Odd);
+        Parity(Parity::Odd),
+        CardType(CardType::Artifact),
+        BasicLandType("Island".into());
         // Chosen objects are permanent relations, never an answer value.
         omit Objects
     );
@@ -411,11 +417,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Color,
         CreatureType,
         CardName,
+        NoncreatureCardType,
+        BasicLandType,
         Opponent,
         Number { min: 0, max: 13 },
         LifeToPay,
         Parity,
-        Riot { instances: 2 },
+        Riot,
     );
     witnesses!(out, CardType;
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
@@ -446,7 +454,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,
         CardsFromLibraryToGraveyard, CreaturesDied, CardsDrawn, PermanentsSacrificed,
         SpellsCast, PlusOneCountersPutOnCreatures, DamageTaken, CombatDamageTaken,
-        NoncombatDamageTaken,
+        NoncombatDamageTaken, PlaysOutsideHand,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -539,6 +547,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
         ExceptNonartifactSpells,
         ExceptSpellsFromHand,
+        OnlySpellsFrom(ZoneType::Exile),
     );
     witnesses!(out, SpendEffect;
         CreatureEntersWithPlusOneCounter {
@@ -568,8 +577,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         RedirectToAttached,
     );
     witnesses!(out, PlayDuration;
-        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, WhileControllingSource,
-        WhileSourceOnBattlefield, WhileSourceFunctions,
+        ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
+        WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions,
     );
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
     witnesses!(out, PlayCost;
@@ -597,6 +606,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Destroyed,
         OwnSacrifices,
         LifeLost,
+        LifeExchange { player: PlayerId(0) },
         Damage { result: Some(1) },
         Deaths,
         Combat,
@@ -735,9 +745,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, LoseKeywords,
+            Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, Suspected, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
+            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            AdditionalLandPlay,
             NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
@@ -791,6 +802,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
+            then: Vec::new(),
         },
     );
 

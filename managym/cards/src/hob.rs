@@ -5524,6 +5524,7 @@ fn the_queen_of_dale() -> CardDefinition {
                     nth: Some(1),
                     targets: SpellTargetFilter::Any,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: recruit().into(),

@@ -262,7 +262,7 @@ fn metallic_mimic_under_rhythm_of_the_wild_makes_both_choices() {
     spend_colorless(&mut s);
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Elf");
-    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 0);
     settle(&mut s);
     let mimic = permanent_named(&s, "Metallic Mimic");
     assert!(s.game().characteristics(mimic).has_subtype("Elf"));

@@ -663,18 +663,13 @@ impl Game {
         route: PlayRoute,
         permission: &PlayPermission<'_>,
     ) -> bool {
-        let (asker, controller) = if let PlayRoute::Static { source, .. } = route {
-            let controller = self
-                .lookup_current_permanent(source)
-                .ok()
-                .map_or(self.state[source].owner, |id| {
-                    self.live_permanent(id).controller
-                });
-            (Asker::Linked(self.linked_to_printed(source)), controller)
-        } else if matches!(route, PlayRoute::SelfCard(_)) {
-            (Asker::Linked(self.linked_to_printed(object)), player)
-        } else {
-            (Asker::SourceNotKept, player)
+        let (asker, controller) = match permission {
+            PlayPermission::Static(entry) => (
+                Asker::Linked(self.linked_to_printed(entry.source)),
+                entry.controller,
+            ),
+            PlayPermission::Printed(_) => (Asker::Linked(self.linked_to_printed(object)), player),
+            PlayPermission::Grant(_) => (Asker::SourceNotKept, player),
         };
         let terms = permission.terms();
         (!terms.own_turn_only || self.active_player() == player)
@@ -1078,8 +1073,12 @@ impl Game {
         profile: SpellProfile,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
+        let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
         self.start_public_land_play(player, object);
         self.state.turn.lands_played += 1;
+        if from != ZoneType::Hand {
+            self.state.turn_history_mut(player).plays_outside_hand += 1;
+        }
         if crate::cards::content_pack::spell_face(&self.state[object], profile)
             .is_some_and(|face| face.types.is_creature())
         {
@@ -1106,7 +1105,7 @@ impl Game {
             )],
         ));
         if let Some(card) = self.state.card_of(object) {
-            frame.completion = FrameCompletion::PlayLand(card);
+            frame.completion = FrameCompletion::PlayLand { card, from };
         }
         self.run_frame(frame);
     }
@@ -2792,9 +2791,14 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
+        let outside_hand = self.announced_spell(object)?.cast_from != ZoneType::Hand;
+        if outside_hand {
+            self.state.turn_history_mut(player).plays_outside_hand += 1;
+        }
         self.state.turn.casts_mut().this_turn[player.0].push(crate::flow::turn::RecordedCast {
             object,
             profile: cast.profile,
+            outside_hand,
         });
         if cast.spell(&self.state[object]).types.is_creature() {
             self.end_next_creature_cast_flash(player);

@@ -156,7 +156,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::SpellsHave { .. }
-        | StaticAbility::HasChosenCreatureType => FunctionZones::Default,
+        | StaticAbility::HasChosenCreatureType
+        | StaticAbility::HasChosenBasicLandType => FunctionZones::Default,
     }
 }
 

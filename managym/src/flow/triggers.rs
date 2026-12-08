@@ -303,6 +303,10 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
         TriggerCondition::Dies {
             per: Per::Batch, ..
+        }
+        | TriggerCondition::Dies {
+            subject: TriggerSubject::GreatestPower(_),
+            ..
         } => EventKinds::of(EventKind::DeathBatch),
         TriggerCondition::EntersTheBattlefield {
             per: Per::Batch, ..
@@ -1664,12 +1668,20 @@ impl Game {
                         .find_map(|&(source, target)| (source == id).then_some(target))
                         .unwrap_or(AttackTarget::Player(defender))
                 };
+                let matching_attackers = match *size {
+                    AttackSize::MatchingAtLeast(_) => attackers
+                        .iter()
+                        .filter(|&&id| matches_subject(subject, id))
+                        .count(),
+                    _ => 0,
+                };
                 let matching = candidates.iter().copied().filter(|&id| {
                     let target = destination(id);
                     let size_matches = match *size {
                         AttackSize::Any => true,
                         AttackSize::Alone => attackers.len() == 1,
                         AttackSize::AtLeast(n) => attackers.len() >= usize::from(n),
+                        AttackSize::MatchingAtLeast(n) => matching_attackers >= usize::from(n),
                         AttackSize::Exact(n) => attackers.len() == usize::from(n),
                         AttackSize::AloneAtDefender => !attackers
                             .iter()
@@ -1768,6 +1780,43 @@ impl Game {
                         _ => continue,
                     };
                     emit(condition, TriggerMember::Combatant(bound));
+                }
+            }
+            (
+                TriggerCondition::Dies {
+                    subject: TriggerSubject::GreatestPower(subject),
+                    ..
+                },
+                GameEvent::DeathBatch { deaths },
+            ) => {
+                // One trigger per qualifying creature, ties included
+                // (CR 603.10a): each is judged against the board as it was
+                // immediately before the whole batch left.
+                let mut greatest_power = [None; 2];
+                for death in deaths {
+                    if !self.subject_matches_moved(
+                        subject,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        (death.arrival, death.controller),
+                        Some(death.departed),
+                    ) {
+                        continue;
+                    }
+                    let Some(creature) = self
+                        .object_lki(death.departed)
+                        .filter(|lki| lki.was_creature())
+                    else {
+                        continue;
+                    };
+                    let greatest = &mut greatest_power[death.controller.0];
+                    if greatest.is_none() {
+                        *greatest = self.greatest_power_before_deaths(death.controller, deaths);
+                    }
+                    if *greatest == Some(creature.power) {
+                        emit(condition, TriggerMember::Cards(vec![death.arrival]));
+                    }
                 }
             }
             (
@@ -3358,14 +3407,21 @@ impl Game {
                     })
             }
             (
-                TriggerCondition::PlaysLand { who, predicate },
-                GameEvent::LandPlayed { player, land },
+                TriggerCondition::PlaysLand {
+                    who,
+                    predicate,
+                    played_from,
+                    outside_hand,
+                },
+                GameEvent::LandPlayed { player, land, from },
             ) => {
                 let linked = set.map(|set| LinkedAbilitySource {
                     creator: source_object,
                     set,
                 });
                 who.includes(source_controller, *player)
+                    && played_from.is_none_or(|zone| zone == *from)
+                    && (!outside_hand || *from != ZoneType::Hand)
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -3691,6 +3747,7 @@ impl Game {
                     targets: filter,
                     owner,
                     cast_from,
+                    cast_outside_hand,
                 },
                 GameEvent::SpellCast {
                     object_id: object,
@@ -3710,6 +3767,10 @@ impl Game {
                         self.spell_on_stack(*object)
                             .is_some_and(|spell| spell.cast_from == zone)
                     })
+                    && (!cast_outside_hand
+                        || self
+                            .spell_on_stack(*object)
+                            .is_some_and(|spell| spell.cast_from != ZoneType::Hand))
                     && self.object_matches_predicate(
                         *object,
                         predicate,
@@ -3753,11 +3814,12 @@ impl Game {
                             before
                                 .iter()
                                 .filter(|&&cast| {
-                                    self.recorded_cast_matches_predicate(
-                                        cast,
-                                        predicate,
-                                        Asker::Source(source_object),
-                                    )
+                                    (!cast_outside_hand || cast.outside_hand)
+                                        && self.recorded_cast_matches_predicate(
+                                            cast,
+                                            predicate,
+                                            Asker::Source(source_object),
+                                        )
                                 })
                                 .count()
                         }) == Some(n as usize - 1)
@@ -3777,16 +3839,22 @@ impl Game {
             }
             (
                 TriggerCondition::DealsDamage {
-                    kind, source, to, ..
+                    kind,
+                    source,
+                    to,
+                    min_amount,
+                    ..
                 },
                 GameEvent::DamageDealt {
                     source: Some(damage_source),
                     target,
                     combat,
+                    amount,
                     ..
                 },
             ) => {
                 kind.includes(*combat)
+                    && min_amount.is_none_or(|min| *amount as u32 >= min)
                     && match (to, target) {
                         (DamageRecipientFilter::Any, _) => true,
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
@@ -4056,6 +4124,8 @@ impl Game {
                     )
             }
             TriggerSubject::This => is_source,
+            // Needs the whole death batch; `Dies` reads it from `DeathBatch`.
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&departed.unwrap_or(moved_object)),
@@ -4121,6 +4191,26 @@ impl Game {
         }
     }
 
+    /// The comparison includes creatures that did not match the trigger subject.
+    fn greatest_power_before_deaths(
+        &self,
+        controller: PlayerId,
+        deaths: &[crate::flow::event::Death],
+    ) -> Option<i32> {
+        let survivors = self
+            .iter_battlefield_permanents(controller)
+            .map(|id| self.layer_view(id))
+            .filter(|view| view.types.is_creature())
+            .map(|view| view.power);
+        let departed = deaths
+            .iter()
+            .filter(|death| death.controller == controller)
+            .filter_map(|death| self.object_lki(death.departed))
+            .filter(|lki| lki.was_creature())
+            .map(|lki| lki.power);
+        survivors.chain(departed).max()
+    }
+
     /// Whether the object that dealt damage matches the triggering subject.
     fn subject_matches_damage_source(
         &self,
@@ -4154,6 +4244,7 @@ impl Game {
                         Some(damage_source),
                     )
             }
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::Attached
             | TriggerSubject::Remembered
             | TriggerSubject::ChosenBySource
@@ -4256,6 +4347,7 @@ impl Game {
             TriggerSubject::This => permanent.object == source_object,
             // The delayed watcher already admitted only its captured objects.
             TriggerSubject::Remembered => true,
+            TriggerSubject::GreatestPower(_) => false,
             TriggerSubject::ChosenBySource => self
                 .chosen_objects(source_object)
                 .contains(&permanent.object),

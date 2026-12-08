@@ -804,6 +804,7 @@ fn abigale_poet_laureate() -> CardDefinition {
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     nth: None,
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::Prepare {
@@ -901,6 +902,7 @@ fn emeritus_of_conflict() -> CardDefinition {
                     targets: managym_state::ability::SpellTargetFilter::Any,
                     nth: Some(3),
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::Prepare {
@@ -3024,6 +3026,7 @@ fn repartee(program: Vec<Effect>) -> Ability {
             },
             owner: Default::default(),
             cast_from: None,
+            cast_outside_hand: false,
         },
         intervening_if: None,
         program: program.into(),

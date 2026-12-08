@@ -386,6 +386,7 @@ fn baxter_building() -> CardDefinition {
                         amount: 4.into(),
                         colors: [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green]
                             .into(),
+                        restriction: None,
                     }],
                     ..Default::default()
                 },
@@ -3293,12 +3294,7 @@ fn madame_hydra() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::subtype("Villain"),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::subtype("Villain")),
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3483,12 +3479,7 @@ fn quake_agent_of_shield() -> CardDefinition {
         (3, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::noncreature(),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -4194,6 +4185,7 @@ fn the_thing_ben_grimm() -> CardDefinition {
                     source: TriggerSubject::you_control(hero()),
                     to: managym_state::ability::DamageRecipientFilter::Player(Actor::AnyPlayer),
                     per: Per::Batch,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -5265,6 +5257,7 @@ fn casts_spell_targeting_your_creature() -> TriggerCondition {
             permanent: Some(TriggerSubject::you_control(CardPredicate::creature())),
         },
         cast_from: None,
+        cast_outside_hand: false,
     }
 }
 
@@ -7429,7 +7422,10 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -8241,25 +8237,6 @@ fn the_ten_rings() -> CardDefinition {
     }
 }
 
-fn spell_targets_your_creature() -> TriggerCondition {
-    TriggerCondition::Casts {
-        owner: Default::default(),
-        who: Actor::You,
-        predicate: CardPredicate::default(),
-        nth: None,
-        targets: SpellTargetFilter::Matches {
-            quantifier: SpellTargetQuantifier::Any,
-            player: None,
-            permanent: Some(TriggerSubject::matching(
-                Actor::You,
-                CardPredicate::creature(),
-                false,
-            )),
-        },
-        cast_from: None,
-    }
-}
-
 fn wiccan_rising_magician() -> CardDefinition {
     let spec = || TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()));
     legendary_creature(
@@ -8316,7 +8293,7 @@ fn iron_fist_living_weapon() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -8345,7 +8322,7 @@ fn ms_marvel_kamala_khan() -> CardDefinition {
                 MaxHandSize::Unlimited,
             ))],
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![
                     Effect::draw_cards(1.into()),
@@ -9105,7 +9082,10 @@ fn storm_windrider() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -9136,7 +9116,10 @@ fn speedball_new_warrior() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,

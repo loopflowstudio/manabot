@@ -3611,6 +3611,9 @@
           "permanents_sacrificed": {
             "kind": "attribute"
           },
+          "plays_outside_hand": {
+            "kind": "attribute"
+          },
           "plus_one_counters_put_on_creatures": {
             "kind": "attribute"
           },

@@ -1582,12 +1582,7 @@ fn ascendant_packleader() -> CardDefinition {
                 condition: Some(you_control_at_least(1, mana_value_four(CardPredicate::permanent()))),
             }],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: mana_value_four(CardPredicate::default()),
-                    nth: None,
-                    targets: SpellTargetFilter::Any, cast_from: None, },
+                condition: TriggerCondition::casts(Actor::You, mana_value_four(CardPredicate::default())),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -1661,6 +1656,7 @@ fn howling_moon() -> CardDefinition {
                         nth: Some(2),
                         targets: SpellTargetFilter::Any,
                         cast_from: None,
+                        cast_outside_hand: false,
                     },
                     intervening_if: None,
                     program: vec![Effect::create_tokens("token.wolf_2_2_g", 1)].into(),
@@ -2978,6 +2974,7 @@ fn vampire_slayer() -> CardDefinition {
                     source: TriggerSubject::This,
                     to: DamageRecipientFilter::Permanent(Box::new(TriggerSubject::any(vampire()))),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::destroy(ObjectSelector::Triggering)].into(),
@@ -5492,6 +5489,7 @@ fn mirrorhall_mimic() -> CardDefinition {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: vec![CopyException::AddSubtypes(vec!["Spirit".into()])],
                     additional_counters: None,
+                    then: Vec::new(),
                 }],
                 ..creature("Mirrorhall Mimic", "{3}{U}", &["Spirit"], 0, 0, text_box)
             }),
@@ -5935,6 +5933,7 @@ fn curse_of_hospitality() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::creature()),
                     to: DamageRecipientFilter::EnchantedPlayer,
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![
@@ -7231,10 +7230,7 @@ fn plays_sharing_exiled_type(who: Actor, effects: Vec<Effect>) -> Ability {
         CardPredicate::default().with_source(SourceRelation::SharesCardTypeWithExiledWithSource);
     Ability::Triggered {
         condition: TriggerCondition::AnyOf(vec![
-            TriggerCondition::PlaysLand {
-                who,
-                predicate: shares.clone(),
-            },
+            TriggerCondition::plays_land(who, shares.clone()),
             TriggerCondition::casts(who, shares),
         ]),
         intervening_if: None,

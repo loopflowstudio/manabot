@@ -1276,6 +1276,9 @@ impl Game {
     /// Counter an activated or triggered ability: it is removed from the
     /// stack and does nothing (CR 701.6b).
     pub(crate) fn counter_ability(&mut self, id: PublicId, by: Option<ObjectId>) {
+        if !self.counters_can_happen() {
+            return;
+        }
         let Some(ability) = self.remove_stack_ability(id) else {
             return;
         };
@@ -1316,6 +1319,9 @@ impl Game {
         let Some(spell) = self.spell_on_stack(object) else {
             return false;
         };
+        if !self.counters_can_happen() {
+            return false;
+        }
         if self
             .functioning_object_statics(object)
             .any(|ability| matches!(ability, StaticAbility::CantBeCountered))
@@ -1925,6 +1931,11 @@ impl Game {
                 let seats = both().map(|seat| accepting[seat.0].then_some(seat));
                 return Some(seats.into_iter().flatten());
             }
+            PlayerSelector::Declining => {
+                let accepting = &frame?.accepting;
+                let seats = both().map(|seat| (!accepting[seat.0]).then_some(seat));
+                return Some(seats.into_iter().flatten());
+            }
             PlayerSelector::You => Some(controller),
             PlayerSelector::EachOpponent => Some(PlayerId(1 - controller.0)),
             PlayerSelector::TriggeringPlayer => frame?.triggering_player,
@@ -2044,6 +2055,18 @@ impl Game {
         }
     }
 
+    /// The library a top-of-library selector reads: the controller's own for
+    /// `LibraryTop`, the one resolved player's for `LibraryTopOf`.
+    fn library_top_owner(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<PlayerId> {
+        match what {
+            ObjectSelector::LibraryTop(_) => Some(frame.controller),
+            ObjectSelector::LibraryTopOf { player, .. } => {
+                self.selected_players(player, frame).next()
+            }
+            _ => None,
+        }
+    }
+
     /// Who sees a selection pool lying in the chooser's library outside a
     /// whole-zone search: everyone once the instruction revealed every pool
     /// card (CR 701.20a), else the chooser who looked at them, unless a
@@ -2074,7 +2097,7 @@ impl Game {
         {
             Some(LibraryLook::Revealed)
         } else {
-            (!matches!(from, ObjectSelector::LibraryTop(_))).then_some(LibraryLook::Private)
+            (!from.is_library_top()).then_some(LibraryLook::Private)
         }
     }
 
@@ -2299,19 +2322,19 @@ impl Game {
                 None
             }
             Effect::PutCountersFrom { from, on } => {
-                let counters = self.selected_counters(from, frame);
+                // "Double the counters on each X" (`from == on`) reads every
+                // permanent's own counters; otherwise one source feeds all.
+                let shared = (from != on).then(|| self.selected_counters(from, frame));
                 let mut events = Vec::new();
-                for target in self
-                    .selected_permanents(on, frame)
-                    .into_iter()
-                    .filter_map(|id| self.permanent_object(id))
-                {
+                for id in self.selected_permanents(on, frame) {
+                    let permanent = self.live_permanent(id);
+                    let counters = shared.as_ref().unwrap_or(&permanent.counters);
                     for (kind, delta) in counters.iter() {
                         events.push(ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::Effect,
                             ),
-                            target,
+                            target: permanent.object,
                             kind,
                             delta,
                             by: Some(frame.controller),
@@ -2497,7 +2520,7 @@ impl Game {
                         controller: frame.controller,
                     })
                 });
-                let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
+                let library_top_departure = what.is_library_top();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
                 for object in selected {
@@ -2598,6 +2621,12 @@ impl Game {
             Effect::SetClassLevel(level) => {
                 if let Some(id) = self.source_permanent_id(frame) {
                     self.set_class_level(id, *level);
+                }
+                None
+            }
+            Effect::Suspect { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.suspect(id);
                 }
                 None
             }
@@ -2749,6 +2778,78 @@ impl Game {
                 );
                 None
             }
+            Effect::ExchangeLifeTotals { with } => {
+                frame.life_lost = 0;
+                let other = self.selected_player(with, frame)?;
+                let me = frame.controller;
+                let life = |game: &Self, player: PlayerId| game.state.players[player.0].life;
+                let (mine, theirs) = (life(self, me), life(self, other));
+                let (high, low) = if mine > theirs {
+                    (me, other)
+                } else {
+                    (other, me)
+                };
+                if other == me
+                    || mine == theirs
+                    || self.life_total_cant_change(high)
+                    || !self.can_gain_life(low)
+                {
+                    return None;
+                }
+                let diff = (mine - theirs).abs();
+                frame.batch = Some(self.event_batch(
+                    EventBinding::LifeExchange { player: me },
+                    [
+                        ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player: high,
+                            delta: -diff,
+                        },
+                        ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player: low,
+                            delta: diff,
+                        },
+                    ],
+                ));
+                None
+            }
+            Effect::RevealTopCrossLoseLife { players } => {
+                let players: Vec<PlayerId> = self.selected_players(players, frame).collect();
+                let tops: Vec<Option<ObjectId>> = players
+                    .iter()
+                    .map(|&player| self.library_top_objects(player, 1).into_iter().next())
+                    .collect();
+                let revealed: Vec<ObjectId> = tops.iter().flatten().copied().collect();
+                self.reveal_cards(&revealed);
+                for (&player, top) in players.iter().zip(&tops) {
+                    if let Some(top) = top {
+                        self.reveal_library_objects(player, &[*top]);
+                    }
+                }
+                let losses: Vec<ProposedEvent> = players
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, &player)| {
+                        let other = tops
+                            .iter()
+                            .enumerate()
+                            .filter(|&(j, _)| j != i)
+                            .find_map(|(_, top)| *top)?;
+                        let amount = i32::from(self.object_mana_value(other));
+                        (amount > 0).then_some(ProposedEvent::LifeChange {
+                            lifelink: None,
+                            player,
+                            delta: -amount,
+                        })
+                    })
+                    .collect();
+                frame.this_way = revealed;
+                if !losses.is_empty() {
+                    frame.batch = Some(self.event_batch(EventBinding::None, losses));
+                }
+                None
+            }
             Effect::DrainLife { amount } => {
                 let amount = self.effect_value(amount, frame).max(0);
                 frame.batch = Some(self.event_batch(
@@ -2866,6 +2967,7 @@ impl Game {
                         | ObjectSelector::ClausePlayersZone { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
+                        | ObjectSelector::LibraryTopOf { .. }
                 );
                 let outside = *from == ObjectSelector::OutsideGame;
                 // A search of the library and outside the game (CR 400.11)
@@ -2886,8 +2988,13 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
-                let library_top = matches!(from, ObjectSelector::LibraryTop(_));
-                if library_top {
+                let library_top = from.is_library_top();
+                // Whose library the chooser looks into; only a player's own
+                // look is that player's memory of it.
+                let library_owner = self
+                    .library_top_owner(from, frame)
+                    .unwrap_or(frame.controller);
+                if library_top && library_owner == frame.controller {
                     self.remember_library_objects(frame.controller, &pool);
                 }
                 // Outside-game candidates already match the predicate's
@@ -2989,7 +3096,7 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
-                    let look = self.library_look(frame.controller, from, &pool);
+                    let look = self.library_look(library_owner, from, &pool);
                     let selection = |owner, zone| {
                         Arc::new(ZoneSelection {
                             owner,
@@ -3011,7 +3118,8 @@ impl Game {
                                 zone: ZoneType::Library,
                                 ..
                             }
-                            | ObjectSelector::LibraryTop(_) => {
+                            | ObjectSelector::LibraryTop(_)
+                            | ObjectSelector::LibraryTopOf { .. } => {
                                 super::decision::SelectionOrigin::Library
                             }
                             ObjectSelector::Zone(ZoneType::Hand) => {
@@ -3022,7 +3130,7 @@ impl Game {
                         player: frame.controller,
                         from: if library_top {
                             Some(SelectionDomain::LibraryTop(selection(
-                                frame.controller,
+                                library_owner,
                                 ZoneType::Library,
                             )))
                         } else if look.is_some() {
@@ -3571,8 +3679,13 @@ impl Game {
                 // A card chosen from several looked-at cards, even through a
                 // nested one-card selection, keeps its offset private.
                 match (what, objects.as_slice()) {
-                    (ObjectSelector::LibraryTop(_), top) if !top.is_empty() => {
-                        self.reveal_library_objects(frame.controller, top);
+                    (ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. }, top)
+                        if !top.is_empty() =>
+                    {
+                        let owner = self
+                            .library_top_owner(what, frame)
+                            .unwrap_or(frame.controller);
+                        self.reveal_library_objects(owner, top);
                     }
                     (ObjectSelector::Selected, [object])
                         if frame.selected_library_top
@@ -4596,7 +4709,13 @@ impl Game {
                     }
                     DelayedEvent::Upkeep => vec![DelayedTriggerEvent::Upkeep],
                     DelayedEvent::Whenever(condition) => {
-                        vec![DelayedTriggerEvent::Whenever(condition.clone())]
+                        let mut condition = condition.clone();
+                        if let Some(crate::state::permanent::EntryChoice::CardName(name)) =
+                            frame.chosen_value.as_deref()
+                        {
+                            condition.bind_chosen_name(name);
+                        }
+                        vec![DelayedTriggerEvent::Whenever(condition)]
                     }
                 };
                 let mut program = program.clone();
@@ -5392,6 +5511,13 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.controller, count)
             }
+            ObjectSelector::LibraryTopOf { player, count } => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.selected_players(player, frame)
+                    .next()
+                    .map(|owner| self.library_top_objects(owner, count))
+                    .unwrap_or_default()
+            }
             ObjectSelector::Union(members) => {
                 let mut objects = Vec::new();
                 for object in members.iter().flat_map(|member| self.select(member, frame)) {
@@ -6020,7 +6146,6 @@ impl Game {
         controller: PlayerId,
         asker: Asker<'_>,
     ) -> Vec<PermanentId> {
-        debug_assert!(clause.only_battlefield());
         self.with_layer_board(|board| {
             clause
                 .battlefield_seats(controller)

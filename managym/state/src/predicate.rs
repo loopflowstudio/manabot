@@ -16,6 +16,8 @@ pub enum SourceRelation {
     Namesake,
     ChosenColor,
     ChosenSubtype,
+    /// A spell of the card type this source chose (CR 205.2a).
+    ChosenCardType,
     ChosenName,
     /// Same name as a card the asking ability's set exiled (CR 607.2a).
     ExiledWithSourceName,
@@ -43,6 +45,9 @@ pub enum SourceRelation {
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
     PowerGreaterThanSource,
+    /// Mana value equal to the asking source's current power (Jackal,
+    /// Genius Geneticist); a spell's X counts on the stack (CR 202.3e).
+    ManaValueEqualsSourcePower,
 }
 
 #[derive(Clone, Copy)]
@@ -83,6 +88,9 @@ impl SourceRelation {
             Self::ChosenSubtype => {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
             }
+            Self::ChosenCardType => {
+                matches!(source.chosen, Some(EntryChoice::CardType(t)) if has_type(*t))
+            }
             Self::ExiledWithSourceName => {
                 !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))
             }
@@ -111,6 +119,9 @@ impl SourceRelation {
             Self::PowerGreaterThanSource => source
                 .power
                 .is_some_and(|source_power| power() > source_power),
+            Self::ManaValueEqualsSourcePower => source
+                .power
+                .is_some_and(|source_power| i32::from(mana_value()) == source_power),
         }
     }
 }
@@ -630,7 +641,11 @@ impl CardPredicate {
         self.even_mana_value
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+                Some(
+                    SourceRelation::ChosenParity
+                        | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueEqualsSourcePower
+                )
             )
             || self.min_mana_value.is_some()
             || self.max_mana_value.is_some()

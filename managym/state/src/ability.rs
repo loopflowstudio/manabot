@@ -670,6 +670,12 @@ pub enum TriggerCondition {
         /// is cast so a later counter or exile can't change the answer.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cast_from: Option<ZoneType>,
+        /// "from anywhere other than [your] hand": the spell was not cast
+        /// from a hand. With `nth`, only earlier casts from outside a hand
+        /// count toward the Nth ("the first time each turn you've cast a
+        /// spell from anywhere other than your hand").
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        cast_outside_hand: bool,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -780,6 +786,9 @@ pub enum TriggerCondition {
         to: DamageRecipientFilter,
         #[serde(skip_serializing_if = "Per::is_object")]
         per: Per,
+        /// "deals 4 or more damage": the event's amount must reach this.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min_amount: Option<u32>,
     },
     /// "Whenever [subject] is dealt [kind] damage" (CR 120.3): once for each
     /// matching permanent dealt damage in one simultaneous damage event,
@@ -804,6 +813,12 @@ pub enum TriggerCondition {
     PlaysLand {
         who: Actor,
         predicate: CardPredicate,
+        /// The zone the land was played from ("a land from exile").
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        played_from: Option<ZoneType>,
+        /// "a land from anywhere other than your hand".
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        outside_hand: bool,
     },
     /// The inner condition, for an ability that functions only while its
     /// card is in its owner's graveyard (CR 113.6k): "you" is the owner, and
@@ -867,6 +882,12 @@ pub enum Condition {
     /// turn": a land-only test uses its type as it entered. Other predicates
     /// read current characteristics or last known information once it leaves.
     PermanentEnteredThisTurn(CardPredicate),
+    /// "if two or more [quality] entered the battlefield under your control
+    /// this turn": counts every matching entry, including ones that have left.
+    PermanentsEnteredThisTurnAtLeast {
+        predicate: CardPredicate,
+        count: u32,
+    },
     /// "if you attacked with a [quality] this turn" (raid with any attacker
     /// for the default predicate). Only declared attackers count (CR 508.4).
     /// Reads the attacker's last known information once it leaves.
@@ -1037,13 +1058,43 @@ impl TriggerCondition {
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
             cast_from: None,
+            cast_outside_hand: false,
         }
     }
 
-    /// Restrict a cast trigger to spells cast from `zone`.
+    /// "Whenever [who] play[s] a [predicate] land", from any zone.
+    pub fn plays_land(who: Actor, predicate: CardPredicate) -> Self {
+        TriggerCondition::PlaysLand {
+            who,
+            predicate,
+            played_from: None,
+            outside_hand: false,
+        }
+    }
+
+    /// Restrict a spell cast or land play to anywhere outside a hand.
+    pub fn from_outside_hand(mut self) -> Self {
+        match &mut self {
+            Self::Casts {
+                cast_outside_hand: outside_hand,
+                ..
+            }
+            | Self::PlaysLand { outside_hand, .. } => *outside_hand = true,
+            _ => {}
+        }
+        self
+    }
+
+    /// Restrict a spell cast or land play to the given zone.
     pub fn from_zone(mut self, zone: ZoneType) -> Self {
-        if let Self::Casts { cast_from, .. } = &mut self {
-            *cast_from = Some(zone);
+        match &mut self {
+            Self::Casts {
+                cast_from: from, ..
+            }
+            | Self::PlaysLand {
+                played_from: from, ..
+            } => *from = Some(zone),
+            _ => {}
         }
         self
     }
@@ -1364,6 +1415,7 @@ impl Condition {
             Self::ControlsDistinctNamesAtLeast { predicate, .. }
             | Self::CastThisTurn(predicate)
             | Self::PermanentEnteredThisTurn(predicate)
+            | Self::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Self::AttackedThisTurn(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -1561,6 +1613,9 @@ pub enum TurnCount {
     CombatDamageTaken,
     /// The noncombat part of `DamageTaken` ("was dealt noncombat damage").
     NoncombatDamageTaken,
+    /// Lands played and spells cast from anywhere other than the player's
+    /// hand (CR 305.1, 601.2a).
+    PlaysOutsideHand,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -1635,6 +1690,9 @@ pub enum AttackSize {
     AtLeastAtDefender(u8),
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
+    /// At least this many declared attackers match the trigger's subject
+    /// ("whenever you attack with two or more Spiders").
+    MatchingAtLeast(u8),
     /// Another declared attacker has greater power than the matching one
     /// as attackers are declared (training, CR 702.149a).
     WithGreaterPower,
@@ -1672,6 +1730,12 @@ pub enum TriggerSubject {
     /// "the chosen creature": a permanent this source's linked choosing
     /// ability recorded on it (CR 607.2).
     ChosenBySource,
+    /// "[subject] with the greatest power among creatures its controller
+    /// controls": the dying creature's power, as it last existed, is at least
+    /// every other creature that player controlled immediately before the
+    /// simultaneous deaths (CR 603.10a). Only a `Dies` trigger reads it; the
+    /// batch of deaths supplies the pre-departure board.
+    GreatestPower(Box<TriggerSubject>),
     /// "a/another [predicate]" with the specified owner and controller.
     /// `another` excludes the source itself (CR 109.4).
     Matching {
@@ -1742,6 +1806,8 @@ pub enum PlayerSelector {
     TargetOwner,
     /// Players who accepted the enclosing each-player choice.
     Accepting,
+    /// Players who declined the enclosing each-player choice.
+    Declining,
     /// The owner of the object an instruction moves ("under its owner's
     /// control"); only [`Effect::Move`] reads it.
     Owner,
@@ -1782,6 +1848,7 @@ impl PlayerSelector {
             | Self::TargetController
             | Self::TargetOwner
             | Self::Accepting
+            | Self::Declining
             | Self::Owner
             | Self::EnchantedPlayer
             | Self::SourceOwner => None,
@@ -2582,6 +2649,13 @@ pub enum ObjectSelector {
     /// Top N cards of the resolving player's library, top first, fixed when
     /// the instruction runs.
     LibraryTop(Box<EffectValue>),
+    /// Top N cards of the one resolved player's library, top first: the
+    /// resolving controller still chooses and looks ("look at the top nine
+    /// cards of target opponent's library").
+    LibraryTopOf {
+        player: PlayerSelector,
+        count: Box<EffectValue>,
+    },
     /// The objects that paid the resolving spell's or ability's cost by
     /// being `How` ("the sacrificed creature", CR 602.2b). Property reads
     /// use each object's last known information once it has left; the
@@ -2808,7 +2882,7 @@ impl ObjectSelector {
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
-            Self::Players(who) => who.target_spec(),
+            Self::Players(who) | Self::LibraryTopOf { player: who, .. } => who.target_spec(),
             Self::Each {
                 controller: Some(BoundController::TargetPlayer),
                 ..
@@ -2842,6 +2916,11 @@ impl ObjectSelector {
             | Self::Chosen { .. }
             | Self::Each { .. } => None,
         }
+    }
+
+    /// Whether the selector reads the top cards of a library.
+    pub fn is_library_top(&self) -> bool {
+        matches!(self, Self::LibraryTop(_) | Self::LibraryTopOf { .. })
     }
 
     /// Whether the selector asks the resolving player to choose.
@@ -3166,6 +3245,11 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
+    /// can't block; one already suspected stays so.
+    Suspect {
+        what: ObjectSelector,
+    },
     /// Untap each permanent `what` names.
     Untap {
         what: ObjectSelector,
@@ -3226,6 +3310,20 @@ pub enum Effect {
     /// preceding instruction.
     CumulativeUpkeep {
         each: ManaCost,
+    },
+    /// Exchange life totals with the player `with` names (CR 701.12a, 119.5):
+    /// the higher total loses and the lower gains the difference, through the
+    /// life events. Nothing happens unless both changes can happen (CR
+    /// 119.7-119.8). `LifeLostThisWay` is what the controller lost.
+    ExchangeLifeTotals {
+        with: PlayerSelector,
+    },
+    /// Each named player reveals the top card of their library at once
+    /// (CR 701.20a), then loses life equal to the mana value of the card the
+    /// other revealed (CR 119.3; no card is mana value 0). The revealed cards
+    /// are `CardsThisWay`, left in place for a following instruction.
+    RevealTopCrossLoseLife {
+        players: PlayerSelector,
     },
     /// Each opponent loses `amount` life and you gain that much.
     DrainLife {
@@ -3904,6 +4002,9 @@ pub enum Effect {
     AddManaCombination {
         amount: EffectValue,
         colors: crate::mana::Colors,
+        /// A fixed spend restriction on the mana (CR 106.6).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        restriction: Option<crate::mana::ManaRestriction>,
     },
 
     /// `first` fights `second` (CR 701.14); records the excess damage dealt to
@@ -4201,6 +4302,16 @@ impl ObjectClause {
 
     pub const BATCH_ZONES: [ZoneType; 3] =
         [ZoneType::Battlefield, ZoneType::Graveyard, ZoneType::Exile];
+
+    /// Zones an entering card may copy from: the battlefield and graveyards.
+    pub fn only_entry_copy_zones(&self) -> bool {
+        self.branches().all(|branch| {
+            branch
+                .zones
+                .iter()
+                .all(|zone| matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard))
+        })
+    }
 
     pub fn only_batch_zones(&self) -> bool {
         self.branches().all(|branch| {
@@ -4746,6 +4857,7 @@ impl ObjectSelector {
                     )
             }
             Self::LibraryTop(count) => Needs::FRAME.union(count.needs()),
+            Self::LibraryTopOf { count, .. } => Needs::FRAME.union(count.needs()),
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
@@ -4794,6 +4906,7 @@ impl ObjectSelector {
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.reads(read),
             Self::CanEquip { equipment, hosts } => equipment.reads(read) || hosts.reads(read),
             Self::LibraryTop(count) => count.reads(read),
+            Self::LibraryTopOf { player, count } => player.reads(read) || count.reads(read),
             Self::Each {
                 controller,
                 except,
@@ -5194,6 +5307,7 @@ impl Effect {
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Suspect { what: selector }
             | Effect::Tap { what: selector }
             | Effect::Untap { what: selector }
             | Effect::Unattach { what: selector }
@@ -5424,6 +5538,7 @@ impl Effect {
             | Effect::Unprepare { .. }
             | Effect::Harness { .. }
             | Effect::SetClassLevel(_)
+            | Effect::Suspect { .. }
             | Effect::Untap { .. }
             | Effect::Unattach { .. }
             | Effect::RemoveCounters { .. }
@@ -5438,6 +5553,8 @@ impl Effect {
             | Effect::Discard { .. }
             | Effect::Reveal { .. }
             | Effect::DrainLife { .. }
+            | Effect::ExchangeLifeTotals { .. }
+            | Effect::RevealTopCrossLoseLife { .. }
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
             | Effect::ShuffleLibrary
@@ -6315,6 +6432,7 @@ impl EffectValue {
                 | PlayerSelector::TargetController
                 | PlayerSelector::TargetOwner
                 | PlayerSelector::Accepting
+                | PlayerSelector::Declining
                 | PlayerSelector::Owner
                 | PlayerSelector::EnchantedPlayer
                 | PlayerSelector::SourceOwner => Needs::FRAME,
@@ -6605,6 +6723,23 @@ impl TriggerCondition {
             | Self::IsDealtDamage { .. }
             | Self::PlaysExiledWithThis { .. }
             | Self::PlaysLand { .. } => None,
+        }
+    }
+
+    /// Resolve "with the chosen name" against `name` for a watcher that
+    /// outlives the choosing source (The Clone Saga's chapter III): the
+    /// damage source predicate then names the card directly (CR 201.2).
+    pub fn bind_chosen_name(&mut self, name: &str) {
+        let Self::DealsDamage {
+            source: TriggerSubject::Matching { predicate, .. },
+            ..
+        } = self
+        else {
+            return;
+        };
+        if predicate.source_relation == Some(crate::predicate::SourceRelation::ChosenName) {
+            predicate.source_relation = None;
+            predicate.named = Some(name.to_owned());
         }
     }
 

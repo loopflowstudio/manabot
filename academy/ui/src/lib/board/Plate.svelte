@@ -66,6 +66,8 @@
   const effectStatuses = {
     CantActivatePowerUp: "Can't power up",
     NextCreatureCastFlash: 'Next creature has flash',
+    EachCreatureAttacksAndAvoidsController: 'Creatures must attack other players',
+    NothingCanBeCountered: "Spells and abilities can't be countered",
   };
   const statuses = $derived(Object.entries(effectStatuses)
     .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))

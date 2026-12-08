@@ -824,8 +824,20 @@ impl Game {
             let mut dynamic_activations = false;
             let mut static_kinds = StaticKinds::default();
             let mut arithmetic = BoardArithmeticProfile::default();
+            // Player-scoped granted play statics ("until end of turn, you may
+            // play cards from the top of your library") fold into the same
+            // rules a permanent's static would, keyed to the granting source.
+            let mut granted_play_statics = Vec::new();
             for effect in self.state.effects.as_slice() {
                 arithmetic.add_effect(&effect.modification);
+                if let (
+                    crate::state::effect::Affected::Player(player),
+                    Modification::GrantStatic(ability),
+                    Some(source),
+                ) = (&effect.affected, &effect.modification, effect.source_object)
+                {
+                    granted_play_statics.push((ability.as_ref(), *player, source));
+                }
                 if let (
                     crate::state::effect::Affected::Player(player),
                     Modification::CantCast(spells),
@@ -950,6 +962,13 @@ impl Game {
                     _ => {}
                 }
             };
+            for (ability, player, source) in granted_play_statics {
+                // Keep the granting appearance's public ID across departure (CR 611.2a).
+                if let Some(reference) = self.object_event_ref(source) {
+                    // Slot 255 never names a printed static.
+                    apply_play_static(ability, player, source, reference.entity, 255);
+                }
+            }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut mana_trigger_sources: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
@@ -1689,6 +1708,7 @@ impl Game {
                 predicate.source_relation,
                 Some(
                     crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
+                        | crate::state::predicate::SourceRelation::ManaValueEqualsSourcePower
                         | crate::state::predicate::SourceRelation::PowerGreaterThanSource
                 )
             )
@@ -2431,6 +2451,22 @@ impl Game {
     /// no choice to stay home.
     pub(crate) fn must_attack(&self, attacker: PermanentId) -> bool {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.attack_requirement_sources(attacker).next().is_some()
+    }
+
+    /// The controllers whose "each creature attacks each combat if able and
+    /// attacks a player other than you if able" effect binds `attacker`
+    /// (CR 508.1d). The effect is on the game, so later arrivals are bound.
+    pub(crate) fn attack_requirement_sources(
+        &self,
+        attacker: PermanentId,
+    ) -> impl Iterator<Item = PlayerId> + '_ {
+        let owner = self.live_permanent(attacker).controller;
+        self.player_effects(owner)
+            .filter(|effect| {
+                effect.modification == Modification::EachCreatureAttacksAndAvoidsController
+            })
+            .map(|effect| effect.controller)
     }
 
     /// Instant timing for `player` playing `object`: printed instant or flash,
@@ -2626,6 +2662,18 @@ impl Game {
                     entered_under == controller
                         && self.recorded_object_matches_predicate(object, predicate, asker)
                 }),
+            Condition::PermanentsEnteredThisTurnAtLeast { predicate, count } => {
+                self.state
+                    .turn
+                    .entered_this_turn
+                    .iter()
+                    .filter(|&&(object, entered_under)| {
+                        entered_under == controller
+                            && self.recorded_object_matches_predicate(object, predicate, asker)
+                    })
+                    .count()
+                    >= *count as usize
+            }
             Condition::AttackedThisTurn(predicate) => {
                 self.state.turn.active_player == controller
                     && self

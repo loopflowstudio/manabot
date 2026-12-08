@@ -135,7 +135,10 @@ pub enum FrameCompletion {
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
-    PlayLand(CardId),
+    PlayLand {
+        card: CardId,
+        from: ZoneType,
+    },
     StateBased {
         next: Box<FrameCompletion>,
     },
@@ -232,7 +235,7 @@ impl FrameCompletion {
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
             | Self::Continue
-            | Self::PlayLand(_)
+            | Self::PlayLand { .. }
             | Self::EndTurn
             | Self::Spell { .. } => true,
             Self::StateBased { .. }
@@ -1108,7 +1111,7 @@ pub enum Decision {
         player: PlayerId,
         #[serde(rename = "card")]
         object_id: ObjectId,
-        candidates: Vec<PermanentId>,
+        candidates: Vec<Target>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         replacement_index: usize,
     },
@@ -1706,7 +1709,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
-                | FrameCompletion::PlayLand(_)
+                | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
                 | FrameCompletion::Spell { .. } => {}
             }
@@ -2368,12 +2371,13 @@ impl Game {
                         return Ok(());
                     }
                     FrameCompletion::Continue => return Ok(()),
-                    FrameCompletion::PlayLand(card) => {
+                    FrameCompletion::PlayLand { card, from } => {
                         let land = self.state.object_of(card);
                         if self.state.zones.zone_of(land) == Some(ZoneType::Battlefield) {
                             self.emit_trigger_event(GameEvent::LandPlayed {
                                 player: frame.controller,
                                 land,
+                                from,
                             });
                             self.process_game_events();
                         }
@@ -2595,6 +2599,18 @@ impl Game {
                 frame.life_lost = results.iter().fold(0_i32, |lost, result| {
                     lost.saturating_sub(result.life_delta.min(0))
                 });
+            }
+            EventBinding::LifeExchange { player } => {
+                frame.life_lost = batch
+                    .events
+                    .iter()
+                    .zip(results.iter())
+                    .filter(|(event, _)| {
+                        matches!(event.event, ProposedEvent::LifeChange { player: p, .. } if p == player)
+                    })
+                    .fold(0_i32, |lost, (_, result)| {
+                        lost.saturating_sub(result.life_delta.min(0))
+                    });
             }
             EventBinding::Bending { player, kind } => {
                 if kind == crate::flow::turn::Bending::Air {
@@ -2837,9 +2853,9 @@ impl Game {
                 kind: ActionSpaceKind::ChooseTarget,
                 actions: candidates
                     .iter()
-                    .map(|id| Action::ChooseTarget {
+                    .map(|target| Action::ChooseTarget {
                         player: *player,
-                        target: Target::Permanent(*id),
+                        target: *target,
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
@@ -2913,6 +2929,7 @@ impl Game {
                     Some(
                         CostComponent::Sacrifice(..)
                         | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }
@@ -3227,16 +3244,26 @@ impl Game {
                     .collect(),
                 focus: self.object_focus(&[*aura]),
             },
-            Decision::EachPlayerMay { player, .. } => ActionSpace {
+            Decision::EachPlayerMay {
+                player, effects, ..
+            } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: vec![
-                    Action::ChooseMode {
-                        player: *player,
-                        mode: 0,
-                    },
-                    Action::Decline { player: *player },
-                ],
+                // A player who cannot discard cannot choose to (CR 608.2d), so
+                // "each player who doesn't" still catches them.
+                actions: (!(effects.iter().any(|e| matches!(e, Effect::Discard { .. }))
+                    && self
+                        .state
+                        .zones
+                        .zone_objects(ZoneType::Hand, *player)
+                        .is_empty()))
+                .then_some(Action::ChooseMode {
+                    player: *player,
+                    mode: 0,
+                })
+                .into_iter()
+                .chain(std::iter::once(Action::Decline { player: *player }))
+                .collect(),
                 focus: source_focus(),
             },
             Decision::Proliferate {
@@ -3634,14 +3661,13 @@ impl Game {
                 choice,
             ) => {
                 let of = match choice {
-                    Action::ChooseTarget {
-                        target: Target::Permanent(id),
-                        ..
-                    } if candidates.contains(id) => Some(*id),
+                    Action::ChooseTarget { target, .. } if candidates.contains(target) => {
+                        Some(*target)
+                    }
                     Action::Decline { .. } => None,
                     _ => {
                         *self.state.suspended_decision_mut() = Some(suspended);
-                        return Err(AgentError("illegal creature to copy".into()));
+                        return Err(AgentError("illegal object to copy".into()));
                     }
                 };
                 let mut batch = suspended.frame.batch.take().expect("retained event batch");
@@ -3775,19 +3801,17 @@ impl Game {
                             *self.state.suspended_decision_mut() = Some(suspended);
                         }
                     }
-                    Some(NameOption::Name(row))
-                        if matches!(question.kind, EntryChoiceKind::Riot { .. }) =>
-                    {
-                        suspended
-                            .frame
-                            .batch
-                            .as_mut()
-                            .expect("entry batch")
-                            .cursor_entry_mut()
-                            .riot = std::num::NonZeroU8::new(row as u8 + 1);
-                        self.run_frame(suspended.frame);
-                    }
                     Some(NameOption::Name(row)) => {
+                        if question.kind == EntryChoiceKind::Riot {
+                            suspended
+                                .frame
+                                .batch
+                                .as_mut()
+                                .expect("entry batch")
+                                .answer_riot(row == 0, *player);
+                            self.run_frame(suspended.frame);
+                            return Ok(());
+                        }
                         let value = match question.kind {
                             EntryChoiceKind::Color => EntryChoice::Color(Color::COLORS[row]),
                             EntryChoiceKind::Opponent => {
@@ -3798,9 +3822,6 @@ impl Game {
                             }
                             EntryChoiceKind::Number { min, .. } => {
                                 EntryChoice::Number(u32::from(min) + row as u32)
-                            }
-                            EntryChoiceKind::Riot { .. } => {
-                                unreachable!("Riot answers bind the entry's riot count")
                             }
                             EntryChoiceKind::LifeToPay => {
                                 let life = row as u32;
@@ -3813,9 +3834,16 @@ impl Game {
                                 }
                                 EntryChoice::Number(life)
                             }
+                            EntryChoiceKind::NoncreatureCardType => EntryChoice::CardType(
+                                crate::state::card::CardType::NONCREATURE[row],
+                            ),
+                            EntryChoiceKind::BasicLandType => EntryChoice::BasicLandType(
+                                crate::state::subtype::BASIC_LAND_TYPES[row].into(),
+                            ),
                             EntryChoiceKind::Parity => {
                                 EntryChoice::Parity(crate::state::permanent::Parity::ALL[row])
                             }
+                            EntryChoiceKind::Riot => unreachable!("riot answers apply directly"),
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }
@@ -3927,6 +3955,7 @@ impl Game {
                 Some(
                     CostComponent::Sacrifice(..)
                         | CostComponent::ReturnToHand(..)
+                        | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::RemoveCounters { .. }

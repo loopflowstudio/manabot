@@ -513,7 +513,12 @@ impl<'a> ReferenceCensus<'a> {
 
         // Last turn's rules read counts only, so its casts don't pin objects.
         for seat_casts in &casts.this_turn {
-            for RecordedCast { object, profile: _ } in seat_casts {
+            for RecordedCast {
+                object,
+                profile: _,
+                outside_hand: _,
+            } in seat_casts
+            {
                 self.mark_object(*object);
             }
         }
@@ -1119,7 +1124,7 @@ impl<'a> ReferenceCensus<'a> {
                 combat: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
-            GameEvent::LandPlayed { player: _, land } => self.mark_object(*land),
+            GameEvent::LandPlayed { land, .. } => self.mark_object(*land),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1480,7 +1485,7 @@ impl<'a> ReferenceCensus<'a> {
             FrameCompletion::Priority
             | FrameCompletion::Ability(_)
             | FrameCompletion::Continue
-            | FrameCompletion::PlayLand(_)
+            | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
@@ -1600,6 +1605,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices
             | EventBinding::LifeLost
+            | EventBinding::LifeExchange { .. }
             | EventBinding::Damage { .. }
             | EventBinding::Deaths
             | EventBinding::Combat
@@ -1640,7 +1646,6 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_zone_entry(&mut self, entry: &ZoneEntry) {
         let ZoneEntry {
             chosen: _,
-            riot: _,
             discard,
             cast_from: _,
             resolving_adventure: _,
@@ -1750,8 +1755,8 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 self.mark_object(*object_id);
                 if !is_current {
-                    for &id in candidates {
-                        self.mark_permanent(id);
+                    for &target in candidates {
+                        self.mark_target(target);
                     }
                 }
             }

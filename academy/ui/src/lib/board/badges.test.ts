@@ -73,6 +73,11 @@ describe('effective battlefield state', () => {
     expect(board({ ...p, power_up_activations: 2 }).map(b => b.label)).toEqual(['Harnessed', 'Powered up ×2']);
   });
 
+  it('shows a Suspected creature', () => {
+    const p = creature({ effects: [{ modification: 'Suspected', duration: 'Indefinite', source: 'J. Jonah Jameson', timestamp: 1 }] });
+    expect(board(p).map(b => b.label)).toEqual(['Suspected']);
+  });
+
   it('shows one blocker chip per threshold, with source and duration in Inspect', () => {
     const p = creature({ restrictions: [
       { kind: 'min_blockers', amount: 3 },

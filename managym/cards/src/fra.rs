@@ -1457,6 +1457,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                         nth: Some(1),
                         targets: managym_state::ability::SpellTargetFilter::Any,
                         cast_from: None,
+                        cast_outside_hand: false,
                     },
                     intervening_if: None,
                     program: Effect::empower_jace(1).into(),
@@ -3095,6 +3096,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                         source: TriggerSubject::any(CardPredicate::default()),
                         to: DamageRecipientFilter::Player(Actor::Opponent),
                         per: managym_state::ability::Per::Object,
+                        min_amount: None,
                     },
                     intervening_if: None,
                     program: vec![Effect::put_counters(
@@ -4445,7 +4447,10 @@ fn hexhaven_invigorator() -> CardDefinition {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Any,
                     source: TriggerSubject::any(CardPredicate::default()),
-                    to: DamageRecipientFilter::This, per: managym_state::ability::Per::Object, },
+                    to: DamageRecipientFilter::This,
+                    per: managym_state::ability::Per::Object,
+                    min_amount: None,
+                },
                 intervening_if: None,
                 program: vec![Effect::Modal(Modes {
                     modes: vec![vec![Effect::search_library(
@@ -6309,6 +6314,7 @@ fn danitha_sword_of_hope() -> CardDefinition {
                                 )),
                             },
                             cast_from: None,
+                            cast_outside_hand: false,
                         },
                     ])),
                 },
@@ -6352,6 +6358,7 @@ fn danitha_spear_of_agony() -> CardDefinition {
                         )),
                     },
                     cast_from: None,
+                    cast_outside_hand: false,
                 },
                 intervening_if: None,
                 program: vec![Effect::put_counters(
@@ -6715,6 +6722,7 @@ fn master_of_barbs() -> CardDefinition {
                     source: TriggerSubject::any(CardPredicate::default()),
                     to: DamageRecipientFilter::Player(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
+                    min_amount: None,
                 },
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(

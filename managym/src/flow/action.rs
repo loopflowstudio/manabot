@@ -794,14 +794,23 @@ impl Game {
                     (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
-                    (EntryChoiceKind::Riot { instances }, NameOption::Name(row)) => {
-                        format!(
-                            "Riot: {row} +1/+1 counter, {} haste",
-                            usize::from(instances) - row
-                        )
-                    }
                     (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
                         format!("Pay {row} life")
+                    }
+                    (EntryChoiceKind::Riot, NameOption::Name(row)) => if row == 0 {
+                        "Riot: +1/+1 counter"
+                    } else {
+                        "Riot: haste"
+                    }
+                    .into(),
+                    (EntryChoiceKind::NoncreatureCardType, NameOption::Name(row)) => {
+                        format!(
+                            "Choose {:?}",
+                            crate::state::card::CardType::NONCREATURE[row]
+                        )
+                    }
+                    (EntryChoiceKind::BasicLandType, NameOption::Name(row)) => {
+                        format!("Choose {}", crate::state::subtype::BASIC_LAND_TYPES[row])
                     }
                     (EntryChoiceKind::Parity, NameOption::Name(row)) => {
                         match crate::state::permanent::Parity::ALL[row] {
@@ -2018,6 +2027,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
         Effect::Harness { .. } => "Harness",
+        Effect::Suspect { .. } => "Suspect",
         Effect::Connive { .. } => "Connive",
         Effect::Tap { .. } => "Tap",
         Effect::Untap { .. } => "Untap",

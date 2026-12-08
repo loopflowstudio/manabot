@@ -871,6 +871,29 @@ impl Game {
         );
     }
 
+    /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,
+    /// both as Layer 6 effects from when it became suspected. Suspecting one
+    /// already suspected does nothing (CR 701.60b).
+    pub(super) fn suspect(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (source, controller) = (permanent.object, permanent.controller);
+        let suspected = self
+            .state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Suspected);
+        if suspected {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Suspected,
+            EffectDuration::Indefinite,
+        );
+    }
+
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
         if let Some(copy) = self
             .prepared_copy(source)
@@ -2081,6 +2104,7 @@ impl Game {
             controller: spell.controller,
             profile: spell.profile,
             mana_value: object.mana_value_with_x(spell.x),
+            cast_from: spell.cast_from,
             spent: spell.spent.clone(),
             colors: object.colors(),
             targets: spell.targets.clone(),

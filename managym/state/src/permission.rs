@@ -96,6 +96,9 @@ pub enum PlayDuration {
     /// grant made during that player's end step lasts until their next one.
     UntilYourNextEndStep,
     WhileInZone,
+    /// Ends when the grant's source exiles another card with the same
+    /// effect; a new grant from that source replaces the old one.
+    UntilAnotherExiledWithSource,
     WhileControllingSource,
     WhileSourceOnBattlefield,
     WhileSourceFunctions,

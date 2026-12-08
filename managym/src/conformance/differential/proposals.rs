@@ -749,6 +749,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                then: Vec::new(),
             },
         ]);
         game.set_day_night(DayNight::Night);
@@ -777,8 +778,15 @@ mod tests {
                 panic!("expected copy before other entry rules, got {decision:?}");
             };
             assert_eq!(player, controller);
-            assert_eq!(candidates, [model]);
-            branch.choose_entry_copy(&mut batch, replacement_index, copy);
+            assert_eq!(
+                candidates,
+                [crate::state::game_object::Target::Permanent(model)]
+            );
+            branch.choose_entry_copy(
+                &mut batch,
+                replacement_index,
+                copy.map(crate::state::game_object::Target::Permanent),
+            );
             let result = branch.complete_immediate_batch(batch).remove(0);
             let entrant = branch
                 .state
@@ -800,11 +808,15 @@ mod tests {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: Vec::new(),
                     additional_counters: None,
+                    then: Vec::new(),
                 });
         }
         let event = game.zone_move_proposal(card, ZoneType::Battlefield, ZoneEntry::default());
         let mut batch = game.event_batch(EventBinding::None, [event]);
-        for choice in [Some(model), None] {
+        for choice in [
+            Some(crate::state::game_object::Target::Permanent(model)),
+            None,
+        ] {
             let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
             else {
                 panic!("the new definition has an unused copy replacement");

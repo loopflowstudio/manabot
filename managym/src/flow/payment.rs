@@ -265,6 +265,12 @@ impl CostComponent {
         }
     }
 
+    /// Whether this return requires a tapped permanent, so mana abilities may
+    /// tap one before it is chosen (CR 601.2g-h, 702.188a).
+    pub(crate) fn is_tapped_return(&self) -> bool {
+        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.tapped)
+    }
+
     /// Every way to pay `components`, choosing one branch of each `AnyOf`,
     /// in printed order.
     pub(crate) fn alternatives(components: Vec<Self>) -> Vec<Vec<Self>> {
@@ -1126,6 +1132,11 @@ impl Game {
                     })
                     .collect()
             }
+            CostComponent::Tap(cost, _) => self
+                .tap_candidates(player, &cost.predicate, Asker::Frame(frame))
+                .into_iter()
+                .filter_map(|id| self.permanent_object(id))
+                .collect(),
             CostComponent::RemoveCounters { from, kind, .. } => self
                 .select(from, frame)
                 .into_iter()
@@ -1201,11 +1212,8 @@ impl Game {
         let mut parts = parts
             .into_iter()
             .filter(|part| {
-                !matches!(
-                    part.borrow(),
-                    CostComponent::Mana { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
+                let part = part.borrow();
+                !matches!(part, CostComponent::Mana { .. }) && !part.is_tapped_return()
             })
             .peekable();
         if parts.peek().is_none() {
@@ -1248,6 +1256,17 @@ impl Game {
             }
             CostComponent::ReturnToHand(cost, toward) => {
                 receipt.contribute(object, How::Returned, *toward);
+                cost.count -= 1;
+                cost.count == 0
+            }
+            CostComponent::Tap(cost, toward) => {
+                // A resolving tap is made as each permanent is chosen; it is
+                // not a {T} cost, so summoning sickness doesn't matter.
+                let Some(permanent) = self.state.permanent_of(object) else {
+                    return false;
+                };
+                self.tap_permanent(permanent, false);
+                receipt.contribute(object, How::Tapped, *toward);
                 cost.count -= 1;
                 cost.count == 0
             }
@@ -1344,6 +1363,11 @@ impl Game {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
+                self.cost_objects(player, source, frame, component, receipt)
+                    .len()
+                    >= cost.count
+            }
+            CostComponent::Tap(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
                     >= cost.count
@@ -1973,8 +1997,7 @@ impl Game {
                     CostComponent::Life(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
+                ) || component.is_tapped_return()
             });
         owed.extend(chosen);
         let cost = self
@@ -2048,6 +2071,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyardSymbols { .. } => {
                             after_mana.push(component)
                         }
+                        component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
                     }
                 }
@@ -2163,14 +2187,13 @@ impl Game {
         // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
-            && !matches!(
-                payment.owed.first(),
-                Some(
+            && !payment.owed.first().is_some_and(|component| {
+                matches!(
+                    component,
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
-            )
+                ) || component.is_tapped_return()
+            })
         {
             self.pending_choice = None;
             return self.complete_announced_payment(player, payment);

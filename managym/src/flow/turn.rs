@@ -261,6 +261,10 @@ pub struct PlayerTurnHistory {
     /// their flip was replaced.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flipped_coin: bool,
+    /// Lands played and spells cast this turn from anywhere other than
+    /// their player's hand (CR 305.1, 601.2a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub plays_outside_hand: u32,
 }
 
 impl PlayerTurnHistory {
@@ -280,6 +284,7 @@ impl PlayerTurnHistory {
             TurnCount::DamageTaken => self.combat_damage_taken + self.noncombat_damage_taken,
             TurnCount::CombatDamageTaken => self.combat_damage_taken,
             TurnCount::NoncombatDamageTaken => self.noncombat_damage_taken,
+            TurnCount::PlaysOutsideHand => self.plays_outside_hand,
         })
     }
 
@@ -389,13 +394,18 @@ pub struct CombatHitSource {
 pub struct RecordedCast {
     pub object: ObjectId,
     pub profile: crate::state::card::SpellProfile,
+    /// Cast from anywhere other than a hand ("from anywhere other than your
+    /// hand"), read as the spell was cast.
+    pub outside_hand: bool,
 }
 
 /// A front-face cast keeps the bare slot recorded before profiles existed;
 /// any other profile records `(slot, profile)`.
 impl serde::Serialize for RecordedCast {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.profile.is_front() {
+        if self.outside_hand {
+            serde::Serialize::serialize(&(self.object, self.profile, true), serializer)
+        } else if self.profile.is_front() {
             serde::Serialize::serialize(&self.object, serializer)
         } else {
             serde::Serialize::serialize(&(self.object, self.profile), serializer)

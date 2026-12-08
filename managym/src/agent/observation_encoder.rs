@@ -721,6 +721,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::COMBAT_PHASES] = Integer(i64::from(history.combat_phases));
     row[turn_state::END_STEPS] = Integer(i64::from(history.end_steps));
     row[turn_state::FLIPPED_COIN] = flag(history.flipped_coin);
+    row[turn_state::PLAYS_OUTSIDE_HAND] = Integer(i64::from(history.plays_outside_hand));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -1348,7 +1349,13 @@ fn facts<'a>(
                     FactKind::ChosenColor,
                     name_value_fmt(format_args!("Color::{c:?}")),
                 )),
-                EntryChoice::CreatureType(s) => Some((FactKind::ChosenSubtype, name_value(s))),
+                EntryChoice::CreatureType(s) | EntryChoice::BasicLandType(s) => {
+                    Some((FactKind::ChosenSubtype, name_value(s)))
+                }
+                EntryChoice::CardType(t) => Some((
+                    FactKind::ChosenSubtype,
+                    name_value_fmt(format_args!("CardType::{t:?}")),
+                )),
                 EntryChoice::Opponent(player) => Some((
                     FactKind::ChosenOpponent,
                     name_value(if player.0 as i32 == obs.agent.player_index {
@@ -2085,6 +2092,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
         let mut frame = EffectFrame::new(player, Vec::new());

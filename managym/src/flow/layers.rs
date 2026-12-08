@@ -899,10 +899,15 @@ impl ReadSet {
             Some(SourceRelation::ChosenSubtype | SourceRelation::SharesNoLandTypeWithYourLands) => {
                 SUBTYPES
             }
+            Some(SourceRelation::ChosenCardType) => CARD_TYPES,
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
-            Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
+            Some(
+                SourceRelation::ChosenParity
+                | SourceRelation::ManaValueAtMostSourcePower
+                | SourceRelation::ManaValueEqualsSourcePower,
+            )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
             Some(SourceRelation::PowerGreaterThanSource) => POWER,
@@ -1005,7 +1010,8 @@ impl ReadSet {
                 self.selector(of);
                 false
             }
-            ObjectSelector::LibraryTop(amount) => {
+            ObjectSelector::LibraryTop(amount)
+            | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.value(amount);
                 false
             }
@@ -1165,6 +1171,7 @@ impl ReadSet {
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
             Condition::PermanentEnteredThisTurn(predicate)
+            | Condition::PermanentsEnteredThisTurnAtLeast { predicate, .. }
             | Condition::AttackedThisTurn(predicate) => {
                 self.state.history = true;
                 self.predicate(predicate);
@@ -1311,7 +1318,7 @@ impl SourcePlan {
             *part_layer == layer
                 && matches!(
                     operation,
-                    Operation::LandType(_)
+                    Operation::LandType { strips: true, .. }
                         | Operation::Modify(
                             Modification::LoseAllAbilities | Modification::LoseNonManaAbilities
                         )
@@ -1615,7 +1622,13 @@ impl EvalNode {
 enum Operation<N = EffectValue> {
     Control(PlayerId),
     Modify(Modification<N>),
-    LandType(String),
+    /// A land becomes `subtype` (CR 305.7). `strips` is whether it loses the
+    /// rest of its abilities: not for a land that sets its own type as it
+    /// enters, whose entry replacements must still apply.
+    LandType {
+        subtype: String,
+        strips: bool,
+    },
     Inherit,
     CatalogTrigger(Box<crate::state::ability::Ability>),
     AttachedActivated {
@@ -1646,7 +1659,7 @@ impl<N> Operation<N> {
     fn writes(&self) -> u16 {
         match self {
             Self::Control(_) => CONTROL,
-            Self::LandType(_) => SUBTYPES | ABILITIES | KEYWORDS,
+            Self::LandType { .. } => SUBTYPES | ABILITIES | KEYWORDS,
             Self::Inherit
             | Self::CatalogTrigger(_)
             | Self::AttachedActivated { .. }
@@ -1670,6 +1683,7 @@ impl<N> Operation<N> {
                     ABILITIES | KEYWORDS
                 }
                 Modification::GrantStatic(_) => ABILITIES,
+                Modification::Suspected => ABILITIES | KEYWORDS,
                 Modification::SetBasePt { .. }
                 | Modification::ModifyPt { .. }
                 | Modification::SwitchPt => POWER,
@@ -1881,6 +1895,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
         | Modification::GrantStatic(_)
+        | Modification::Suspected
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,
@@ -3917,7 +3932,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             ..ability
         };
         match operation {
-            Operation::LandType(subtype) => {
+            Operation::LandType { subtype, strips } => {
                 if !self.view(id).is_land() {
                     return;
                 }
@@ -3929,7 +3944,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     details.subtypes.push(subtype.clone());
                     details.added_subtypes.push(subtype.clone());
                 }
-                self.lose_all_abilities(id);
+                if *strips {
+                    self.lose_all_abilities(id);
+                }
                 self.view_mut(id)
                     .details_mut()
                     .activated_abilities
@@ -4273,6 +4290,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             program: true,
                         });
                 }
+                Modification::Suspected => {
+                    // CR 701.60c: menace and can't block.
+                    let view = self.view_mut(id);
+                    if !view.keywords.has(Keyword::Menace) {
+                        if origin != AbilityOrigin::Own {
+                            view.keyword_grants.push((Keyword::Menace, origin));
+                        }
+                        view.keywords = view.keywords.union(Keywords::of(&[Keyword::Menace]));
+                    }
+                    self.object_mut(id).dirty |= DIRTY_STATICS;
+                    let entry = StaticEntry {
+                        origin,
+                        key: ctx.key.extended(id.0, ordinal),
+                        ability: StaticAbility::restriction(
+                            StaticScope::This,
+                            crate::state::card::Restriction::CantBlock,
+                        ),
+                    };
+                    self.statics_mut(id).push(entry);
+                }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
                     let details = self.view_mut(id).details_mut();
@@ -4433,6 +4470,18 @@ fn build_source_plan(
             };
             add(Layer::Type, Modification::AddSubtypes(vec![name.clone()]));
         }
+        StaticAbility::HasChosenBasicLandType => {
+            let Some(crate::state::permanent::EntryChoice::BasicLandType(name)) = chosen else {
+                return None;
+            };
+            plan.parts.push((
+                Layer::Type,
+                Operation::LandType {
+                    subtype: name.clone(),
+                    strips: false,
+                },
+            ));
+        }
         StaticAbility::TypeGrant(g) => {
             plan.scope = g.scope.clone();
             plan.condition = g.condition.clone();
@@ -4447,8 +4496,13 @@ fn build_source_plan(
         StaticAbility::SetsLandType(set) => {
             plan.scope = StaticScope::all(set.predicate.clone());
             plan.condition = Some(set.condition.clone());
-            plan.parts
-                .push((Layer::Type, Operation::LandType(set.subtype.clone())));
+            plan.parts.push((
+                Layer::Type,
+                Operation::LandType {
+                    subtype: set.subtype.clone(),
+                    strips: true,
+                },
+            ));
         }
         StaticAbility::AttachedSetsCharacteristics(set) => {
             plan.scope = StaticScope::Attached;

@@ -150,7 +150,7 @@ impl PlayGrant {
 pub(super) enum PlayPermission<'a> {
     Grant(&'a PlayGrant),
     Printed(&'a StaticPlay),
-    Battlefield(Arc<StaticPlay>),
+    Static(StaticPlaySource),
 }
 
 impl PlayPermission<'_> {
@@ -158,7 +158,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(_) => None,
             Self::Printed(play) => Some(play),
-            Self::Battlefield(play) => Some(play),
+            Self::Static(entry) => Some(&entry.ability),
         }
     }
 
@@ -166,7 +166,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(grant) => &grant.terms,
             Self::Printed(play) => &play.terms,
-            Self::Battlefield(play) => &play.terms,
+            Self::Static(entry) => &entry.ability.terms,
         }
     }
 
@@ -174,7 +174,7 @@ impl PlayPermission<'_> {
         match self {
             Self::Grant(grant) => grant.keyword,
             Self::Printed(play) => play.keyword,
-            Self::Battlefield(play) => play.keyword,
+            Self::Static(entry) => entry.ability.keyword,
         }
     }
 
@@ -291,6 +291,13 @@ impl CastPermissions {
     /// Keep one copy of identical terms and give distinct terms a stable
     /// key within this exact appearance. Cleanup may compact the grant list.
     pub fn grant(&mut self, mut grant: PlayGrant) {
+        if grant.until == PlayDuration::UntilAnotherExiledWithSource {
+            self.grants.retain(|other| {
+                other.until != grant.until
+                    || other.origin != grant.origin
+                    || other.object == grant.object
+            });
+        }
         let mut next = 0;
         for existing in self
             .grants
@@ -659,7 +666,8 @@ impl Game {
             PlayDuration::ThisTurn
             | PlayDuration::ThroughYourNextTurn
             | PlayDuration::UntilYourNextEndStep
-            | PlayDuration::WhileInZone => Some(grant.player),
+            | PlayDuration::WhileInZone
+            | PlayDuration::UntilAnotherExiledWithSource => Some(grant.player),
             PlayDuration::WhileControllingSource
             | PlayDuration::WhileSourceOnBattlefield
             | PlayDuration::WhileSourceFunctions => {
@@ -748,7 +756,8 @@ impl Game {
                     .iter()
                     .flat_map(|rules| &rules.play_permissions)
                     .find(|entry| entry.source == source && entry.slot == slot)
-                    .map(|entry| PlayPermission::Battlefield(Arc::clone(&entry.ability)))
+                    .cloned()
+                    .map(PlayPermission::Static)
             }),
         }
     }

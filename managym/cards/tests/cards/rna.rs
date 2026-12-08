@@ -375,7 +375,7 @@ fn rhythm_of_the_wild_gives_nontoken_creatures_riot() {
     };
     use managym::state::{card::Keyword, player::ManaPayment};
 
-    for (choice, expect_counter) in [(1, true), (0, false)] {
+    for (choice, expect_counter) in [(0, true), (1, false)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
@@ -401,7 +401,7 @@ fn rhythm_of_the_wild_riot_applies_to_a_copy_artifact_entering_as_a_creature() {
     };
     use managym::state::{card::Keyword, game_object::Target, player::ManaPayment};
 
-    for (choice, expect_counter) in [(1, true), (0, false)] {
+    for (choice, expect_counter) in [(0, true), (1, false)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Copy Artifact", "Juggernaut"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
@@ -429,7 +429,7 @@ fn two_rhythms_of_the_wild_offer_two_riot_choices() {
     };
     use managym::state::{card::Keyword, player::ManaPayment};
 
-    for (choice, expected) in [(2, 2), (1, 1), (0, 0)] {
+    for expected in 0..=2 {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
@@ -437,7 +437,9 @@ fn two_rhythms_of_the_wild_offer_two_riot_choices() {
         cast(&mut s, "Gray Ogre");
         s.pass_priority();
         s.pass_priority();
-        choose_mode(&mut s, choice);
+        for instance in 0..2 {
+            choose_mode(&mut s, usize::from(instance >= expected));
+        }
         settle(&mut s);
         let ogre = permanent_named(&s, "Gray Ogre");
         assert_eq!(counters(&s, ogre), expected);
@@ -455,7 +457,7 @@ fn doubling_season_doubles_the_riot_counter() {
     };
     use managym::state::{card::Keyword, player::ManaPayment};
 
-    for (choice, expected) in [(1, 2), (0, 0)] {
+    for (choice, expected) in [(0, 2), (1, 0)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Doubling Season", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Rhythm of the Wild");
@@ -482,7 +484,7 @@ fn rhythm_of_the_wild_riot_results_persist_after_riot_is_lost() {
     };
     use managym::state::{card::Keyword, player::ManaPayment, zone::ZoneType};
 
-    for (choice, expect_counter) in [(1, true), (0, false)] {
+    for (choice, expect_counter) in [(0, true), (1, false)] {
         let mut s = five_color_setup(&["Rhythm of the Wild", "Gray Ogre"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         let rhythm = s.force_permanent_on_battlefield(0, "Rhythm of the Wild");

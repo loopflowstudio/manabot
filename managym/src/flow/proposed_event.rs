@@ -98,11 +98,6 @@ pub(crate) struct ZoneEntry {
     /// An exact library position survives a simultaneous shuffle (CR 701.24g).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library_end: Option<LibraryEnd>,
-    /// CR 702.136a: one more than the Riot instances still to apply that
-    /// chose the +1/+1 counter; `None` until the entry's Riot question is
-    /// answered (offset so the field stays one byte).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub riot: Option<std::num::NonZeroU8>,
     /// Battlefield: enters tapped.
     pub tapped: bool,
     /// Battlefield: continuous effects already applying as it enters
@@ -807,11 +802,11 @@ impl ReplacementCandidate {
                 "Enter tapped".into()
             }
             ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
+            ReplacementEffect::Riot { .. } => "Riot: a +1/+1 counter or haste".into(),
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
                 let count = describe_value(count);
                 format!("Enter with {count} {} counters", kind.name())
             }
-            ReplacementEffect::Riot { .. } => "Riot".into(),
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
                 format!("Mana from tapped permanents is multiplied by {multiplier}")
@@ -863,6 +858,10 @@ pub(crate) struct PendingEvent {
     /// Merge them into the entry once all copy replacements are settled.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) copy_counters: Option<(CounterKind, i32)>,
+    /// Riot instances applied to this entry whose controller has yet to
+    /// choose a counter or haste (CR 702.136a-b).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub(crate) riot_owed: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) second_card_first: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -913,6 +912,8 @@ pub(crate) struct ReflexiveTrigger {
     pub source: ObjectId,
     pub controller: PlayerId,
     pub effects: Vec<crate::state::ability::Effect>,
+    /// The trigger's context, such as the graveyard card a copy chose.
+    pub context: Option<Target>,
 }
 
 /// What a damage prevention removes instead (CR 615.1a). `source` owns the
@@ -933,7 +934,7 @@ impl PendingEvent {
             || self.selected_copy.is_some()
             || self.second_card_first.is_some()
             || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. }
-                if entry.chosen.is_some() || entry.riot.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
+                if entry.chosen.is_some() || entry.attack_target.is_some() || entry.blocked_attacker.is_some() || entry.attached_to.is_some())
     }
 }
 
@@ -978,11 +979,13 @@ impl EntryQuestion {
             }
             EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             EntryChoiceKind::Opponent => 1,
+            EntryChoiceKind::NoncreatureCardType => CardType::NONCREATURE.len(),
+            EntryChoiceKind::BasicLandType => crate::state::subtype::BASIC_LAND_TYPES.len(),
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
             EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
             EntryChoiceKind::Parity => crate::state::permanent::Parity::ALL.len(),
-            EntryChoiceKind::Riot { instances } => usize::from(instances) + 1,
+            EntryChoiceKind::Riot => 2,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1020,6 +1023,29 @@ impl MemberQuestion {
 }
 
 impl EventBatch {
+    /// One riot instance answered (CR 702.136a): a +1/+1 counter, which the
+    /// counter-placement replacements then see (CR 122.6), or indefinite haste.
+    pub(crate) fn answer_riot(&mut self, counter: bool, controller: PlayerId) {
+        self.events[self.cursor].riot_owed -= 1;
+        let entry = self.cursor_entry_mut();
+        if counter {
+            entry.counters.change(CounterKind::PlusOnePlusOne, 1);
+            return;
+        }
+        let modifications = entry.entry_modifications.get_or_insert_with(|| {
+            Arc::new(EntryModifications {
+                modifications: Vec::new(),
+                source: None,
+                controller,
+            })
+        });
+        Arc::make_mut(modifications)
+            .modifications
+            .push(Modification::AddKeywords(crate::state::card::Keywords::of(
+                &[Keyword::Haste],
+            )));
+    }
+
     /// The entry of the zone move at the cursor, which an entry payment,
     /// attachment or entry choice answers.
     pub(crate) fn cursor_entry_mut(&mut self) -> &mut ZoneEntry {
@@ -1127,6 +1153,11 @@ pub(crate) enum EventBinding {
         exploiter: ObjectId,
     },
     LifeLost,
+    /// An exchange of life totals: only `player`'s own loss is "the life lost
+    /// this way".
+    LifeExchange {
+        player: PlayerId,
+    },
     Damage {
         result: Option<usize>,
     },
@@ -1485,6 +1516,7 @@ impl Game {
             applied: Vec::new(),
             selected_copy: None,
             copy_counters: None,
+            riot_owed: 0,
             second_card_first: None,
             entry_payment: None,
             prevented: shield_removal.is_some(),
@@ -1603,17 +1635,32 @@ impl Game {
                     entry.face = EntryFace::Transformed;
                     continue;
                 }
-                if let Some(question) = entering
-                    .as_ref()
-                    .and_then(|entering| {
-                        let riots = candidates
-                            .iter()
-                            .filter(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
-                            .count();
-                        self.entry_question(member, entering, pending, riots)
-                    })
-                {
-                    return Some(question);
+                if let Some(entering) = &entering {
+                    if let Some(question) = self.entry_question(member, entering, pending) {
+                        return Some(question);
+                    }
+                    // CR 702.136b: collect Riot instances after copy, face and
+                    // entry choices settle the entrant's characteristics.
+                    if let Some(riot) = candidates
+                        .iter()
+                        .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
+                    {
+                        self.apply_replacement(pending, riot);
+                        continue;
+                    }
+                    if pending.riot_owed > 0 {
+                        let object = entering.object;
+                        return Some(MemberQuestion {
+                            member,
+                            object: Some(object),
+                            decision: EntryQuestion {
+                                object: Some(object),
+                                kind: crate::state::card::EntryChoiceKind::Riot,
+                            }
+                            .decision(self, self.entry_controller(object, entering.entry)),
+                            look_at_opponent_hand: false,
+                        });
+                    }
                 }
                 candidates.retain(|c| !matches!(c.effect, ReplacementEffect::EntersAsCopy { .. }));
                 // CR 616.1g: finish replacing the entry before replacing the
@@ -1832,7 +1879,7 @@ impl Game {
         // Each trigger's controller is the prevented permanent's controller
         // as its counters come off, read before this batch's deaths.
         let mut removed_this_way: Vec<(&PreventedCounterRemoval, PlayerId, i32)> = Vec::new();
-        let mut reflexive: Vec<&ReflexiveTrigger> = Vec::new();
+        let mut reflexive: Vec<ReflexiveTrigger> = Vec::new();
         let mut life_gains: Vec<(PlayerId, i32)> = Vec::new();
         let mut discards: [Vec<ObjectId>; 2] = Default::default();
         // Sacrifice is committed with this batch, after all replacement
@@ -2082,13 +2129,26 @@ impl Game {
                 {
                     entering_blocks.extend(entry.blocked_attacker.zip(result.arrivals().next()));
                 }
-                // "When you do" fires only if the replaced move happened.
-                if let Some(trigger) = pending.reflexive.as_deref().filter(|_| {
-                    result
+                // "When you do" fires only if the replaced move happened. An
+                // entry copy's trigger belongs to the permanent that arrived
+                // on the battlefield, not the spell it replaced.
+                if let Some(trigger) = pending.reflexive.as_deref() {
+                    if trigger.context.is_some() {
+                        let arrived = result.arrivals().find(|&object| {
+                            self.state.zones.zone_of(object) == Some(ZoneType::Battlefield)
+                        });
+                        if let Some(object) = arrived {
+                            reflexive.push(ReflexiveTrigger {
+                                source: object,
+                                ..trigger.clone()
+                            });
+                        }
+                    } else if result
                         .arrivals()
                         .any(|object| self.state.zones.zone_of(object) == Some(ZoneType::Exile))
-                }) {
-                    reflexive.push(trigger);
+                    {
+                        reflexive.push(trigger.clone());
+                    }
                 }
                 if let Some(link) = pending.exile_link.as_ref() {
                     for object in result.arrivals() {
@@ -2273,8 +2333,8 @@ impl Game {
             self.enqueue_inline_trigger(
                 AbilitySource::exact(trigger.source),
                 trigger.controller,
-                InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects.clone()),
-                None,
+                InlineTrigger::new(TriggerEvent::Reflexive, trigger.effects),
+                trigger.context,
             );
         }
         if !died.is_empty() {
@@ -2329,7 +2389,6 @@ impl Game {
         member: usize,
         entering: &ProspectiveEntry<'_>,
         pending: &PendingEvent,
-        riots: usize,
     ) -> Option<MemberQuestion> {
         let (object, entry) = (entering.object, entering.entry);
         let player = self.entry_controller(object, entry);
@@ -2348,28 +2407,19 @@ impl Game {
                 look_at_opponent_hand: false,
             });
         }
-        let own_choice = if entry.chosen.is_some() {
-            None
-        } else {
-            self.own_entry_replacements(entering)
-                .iter()
-                .find_map(|effect| match effect {
-                    ReplacementEffect::AsEntersChoose {
-                        kind,
-                        look_at_opponent_hand,
-                    } => Some((*kind, *look_at_opponent_hand)),
-                    _ => None,
-                })
-        };
-        // CR 702.136a: each Riot instance picks a counter or haste; one number
-        // states how many pick the counter, asked after the entry's own choice.
-        let (kind, look_at_opponent_hand) = own_choice.or_else(|| {
-            let instances = u8::try_from(riots).ok().filter(|&n| n > 0)?;
-            entry.riot.is_none().then_some((
-                crate::state::card::EntryChoiceKind::Riot { instances },
-                false,
-            ))
-        })?;
+        if entry.chosen.is_some() {
+            return None;
+        }
+        let (kind, look_at_opponent_hand) = self
+            .own_entry_replacements(entering)
+            .iter()
+            .find_map(|effect| match effect {
+                ReplacementEffect::AsEntersChoose {
+                    kind,
+                    look_at_opponent_hand,
+                } => Some((*kind, *look_at_opponent_hand)),
+                _ => None,
+            })?;
         Some(MemberQuestion {
             member,
             object: Some(object),
@@ -2547,7 +2597,7 @@ impl Game {
         &self,
         pending: &PendingEvent,
         candidates: &'a [ReplacementCandidate],
-    ) -> Vec<(&'a ReplacementCandidate, Option<Vec<PermanentId>>)> {
+    ) -> Vec<(&'a ReplacementCandidate, Option<Vec<Target>>)> {
         let ProposedEvent::ZoneMove {
             object_id,
             to: ZoneType::Battlefield,
@@ -2570,7 +2620,7 @@ impl Game {
                     ..
                 } => {
                     let player = self.entry_controller(*object_id, entry);
-                    let models = self.clause_permanents(clause, player, Asker::Source(*object_id));
+                    let models = self.entry_copy_models(clause, player, *object_id);
                     (!models.is_empty()).then_some((candidate, Some(models)))
                 }
                 ReplacementEffect::EntersAsCopy {
@@ -2587,7 +2637,7 @@ impl Game {
         &mut self,
         batch: &mut EventBatch,
         replacement_index: usize,
-        of: Option<PermanentId>,
+        of: Option<Target>,
     ) {
         let pending = &mut batch.events[batch.cursor];
         pending.selected_copy = None;
@@ -2601,13 +2651,11 @@ impl Game {
             .applied
             .push(self.own_entry_copy_id(*object_id, replacement_index));
         let Some(of) = of else { return };
-        let source = self.state.permanents[of]
-            .as_ref()
-            .expect("offered model")
-            .object;
+        let source = self.target_object(of).expect("offered model");
         let ReplacementEffect::EntersAsCopy {
             exceptions,
             additional_counters,
+            then,
             ..
         } = self
             .battlefield_entry_face(*object_id, entry)
@@ -2617,7 +2665,54 @@ impl Game {
         else {
             unreachable!("entry copy decision binds its replacement");
         };
+        if !then.is_empty() && matches!(of, Target::GraveyardCard(_)) {
+            pending.reflexive = Some(Box::new(ReflexiveTrigger {
+                source: *object_id,
+                controller: self.entry_controller(*object_id, entry),
+                effects: then,
+                context: Some(of),
+            }));
+        }
         self.apply_entry_copy(pending, source, &exceptions, additional_counters.as_ref());
+    }
+
+    /// Objects an entering card may copy: battlefield permanents, and cards in
+    /// the graveyards the clause names (CR 707.5), never the card itself.
+    fn entry_copy_models(
+        &self,
+        clause: &crate::state::ability::ObjectClause,
+        player: PlayerId,
+        entering: ObjectId,
+    ) -> Vec<Target> {
+        let mut models: Vec<Target> = self
+            .clause_permanents(clause, player, Asker::Source(entering))
+            .into_iter()
+            .map(Target::Permanent)
+            .collect();
+        if clause.accepts_zone(ZoneType::Graveyard) {
+            for seat in [PlayerId(0), PlayerId(1)] {
+                for &card in self
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, seat)
+                    .iter()
+                {
+                    if card != entering
+                        && clause.branches_in(ZoneType::Graveyard).any(|branch| {
+                            branch.whose.matches(player, seat, || Some(seat))
+                                && self.object_matches_predicate(
+                                    card,
+                                    &branch.predicate,
+                                    Asker::Source(entering),
+                                )
+                        })
+                    {
+                        models.push(Target::GraveyardCard(card));
+                    }
+                }
+            }
+        }
+        models
     }
 
     fn own_entry_copy_id(&self, object: ObjectId, index: usize) -> ReplacementId {
@@ -3626,8 +3721,8 @@ impl Game {
                             && self.entry_condition(None, object, entry, controller, source);
                     }
                     ReplacementEffect::EntersTapped { on }
-                    | ReplacementEffect::Riot { on }
-                    | ReplacementEffect::EntersUntapped { on } => {
+                    | ReplacementEffect::EntersUntapped { on }
+                    | ReplacementEffect::Riot { on } => {
                         return self.entry_scope_matches(
                             on,
                             source,
@@ -3669,13 +3764,13 @@ impl Game {
     ) -> bool {
         match effect {
             ReplacementEffect::EntersPrepared
-            | ReplacementEffect::Riot {
-                on: EntryScope::This,
-            }
             | ReplacementEffect::EntersTapped {
                 on: EntryScope::This,
             }
             | ReplacementEffect::EntersUntapped {
+                on: EntryScope::This,
+            } => true,
+            ReplacementEffect::Riot {
                 on: EntryScope::This,
             } => true,
             ReplacementEffect::EntersWithCounters {
@@ -3828,6 +3923,7 @@ impl Game {
             on: EntryCopyScope::Matching { .. },
             exceptions,
             additional_counters,
+            ..
         } = &candidate.effect
         {
             self.apply_entry_copy(
@@ -3883,6 +3979,7 @@ impl Game {
                         source,
                         controller,
                         effects: then.clone(),
+                        context: None,
                     }));
                 }
             }
@@ -4066,32 +4163,8 @@ impl Game {
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
             }
-            (
-                ProposedEvent::ZoneMove {
-                    object_id, entry, ..
-                },
-                ReplacementEffect::Riot { .. },
-            ) => {
-                match entry.riot.map(|r| r.get() - 1) {
-                    Some(remaining) if remaining > 0 => {
-                        entry.counters.change(CounterKind::PlusOnePlusOne, 1);
-                        entry.riot = std::num::NonZeroU8::new(remaining);
-                    }
-                    _ => {
-                        let controller = self.entry_controller(*object_id, entry);
-                        let haste = Modification::AddKeywords(crate::state::card::Keywords::of(&[Keyword::Haste]));
-                        match entry.entry_modifications.as_mut() {
-                            Some(existing) => Arc::make_mut(existing).modifications.push(haste),
-                            None => {
-                                entry.entry_modifications = Some(Arc::new(EntryModifications {
-                                    modifications: vec![haste],
-                                    source: None,
-                                    controller,
-                                }));
-                            }
-                        }
-                    }
-                }
+            (ProposedEvent::ZoneMove { .. }, ReplacementEffect::Riot { .. }) => {
+                pending.riot_owed += 1;
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersUntapped { .. }) => {
                 entry.tapped = false;
@@ -4857,6 +4930,7 @@ mod tests {
                             },
                             to: DamageRecipientFilter::Player(Actor::Opponent),
                             per: Per::Object,
+                            min_amount: None,
                         },
                         intervening_if: None,
                         program: vec![Effect::gain_life(1)].into(),
@@ -5027,6 +5101,7 @@ mod tests {
                 on: EntryCopyScope::matching(whose, CardPredicate::default()),
                 exceptions: vec![],
                 additional_counters: None,
+                then: Vec::new(),
             },
         ] {
             let copies = matches!(replacement, ReplacementEffect::EntersAsCopy { .. });
