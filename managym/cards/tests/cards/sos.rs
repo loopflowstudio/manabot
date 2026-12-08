@@ -7241,3 +7241,179 @@ fn zimones_experiment_reveals_up_to_two_and_puts_creature_land_in_play_once() {
     }
     assert_eq!(remaining.last(), Some(&next));
 }
+
+#[test]
+fn glorious_decay_all_three_modes_and_mode_three_fizzle() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library, offered_targets},
+        play::{choose_mode, resolve_top},
+    };
+
+    let mut s =
+        response_priority_setup(&["Glorious Decay", "Sol Ring", "Serra Angel", "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Glorious Decay");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Graveyard);
+    let draw = pin_top(&mut s, &["Island"])[0];
+    only_pool(&mut s, "CG");
+    cast_card(&mut s, spell);
+
+    for (mode, target, card, destination) in [
+        (
+            0,
+            Target::Permanent(ring),
+            card_of(&s, ring),
+            ZoneType::Graveyard,
+        ),
+        (
+            1,
+            Target::Permanent(angel),
+            card_of(&s, angel),
+            ZoneType::Graveyard,
+        ),
+        (2, Target::GraveyardCard(ogre), ogre, ZoneType::Exile),
+    ] {
+        let mut branch = s.clone();
+        choose_mode(&mut branch, mode);
+        assert_eq!(offered_targets(&branch), [target]);
+        assert!(branch.choose_target(target));
+        if mode == 2 {
+            let mut illegal = branch.clone();
+            let before = library(&illegal, 0);
+            illegal.game_mut().move_object(ogre, ZoneType::Exile);
+            resolve_top(&mut illegal);
+            assert_eq!(zone_of(&illegal, spell), Some(ZoneType::Graveyard));
+            assert_eq!(library(&illegal, 0), before);
+        }
+        resolve_top(&mut branch);
+        assert_eq!(zone_of(&branch, card), Some(destination));
+        assert_eq!(
+            zone_of(&branch, draw),
+            Some(if mode == 2 {
+                ZoneType::Hand
+            } else {
+                ZoneType::Library
+            })
+        );
+    }
+}
+
+#[test]
+fn proctors_gaze_zero_targets_and_chosen_target_fizzle() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library, offered_targets, permanent_of, tapped},
+        play::{choose, resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&["Proctor's Gaze", "Gray Ogre", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Proctor's Gaze");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let basic = pin_top(&mut s, &["Island"])[0];
+    let before = library(&s, 0);
+    only_pool(&mut s, "CCGU");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+
+    for targeted in [false, true] {
+        let mut branch = s.clone();
+        if targeted {
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        resolve_top(&mut branch);
+        select_card(&mut branch, basic);
+        assert!(tapped(&branch, permanent_of(&branch, basic).unwrap()));
+        assert_eq!(library(&branch, 0).len(), before.len() - 1);
+        assert_eq!(
+            zone_of(&branch, ogre_card),
+            Some(if targeted {
+                ZoneType::Hand
+            } else {
+                ZoneType::Battlefield
+            })
+        );
+    }
+
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(library(&s, 0), before);
+}
+
+#[test]
+fn traumatic_critique_x_damage_loot_and_fizzle() {
+    use crate::support::{
+        game::{move_to_hand, pin_top},
+        inspect::{library, offered_cards, top_spell},
+        play::{choose_mode, resolve_top, select_card},
+    };
+
+    let mut s = response_priority_setup(&["Traumatic Critique", "Gray Ogre", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Traumatic Critique");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let draws = pin_top(&mut s, &["Island", "Mountain"]);
+    let held = [
+        move_to_hand(&mut s, "Gray Ogre"),
+        move_to_hand(&mut s, "Unsummon"),
+    ];
+    let life = s.life(1);
+    only_pool(&mut s, "CCCUR");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+
+    for x in [0, 2, 3] {
+        let mut hit = s.clone();
+        choose_mode(&mut hit, x);
+        let target = if x == 2 {
+            Target::Permanent(ogre)
+        } else {
+            Target::Player(PlayerId(1))
+        };
+        assert!(hit.choose_target(target));
+        assert_eq!(top_spell(&hit).spent.total(), x as u16 + 2);
+        resolve_top(&mut hit);
+        assert_eq!(hit.life(1), if x == 2 { life } else { life - x as i32 });
+        if x == 2 {
+            assert_eq!(permanent(&hit, ogre).damage, 2);
+        }
+        let discards = offered_cards(&hit);
+        assert_eq!(discards.len(), 4);
+        assert_eq!(hit.action_space().player, Some(PlayerId(0)));
+        for card in held {
+            assert!(discards.contains(&card));
+        }
+        assert!(draws
+            .iter()
+            .all(|card| zone_of(&hit, *card) == Some(ZoneType::Hand)));
+        select_card(&mut hit, held[1]);
+        assert_eq!(zone_of(&hit, held[1]), Some(ZoneType::Graveyard));
+        assert_eq!(hit.zone_size(0, ZoneType::Hand), 3);
+    }
+
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let before = library(&s, 0);
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(library(&s, 0), before);
+}

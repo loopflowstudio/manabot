@@ -48,6 +48,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         run_behind(),
         stirring_honormancer(),
         zimones_experiment(),
+        glorious_decay(),
+        proctors_gaze(),
+        traumatic_critique(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4578,6 +4581,95 @@ fn zimones_experiment() -> CardDefinition {
                 ],
                 vec![rest],
             )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn glorious_decay() -> CardDefinition {
+    let artifact = TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact));
+    let flyer = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    });
+    let grave_card = TargetSpec::graveyard_card(CardPredicate::default());
+    CardDefinition {
+        key: "sos.glorious_decay",
+        scryfall_id: "a335f396-1004-4fee-842a-a35ff6ba17f2",
+        printed: PrintedCharacteristics {
+            name: "Glorious Decay".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Destroy target artifact.\n• Glorious Decay deals 4 damage to target creature with flying.\n• Exile target card from a graveyard. Draw a card.".into(),
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(artifact),
+                        effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(flyer),
+                        effects: vec![Effect::deal_damage(4, ObjectSelector::ClauseTarget(0))],
+                    }],
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(grave_card),
+                        effects: vec![
+                            Effect::exile(ObjectSelector::ClauseTarget(0)),
+                            Effect::draw_cards(1.into()),
+                        ],
+                    }],
+                ],
+                ..Default::default()
+            })],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn proctors_gaze() -> CardDefinition {
+    let target = TargetSpec::permanent(CardPredicate::nonland());
+    CardDefinition {
+        key: "sos.proctors_gaze",
+        scryfall_id: "b127d543-0a90-4af6-9410-94d5cd30389e",
+        printed: PrintedCharacteristics {
+            name: "Proctor's Gaze".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Return up to one target nonland permanent to its owner's hand. Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            targeting: vec![TargetRequirement::up_to(1, target.clone())],
+            spell_effects: vec![
+                Effect::return_to_hand(ObjectSelector::Target(target)),
+                Effect::search_library(
+                    CardPredicate::basic_land(),
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn traumatic_critique() -> CardDefinition {
+    CardDefinition {
+        key: "sos.traumatic_critique",
+        scryfall_id: "2a812fa7-4599-4e25-97db-20ffc6bc0b26",
+        printed: PrintedCharacteristics {
+            name: "Traumatic Critique".into(),
+            mana_cost: Some(ManaCost::parse("{X}{U}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Traumatic Critique deals X damage to any target. Draw two cards, then discard a card.".into(),
+            spell_effects: vec![
+                Effect::deal_damage(EffectValue::X, ObjectSelector::Target(TargetSpec::any_target())),
+                Effect::draw_cards(2.into()),
+                Effect::Discard {
+                    what: ObjectSelector::you(),
+                    count: 1.into(),
+                },
+            ],
             ..Default::default()
         },
         ..Default::default()
