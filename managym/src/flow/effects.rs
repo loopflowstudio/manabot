@@ -263,6 +263,16 @@ impl Game {
         self.state.effects.on_player(player)
     }
 
+    /// The controller whose next turn ends a timed hand-only casting restriction.
+    pub(crate) fn hand_only_until(&self, player: PlayerId) -> Option<PlayerId> {
+        self.player_effects(player)
+            .find(|effect| {
+                effect.modification == Modification::CastOnlyFromHand
+                    && effect.duration == EffectDuration::UntilYourNextTurn
+            })
+            .map(|effect| effect.controller)
+    }
+
     pub(super) fn permanent_has_modification(
         &self,
         permanent_id: PermanentId,

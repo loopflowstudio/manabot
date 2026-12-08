@@ -4636,7 +4636,11 @@ fn cephalid_inkmage() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::surveil(3)],
             )],
-            statics: vec![StaticAbility::CantBeBlockedIf(threshold())],
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(threshold())),
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },

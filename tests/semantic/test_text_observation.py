@@ -31,6 +31,7 @@ from manabot.semantic.text_observation import (
     TextDecision,
     TextEncodingError,
     capture_text_decision,
+    effect_phrase,
     render_decision,
     resolve_action,
     submit_response,
@@ -65,6 +66,25 @@ from tests.fixtures.observation_rows import observation_arrays
 
 def test_every_native_decision_code_has_a_label() -> None:
     assert len(_OBLIGATIONS) == managym.MAX_DECISION_CODE + 1
+
+
+@pytest.mark.parametrize(
+    ("modification", "phrase"),
+    [
+        ("CantGainLife", "can't gain life"),
+        ("CastOnlyFromHand", "can cast spells only from their hand"),
+        (
+            "CantCastOrActivateNonmana",
+            "can't cast spells or activate nonmana abilities",
+        ),
+    ],
+)
+def test_player_rule_effect_text_without_native_description(
+    modification: str, phrase: str
+) -> None:
+    effect = managym.ContinuousEffect()
+    effect.modification = modification
+    assert effect_phrase(effect) == phrase
 
 
 def test_every_native_continuation_stage_is_admitted() -> None:

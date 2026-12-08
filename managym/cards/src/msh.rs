@@ -1028,11 +1028,11 @@ fn power_ups_with_other_abilities() -> Vec<CardDefinition> {
                 text: "Stature can't be blocked if her power is 1 or less.\nPower-up — {X}{U}{U}: Put X +1/+1 counters on Stature. (Activate each power-up ability only once. Reduce the cost by her mana cost if she entered this turn.)",
             },
             vec![],
-            vec![StaticAbility::CantBeBlockedIf(Condition::compare(
-                power(),
-                CompareOp::Le,
-                1,
-            ))],
+            vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(Condition::compare(power(), CompareOp::Le, 1))),
+            })],
         ),
     ]
 }
@@ -2970,7 +2970,10 @@ fn ghost_spectral_saboteur() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flash]),
-            statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
             text_box: "Flash\nIntangibility — Ghost can't be blocked.".into(),
             ..Default::default()
         },
