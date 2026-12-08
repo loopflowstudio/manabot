@@ -337,11 +337,16 @@ impl Game {
         attacker: PermanentId,
         target: Option<AttackTarget>,
     ) -> bool {
+        !self.attack_needs_completion(attacker, target)
+            || self.clone().complete_attack_declaration(attacker, target)
+    }
+
+    fn attack_needs_completion(&self, attacker: PermanentId, target: Option<AttackTarget>) -> bool {
         let Some(combat) = &self.state.combat else {
-            return true;
+            return false;
         };
         if combat.attackers_to_declare.is_empty() || !self.layer_board().static_kinds.attack_tax {
-            return true;
+            return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];
         let lone = match (declared, target) {
@@ -360,32 +365,56 @@ impl Game {
                 .iter()
                 .any(|&id| self.must_attack(id))
             && self.untaxed_attack_exists();
-        if (!needs_partner && !needs_untaxed_attack) || self.attack_tax(opponent).is_none() {
-            return true;
-        }
+        (needs_partner || needs_untaxed_attack) && self.attack_tax(opponent).is_some()
+    }
 
-        let mut draft = self.clone();
-        if draft.declare_attacker(attacker, target).is_err() {
-            return false;
+    // Each candidate already meets its obligation and can pay at this prefix.
+    // Keep the prefix for alternatives; advance the final (often only) choice in place.
+    fn complete_attack_declaration(
+        &mut self,
+        mut attacker: PermanentId,
+        mut target: Option<AttackTarget>,
+    ) -> bool {
+        loop {
+            if let Some(defender) = target {
+                if !self.permanent_can_attack(attacker) {
+                    return false;
+                }
+                self.record_attacker(attacker, defender);
+            } else {
+                self.state
+                    .decline_declarer(DeclarationKind::Attackers, attacker);
+            }
+            let next = self
+                .state
+                .next_declarer(DeclarationKind::Attackers)
+                .expect("attack_needs_completion requires a remaining attacker");
+            let obligation = self.attack_obligation(next);
+            let targets = self
+                .declaration_targets(self.active_player())
+                .filter(|&defender| {
+                    obligation != AttackObligation::CantAttack
+                        && self.attack_affordable(next, defender)
+                });
+            let mut choices = (obligation != AttackObligation::MustAttack)
+                .then_some(None)
+                .into_iter()
+                .chain(targets.map(Some));
+            let Some(mut choice) = choices.next() else {
+                return false;
+            };
+            for alternative in choices {
+                if self.leaves_payable_attack_declaration(next, choice) {
+                    return true;
+                }
+                choice = alternative;
+            }
+            if !self.attack_needs_completion(next, choice) {
+                return true;
+            }
+            attacker = next;
+            target = choice;
         }
-        let next = draft
-            .state
-            .combat
-            .as_mut()
-            .unwrap()
-            .attackers_to_declare
-            .pop()
-            .expect("an attacker is still to declare");
-        let obligation = draft.attack_obligation(next);
-        (obligation != AttackObligation::MustAttack
-            && draft.leaves_payable_attack_declaration(next, None))
-            || (obligation != AttackObligation::CantAttack
-                && draft
-                    .declaration_targets(draft.active_player())
-                    .any(|defender| {
-                        draft.attack_affordable(next, defender)
-                            && draft.leaves_payable_attack_declaration(next, Some(defender))
-                    }))
     }
 
     /// CR 508.1h: once every creature has answered, the active player pays
@@ -435,23 +464,27 @@ impl Game {
             return Ok(());
         };
 
-        let has_vigilance = {
-            if self.state.permanents[permanent_id].is_none() {
-                return Err(AgentError("attacker permanent not found".to_string()));
-            }
-            if !self.permanent_can_attack(permanent_id) {
-                return Err(AgentError("permanent cannot attack".to_string()));
-            }
-            if obligation == AttackObligation::CantAttack {
-                return Err(AgentError("creature can't attack alone".to_string()));
-            }
-            if !self.attack_affordable(permanent_id, target) {
-                return Err(AgentError("can't pay the cost to attack".to_string()));
-            }
-            self.characteristics(permanent_id)
-                .keywords
-                .has(Keyword::Vigilance)
-        };
+        if self.state.permanents[permanent_id].is_none() {
+            return Err(AgentError("attacker permanent not found".to_string()));
+        }
+        if !self.permanent_can_attack(permanent_id) {
+            return Err(AgentError("permanent cannot attack".to_string()));
+        }
+        if obligation == AttackObligation::CantAttack {
+            return Err(AgentError("creature can't attack alone".to_string()));
+        }
+        if !self.attack_affordable(permanent_id, target) {
+            return Err(AgentError("can't pay the cost to attack".to_string()));
+        }
+        self.record_attacker(permanent_id, target);
+        Ok(())
+    }
+
+    fn record_attacker(&mut self, permanent_id: PermanentId, target: AttackTarget) {
+        let has_vigilance = self
+            .characteristics(permanent_id)
+            .keywords
+            .has(Keyword::Vigilance);
         if let Some(permanent) = self.state.permanents[permanent_id].as_mut() {
             permanent.attacking = true;
         }
@@ -467,7 +500,6 @@ impl Game {
                 exposure.combat.attackers.push(permanent_id);
             }
         }
-        Ok(())
     }
 
     pub(crate) fn declare_blocker(
