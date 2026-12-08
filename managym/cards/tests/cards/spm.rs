@@ -7075,3 +7075,42 @@ fn kravens_last_hunt_chapter_one_damages_by_greatest_graveyard_power() {
     settle(&mut s);
     assert_eq!(permanent(&s, victim).damage, 2, "Gray Ogre is the biggest milled creature");
 }
+
+/// Kraven's Last Hunt II pumps a creature you control; III returns a creature
+/// card from your graveyard to your hand.
+#[test]
+fn kravens_last_hunt_chapters_two_and_three_pump_then_return() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::{hand, now, zone_of},
+        play::settle,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre"]);
+    let saga = s.force_permanent_on_battlefield(0, "Kraven's Last Hunt");
+    set_counters(&mut s, saga, CounterKind::Lore, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (5, 5));
+
+    let mut s = five_color_setup(&["Kraven's Last Hunt", "Gray Ogre"]);
+    let saga = s.force_permanent_on_battlefield(0, "Kraven's Last Hunt");
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    let card = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(s.choose_target(Target::GraveyardCard(card)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    assert!(hand(&s, 0).len() >= 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Kraven's Last Hunt")
+        .is_empty());
+}
