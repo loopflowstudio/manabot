@@ -6226,11 +6226,9 @@ fn borrowed_knowledge_mode_one_fizzles_and_mode_two_draws_discarded_count() {
         Some(ZoneType::Graveyard)
     );
     assert_eq!(hand(&opponent_count, 0).len(), 2);
-    assert!(
-        draws
-            .iter()
-            .all(|&id| zone_of(&opponent_count, id) == Some(ZoneType::Hand))
-    );
+    assert!(draws
+        .iter()
+        .all(|&id| zone_of(&opponent_count, id) == Some(ZoneType::Hand)));
 
     s.force_permanent_on_battlefield(0, "Necrodominance");
     choose_mode(&mut s, 1);
@@ -6712,19 +6710,18 @@ fn dinas_guidance_reveals_before_destination_and_shuffles_even_on_miss() {
     let definition = s.game().state[found].definition_id;
     let cursor = s.game().state.events.len();
     select_card(&mut s, found);
-    assert!(
-        s.game()
-            .state
-            .events
-            .iter()
-            .skip(cursor)
-            .any(|event| matches!(
-                event,
-                managym::flow::event::GameEvent::CardRevealed {
-                    owner: PlayerId(0), definition: shown
-                } if *shown == definition
-            ))
-    );
+    assert!(s
+        .game()
+        .state
+        .events
+        .iter()
+        .skip(cursor)
+        .any(|event| matches!(
+            event,
+            managym::flow::event::GameEvent::CardRevealed {
+                owner: PlayerId(0), definition: shown
+            } if *shown == definition
+        )));
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(0)));
     assert_eq!(library(&s, 0), before);
@@ -6809,7 +6806,6 @@ fn flow_state_takes_two_only_with_both_types_and_orders_the_private_remainder() 
     }
 }
 
-
 #[test]
 fn divergent_equation_pays_double_x_and_exiles_only_on_resolution() {
     use crate::support::{
@@ -6829,12 +6825,11 @@ fn divergent_equation_pays_double_x_and_exiles_only_on_resolution() {
     let other = move_from_library(&mut s, 1, "Unsummon", ZoneType::Graveyard);
     only_pool(&mut s, "CCCCU");
     cast_card(&mut s, spell);
-    assert!(
-        !s.action_space()
-            .actions
-            .iter()
-            .any(|a| { matches!(a, Action::ChooseMode { mode: 3, .. }) })
-    );
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| { matches!(a, Action::ChooseMode { mode: 3, .. }) }));
 
     let mut zero = s.clone();
     choose_mode(&mut zero, 0);
@@ -6901,9 +6896,14 @@ fn mind_into_matter_draws_x_and_puts_mv_at_most_x_including_x_card() {
     let angel = move_to_hand(&mut s, "Serra Angel");
     let [x_card, forest, artifact, instant, next] = pin_top(
         &mut s,
-        &["Pterafractyl", "Forest", "Hedron Archive", "Unsummon", "Island"],
-    )[..]
-    else {
+        &[
+            "Pterafractyl",
+            "Forest",
+            "Hedron Archive",
+            "Unsummon",
+            "Island",
+        ],
+    )[..] else {
         unreachable!()
     };
     only_pool(&mut s, "CCCCGU");
@@ -7687,7 +7687,11 @@ fn vibrant_outburst_resolves_each_legal_target_independently() {
         assert_eq!(tapped(&branch, wurm), tap == Some(wurm));
         assert_eq!(
             permanent(&branch, wurm).damage,
-            if damage == Target::Permanent(wurm) { 3 } else { 0 }
+            if damage == Target::Permanent(wurm) {
+                3
+            } else {
+                0
+            }
         );
     }
 }
@@ -7902,12 +7906,12 @@ fn prismari_charm_surveils_before_draw_and_resolves_each_damage_target() {
 
 #[test]
 fn quandrix_charm_modes_and_layer_7b_interaction() {
-    use managym::state::permanent::CounterKind;
     use crate::support::{
         game::{five_color_unfunded_setup, move_to_hand, set_counters},
         inspect::now,
         play::{choose, choose_mode, resolve_top},
     };
+    use managym::state::permanent::CounterKind;
 
     let mut s = five_color_unfunded_setup(&[
         "Quandrix Charm",
@@ -8110,17 +8114,15 @@ fn modal_cohort_witherbloom_charm_sacrifice_receipt_life_and_battlefield_x() {
     choose(&mut decline, |a| matches!(a, Action::Decline { .. }));
     settle(&mut decline);
     assert_eq!(zone_of(&decline, land_card), Some(ZoneType::Battlefield));
-    assert!(
-        tops.iter()
-            .all(|&id| zone_of(&decline, id) == Some(ZoneType::Library))
-    );
+    assert!(tops
+        .iter()
+        .all(|&id| zone_of(&decline, id) == Some(ZoneType::Library)));
     select_card(&mut sacrifice, land_card);
     settle(&mut sacrifice);
     assert_eq!(zone_of(&sacrifice, land_card), Some(ZoneType::Graveyard));
-    assert!(
-        tops.iter()
-            .all(|&id| zone_of(&sacrifice, id) == Some(ZoneType::Hand))
-    );
+    assert!(tops
+        .iter()
+        .all(|&id| zone_of(&sacrifice, id) == Some(ZoneType::Hand)));
 
     let mut gain = s.clone();
     let life = gain.life(0);
@@ -8226,10 +8228,9 @@ fn splatter_technique_draw_or_damage_each_creature_and_planeswalker() {
     let mut draw = s.clone();
     choose_mode(&mut draw, 0);
     resolve_top(&mut draw);
-    assert!(
-        tops.iter()
-            .all(|&id| zone_of(&draw, id) == Some(ZoneType::Hand))
-    );
+    assert!(tops
+        .iter()
+        .all(|&id| zone_of(&draw, id) == Some(ZoneType::Hand)));
     for card in [ally_card, walker_card, rock_card] {
         assert_eq!(zone_of(&draw, card), Some(ZoneType::Battlefield));
     }
@@ -8237,10 +8238,9 @@ fn splatter_technique_draw_or_damage_each_creature_and_planeswalker() {
 
     choose_mode(&mut s, 1);
     resolve_top(&mut s);
-    assert!(
-        tops.iter()
-            .all(|&id| zone_of(&s, id) == Some(ZoneType::Library))
-    );
+    assert!(tops
+        .iter()
+        .all(|&id| zone_of(&s, id) == Some(ZoneType::Library)));
     assert_eq!(zone_of(&s, ally_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, walker_card), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, rock_card), Some(ZoneType::Battlefield));
@@ -8255,11 +8255,8 @@ fn heated_argument_damages_controller_not_owner_after_exile() {
         play::{resolve_top, select_card},
     };
 
-    let mut s = response_priority_setup(&[
-        "Heated Argument",
-        "Act of Treason",
-        "Ghalta, Primal Hunger",
-    ]);
+    let mut s =
+        response_priority_setup(&["Heated Argument", "Act of Treason", "Ghalta, Primal Hunger"]);
     s.game_mut().skip_trivial = false;
     let target = s.force_permanent_on_battlefield(1, "Ghalta, Primal Hunger");
     let target_card = card_of(&s, target);

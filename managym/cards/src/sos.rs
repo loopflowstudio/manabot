@@ -5,10 +5,11 @@ use managym_cards_shared::{
 };
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, BoundController, CompareOp, Condition, Effect, EffectValue, LibraryEnd, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-        PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerProgram, TriggerSubject, TurnCount, TurnStep, Whose,
+        Ability, Actor, Aggregate, BoundController, CompareOp, Condition, Effect, EffectValue,
+        LibraryEnd, Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per,
+        PlayerQuantity, PlayerSelector, SpellTargetFilter, SpellTargetQuantifier,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -4381,7 +4382,6 @@ fn flow_state() -> CardDefinition {
         ..Default::default()
     }
 }
-
 
 fn divergent_equation() -> CardDefinition {
     let target = TargetSpec::graveyard_card_you_own(CardPredicate::instant_or_sorcery());
