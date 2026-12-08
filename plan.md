@@ -8,17 +8,6 @@
    - **Cohort B (late-stage plateau, `u1600`):** `r2://manabot/jobs/g4_champion_credit/champion-u4000@65501/out/policies/00001600-raw.safetensors` (`sha256=71c317f6796c133c38cc3b9107aa528200661f24fd9af5060ba53478ae9cdbba`, `121,280,178` bytes — existing `WARM` pin from `experiments/search_exit.py` and 8264ec's probe baseline).
 3. **Evaluation & report:** Score hourly (`0h -> 6h`) checkpoints from both cohorts on 64 held-out closed-deck TLA deals (`256` games/pair vs `native-v4` and H2H across arms) on hosted L40S within **$25.00 total** (including the `$0.98` already committed on `search_exit`), promote verified throughput defaults into code, and publish the decision-ready report in `experiments/reports/search_exit.md` + `experiments/ledger.tsv`.
 
-**First end-to-end headless demo (Pass 1):**
-```sh
-CARGO_BUILD_JOBS=2 uv run --project . --extra play maturin build --release -i .venv/bin/python -m managym/Cargo.toml -o managym/target/wheels
-# (extract .so atomically into managym/)
-uv run --no-sync python -m pytest tests/training/test_search_exit.py tests/sim/test_rollout_values.py tests/eval/test_search_exit_eval.py tests/test_public_api_contract.py
-```
-Plus the local CPU fixture micro-profile verifying:
-- bit-identical determinized worlds between native `VectorEnv._sample_closed_deck_worlds` and Python `physical_search_worlds`,
-- bit-identical rollout Q-values between reused persistent `RolloutVectorCache` and fresh `VectorEnv`,
-- `determinization` and `load/encode` host time drop sharply on CPU, and `scripts/public_api.py check` passes with zero public API diffs.
-
 **Hosted GPU acceptance check (Pass 2):**
 ```sh
 doppler run -p manabot -c prd -- uv run --no-sync etude launch experiments/search_exit.py --rent rp-l40s-s6 --quote --probe
@@ -123,10 +112,8 @@ followed by running the short (~15 min, `~$0.60`) L40S `throughput-opt` probe co
 ### Pass 1A — Complete
 `420635c7a8` reuses generation-scoped rollout vectors, skips opening encoding, chunks waves, wires auto mana and preserves resume with a changed forward size. Dev extension and 11 focused tests passed, including sparse-wave parity and the public API contract.
 
-### Pass 1B — Finish the ExIt hot path and active-time milestones
-- Implement native `_sample_closed_deck_worlds` in `managym/src/agent/vector_env/slots.rs` and `managym/src/python/vector_env_bindings.rs`. Move `determinize_search_roots` in `manabot/training/loops/search_exit.py` onto it and delete `search_root`. Prove exact world/branch seed and snapshot parity, including fallbacks and prefix-overflow offers.
-- Vectorize `policy_probabilities` in `managym/search.py` and reduce `evaluate_search_batch` to one CPU readback, with tests for masking, nonfinite scores, and Torch diagnostic payloads.
-- Add and test `checkpoint_every_seconds` in `manabot/training/loops/self_play.py` and exclude cadence from the digest in `manabot/training/state/policy_sources.py`. Use a bounded debug extension build and focused pytest checks for changed behavior. Defer the full Rust suite and hardware profile to CI and the hosted probe.
+### Pass 1B — Complete
+`7d74594a92` samples worlds in Rust without snapshotting live roots, validates one packed forward readback on CPU, vectorizes softmax, and publishes active-time milestones without changing learner identity. The dev extension and 10 focused tests passed, including exact snapshot and branch-seed parity with Python under prefix overflow and root fallback. Full Rust validation is deferred to CI. No hosted timing, memory, or recompilation data yet.
 
 ### Pass 2 — Short L40S throughput verification probe (~15–20 min, ~$0.60–$0.80)
 - Update `experiments/search_exit.py` with the locked teacher, cohort-aware job/eval plumbing, `throughput-opt` probe sweep (`(64, 512, manual)`, `(64, 512, auto)`, `(64, 1024, auto)`, `(128, 1024, auto)`, `(256, 2048, auto)`), and Dynamo recompile + `updates_per_hour` / `labels_per_update` logging.
