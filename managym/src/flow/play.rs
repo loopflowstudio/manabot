@@ -133,8 +133,8 @@ fn copiable_activation(ability: &ActivatedAbilityDefinition) -> Arc<CopyExceptio
 }
 
 impl SpellTargeting {
-    fn write_choices_to(self, spell: &mut SpellOnStack, sneaked: bool) {
-        spell.sneaked = sneaked;
+    fn write_choices_to(self, spell: &mut SpellOnStack) {
+        spell.sneaked = self.cast.alternative == Some(AlternativeCost::Sneak);
         spell.x = self.cast.x;
         spell.kicked = self.cast.marks_kicked();
         spell.chosen_modes = self.chosen_modes;
@@ -432,18 +432,7 @@ impl Game {
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
     ) -> Option<CastChoices> {
-        // A permission that replaces the cost is the cast's alternative cost;
-        // a cleaved face with one is refused (`None`).
-        let base = CastChoices::default().with_profile(profile)?;
-        let permission_alternative = permission.and_then(|p| match &p.terms().cost {
-            PlayCost::WithoutPayingManaCost => Some(AlternativeCost::Free),
-            cost if cost.is_alternative() => Some(AlternativeCost::Permission),
-            _ => None,
-        });
-        let base = match permission_alternative {
-            Some(alternative) => base.choose_alternative(alternative)?,
-            None => base,
-        };
+        let base = Self::play_terms_cast(profile, permission.map(PlayPermission::terms))?;
         let mut cast = CastChoices {
             route: (route != PlayRoute::Hand).then_some(route),
             leave_stack: permission.map_or(LeaveStack::Normal, |p| p.terms().leave_stack),
@@ -480,25 +469,7 @@ impl Game {
                 .choose_alternative(AlternativeCost::Sneak)
                 .unwrap_or(cast);
         }
-<<<<<<< HEAD
-        // A granted sneak is its own alternative cost, always paid with it.
-        if permission.is_some_and(|p| p.keyword() == Some(PlayKeyword::Sneak)) {
-            cast.kicked = true;
-        }
-        cast
-=======
         Some(cast)
->>>>>>> 694f7cfc13d20d3c5f6af9bd62a1d122858e61ab
-    }
-
-    /// Whether this cast pays sneak (CR 702.190a): the card's own, chosen
-    /// through `kicked`, or one a permission grants.
-    pub(crate) fn is_sneak(&self, object: ObjectId, cast: CastChoices) -> bool {
-        cast.kicked
-            && (cast.spell(&self.state[object]).sneak_cost().is_some()
-                || self
-                    .cast_play_permission(object, cast)
-                    .is_some_and(|p| p.keyword() == Some(PlayKeyword::Sneak)))
     }
 
     /// CR 702.190a: during the caster's own declare blockers step they control
@@ -715,7 +686,7 @@ impl Game {
             PlayFace::TransformedBack => transforming_back,
         };
         permitted_face
-            && Self::play_terms_cast(profile, terms).is_some()
+            && Self::play_terms_cast(profile, Some(terms)).is_some()
             && (!face.types.is_land() || terms.play_lands)
             && (terms.predicate.is_default()
                 || (CastChoices {
@@ -725,14 +696,17 @@ impl Game {
                 .matches_spell(self, object, &terms.predicate, asker))
     }
 
-    /// The cast a permission's terms make of this face; `None` when the face
-    /// takes no alternative cost (a cleaved face with a cost-replacing grant).
-    fn play_terms_cast(profile: SpellProfile, terms: &PlayTerms) -> Option<CastChoices> {
+    /// Fix the cost required by the face and the route. Refuse a cost-replacing
+    /// permission on a cleaved face, which already takes an alternative.
+    fn play_terms_cast(profile: SpellProfile, terms: Option<&PlayTerms>) -> Option<CastChoices> {
         let cast = CastChoices::default().with_profile(profile)?;
-        if terms.cost.is_alternative() {
-            cast.choose_alternative(AlternativeCost::Permission)
-        } else {
-            Some(cast)
+        match terms.map(|terms| &terms.cost) {
+            Some(PlayCost::WithoutPayingManaCost) => cast.choose_alternative(AlternativeCost::Free),
+            Some(PlayCost::Sneak(_)) => cast.choose_alternative(AlternativeCost::Sneak),
+            Some(cost) if cost.is_alternative() => {
+                cast.choose_alternative(AlternativeCost::Permission)
+            }
+            _ => Some(cast),
         }
     }
 
@@ -948,9 +922,12 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = (cast.alternative == Some(AlternativeCost::Permission))
-            .then(|| self.cast_play_permission(object, cast))
-            .flatten();
+        let permission = matches!(
+            cast.alternative,
+            Some(AlternativeCost::Permission | AlternativeCost::Sneak)
+        )
+        .then(|| self.cast_play_permission(object, cast))
+        .flatten();
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
     }
 
@@ -967,28 +944,14 @@ impl Game {
             }
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
-<<<<<<< HEAD
-            spell.cleave_cost().cloned()
-        } else if let (true, Some(cost), false) = (
-            cast.kicked,
-            spell.sneak_cost(),
-            permission.is_some_and(|p| matches!(p.terms().cost, PlayCost::Sneak(Some(_)))),
-        ) {
-            // CR 702.190a: the sneak cost replaces the mana cost; a granted
-            // sneak cost replaces it instead when that route was chosen.
-            Some(cost.clone())
-        } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
-            Some(cost.clone())
-        } else if cast.web_slinging == Some(true) {
-            self.web_slinging_costs(object, cast)
-                .into_iter()
-                .nth(cast.web_slinging_index)
-        } else {
-            match permission {
-=======
             Some(AlternativeCost::Cleave) => spell.cleave_cost().cloned(),
-            // CR 702.190a: the sneak cost replaces the mana cost.
-            Some(AlternativeCost::Sneak) => spell.sneak_cost().cloned(),
+            // CR 702.190a: a Sneak permission sets the price for that route.
+            Some(AlternativeCost::Sneak) => match permission {
+                Some(permission) if matches!(permission.terms().cost, PlayCost::Sneak(_)) => {
+                    permission.mana_cost(spell)
+                }
+                _ => spell.sneak_cost().cloned(),
+            },
             Some(AlternativeCost::AlternativeMana) => {
                 spell.alternative_mana().map(|(cost, _)| cost.clone())
             }
@@ -996,7 +959,6 @@ impl Game {
                 self.web_slinging_costs(object, cast).into_iter().nth(index)
             }
             Some(AlternativeCost::Permission) | None => match permission {
->>>>>>> 694f7cfc13d20d3c5f6af9bd62a1d122858e61ab
                 Some(permission) => permission.mana_cost(spell),
                 None => spell.mana_cost.clone(),
             },
@@ -2736,8 +2698,7 @@ impl Game {
             cast,
             ..
         } = targeting;
-        let sneaked = self.is_sneak(object, cast);
-        targeting.write_choices_to(self.announced_spell_mut(object)?, sneaked);
+        targeting.write_choices_to(self.announced_spell_mut(object)?);
         let next_spell_costs = self.next_spell_costs(player, object, cast);
         self.begin_payment(
             player,
@@ -2851,9 +2812,8 @@ impl Game {
             }) => SpellTargeting::new(*player, *object, *cast, Vec::new()),
             _ => return Ok(()),
         };
-        let sneaked = self.is_sneak(targeting.object, targeting.cast);
         let spell = self.announced_spell_mut(targeting.object)?;
-        targeting.write_choices_to(spell, sneaked);
+        targeting.write_choices_to(spell);
         Ok(())
     }
 

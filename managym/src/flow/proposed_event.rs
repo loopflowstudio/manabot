@@ -1605,9 +1605,6 @@ impl Game {
             if !inspect(pending, &candidates) {
                 return None;
             }
-<<<<<<< HEAD
-            candidates.retain(|c| !pending.applied.contains(&c.identity));
-=======
             // Any PreventAll reduces the damage to zero and ends replacement.
             let mut offer_prevent_all = true;
             candidates.retain(|candidate| {
@@ -1616,16 +1613,6 @@ impl Game {
                 }
                 !candidate.prevents_all_damage() || std::mem::take(&mut offer_prevent_all)
             });
-            // CR 702.136b: riot instances only add a choice owed on entry, so
-            // their order never matters and is not asked.
-            if let Some(riot) = candidates
-                .iter()
-                .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
-            {
-                self.apply_replacement(pending, riot);
-                continue;
-            }
->>>>>>> 694f7cfc13d20d3c5f6af9bd62a1d122858e61ab
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
