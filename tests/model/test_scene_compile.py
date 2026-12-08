@@ -11,9 +11,11 @@ from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.compile import eager_forward
 from manabot.backends.torch.compile_cache import scene_cache_key
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.scene.config import Backbone
-from manabot.scene.input import PreparedScene
+from manabot.scene.input import JaggedPrograms, PreparedScene
+from manabot.training.learning import Precision
 from tests.fixtures.scene_nodes import reordered_opt_rows
 
 
@@ -81,6 +83,51 @@ def test_scene_board_compile_default_respects_precision_and_overrides(
             assert not collection.inference.compiled
 
 
+@pytest.mark.parametrize(
+    ("device", "precision", "compile_forward", "expected"),
+    [
+        ("cuda", "bf16", True, True),
+        ("cuda", "bf16", False, False),
+        ("cuda", "float32", True, False),
+        ("mps", "bf16", True, False),
+        ("cpu", "float32", True, False),
+    ],
+)
+def test_scene_learner_compile_default(
+    device: str, precision: Precision, compile_forward: bool, expected: bool
+) -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    with (
+        patch.object(model, "to", return_value=model),
+        patch("torch.cuda.is_bf16_supported", return_value=True),
+    ):
+        learner = Learner(
+            model,
+            device,
+            minibatch_rows=1,
+            precision=precision,
+            compile_forward=compile_forward,
+        )
+    assert learner.agent._compile_programs is expected
+
+
+def test_scene_learner_opt_in_still_runs_eager_on_cpu() -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    obs = on_device(model.prepare_admitted(reordered_opt_rows()), "cpu")
+    assert isinstance(obs, PreparedScene)
+    assert isinstance(obs.programs.schedule, JaggedPrograms)
+    model._compile_programs = True
+    with (
+        torch.autocast("cpu", dtype=torch.bfloat16),
+        patch.object(model, "_run_compiled_program_tokens") as compiled,
+    ):
+        actual = model.encode_program_tokens(obs.programs)
+        with eager_forward():
+            expected = model.encode_program_tokens(obs.programs)
+    compiled.assert_not_called()
+    torch.testing.assert_close(actual, expected)
+
+
 @pytest.mark.parametrize("backbone", ["layernorm_relu", "rmsnorm_swiglu"])
 def test_compiled_board_traces_without_owning_weights(
     monkeypatch: pytest.MonkeyPatch,
@@ -107,7 +154,7 @@ def test_compiled_board_traces_without_owning_weights(
         torch.no_grad(),
         patch("torch.compile", side_effect=trace) as compiled,
         patch("manabot.backends.torch.compile.load_cache", return_value=0) as load,
-        patch("manabot.backends.torch.compile.persist_cache") as persist,
+        patch.object(torch.compiler, "save_cache_artifacts") as save,
         patch(
             "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
         ),
@@ -144,7 +191,7 @@ def test_compiled_board_traces_without_owning_weights(
                 )
         compiled.assert_called_once()
         load.assert_called_once()
-        persist.assert_called_once_with(*load.call_args.args)
+        save.assert_not_called()
         assert len(graphs) == 2
         assert all("scaled_dot_product_attention" in graph.code for graph in graphs)
     assert all(
@@ -168,12 +215,14 @@ def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
     framed = ScenePolicy(16, 2, depth=1, card_frames=True)
     device = torch.device("cpu")
 
-    def key(policy: ScenePolicy, *, body: str = "board", grad: bool = False):
-        return scene_cache_key(policy, device, body=body, grad_enabled=grad)
+    def key(policy: ScenePolicy):
+        return scene_cache_key(policy, device)
 
     original = key(shallow)
     with torch.inference_mode():
         inference = key(shallow)
+    with torch.no_grad():
+        assert original == key(shallow)
     assert original == key(deepcopy(shallow))
     assert (
         len(
@@ -182,8 +231,8 @@ def test_scene_megacache_keys_bind_architecture_and_mode() -> None:
                 inference.digest,
                 key(deep).digest,
                 key(framed).digest,
-                key(shallow, body="programs").digest,
-                key(shallow, grad=True).digest,
+                key(ScenePolicy(16, 2, depth=1, program_depth=1)).digest,
+                key(ScenePolicy(16, 2, depth=1, backbone="rmsnorm_swiglu")).digest,
             }
         )
         == 6

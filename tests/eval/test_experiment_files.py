@@ -651,6 +651,7 @@ def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
         "forge_external_eval_pilot",
         "search_sweep",
         "tla_scene_l4_parity",
+        "tla_scene_program_compile",
     }
     files = [
         path

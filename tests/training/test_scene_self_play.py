@@ -536,6 +536,7 @@ def _assert_compiled_program_gradients(
     table, model = obs.programs, inference.policy
     if not isinstance(table.schedule, JaggedPrograms):
         return
+    assert model._compile_programs
     watched = {"words": model.words.weight, "number": model.number.weight}
     for index in (0, -1):
         watched[f"transformer[{index}].qkv"] = model.transformer[index].qkv.weight
@@ -550,7 +551,7 @@ def _assert_compiled_program_gradients(
                     "_run_compiled_program_tokens",
                     wraps=model._run_compiled_program_tokens,
                 ) as taken:
-                    tokens = model.encode_program_tokens(table, compiled=True)
+                    tokens = model.encode_program_tokens(table)
                 assert taken.called, f"{label}: gradient run left the compiled path"
             else:
                 with eager_forward():

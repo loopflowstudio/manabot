@@ -1,15 +1,13 @@
 """CUDA forward compilation for Torch training and evaluation.
 
 Inductor compiles the v11 forward, the Scene board scorer and Scene program
-encoding with
-dynamic shapes. A weak-key cache holds one callable per policy and execution
+encoding with dynamic shapes. A weak-key cache holds one callable per policy and execution
 mode, outside the module tree used by optimizers, checkpoints and EMA copies.
 
 Before the first compiled call for a handle, `compile_cache` checks the
 machine-wide local disk cache and then R2 (persisting R2 hits locally so later
-processes and entry points reuse them without network traffic). On a cache
-miss, the compiled MegaCache artifact is saved atomically to local disk and
-best-effort published to R2.
+processes and entry points reuse them without network traffic). Process exit
+exports one snapshot of the accumulated artifacts.
 
 Only CUDA forwards opt in; CPU, MPS, debug forwards, and explicit eager scopes
 run eagerly. CUDA Graphs (`mode="reduce-overhead"`) are intentionally omitted
@@ -27,12 +25,7 @@ from weakref import WeakKeyDictionary
 
 import torch
 
-from manabot.backends.torch.compile_cache import (
-    CacheKey,
-    cache_enabled,
-    load_cache,
-    persist_cache,
-)
+from manabot.backends.torch.compile_cache import CacheKey, cache_enabled, load_cache
 
 _EAGER_OVERRIDE: ContextVar[bool] = ContextVar(
     "manabot_torch_eager_forward", default=False
@@ -97,7 +90,7 @@ def _configure_dynamic_shapes() -> None:
 
 def run_compiled_forward[R](
     agent: object,
-    body: _ForwardBody,
+    body: Callable[..., R],
     *inputs: object,
     device: torch.device,
     make_key: Callable[[], CacheKey],
@@ -115,15 +108,11 @@ def run_compiled_forward[R](
     if compiled is not None:
         return compiled(agent, *inputs)
 
-    # First call for this (agent, execution mode): warm Inductor from local
-    # disk or R2 before compiling, then persist newly compiled artifacts.
-    artifact_key = make_key() if cache_enabled() else None
-    loaded = load_cache(artifact_key) if artifact_key is not None else 0
+    if cache_enabled():
+        load_cache(make_key())
     _configure_inductor_threads()
     _configure_dynamic_shapes()
     compiled = torch.compile(body, backend="inductor", dynamic=True)
     result = compiled(agent, *inputs)
     handles[key] = compiled
-    if artifact_key is not None and loaded == 0:
-        persist_cache(artifact_key)
     return result

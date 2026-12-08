@@ -591,9 +591,9 @@ Compiling both paths cut active milliseconds per training row by **29–60%**
 versus board-only compilation in all eight matched pairs. Compiling only
 collection improved its model time in every pair, but total active time
 regressed in two. The learner is the useful addition. Keep the combined path
-as the candidate, but hold default promotion until fresh-process graph reuse
-is understood. The faster updates are repeatable within this probe and the
-planned zero-miss startup check failed.
+as the candidate, but hold default promotion until the cache fix is checked
+on CUDA. The faster updates are repeatable within this probe, but the
+original zero-miss startup check failed.
 
 This exploratory probe used one exclusive RTX PRO 6000 Blackwell and one
 exclusive L40S, CUDA BF16, the same seed, 16 streams, and 16 collection and
@@ -642,9 +642,16 @@ and 4–31 seconds on replay versus board-only. The warm first collection had
 FX hits in three of four combined cells, but still had three FX misses in
 each. Blackwell w256l8-p4 missed all five lookups. All collection-only replay
 cells had 2 hits and 3 misses, and all board-only replay cells had 1 hit and 1
-miss. This rules out zero-miss replay for this workload. The next useful check
-is to identify the missed graphs using the same prepared inputs in two fresh
-processes before spending another rental on throughput.
+miss. That ruled out zero-miss replay with the original cache writer.
+
+The fixed-input CPU follow-up isolated the loss to repeated MegaCache
+serialization in the same process. Torch 2.15 appended chunks on each save
+but restored only the last chunk for each artifact type. With one snapshot
+at normal process exit, a second process with empty Inductor and Triton
+directories hit both board shapes and both program paths, including learner
+backward, with zero FX misses. This verifies the writer fix on CPU. A
+fixed-input CUDA check is still needed before promotion, without repeating
+the throughput comparison.
 
 On each GPU, the setup selection passed 4 model and 42 training tests,
 including eager-vs-compiled CUDA BF16 program outputs and gradients and

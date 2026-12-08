@@ -492,12 +492,7 @@ class ScenePolicy(nn.Module):
             max(schedule.lengths),
             device=table.words.device,
             grad_enabled=grad_enabled,
-            make_key=lambda: scene_cache_key(
-                self,
-                table.words.device,
-                body="scene._encode_jagged_program_tokens",
-                grad_enabled=grad_enabled,
-            ),
+            make_key=lambda: scene_cache_key(self, table.words.device),
         )
 
     @staticmethod
@@ -752,12 +747,7 @@ class SceneInference:
             max_nodes,
             device=programs.device,
             grad_enabled=False,
-            make_key=lambda: scene_cache_key(
-                self.policy,
-                programs.device,
-                body="scene._score_board",
-                grad_enabled=False,
-            ),
+            make_key=lambda: scene_cache_key(self.policy, programs.device),
         )
 
     @torch.no_grad()

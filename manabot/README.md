@@ -1496,14 +1496,17 @@ most two tokens per program), GRU encoders, and program pooling stay eager.
 CPU, MPS, float32 forwards (including float32 critic roundoff checks),
 standalone `policy.scene_inference()` evaluation, `eager_forward()`,
 `Learner(..., compile_forward=False)`, and `MANABOT_TORCH_COMPILE=0` run both
-eagerly. Program compilation captures at most two dynamic-shape graphs per
-handle (single-program dense attention and multi-program jagged attention) and
-keeps compiled callables in a weak-keyed table outside the module tree, leaving
-`state_dict()`, checkpoints, EMA, and optimizer parameter identities unchanged.
+eagerly. Program encoding traces single-program dense attention and
+multi-program jagged attention. The learner uses up to two program graphs.
+Collection can use up to four because freshly transferred card rules and
+runtime programs from the packed scene buffer have different storage offsets.
+Compiled callables live outside the module tree, leaving `state_dict()`,
+checkpoints, EMA, and optimizer parameter identities unchanged.
 Portable MegaCache artifacts (`~/.cache/manabot/torch-compile/` or
-`MANABOT_COMPILE_CACHE_DIR`, plus R2 via `MANABOT_COMPILE_CACHE_URI`) key each
-Scene body by grad/inference mode, device, dtype, config, and policy source,
-and flush active keys at process exit so the next process starts warm.
+`MANABOT_COMPILE_CACHE_DIR`, plus R2 via `MANABOT_COMPILE_CACHE_URI`) share
+one Scene key across the board and program paths at the same architecture,
+runtime, and inference mode. A normal process exit exports one snapshot,
+including graphs from later calls, for the next process to load.
 
 Batch shape affects floating-point rounding. The collection-to-learner
 log-probability tolerance is `1e-6` on CPU fp32 and `2e-3` on CUDA BF16 for

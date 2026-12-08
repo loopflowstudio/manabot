@@ -317,11 +317,13 @@ to compile both Scene board scoring and Transformer `ProgramBlock` encoding
 `ProgramBlock` encoding on the learner while keeping learner board scoring
 eager. Short-only program tables (`<= 2` tokens), GRU encoders, program
 pooling, standalone `policy.scene_inference()`, non-BF16/non-CUDA forwards,
-`eager_forward()`, and `MANABOT_TORCH_COMPILE=0` run eagerly. Scene compile
-caches share one `scene_cache_key` schema (body, grad/inference mode, device,
-dtype, config, and policy source) across local disk
-(`MANABOT_COMPILE_CACHE_DIR`) and R2 (`MANABOT_COMPILE_CACHE_URI`), flushing
-all active Scene keys at process exit.
+`eager_forward()`, and `MANABOT_TORCH_COMPILE=0` run eagerly. Scene's board
+scorer and program encoder share a `scene_cache_key` per architecture,
+runtime and inference mode, including learner program gradients when
+collection and learning run in the same mode. Manabot loads the key from
+local disk (`MANABOT_COMPILE_CACHE_DIR`) or R2 (`MANABOT_COMPILE_CACHE_URI`)
+on first use, then serializes MegaCache once at normal process exit and
+writes the same snapshot under each used key if it has more artifacts.
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"`, and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather

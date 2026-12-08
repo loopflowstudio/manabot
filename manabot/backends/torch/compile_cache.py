@@ -11,10 +11,9 @@ Lookup order on a compiled CUDA forward:
   2. Remote object store (`r2://manabot/cache/torch-compile` when R2
      credentials are present, or `MANABOT_COMPILE_CACHE_URI`). A remote hit is
      verified and persisted atomically to the local disk cache before loading.
-  3. On a miss, Inductor compiles normally and the resulting MegaCache blob is
-     written atomically to local disk and best-effort uploaded to R2 (and
-     refreshed at process exit if later dynamic branches compiled additional
-     artifacts).
+  3. Inductor compiles any missing graphs. On process exit, one snapshot of
+     all accumulated artifacts is written atomically to local disk for each
+     used key and best-effort uploaded to R2.
 
 Cache invalidation is automatic: every key hashes the schema version, Python /
 Torch / CUDA / Triton versions, GPU capability and SKU name, precision and TF32
@@ -78,7 +77,6 @@ FORWARD_SOURCE_FILES: tuple[str, ...] = (
     "shared_effects.py",
 )
 
-_LOADED_KEYS: set[str] = set()
 _ACTIVE_KEYS: dict[str, tuple[CacheKey, int]] = {}
 _ATEXIT_REGISTERED = False
 
@@ -216,16 +214,12 @@ def _runtime_metadata(
     }
 
 
-def scene_cache_key(
-    policy: ScenePolicy, device: torch.device, *, body: str, grad_enabled: bool
-) -> CacheKey:
-    """Key one compiled Scene body; no `mode`, so exit flush refreshes every Scene key."""
+def scene_cache_key(policy: ScenePolicy, device: torch.device) -> CacheKey:
+    """Share one snapshot across Scene bodies and grad modes."""
     from manabot.scene.checkpoint import training_input
 
     meta = {
         **_runtime_metadata(device),
-        "body": body,
-        "grad_enabled": grad_enabled,
         "inference_mode": torch.is_inference_mode_enabled(),
         "forward_source_sha256": _installed_source_sha256("scene_policy.py"),
         "training_input": training_input(policy.config, policy.vocabulary),
@@ -374,9 +368,8 @@ def load_cache(key: CacheKey) -> int:
     """
     if not cache_enabled():
         return 0
-    if key.digest in _LOADED_KEYS:
-        _, count = _ACTIVE_KEYS.get(key.digest, (key, 0))
-        return count
+    if key.digest in _ACTIVE_KEYS:
+        return _ACTIVE_KEYS[key.digest][1]
 
     local_path = local_cache_dir() / key.filename
     raw: bytes | None = None
@@ -419,7 +412,6 @@ def load_cache(key: CacheKey) -> int:
             )
         return _install_payload(key, header, payload, source="remote")
 
-    _LOADED_KEYS.add(key.digest)
     _ACTIVE_KEYS[key.digest] = (key, 0)
     _ensure_atexit()
     return 0
@@ -431,67 +423,48 @@ def _install_payload(
     count = int(header.get("artifact_count", 0))
     try:
         info = torch.compiler.load_cache_artifacts(payload)
-        loaded_count = _artifact_count(info) if info is not None else count
-        effective = max(count, loaded_count)
-        _LOADED_KEYS.add(key.digest)
-        _ACTIVE_KEYS[key.digest] = (key, effective)
+        loaded_count = _artifact_count(info)
+        if loaded_count < count:
+            logger.warning(
+                "loaded only %d of %d compile cache artifacts from %s (%s)",
+                loaded_count,
+                count,
+                source,
+                key.filename,
+            )
+        _ACTIVE_KEYS[key.digest] = (key, loaded_count)
         _ensure_atexit()
         logger.info(
             "loaded %d compile cache artifacts from %s (%s)",
-            effective,
+            loaded_count,
             source,
             key.filename,
         )
-        return effective
+        return loaded_count
     except Exception as exc:
         logger.warning(
             "failed to load compile cache %s from %s: %s", key.filename, source, exc
         )
         if source == "local":
             (local_cache_dir() / key.filename).unlink(missing_ok=True)
-        _LOADED_KEYS.add(key.digest)
         _ACTIVE_KEYS[key.digest] = (key, 0)
         _ensure_atexit()
         return 0
 
 
-def persist_cache(key: CacheKey) -> bool:
-    """Export current MegaCache artifacts to local disk and R2 if strictly richer.
-
-    Returns True when a new local cache file was written. Never raises on I/O
-    or remote storage failures.
-    """
-    if not cache_enabled():
-        return False
-    try:
-        saved = torch.compiler.save_cache_artifacts()
-    except Exception as exc:
-        logger.debug("save_cache_artifacts unavailable for %s: %s", key.filename, exc)
-        return False
-    if saved is None:
-        return False
-    payload, info = saved
-    count = _artifact_count(info)
-    if not payload or count <= 0:
-        return False
-
-    _, prev_count = _ACTIVE_KEYS.get(key.digest, (key, 0))
+def _persist_snapshot(key: CacheKey, payload: bytes, count: int) -> None:
+    """Write the process snapshot if it contains more artifacts than disk."""
     local_path = local_cache_dir() / key.filename
-    existing_count = max(
-        prev_count, _read_header_artifact_count(local_path, key.digest)
-    )
-    if count <= existing_count:
-        _ACTIVE_KEYS[key.digest] = (key, existing_count)
-        return False
+    if count <= _read_header_artifact_count(local_path, key.digest):
+        return
 
     envelope = pack_envelope(key, payload, artifact_count=count)
     try:
         _atomic_write(local_path, envelope)
     except OSError as exc:
         logger.warning("failed to write local compile cache %s: %s", local_path, exc)
-        return False
+        return
 
-    _ACTIVE_KEYS[key.digest] = (key, count)
     logger.info(
         "saved %d compile cache artifacts locally (%s, %.1f MiB)",
         count,
@@ -512,25 +485,29 @@ def persist_cache(key: CacheKey) -> bool:
                     key.filename,
                     exc,
                 )
-    return True
 
 
 def flush_compile_caches() -> None:
-    """Persist any newly compiled artifacts accumulated during the process.
-
-    `save_cache_artifacts()` exports the whole process cache. When a process
-    ran both inference and training, skip re-writing inference-only keys at
-    exit so standalone evaluation keys stay free of backward-pass artifacts.
-    """
-    has_train = any(key.meta.get("mode") == "train" for key, _ in _ACTIVE_KEYS.values())
-    for key, _ in list(_ACTIVE_KEYS.values()):
-        if has_train and key.meta.get("mode") != "train":
-            continue
-        persist_cache(key)
+    """Export once at process exit, then write that snapshot for each used key."""
+    if not _ACTIVE_KEYS or not cache_enabled():
+        return
+    # Torch appends each save to the serialization buffer, but deserialization
+    # only restores the last chunk of each artifact type.
+    try:
+        saved = torch.compiler.save_cache_artifacts()
+    except Exception as exc:
+        logger.debug("save_cache_artifacts unavailable: %s", exc)
+        return
+    if saved is None:
+        return
+    payload, info = saved
+    count = _artifact_count(info)
+    if payload and count > 0:
+        for key, _ in _ACTIVE_KEYS.values():
+            _persist_snapshot(key, payload, count)
 
 
 def reset_cache_state() -> None:
     """Clear in-process cache tracking state (for tests)."""
     _installed_source_sha256.cache_clear()
-    _LOADED_KEYS.clear()
     _ACTIVE_KEYS.clear()

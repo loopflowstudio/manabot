@@ -2,7 +2,11 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import patch
 
 from etude.checkpoints import CheckpointRef
@@ -14,12 +18,15 @@ from manabot.backends.inference import load_evaluator
 from manabot.backends.torch import compile_cache
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import load_with_precision
 from manabot.infra.identity import file_sha256
 from manabot.policy.inference import InferenceLayout, PolicyEvaluator
+from manabot.scene.input import JaggedPrograms, PreparedScene
 import managym
+from tests.fixtures.scene_nodes import reordered_opt_rows
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input
 
@@ -211,7 +218,7 @@ def test_two_tier_r2_to_local_and_cross_process_reuse(
     ):
         assert compile_cache.load_cache(key) == 0
         assert remote.gets == [key.filename]
-        assert compile_cache.persist_cache(key) is True
+        compile_cache.flush_compile_caches()
         assert (machine_a_dir / key.filename).is_file()
         assert remote.puts == [key.filename]
 
@@ -257,7 +264,11 @@ def test_two_tier_r2_to_local_and_cross_process_reuse(
             return_value=(b"smaller", FakeCacheInfo({"inductor": ["a"]})),
         ),
     ):
-        assert compile_cache.persist_cache(key) is False
+        compile_cache.flush_compile_caches()
+        assert (machine_b_dir / key.filename).read_bytes() == remote.objects[
+            key.filename
+        ]
+        assert len(remote.puts) == 1
 
     with (
         patch.object(compile_cache, "_remote_storage", return_value=remote),
@@ -270,7 +281,7 @@ def test_two_tier_r2_to_local_and_cross_process_reuse(
             ),
         ),
     ):
-        assert compile_cache.persist_cache(key) is True
+        compile_cache.flush_compile_caches()
         header, payload = compile_cache.unpack_envelope(
             (machine_b_dir / key.filename).read_bytes(), key.digest
         )
@@ -312,7 +323,7 @@ def test_corrupt_local_file_self_heals_and_remote_errors_are_nonfatal(
         assert compile_cache.load_cache(key) == 0
         assert not bad_file.exists()
         # Local save still succeeds even when remote upload fails.
-        assert compile_cache.persist_cache(key) is True
+        compile_cache.flush_compile_caches()
         assert bad_file.is_file()
 
 
@@ -327,7 +338,9 @@ def test_cache_env_disables_local_and_remote(
         agent, torch.device("cpu"), grad_enabled=False, gpu_identity=([8, 9], "L4")
     )
     assert compile_cache.load_cache(key) == 0
-    assert compile_cache.persist_cache(key) is False
+    with patch.object(torch.compiler, "save_cache_artifacts") as save:
+        compile_cache.flush_compile_caches()
+    save.assert_not_called()
     assert list(tmp_path.iterdir()) == []
 
 
@@ -370,40 +383,132 @@ def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> N
         assert off.execution.compiled is False
 
 
-def test_flush_persists_board_and_program_scene_keys(
+def test_flush_serializes_once_for_all_used_keys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Scene keys carry no `mode`, so one exit flush refreshes board and program caches."""
-    from manabot.backends.torch.compile_cache import scene_cache_key
-    from manabot.backends.torch.scene_policy import ScenePolicy
-
     compile_cache.reset_cache_state()
     monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
     monkeypatch.setenv("MANABOT_COMPILE_CACHE_DIR", str(tmp_path))
     monkeypatch.setenv("MANABOT_COMPILE_CACHE_REMOTE", "0")
-    policy = ScenePolicy(16, 2, depth=1)
+    agent, _, _ = _policy()
     device = torch.device("cpu")
     keys = [
-        scene_cache_key(policy, device, body=body, grad_enabled=grad)
-        for body, grad in (
-            ("scene._score_board", False),
-            ("scene._encode_jagged_program_tokens", False),
-            ("scene._encode_jagged_program_tokens", True),
-        )
+        compile_cache.cache_key(agent, device, grad_enabled=False),
+        compile_cache.cache_key(agent, device, grad_enabled=True),
+        compile_cache.scene_cache_key(ScenePolicy(16, 2, depth=1), device),
     ]
-    assert len({key.digest for key in keys}) == 3
-    persisted: list[str] = []
-    with (
-        patch.object(compile_cache, "_remote_storage", return_value=None),
-        patch.object(compile_cache, "load_cache", return_value=0),
-        patch.object(
-            compile_cache,
-            "persist_cache",
-            side_effect=lambda key: persisted.append(key.digest) or True,
-        ),
-    ):
-        for key in keys:
-            compile_cache._ACTIVE_KEYS[key.digest] = (key, 0)
+    for key in keys:
+        assert compile_cache.load_cache(key) == 0
+    with patch.object(
+        torch.compiler,
+        "save_cache_artifacts",
+        return_value=(b"whole-process", FakeCacheInfo({"inductor": ["a", "b"]})),
+    ) as save:
         compile_cache.flush_compile_caches()
-    assert sorted(persisted) == sorted(key.digest for key in keys)
+    save.assert_called_once_with()
+    for key in keys:
+        header, payload = compile_cache.unpack_envelope(
+            (tmp_path / key.filename).read_bytes(), key.digest
+        )
+        assert header["artifact_count"] == 2
+        assert payload == b"whole-process"
     compile_cache.reset_cache_state()
+
+
+def test_load_reports_installed_artifacts_not_header_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    compile_cache.reset_cache_state()
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE", "1")
+    monkeypatch.setenv("MANABOT_COMPILE_CACHE_DIR", str(tmp_path))
+    key = compile_cache.scene_cache_key(
+        ScenePolicy(16, 2, depth=1), torch.device("cpu")
+    )
+    (tmp_path / key.filename).write_bytes(
+        compile_cache.pack_envelope(key, b"partial", artifact_count=5)
+    )
+    with patch.object(
+        torch.compiler,
+        "load_cache_artifacts",
+        return_value=FakeCacheInfo({"inductor": ["one"]}),
+    ) as load:
+        assert compile_cache.load_cache(key) == 1
+        assert compile_cache.load_cache(key) == 1
+    load.assert_called_once_with(b"partial")
+    assert "loaded only 1 of 5 compile cache artifacts" in caplog.text
+    compile_cache.reset_cache_state()
+
+
+def _scene_replay() -> None:
+    """Child process uses real Inductor and exits normally to publish MegaCache."""
+    from torch._dynamo.utils import counters
+
+    from manabot.backends.torch.arrays import on_device
+    from tests.model.test_scene_compile import _cpu_packed_attention
+
+    torch.manual_seed(609)
+    torch.set_num_threads(1)
+    model = ScenePolicy(16, 2, depth=1, program_depth=1)
+    rows = reordered_opt_rows()
+    readings = {}
+    with patch(
+        "manabot.backends.torch.scene_policy.attend_jagged", _cpu_packed_attention
+    ):
+        inference = SceneInference(model, compiled=True)
+        for size in (1, 2):
+            obs = on_device(model.prepare_admitted(rows.select(slice(0, size))), "cpu")
+            assert isinstance(obs, PreparedScene)
+            table = obs.programs
+            assert isinstance(table.schedule, JaggedPrograms)
+            with torch.no_grad():
+                counters["inductor"].clear()
+                tokens = model._run_compiled_program_tokens(table, table.schedule)
+                if size == 1:
+                    readings["collection_programs"] = dict(counters["inductor"])
+                programs = model.pool_programs(table, tokens)
+                counters["inductor"].clear()
+                inference.score_board(obs.graph, programs, max(obs.graph.node_lengths))
+                readings[f"board_{size}"] = dict(counters["inductor"])
+            if size == 1:
+                counters["inductor"].clear()
+                model._run_compiled_program_tokens(
+                    table, table.schedule
+                ).sum().backward()
+                readings["learner_programs"] = dict(counters["inductor"])
+    print(json.dumps(readings))
+
+
+def test_scene_megacache_replays_all_bodies_in_a_fresh_process(tmp_path: Path) -> None:
+    def run(phase: str):
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from tests.model.test_torch_compile_cache import "
+                "_scene_replay; _scene_replay()",
+            ],
+            env={
+                **os.environ,
+                "MANABOT_COMPILE_CACHE": "1",
+                "MANABOT_COMPILE_CACHE_REMOTE": "0",
+                "MANABOT_COMPILE_CACHE_DIR": str(tmp_path / "mega"),
+                "TORCHINDUCTOR_CACHE_DIR": str(tmp_path / phase / "inductor"),
+                "TRITON_CACHE_DIR": str(tmp_path / phase / "triton"),
+                "TORCHINDUCTOR_FX_GRAPH_CACHE": "1",
+                "TORCHINDUCTOR_FX_GRAPH_REMOTE_CACHE": "0",
+                "TORCHINDUCTOR_AUTOGRAD_REMOTE_CACHE": "0",
+                "TORCHINDUCTOR_COMPILE_THREADS": "1",
+            },
+            text=True,
+            capture_output=True,
+            timeout=180,
+        )
+        assert child.returncode == 0, child.stdout + child.stderr
+        return json.loads(child.stdout.splitlines()[-1])
+
+    cold, warm = run("cold"), run("warm")
+    assert len(list((tmp_path / "mega").glob("*.megacache"))) == 1
+    for body in ("collection_programs", "board_1", "board_2", "learner_programs"):
+        assert cold[body].get("fxgraph_cache_miss", 0) > 0, (body, cold)
+        assert warm[body].get("fxgraph_cache_hit", 0) > 0, (body, warm)
+        assert warm[body].get("fxgraph_cache_miss", 0) == 0, (body, warm)
