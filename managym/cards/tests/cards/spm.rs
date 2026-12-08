@@ -2,7 +2,7 @@
 //! mana-tap semantics.
 use crate::support::inspect::{top_spell, zone_of};
 use crate::support::{
-    game::{five_color_unfunded_setup, move_to_hand},
+    game::{five_color_unfunded_setup, move_to_hand, Scenario},
     play::command,
 };
 use managym::{
@@ -10,7 +10,11 @@ use managym::{
         action::Action, observation::Observation, observation_encoder::ObservationEncoderConfig,
         observation_rows::InputRows,
     },
-    state::{game_object::PlayerId, mana::Mana, zone::ZoneType},
+    state::{
+        game_object::{AttachmentTarget, PermanentId, PlayerId},
+        mana::Mana,
+        zone::ZoneType,
+    },
 };
 
 /// Two activations pay one spell from four distinct creatures. Each selected
@@ -2494,10 +2498,30 @@ fn a_copy_of_a_harnessed_soul_stone_must_be_harnessed_separately() {
     );
 }
 
-fn bolt_target(
-    s: &mut crate::support::game::Scenario,
-    target: managym::state::game_object::Target,
-) {
+fn enchant_with_great_power(s: &mut Scenario, creature: PermanentId) {
+    let creature = crate::support::inspect::permanent(s, creature);
+    let host = creature.object;
+    let aura = s.force_permanent_on_battlefield(creature.controller.0, "With Great Power . . .");
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host));
+}
+
+fn make_damage_unpreventable(s: &mut Scenario) {
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    for player in [PlayerId(0), PlayerId(1)] {
+        s.game_mut().apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::DamageCantBePrevented,
+            EffectDuration::EndOfTurn,
+        );
+    }
+}
+
+fn bolt_target(s: &mut Scenario, target: managym::state::game_object::Target) {
     use crate::support::play::{cast, resolve_top, settle, spend_colorless};
     cast(s, "Lightning Bolt");
     assert!(s.choose_target(target));
@@ -2520,27 +2544,14 @@ fn anti_venom_turns_damage_into_counters() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
-/// Damage that cannot be prevented kills Anti-Venom normally and adds no
-/// counters (CR 615.12).
+/// Unpreventable damage stays marked on Anti-Venom and adds no counters (CR 615.12).
 #[test]
 fn anti_venom_cannot_prevent_unpreventable_damage() {
     use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::{
-        effect::{Affected, EffectDuration, Modification},
-        game_object::{PlayerId, Target},
-        permanent::CounterKind,
-    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
     let mut s = five_color_setup(&["Anti-Venom, Horrifying Healer", "Lightning Bolt"]);
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
-    for player in [PlayerId(0), PlayerId(1)] {
-        s.game_mut().apply_continuous(
-            None,
-            player,
-            [Affected::Player(player)],
-            Modification::DamageCantBePrevented,
-            EffectDuration::EndOfTurn,
-        );
-    }
+    make_damage_unpreventable(&mut s);
     bolt_target(&mut s, Target::Permanent(venom));
     let venom = permanent(&s, venom);
     assert_eq!(venom.damage, 3);
@@ -2552,27 +2563,11 @@ fn anti_venom_cannot_prevent_unpreventable_damage() {
 #[test]
 fn with_great_power_redirects_unpreventable_damage() {
     use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::{
-        effect::{Affected, EffectDuration, Modification},
-        game_object::{AttachmentTarget, PlayerId, Target},
-    };
+    use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-    let host = s.game().permanent_object(ogre).unwrap();
-    s.game_mut().state.permanents[aura]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(host));
-    for player in [PlayerId(0), PlayerId(1)] {
-        s.game_mut().apply_continuous(
-            None,
-            player,
-            [Affected::Player(player)],
-            Modification::DamageCantBePrevented,
-            EffectDuration::EndOfTurn,
-        );
-    }
+    enchant_with_great_power(&mut s, ogre);
+    make_damage_unpreventable(&mut s);
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 20);
     assert_eq!(permanent(&s, ogre).damage, 3);
@@ -2583,15 +2578,10 @@ fn with_great_power_redirects_unpreventable_damage() {
 #[test]
 fn with_great_power_redirects_player_damage_to_the_enchanted_creature() {
     use crate::support::{game::five_color_setup, inspect::permanent};
-    use managym::state::game_object::{AttachmentTarget, PlayerId, Target};
+    use managym::state::game_object::{PlayerId, Target};
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-    let host = s.game().permanent_object(ogre).unwrap();
-    s.game_mut().state.permanents[aura]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(host));
+    enchant_with_great_power(&mut s, ogre);
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 20);
     // The Aura's +2/+2 keeps the 2/2 Ogre alive through the redirected bolt.
@@ -2622,16 +2612,10 @@ fn anti_venom_prevention_counters_double_under_doubling_season() {
 #[test]
 fn with_great_power_counts_every_attachment_on_the_host() {
     use crate::support::game::five_color_setup;
-    use managym::state::game_object::AttachmentTarget;
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let host = s.game().permanent_object(ogre).unwrap();
     for _ in 0..2 {
-        let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-        s.game_mut().state.permanents[aura]
-            .as_mut()
-            .unwrap()
-            .attached_to = Some(AttachmentTarget::Permanent(host));
+        enchant_with_great_power(&mut s, ogre);
     }
     let ogre = s.game().characteristics(ogre);
     assert_eq!((ogre.power, ogre.toughness), (2 + 8, 2 + 8));
@@ -2643,7 +2627,7 @@ fn with_great_power_counts_every_attachment_on_the_host() {
 fn with_great_power_on_anti_venom_redirects_then_prevents() {
     use crate::support::{game::five_color_setup, inspect::permanent};
     use managym::state::{
-        game_object::{AttachmentTarget, PlayerId, Target},
+        game_object::{PlayerId, Target},
         permanent::CounterKind,
     };
     let mut s = five_color_setup(&[
@@ -2652,12 +2636,7 @@ fn with_great_power_on_anti_venom_redirects_then_prevents() {
         "Lightning Bolt",
     ]);
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
-    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-    let host = s.game().permanent_object(venom).unwrap();
-    s.game_mut().state.permanents[aura]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(host));
+    enchant_with_great_power(&mut s, venom);
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 20);
     let venom = permanent(&s, venom);
@@ -2665,14 +2644,13 @@ fn with_great_power_on_anti_venom_redirects_then_prevents() {
     assert_eq!(venom.counters.get(CounterKind::PlusOnePlusOne), 3);
 }
 
-/// Dependent on the previous witness: unpreventable damage still redirects but
+/// Unpreventable damage still redirects but
 /// Anti-Venom cannot turn it into counters.
 #[test]
 fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
     use crate::support::{game::five_color_setup, inspect::permanent};
     use managym::state::{
-        effect::{Affected, EffectDuration, Modification},
-        game_object::{AttachmentTarget, PlayerId, Target},
+        game_object::{PlayerId, Target},
         permanent::CounterKind,
     };
     let mut s = five_color_setup(&[
@@ -2681,21 +2659,8 @@ fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
         "Lightning Bolt",
     ]);
     let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
-    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-    let host = s.game().permanent_object(venom).unwrap();
-    s.game_mut().state.permanents[aura]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(host));
-    for player in [PlayerId(0), PlayerId(1)] {
-        s.game_mut().apply_continuous(
-            None,
-            player,
-            [Affected::Player(player)],
-            Modification::DamageCantBePrevented,
-            EffectDuration::EndOfTurn,
-        );
-    }
+    enchant_with_great_power(&mut s, venom);
+    make_damage_unpreventable(&mut s);
     bolt_target(&mut s, Target::Player(PlayerId(1)));
     s.assert_life(1, 20);
     let venom = permanent(&s, venom);
@@ -2709,7 +2674,7 @@ fn with_great_power_on_anti_venom_redirects_unpreventable_damage() {
 fn anti_venom_reanimates_only_when_cast() {
     use crate::support::{
         game::{enters_battlefield_with_triggers, five_color_setup, plant_in_graveyard},
-        inspect::{now, permanent_of},
+        inspect::permanent_of,
         play::{cast, resolve_top, settle},
     };
     use managym::state::game_object::Target;
@@ -2726,7 +2691,7 @@ fn anti_venom_reanimates_only_when_cast() {
         }
         settle(&mut s);
         assert_eq!(
-            permanent_of(&s, now(&s, ogre)).is_some(),
+            permanent_of(&s, ogre).is_some(),
             was_cast,
             "cast={was_cast}"
         );
@@ -2740,16 +2705,12 @@ fn with_great_power_does_not_redirect_to_a_phased_out_host() {
     use crate::support::game::five_color_setup;
     use managym::state::{
         effect::Affected,
-        game_object::{AttachmentTarget, PlayerId, Target},
+        game_object::{PlayerId, Target},
     };
     let mut s = five_color_setup(&["With Great Power . . .", "Gray Ogre", "Lightning Bolt"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let aura = s.force_permanent_on_battlefield(1, "With Great Power . . .");
-    let host = s.game().permanent_object(ogre).unwrap();
-    s.game_mut().state.permanents[aura]
-        .as_mut()
-        .unwrap()
-        .attached_to = Some(AttachmentTarget::Permanent(host));
+    enchant_with_great_power(&mut s, ogre);
+    let host = crate::support::inspect::card_of(&s, ogre);
     s.game_mut()
         .phase_out(None, PlayerId(1), [Affected::Object(host)]);
     assert!(s.game().is_phased_out(ogre));
@@ -3294,41 +3255,43 @@ fn school_daze_homework_draws_three() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
 }
 
-/// Hide on the Ceiling exiles exactly X chosen targets and returns them at the
-/// next end step.
+/// The chosen X sets the number exiled. Only those cards return at the next end step.
 #[test]
 fn hide_on_the_ceiling_returns_exiled_cards_at_end_step() {
     use crate::support::{
         game::five_color_setup,
+        inspect::card_of,
         play::{cast, choose_mode, pass_until, resolve_top, settle},
     };
-    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
-    let mut s = five_color_setup(&["Hide on the Ceiling", "Gray Ogre", "Craw Wurm"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    s.force_permanent_on_battlefield(1, "Craw Wurm");
-    s.set_player_mana_pool(0, "1U");
-    cast(&mut s, "Hide on the Ceiling");
-    choose_mode(&mut s, 1);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    resolve_top(&mut s);
-    settle(&mut s);
-    assert!(s.game().state.permanents[ogre].is_none());
-    let ogres = |s: &crate::support::game::Scenario| {
-        s.game()
-            .state
-            .permanents
-            .iter()
-            .filter(|p| {
-                p.as_ref()
-                    .is_some_and(|p| s.game().state[p.object].name == "Gray Ogre")
-            })
-            .count()
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
     };
-    assert_eq!(ogres(&s), 0);
-    s.advance_to_step(managym::flow::turn::StepKind::End);
-    settle(&mut s);
-    assert_eq!(ogres(&s), 1);
+    for (x, mana) in [(1, "1U"), (2, "2U")] {
+        let mut s = five_color_setup(&["Hide on the Ceiling", "Gray Ogre", "Craw Wurm"]);
+        let creatures =
+            ["Gray Ogre", "Craw Wurm"].map(|name| s.force_permanent_on_battlefield(1, name));
+        let cards = creatures.map(|id| card_of(&s, id));
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, "Hide on the Ceiling");
+        choose_mode(&mut s, x);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        for &id in &creatures[..x] {
+            assert!(s.choose_target(Target::Permanent(id)));
+        }
+        resolve_top(&mut s);
+        settle(&mut s);
+        for &card in &cards[..x] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        for &id in &creatures[x..] {
+            assert!(s.game().state.permanents[id].is_some());
+        }
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        }
+    }
 }
 
 /// Secret Identity's Conceal and Reveal modes each reset the chosen creature's
@@ -5249,45 +5212,6 @@ fn inner_demons_gangsters_discard_pumps_and_grants_menace_at_sorcery_speed() {
     assert_eq!(s.game().characteristics(gangsters).pt(), (4, 4));
     assert!(keywords(&s, gangsters).has(managym::state::card::Keyword::Menace));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
-}
-
-/// Hide on the Ceiling with X=2 exiles both chosen targets together and
-/// returns both at the next end step.
-#[test]
-fn hide_on_the_ceiling_with_two_targets_exiles_and_returns_both() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{cast, choose_mode, pass_until, resolve_top, settle},
-    };
-    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
-    let mut s = five_color_setup(&["Hide on the Ceiling", "Gray Ogre", "Craw Wurm"]);
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    s.set_player_mana_pool(0, "2U");
-    cast(&mut s, "Hide on the Ceiling");
-    choose_mode(&mut s, 2);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(wurm)));
-    resolve_top(&mut s);
-    settle(&mut s);
-    assert!(s.game().state.permanents[ogre].is_none());
-    assert!(s.game().state.permanents[wurm].is_none());
-    s.advance_to_step(managym::flow::turn::StepKind::End);
-    settle(&mut s);
-    let named = |s: &crate::support::game::Scenario, n: &str| {
-        s.game()
-            .state
-            .permanents
-            .iter()
-            .filter(|p| {
-                p.as_ref()
-                    .is_some_and(|p| s.game().state[p.object].name == n)
-            })
-            .count()
-    };
-    assert_eq!(named(&s, "Gray Ogre"), 1);
-    assert_eq!(named(&s, "Craw Wurm"), 1);
 }
 
 /// Noir's trigger needs the creature to attack alone: with two attackers it

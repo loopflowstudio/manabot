@@ -4655,13 +4655,12 @@ impl Game {
             Effect::Surveil { count } => {
                 frame.this_way.clear();
                 let count = self.effect_value(count, frame).max(0) as usize;
-                let count = &count;
-                if *count > 0 {
+                if count > 0 {
                     frame.complete_with_event(GameEvent::Surveilled {
                         player: frame.controller,
                     });
                 }
-                let looked = self.library_top_objects(frame.controller, *count);
+                let looked = self.library_top_objects(frame.controller, count);
                 self.remember_library_objects(frame.controller, &looked);
                 (!looked.is_empty()).then_some(Decision::Surveil {
                     player: frame.controller,

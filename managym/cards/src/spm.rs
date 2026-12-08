@@ -1893,6 +1893,13 @@ fn web_up() -> CardDefinition {
     }
 }
 
+fn one_target(spec: TargetSpec, effects: impl FnOnce(ObjectSelector) -> Vec<Effect>) -> Effect {
+    Effect::TargetClause {
+        requirement: TargetRequirement::one(spec.clone()),
+        effects: effects(ObjectSelector::Target(spec)),
+    }
+}
+
 fn anti_venom_horrifying_healer() -> CardDefinition {
     let target = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
     CardDefinition {
@@ -1914,13 +1921,9 @@ fn anti_venom_horrifying_healer() -> CardDefinition {
                     }),
                 },
                 intervening_if: None,
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(target.clone()),
-                    effects: vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(target),
-                        false,
-                    )],
-                }]
+                program: vec![one_target(target, |target| {
+                    vec![Effect::put_onto_battlefield(target, false)]
+                })]
                 .into(),
             }],
             replacement_effects: vec![ReplacementEffect::ModifyDamage {
@@ -2057,9 +2060,9 @@ fn electro_assaulting_battery() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::controller_has(Modification::KeepUnspentMana(
-                Color::Red,
-            ))],
+            statics: vec![StaticAbility::controller_has(
+                Modification::KeepUnspentMana(Color::Red),
+            )],
             abilities: vec![
                 Ability::Triggered {
                     condition: TriggerCondition::casts(
@@ -2067,12 +2070,7 @@ fn electro_assaulting_battery() -> CardDefinition {
                         CardPredicate::instant_or_sorcery(),
                     ),
                     intervening_if: None,
-                    program: vec![Effect::AddMana {
-                        mana: Mana::parse("R"),
-                        amount: EffectValue::Fixed(1),
-                        until_end_of_combat: false,
-                    }]
-                    .into(),
+                    program: vec![Effect::add_mana(Mana::parse("R"))].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
@@ -2257,7 +2255,6 @@ fn thwip() -> CardDefinition {
 }
 
 fn spectacular_tactics() -> CardDefinition {
-    let mine = TargetSpec::creature_you_control();
     let big = TargetSpec::permanent(CardPredicate {
         min_power: Some(4),
         ..CardPredicate::creature()
@@ -2270,24 +2267,16 @@ fn spectacular_tactics() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine.clone()),
-                    effects: vec![
-                        Effect::put_counters(
-                            ObjectSelector::Target(mine.clone()),
-                            CounterKind::PlusOnePlusOne,
-                            1,
-                        ),
+                vec![one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![
+                        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 1),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine),
+                            target,
                             Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
                         ),
-                    ],
-                }],
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(big.clone()),
-                    effects: vec![Effect::destroy(ObjectSelector::Target(big))],
-                }],
+                    ]
+                })],
+                vec![one_target(big, |target| vec![Effect::destroy(target)])],
             ])],
             text_box: "Choose one —\n• Put a +1/+1 counter on target creature you control. It gains hexproof until end of turn.\n• Destroy target creature with power 4 or greater.".into(),
             ..Default::default()
@@ -2297,8 +2286,6 @@ fn spectacular_tactics() -> CardDefinition {
 }
 
 fn flash_thompson_spider_fan() -> CardDefinition {
-    let tap = TargetSpec::creature();
-    let untap = TargetSpec::creature();
     CardDefinition {
         key: "spm.flash_thompson_spider_fan",
         scryfall_id: "44cf372b-f668-45e9-981e-4533295dcc74",
@@ -2315,14 +2302,12 @@ fn flash_thompson_spider_fan() -> CardDefinition {
                 min: 1,
                 up_to: Some(2.into()),
                 modes: vec![
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(tap.clone()),
-                        effects: vec![Effect::tap(ObjectSelector::Target(tap))],
-                    }],
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(untap.clone()),
-                        effects: vec![Effect::untap(ObjectSelector::Target(untap))],
-                    }],
+                    vec![one_target(TargetSpec::creature(), |target| {
+                        vec![Effect::tap(target)]
+                    })],
+                    vec![one_target(TargetSpec::creature(), |target| {
+                        vec![Effect::untap(target)]
+                    })],
                 ],
                 ..Default::default()
             }))],
@@ -2361,10 +2346,9 @@ fn daily_bugle_reporters() -> CardDefinition {
                             1,
                         )],
                     }],
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(card.clone()),
-                        effects: vec![Effect::return_to_hand(ObjectSelector::Target(card))],
-                    }],
+                    vec![one_target(card, |target| {
+                        vec![Effect::return_to_hand(target)]
+                    })],
                 ],
                 ..Default::default()
             }))],
@@ -2376,7 +2360,6 @@ fn daily_bugle_reporters() -> CardDefinition {
 }
 
 fn selfless_police_captain() -> CardDefinition {
-    let mine = TargetSpec::creature_you_control();
     CardDefinition {
         key: "spm.selfless_police_captain",
         scryfall_id: "fb0fd7bd-10d0-4d29-af88-387d1e07f3b7",
@@ -2399,17 +2382,16 @@ fn selfless_police_captain() -> CardDefinition {
                     to: None,
                 },
                 intervening_if: None,
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine.clone()),
-                    effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(mine),
+                program: vec![one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![Effect::put_counters(
+                        target,
                         CounterKind::PlusOnePlusOne,
                         ObjectSelector::This.property(
                             ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
                             Aggregate::Sum,
                         ),
-                    )],
-                }]
+                    )]
+                })]
                 .into(),
             }],
             text_box: "This creature enters with a +1/+1 counter on it.\nWhen this creature leaves the battlefield, put its +1/+1 counters on target creature you control.".into(),
@@ -2420,7 +2402,6 @@ fn selfless_police_captain() -> CardDefinition {
 }
 
 fn web_shooters() -> CardDefinition {
-    let foe = TargetSpec::creature_opponent_controls();
     CardDefinition {
         key: "spm.web_shooters",
         scryfall_id: "a0ca1108-6d99-4dc2-96ab-7728d65b0c06",
@@ -2439,10 +2420,10 @@ fn web_shooters() -> CardDefinition {
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
                         condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                         intervening_if: None,
-                        program: vec![Effect::TargetClause {
-                            requirement: TargetRequirement::one(foe.clone()),
-                            effects: vec![Effect::tap(ObjectSelector::Target(foe))],
-                        }]
+                        program: vec![one_target(
+                            TargetSpec::creature_opponent_controls(),
+                            |target| vec![Effect::tap(target)],
+                        )]
                         .into(),
                     })),
                 ],
@@ -2491,9 +2472,6 @@ fn cosmic_spider_man() -> CardDefinition {
 }
 
 fn origin_of_spider_man() -> CardDefinition {
-    let mine = TargetSpec::creature_you_control();
-    let mine2 = TargetSpec::creature_you_control();
-    let target = |spec: &TargetSpec| ObjectSelector::Target(spec.clone());
     CardDefinition {
         key: "spm.origin_of_spider_man",
         scryfall_id: "a10a7da7-d9cb-495a-9c9f-205d355c390d",
@@ -2503,38 +2481,31 @@ fn origin_of_spider_man() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Saga".into()],
             abilities: vec![
-                Ability::chapter(1, vec![Effect::create_tokens("token.spider_2_1_g_reach", 1)]),
+                Ability::chapter(
+                    1,
+                    vec![Effect::create_tokens("token.spider_2_1_g_reach", 1)],
+                ),
                 Ability::chapter(
                     2,
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(mine.clone()),
-                        effects: vec![
-                            Effect::put_counters(target(&mine), CounterKind::PlusOnePlusOne, 1),
-                            Effect::ApplyContinuous {
-                                affected: target(&mine),
-                                modification: Modification::Legendary,
-                                duration: managym_state::effect::EffectDuration::Indefinite,
-                            },
-                            Effect::ApplyContinuous {
-                                affected: target(&mine),
-                                modification: Modification::AddSubtypes(vec![
-                                    "Spider".into(),
-                                    "Hero".into(),
-                                ]),
-                                duration: managym_state::effect::EffectDuration::Indefinite,
-                            },
-                        ],
-                    }],
+                    vec![one_target(TargetSpec::creature_you_control(), |target| {
+                        vec![
+                            Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 1),
+                            Effect::indefinitely(target.clone(), Modification::Legendary),
+                            Effect::indefinitely(
+                                target,
+                                Modification::AddSubtypes(vec!["Spider".into(), "Hero".into()]),
+                            ),
+                        ]
+                    })],
                 ),
                 Ability::chapter(
                     3,
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(mine2.clone()),
-                        effects: vec![Effect::until_end_of_turn(
-                            target(&mine2),
+                    vec![one_target(TargetSpec::creature_you_control(), |target| {
+                        vec![Effect::until_end_of_turn(
+                            target,
                             Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                        )],
-                    }],
+                        )]
+                    })],
                 ),
             ],
             text_box: "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 2/1 green Spider creature token with reach.\nII — Put a +1/+1 counter on target creature you control. It becomes a legendary Spider Hero in addition to its other types.\nIII — Target creature you control gains double strike until end of turn.".into(),
@@ -2545,7 +2516,6 @@ fn origin_of_spider_man() -> CardDefinition {
 }
 
 fn school_daze() -> CardDefinition {
-    let spell = || TargetSpec::spell();
     CardDefinition {
         key: "spm.school_daze",
         scryfall_id: "e5b61b9d-31a2-4e09-9612-4980bf8de708",
@@ -2555,16 +2525,15 @@ fn school_daze() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::draw_cards(3.into())],
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(spell()),
-                    effects: vec![
+                vec![one_target(TargetSpec::spell(), |target| {
+                    vec![
                         Effect::Counter {
-                            what: ObjectSelector::Target(spell()),
+                            what: target,
                             exile_if: None,
                         },
                         Effect::draw_cards(1.into()),
-                    ],
-                }],
+                    ]
+                })],
             ])],
             text_box: "Choose one —\n• Do Homework — Draw three cards.\n• Fight Crime — Counter target spell. Draw a card.".into(),
             ..Default::default()
@@ -2574,8 +2543,6 @@ fn school_daze() -> CardDefinition {
 }
 
 fn amazing_acrobatics() -> CardDefinition {
-    let spell = || TargetSpec::spell();
-    let creatures = || TargetSpec::creature();
     CardDefinition {
         key: "spm.amazing_acrobatics",
         scryfall_id: "9a2f6d84-3d83-4f48-9906-11f681171930",
@@ -2587,19 +2554,18 @@ fn amazing_acrobatics() -> CardDefinition {
                 min: 1,
                 up_to: Some(2.into()),
                 modes: vec![
-                    vec![Effect::TargetClause {
-                        requirement: TargetRequirement::one(spell()),
-                        effects: vec![Effect::Counter {
-                            what: ObjectSelector::Target(spell()),
+                    vec![one_target(TargetSpec::spell(), |target| {
+                        vec![Effect::Counter {
+                            what: target,
                             exile_if: None,
-                        }],
-                    }],
+                        }]
+                    })],
                     vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 1,
-                            ..TargetRequirement::up_to(2, creatures())
+                            ..TargetRequirement::up_to(2, TargetSpec::creature())
                         },
-                        effects: vec![Effect::tap(ObjectSelector::Targets(creatures()))],
+                        effects: vec![Effect::tap(ObjectSelector::Targets(TargetSpec::creature()))],
                     }],
                 ],
                 ..Default::default()
@@ -2614,7 +2580,6 @@ fn amazing_acrobatics() -> CardDefinition {
 }
 
 fn beetle_legacy_criminal() -> CardDefinition {
-    let creature = || TargetSpec::creature();
     CardDefinition {
         key: "spm.beetle_legacy_criminal",
         scryfall_id: "a194f930-c99f-4915-8a62-e20ab2b4ad1f",
@@ -2632,20 +2597,15 @@ fn beetle_legacy_criminal() -> CardDefinition {
                 mana_cost: ManaCost::parse("{1}{U}"),
                 restrictions: ActivationRestrictions::sorcery(),
                 costs: vec![PaymentCost::source(How::Exiled)],
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(creature()),
-                    effects: vec![
-                        Effect::put_counters(
-                            ObjectSelector::Target(creature()),
-                            CounterKind::PlusOnePlusOne,
-                            1,
-                        ),
+                effects: vec![one_target(TargetSpec::creature(), |target| {
+                    vec![
+                        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 1),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(creature()),
+                            target,
                             Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                         ),
-                    ],
-                }],
+                    ]
+                })],
                 ..Default::default()
             }],
             text_box: "Flying\n{1}{U}, Exile this card from your graveyard: Put a +1/+1 counter on target creature. It gains flying until end of turn. Activate only as a sorcery.".into(),
@@ -2763,7 +2723,21 @@ fn spider_man_no_more() -> CardDefinition {
 }
 
 fn secret_identity() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
+    let mode = |subtype: &str, power: i32, toughness: i32, keywords: &[Keyword]| {
+        vec![one_target(TargetSpec::creature_you_control(), |target| {
+            [
+                Modification::SetCreatureTypes(vec![subtype.into()]),
+                Modification::SetBasePt {
+                    power: Some(power.into()),
+                    toughness: Some(toughness.into()),
+                },
+                Modification::AddKeywords(Keywords::of(keywords)),
+            ]
+            .into_iter()
+            .map(|change| Effect::until_end_of_turn(target.clone(), change))
+            .collect()
+        })]
+    };
     CardDefinition {
         key: "spm.secret_identity",
         scryfall_id: "37a31d84-e87b-406e-9249-fae1b5e23e72",
@@ -2772,49 +2746,8 @@ fn secret_identity() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::choose_one(vec![
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine()),
-                    effects: vec![
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::SetCreatureTypes(vec!["Citizen".into()]),
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::SetBasePt {
-                                power: Some(EffectValue::Fixed(1)),
-                                toughness: Some(EffectValue::Fixed(1)),
-                            },
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
-                        ),
-                    ],
-                }],
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine()),
-                    effects: vec![
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::SetCreatureTypes(vec!["Hero".into()]),
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::SetBasePt {
-                                power: Some(EffectValue::Fixed(3)),
-                                toughness: Some(EffectValue::Fixed(4)),
-                            },
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::AddKeywords(Keywords::of(&[
-                                Keyword::Flying,
-                                Keyword::Vigilance,
-                            ])),
-                        ),
-                    ],
-                }],
+                mode("Citizen", 1, 1, &[Keyword::Hexproof]),
+                mode("Hero", 3, 4, &[Keyword::Flying, Keyword::Vigilance]),
             ])],
             text_box: "Choose one —\n• Conceal — Until end of turn, target creature you control becomes a Citizen with base power and toughness 1/1 and gains hexproof.\n• Reveal — Until end of turn, target creature you control becomes a Hero with base power and toughness 3/4 and gains flying and vigilance.".into(),
             ..Default::default()
@@ -2854,7 +2787,6 @@ fn chameleon_master_of_disguise() -> CardDefinition {
 
 fn friendly_neighborhood() -> CardDefinition {
     let land = TargetSpec::permanent(CardPredicate::card_type(CardType::Land));
-    let creature = || TargetSpec::creature();
     CardDefinition {
         key: "spm.friendly_neighborhood",
         scryfall_id: "17a18e2f-221f-4fc2-8dab-25bf12fb8756",
@@ -2876,16 +2808,21 @@ fn friendly_neighborhood() -> CardDefinition {
                         mana_cost: ManaCost::parse("{1}"),
                         costs: vec![PaymentCost::source(How::Tapped)],
                         restrictions: ActivationRestrictions::sorcery(),
-                        effects: vec![Effect::TargetClause {
-                            requirement: TargetRequirement::one(creature()),
-                            effects: vec![Effect::until_end_of_turn(
-                                ObjectSelector::Target(creature()),
+                        effects: vec![one_target(TargetSpec::creature(), |target| {
+                            vec![Effect::until_end_of_turn(
+                                target,
                                 Modification::ModifyPt {
-                                    power: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
-                                    toughness: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                                    power: ObjectSelector::each_you_control(
+                                        CardPredicate::creature(),
+                                    )
+                                    .count(),
+                                    toughness: ObjectSelector::each_you_control(
+                                        CardPredicate::creature(),
+                                    )
+                                    .count(),
                                 },
-                            )],
-                        }],
+                            )]
+                        })],
                         ..Default::default()
                     },
                 ))],
@@ -2962,7 +2899,6 @@ fn named_creature(
 }
 
 fn villainous_wrath() -> CardDefinition {
-    let opponent = || TargetSpec::opponent();
     CardDefinition {
         key: "spm.villainous_wrath",
         scryfall_id: "d78e36fd-5817-4c4a-8880-dabe6dd4ba81",
@@ -2970,10 +2906,10 @@ fn villainous_wrath() -> CardDefinition {
             name: "Villainous Wrath".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            targeting: vec![TargetRequirement::one(opponent())],
+            targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
             spell_effects: vec![
                 Effect::LoseLife {
-                    player: PlayerSelector::Target(Box::new(opponent())),
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     amount: ObjectSelector::each_controlled_by(
                         BoundController::TargetPlayer,
                         CardPredicate::creature(),
@@ -2990,7 +2926,6 @@ fn villainous_wrath() -> CardDefinition {
 }
 
 fn venoms_hunger() -> CardDefinition {
-    let target = || TargetSpec::creature();
     CardDefinition {
         key: "spm.venoms_hunger",
         scryfall_id: "01d276cd-e4ad-488f-8447-004aefad1ebb",
@@ -3004,9 +2939,9 @@ fn venoms_hunger() -> CardDefinition {
                     1,
                 ))
                 .into()],
-            targeting: vec![TargetRequirement::one(target())],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![
-                Effect::destroy(ObjectSelector::Target(target())),
+                Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                 Effect::gain_life(2),
             ],
             text_box: "This spell costs {2} less to cast if you control a Villain.\nDestroy target creature. You gain 2 life.".into(),
@@ -3109,7 +3044,6 @@ fn inner_demons_gangsters() -> CardDefinition {
 }
 
 fn venom_evil_unleashed() -> CardDefinition {
-    let creature = || TargetSpec::creature();
     named_creature(
         "spm.venom_evil_unleashed",
         "ab3d51a4-40f0-4606-b5f9-2686c12fd54b",
@@ -3125,20 +3059,15 @@ fn venom_evil_unleashed() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}{B}"),
                 restrictions: ActivationRestrictions::sorcery(),
                 costs: vec![PaymentCost::source(How::Exiled)],
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(creature()),
-                    effects: vec![
-                        Effect::put_counters(
-                            ObjectSelector::Target(creature()),
-                            CounterKind::PlusOnePlusOne,
-                            2,
-                        ),
+                effects: vec![one_target(TargetSpec::creature(), |target| {
+                    vec![
+                        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 2),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(creature()),
+                            target,
                             Modification::AddKeywords(Keywords::of(&[Keyword::Deathtouch])),
                         ),
-                    ],
-                }],
+                    ]
+                })],
                 ..Default::default()
             }],
             text_box: "Deathtouch\n{2}{B}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. It gains deathtouch until end of turn. Activate only as a sorcery.".into(),
@@ -3211,7 +3140,7 @@ fn angry_rabble() -> CardDefinition {
 }
 
 fn tombstone_career_criminal() -> CardDefinition {
-    let villain = || TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Villain"));
+    let villain = TargetSpec::graveyard_card_you_own(CardPredicate::subtype("Villain"));
     named_creature(
         "spm.tombstone_career_criminal",
         "313189ef-fe6e-4511-9386-920a88a49a88",
@@ -3221,12 +3150,9 @@ fn tombstone_career_criminal() -> CardDefinition {
         &["Human", "Villain"],
         (2, 2),
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![
-                Effect::TargetClause {
-                    requirement: TargetRequirement::one(villain()),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(villain()))],
-                },
-            ]))],
+            abilities: vec![Ability::enters(vec![one_target(villain, |target| {
+                vec![Effect::return_to_hand(target)]
+            })])],
             statics: vec![CostModification::reduce(
                 CostSubject::spells(CardPredicate::subtype("Villain")),
                 1,
@@ -3291,14 +3217,14 @@ fn morlun_devourer_of_spiders() -> CardDefinition {
                 count: EffectValue::X,
                 condition: None,
             }],
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement::one(TargetSpec::opponent()),
                 effects: vec![Effect::DealDamageToPlayer {
                     player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
                     amount: EffectValue::X,
                     by: None,
                 }],
-            }]))],
+            }])],
             text_box: "Lifelink\nMorlun enters with X +1/+1 counters on him.\nWhen Morlun enters, he deals X damage to target opponent.".into(),
             ..Default::default()
         },
@@ -3306,7 +3232,6 @@ fn morlun_devourer_of_spiders() -> CardDefinition {
 }
 
 fn scorpion_seething_striker() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
     named_creature(
         "spm.scorpion_seething_striker",
         "cf407e08-b27f-42ba-b824-75846a80e238",
@@ -3324,10 +3249,9 @@ fn scorpion_seething_striker() -> CardDefinition {
                     managym_state::ability::TurnCount::CreaturesDied,
                     1,
                 )),
-                program: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine()),
-                    effects: vec![Effect::Connive { what: ObjectSelector::Target(mine()) }],
-                }]
+                program: vec![one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![Effect::connive(target)]
+                })]
                 .into(),
             }],
             text_box: "Deathtouch\nAt the beginning of your end step, if a creature died this turn, target creature you control connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)".into(),
@@ -3337,7 +3261,6 @@ fn scorpion_seething_striker() -> CardDefinition {
 }
 
 fn heroes_hangout() -> CardDefinition {
-    let creatures = || TargetSpec::creature();
     CardDefinition {
         key: "spm.heroes_hangout",
         scryfall_id: "4148d7e8-6371-468c-858b-35254995409a",
@@ -3356,7 +3279,10 @@ fn heroes_hangout() -> CardDefinition {
                         vec![Effect::GrantPlay {
                             what: ObjectSelector::Selected,
                             until: PlayDuration::ThroughYourNextTurn,
-                            terms: Box::new(PlayTerms { play_lands: true, ..PlayTerms::default() }),
+                            terms: Box::new(PlayTerms {
+                                play_lands: true,
+                                ..PlayTerms::default()
+                            }),
                         }],
                         Vec::new(),
                     ),
@@ -3364,15 +3290,15 @@ fn heroes_hangout() -> CardDefinition {
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
                         min: 1,
-                        ..TargetRequirement::up_to(2, creatures())
+                        ..TargetRequirement::up_to(2, TargetSpec::creature())
                     },
                     effects: vec![
                         Effect::until_end_of_turn(
-                            ObjectSelector::Targets(creatures()),
+                            ObjectSelector::Targets(TargetSpec::creature()),
                             Modification::pump(1, 0),
                         ),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Targets(creatures()),
+                            ObjectSelector::Targets(TargetSpec::creature()),
                             Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
                         ),
                     ],
@@ -3427,11 +3353,14 @@ fn molten_man_inferno_incarnate() -> CardDefinition {
         (0, 0),
         PrintedCharacteristics {
             abilities: vec![
-                Ability::enters(TriggerProgram::from(vec![Effect::search_library(
-                    CardPredicate { supertype: Some("basic".into()), ..CardPredicate::subtype("Mountain") },
+                Ability::enters(vec![Effect::search_library(
+                    CardPredicate {
+                        supertype: Some("basic".into()),
+                        ..CardPredicate::subtype("Mountain")
+                    },
                     1.into(),
                     vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                )])),
+                )]),
                 Ability::Triggered {
                     condition: TriggerCondition::LeavesTheBattlefield {
                         subject: TriggerSubject::This,
@@ -3456,7 +3385,6 @@ fn molten_man_inferno_incarnate() -> CardDefinition {
 }
 
 fn shocker_unshakable() -> CardDefinition {
-    let target = || TargetSpec::creature();
     named_creature(
         "spm.shocker_unshakable",
         "8b2c0d9a-364a-4823-aa4c-fe473d4463f0",
@@ -3469,19 +3397,23 @@ fn shocker_unshakable() -> CardDefinition {
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
                 Some(Condition::YourTurn),
-                vec![Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike]))],
+                vec![Modification::AddKeywords(Keywords::of(&[
+                    Keyword::FirstStrike,
+                ]))],
             )],
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(target()),
-                effects: vec![
-                    Effect::deal_damage(2, ObjectSelector::Target(target())),
-                    Effect::DealDamageToPlayer {
-                        player: PlayerSelector::TargetController,
-                        amount: 2.into(),
-                        by: None,
-                    },
-                ],
-            }]))],
+            abilities: vec![Ability::enters(vec![one_target(
+                TargetSpec::creature(),
+                |target| {
+                    vec![
+                        Effect::deal_damage(2, target),
+                        Effect::DealDamageToPlayer {
+                            player: PlayerSelector::TargetController,
+                            amount: 2.into(),
+                            by: None,
+                        },
+                    ]
+                },
+            )])],
             text_box: "During your turn, Shocker has first strike.\nVibro-Shock Gauntlets — When Shocker enters, he deals 2 damage to target creature and 2 damage to that creature's controller.".into(),
             ..Default::default()
         },
@@ -3520,7 +3452,6 @@ fn spider_gwen_free_spirit() -> CardDefinition {
 }
 
 fn stegron_the_dinosaur_man() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
     named_creature(
         "spm.stegron_the_dinosaur_man",
         "485ceacb-fa76-4517-8466-c3c6bf6bcd6e",
@@ -3535,19 +3466,15 @@ fn stegron_the_dinosaur_man() -> CardDefinition {
                 zone: ActivationZone::Hand,
                 costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{1}{R}"),
-                effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine()),
-                    effects: vec![
+                effects: vec![one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![
+                        Effect::until_end_of_turn(target.clone(), Modification::pump(3, 1)),
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
-                            Modification::pump(3, 1),
-                        ),
-                        Effect::until_end_of_turn(
-                            ObjectSelector::Target(mine()),
+                            target,
                             Modification::AddSubtypes(vec!["Dinosaur".into()]),
                         ),
-                    ],
-                }],
+                    ]
+                })],
                 ..Default::default()
             }],
             text_box: "Menace (This creature can't be blocked except by two or more creatures.)\nDinosaur Formula — {1}{R}, Discard this card: Until end of turn, target creature you control gets +3/+1 and becomes a Dinosaur in addition to its other types.".into(),
@@ -3608,7 +3535,6 @@ fn spider_rex_daring_dino() -> CardDefinition {
 }
 
 fn lizard_connors_curse() -> CardDefinition {
-    let other = || TargetSpec::creature();
     named_creature(
         "spm.lizard_connors_curse",
         "6add5d2a-950e-4bee-9850-e68f5f6d6142",
@@ -3619,10 +3545,10 @@ fn lizard_connors_curse() -> CardDefinition {
         (5, 5),
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Trample]),
-            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::TargetClause {
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement {
                     another: true,
-                    ..TargetRequirement::up_to(1, other())
+                    ..TargetRequirement::up_to(1, TargetSpec::creature())
                 },
                 effects: [
                     Modification::LoseAllAbilities,
@@ -3637,13 +3563,9 @@ fn lizard_connors_curse() -> CardDefinition {
                     },
                 ]
                 .into_iter()
-                .map(|m| Effect::ApplyContinuous {
-                    affected: ObjectSelector::Target(other()),
-                    modification: m,
-                    duration: managym_state::effect::EffectDuration::Indefinite,
-                })
+                .map(|m| Effect::indefinitely(ObjectSelector::Target(TargetSpec::creature()), m))
                 .collect(),
-            }]))],
+            }])],
             text_box: "Trample\nLizard Formula — When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4.".into(),
             ..Default::default()
         },
@@ -3672,8 +3594,7 @@ fn spell(
 }
 
 fn wisecrack() -> CardDefinition {
-    let target = || TargetSpec::creature();
-    let attacking = || CardPredicate {
+    let attacking = CardPredicate {
         attacking: true,
         ..CardPredicate::creature()
     };
@@ -3684,22 +3605,18 @@ fn wisecrack() -> CardDefinition {
         "{2}{R}",
         CardType::Instant,
         PrintedCharacteristics {
-            spell_effects: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(target()),
-                effects: vec![
+            spell_effects: vec![one_target(TargetSpec::creature(), |target| {
+                vec![
                     Effect::DealDamage {
-                        amount: ObjectSelector::Target(target())
+                        amount: target
+                            .clone()
                             .property(ObjectProperty::Power, Aggregate::Sum)
                             .non_negative(),
-                        what: ObjectSelector::Target(target()),
-                        by: Some(ObjectSelector::Target(target())),
+                        what: target.clone(),
+                        by: Some(target),
                     },
                     Effect::If {
-                        condition: Condition::TargetMatches {
-                            whose: Whose::ANY,
-                            another: false,
-                            predicate: attacking(),
-                        },
+                        condition: Condition::target_matches(attacking),
                         then: vec![Effect::DealDamageToPlayer {
                             player: PlayerSelector::TargetController,
                             amount: 2.into(),
@@ -3707,8 +3624,8 @@ fn wisecrack() -> CardDefinition {
                         }],
                         otherwise: vec![],
                     },
-                ],
-            }],
+                ]
+            })],
             text_box: "Target creature deals damage equal to its power to itself. If that creature is attacking, Wisecrack deals 2 damage to that creature's controller.".into(),
             ..Default::default()
         },
@@ -3751,7 +3668,6 @@ fn damage_control_crew() -> CardDefinition {
 }
 
 fn grow_extra_arms() -> CardDefinition {
-    let target = || TargetSpec::creature();
     spell(
         "spm.grow_extra_arms",
         "63fab399-00db-4398-922e-c3ca3356731a",
@@ -3765,9 +3681,9 @@ fn grow_extra_arms() -> CardDefinition {
                     per_counter: None,
                 })
                 .into()],
-            targeting: vec![TargetRequirement::one(target())],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(target()),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::pump(4, 4),
             )],
             text_box: "This spell costs {1} less to cast if it targets a Spider.\nTarget creature gets +4/+4 until end of turn.".into(),
@@ -3777,8 +3693,6 @@ fn grow_extra_arms() -> CardDefinition {
 }
 
 fn kapow() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
-    let theirs = || TargetSpec::creature_opponent_controls();
     spell(
         "spm.kapow",
         "cec575f6-43c9-41c6-a996-bb806bf82185",
@@ -3787,16 +3701,11 @@ fn kapow() -> CardDefinition {
         CardType::Sorcery,
         PrintedCharacteristics {
             spell_effects: vec![
+                one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![Effect::put_counters(target, CounterKind::PlusOnePlusOne, 1)]
+                }),
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(mine()),
-                    effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(mine()),
-                        CounterKind::PlusOnePlusOne,
-                        1,
-                    )],
-                },
-                Effect::TargetClause {
-                    requirement: TargetRequirement::one(theirs()),
+                    requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
                     effects: vec![Effect::fight_last_target()],
                 },
             ],
@@ -3952,12 +3861,10 @@ fn radioactive_spider() -> CardDefinition {
 }
 
 fn scout_the_city() -> CardDefinition {
-    let flier = || {
-        TargetSpec::permanent(CardPredicate {
-            keyword: Some(Keyword::Flying),
-            ..CardPredicate::creature()
-        })
-    };
+    let flier = TargetSpec::permanent(CardPredicate {
+        keyword: Some(Keyword::Flying),
+        ..CardPredicate::creature()
+    });
     spell(
         "spm.scout_the_city",
         "90b9504d-d23d-402f-8b16-1964ebd8f6b9",
@@ -3967,7 +3874,11 @@ fn scout_the_city() -> CardDefinition {
         PrintedCharacteristics {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![
-                    Effect::MillCards { count: 3.into(), target: None, player: None },
+                    Effect::MillCards {
+                        count: 3.into(),
+                        target: None,
+                        player: None,
+                    },
                     Effect::select_cards(
                         ObjectSelector::CardsThisWay,
                         CardPredicate::permanent(),
@@ -3978,10 +3889,7 @@ fn scout_the_city() -> CardDefinition {
                     ),
                     Effect::gain_life(3),
                 ],
-                vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(flier()),
-                    effects: vec![Effect::destroy(ObjectSelector::Target(flier()))],
-                }],
+                vec![one_target(flier, |target| vec![Effect::destroy(target)])],
             ])],
             text_box: "Choose one —\n• Look Around — Mill three cards. You may put a permanent card from among them into your hand. You gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)\n• Bring Down — Destroy target creature with flying.".into(),
             ..Default::default()
@@ -3990,7 +3898,6 @@ fn scout_the_city() -> CardDefinition {
 }
 
 fn strength_of_will() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
     spell(
         "spm.strength_of_will",
         "68f985c7-7765-46c3-ad31-edae3abb9fbf",
@@ -3998,15 +3905,14 @@ fn strength_of_will() -> CardDefinition {
         "{1}{G}",
         CardType::Instant,
         PrintedCharacteristics {
-            spell_effects: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(mine()),
-                effects: vec![
+            spell_effects: vec![one_target(TargetSpec::creature_you_control(), |target| {
+                vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(mine()),
+                        target.clone(),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(mine()),
+                        target,
                         Modification::GrantTriggered(Box::new(Ability::Triggered {
                             condition: TriggerCondition::IsDealtDamage {
                                 subject: TriggerSubject::This,
@@ -4021,8 +3927,8 @@ fn strength_of_will() -> CardDefinition {
                             .into(),
                         })),
                     ),
-                ],
-            }],
+                ]
+            })],
             text_box: "Until end of turn, target creature you control gains indestructible and \"Whenever this creature is dealt damage, put that many +1/+1 counters on it.\"".into(),
             ..Default::default()
         },
@@ -4030,8 +3936,6 @@ fn strength_of_will() -> CardDefinition {
 }
 
 fn terrific_team_up() -> CardDefinition {
-    let mine = || TargetSpec::creature_you_control();
-    let theirs = || TargetSpec::creature_opponent_controls();
     spell(
         "spm.terrific_team_up",
         "f3c587b0-66b9-46bf-90ee-a6163c006c9e",
@@ -4051,14 +3955,18 @@ fn terrific_team_up() -> CardDefinition {
                 .into()],
             spell_effects: vec![
                 Effect::TargetClause {
-                    requirement: TargetRequirement { min: 1, max: 2, ..TargetRequirement::one(mine()) },
+                    requirement: TargetRequirement {
+                        min: 1,
+                        max: 2,
+                        ..TargetRequirement::one(TargetSpec::creature_you_control())
+                    },
                     effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::Targets(mine()),
+                        ObjectSelector::Targets(TargetSpec::creature_you_control()),
                         Modification::pump(1, 0),
                     )],
                 },
                 Effect::TargetClause {
-                    requirement: TargetRequirement::one(theirs()),
+                    requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
                     effects: vec![Effect::DealDamage {
                         amount: ObjectSelector::Affected
                             .property(ObjectProperty::Power, Aggregate::Sum)
