@@ -3104,9 +3104,28 @@ impl Game {
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        let kinds = sources
+        let mut kinds = sources
             .iter()
             .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
+        // Graveyard abilities (CR 113.6k) are matched by `graveyard_triggers`,
+        // but the events they watch must still be recorded.
+        for owner in [PlayerId(0), PlayerId(1)] {
+            for &object in self
+                .state
+                .zones
+                .zone_objects(ZoneType::Graveyard, owner)
+                .iter()
+            {
+                for ability in &self.state[object].abilities {
+                    let Ability::Triggered { condition, .. } = ability;
+                    if matches!(condition, TriggerCondition::InGraveyard { .. })
+                        && self.trigger_condition_functions(object, condition)
+                    {
+                        kinds = kinds | condition_event_kinds(condition);
+                    }
+                }
+            }
+        }
         TriggerIndex { sources, kinds }
     }
 

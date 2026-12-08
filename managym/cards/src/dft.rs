@@ -10,7 +10,7 @@ use managym_state::{
         CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect,
         StaticAbility, StaticScope,
     },
-    cost_modification::{CostModification, CostSubject},
+    cost_modification::{ActivatedKind, CostModification, CostSubject},
     effect::Modification,
     mana::{Mana, ManaCost},
     payment::How,
@@ -37,6 +37,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         lightwheel_enhancements(),
         the_speed_demon(),
         spikeshell_harrier(),
+        afterburner_expert(),
+        rangers_refueler(),
+        boom_scholar(),
     ]
 }
 
@@ -540,4 +543,131 @@ fn spikeshell_harrier() -> CardDefinition {
         },
     ])];
     card
+}
+
+fn exhaust_ability(cost: &str, effects: Vec<Effect>) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        restrictions: ActivationRestrictions {
+            exhaust: true,
+            ..Default::default()
+        },
+        mana_cost: ManaCost::parse(cost),
+        effects,
+        ..Default::default()
+    }
+}
+
+fn activates_exhaust_ability() -> TriggerCondition {
+    TriggerCondition::ActivatesAbility {
+        who: Actor::You,
+        source: CardPredicate::default(),
+        exhaust_only: true,
+    }
+}
+
+fn afterburner_expert() -> CardDefinition {
+    CardDefinition {
+        key: "dft.afterburner_expert",
+        scryfall_id: "555e1bfc-6d07-4979-a914-b2bd1fb031f2",
+        printed: PrintedCharacteristics {
+            name: "Afterburner Expert".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Artificer".into()],
+            power: Some(4),
+            toughness: Some(2),
+            activated_abilities: vec![exhaust_ability(
+                "{2}{G}{G}",
+                vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::InGraveyard {
+                    condition: Box::new(activates_exhaust_ability()),
+                },
+                intervening_if: None,
+                program: vec![Effect::put_onto_battlefield(ObjectSelector::This, false)].into(),
+            }],
+            text_box: "Exhaust — {2}{G}{G}: Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)\nWhenever you activate an exhaust ability, return this card from your graveyard to the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rangers_refueler() -> CardDefinition {
+    CardDefinition {
+        key: "dft.rangers_refueler",
+        scryfall_id: "67d2d713-8acb-4e3d-bd1d-0416fe9b9ef6",
+        printed: PrintedCharacteristics {
+            name: "Rangers' Refueler".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: activates_exhaust_ability(),
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            activated_abilities: vec![
+                exhaust_ability(
+                    "{4}",
+                    vec![
+                        Effect::indefinitely(ObjectSelector::This, Modification::BecomeCreature),
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                    ],
+                ),
+                ActivatedAbilityDefinition::crew(2),
+            ],
+            text_box: "Whenever you activate an exhaust ability, draw a card.\nExhaust — {4}: This Vehicle becomes an artifact creature. Put a +1/+1 counter on it. (Activate each exhaust ability only once.)\nCrew 2".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn boom_scholar() -> CardDefinition {
+    let creatures_and_vehicles = CardPredicate {
+        any_of: vec![CardPredicate::creature(), CardPredicate::subtype("Vehicle")],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "dft.boom_scholar",
+        scryfall_id: "f2b84684-10c9-4635-a922-620f04809bb1",
+        printed: PrintedCharacteristics {
+            name: "Boom Scholar".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Advisor".into()],
+            power: Some(3),
+            toughness: Some(3),
+            statics: vec![CostModification::reduce(
+                CostSubject::Activated {
+                    source: CardPredicate::default(),
+                    ability: Some(ActivatedKind::Exhaust),
+                    other: true,
+                },
+                2,
+            )
+            .into()],
+            activated_abilities: vec![exhaust_ability(
+                "{4}{R}{G}",
+                vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::each_you_control(creatures_and_vehicles),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                    ),
+                    Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
+                ],
+            )],
+            text_box: "Exhaust abilities of other permanents you control cost {2} less to activate.\nExhaust — {4}{R}{G}: Creatures and Vehicles you control gain trample until end of turn. Put two +1/+1 counters on this creature. (Activate each exhaust ability only once.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

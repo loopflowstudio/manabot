@@ -649,3 +649,75 @@ mod speed {
         assert_eq!(s.life(0), 17);
     }
 }
+
+mod exhaust {
+    //! Exhaust activation triggers and cost reduction (CR 702.177a, 605.3b).
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{counters_of, zone_of},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::{
+        game_object::PlayerId, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
+    };
+
+    fn hand_size(s: &crate::support::game::Scenario) -> usize {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .len()
+    }
+
+    /// An exhaust mana ability is still an exhaust ability: Loot's mana
+    /// ability draws from Rangers' Refueler, and so does its own exhaust.
+    #[test]
+    fn refueler_draws_for_every_exhaust_activation_mana_abilities_included() {
+        let mut s = five_color_unfunded_setup(&["Rangers' Refueler", "Loot, the Pathfinder"]);
+        let refueler = s.force_permanent_on_battlefield(0, "Rangers' Refueler");
+        let loot = s.force_permanent_on_battlefield(0, "Loot, the Pathfinder");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "G");
+        let before = hand_size(&s);
+        activate(&mut s, loot, 0);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before + 1, "Loot's mana exhaust draws");
+
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, refueler, 0);
+        settle(&mut s);
+        assert_eq!(hand_size(&s), before + 2, "its own exhaust draws too");
+        assert!(s.game().characteristics(refueler).is_creature());
+        assert_eq!(counters_of(&s, refueler, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Afterburner Expert returns from the graveyard when its controller
+    /// activates another permanent's exhaust ability (CR 113.6k).
+    #[test]
+    fn afterburner_expert_returns_from_the_graveyard() {
+        let mut s = five_color_unfunded_setup(&["Afterburner Expert", "Elvish Refueler"]);
+        let refueler = s.force_permanent_on_battlefield(0, "Elvish Refueler");
+        let expert = plant_in_graveyard(&mut s, 0, "Afterburner Expert");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "1G");
+        activate(&mut s, refueler, 0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, expert), Some(ZoneType::Battlefield));
+    }
+
+    /// Boom Scholar takes {2} off other permanents' exhaust abilities only.
+    #[test]
+    fn boom_scholar_reduces_other_exhaust_abilities_but_not_its_own() {
+        let mut s = five_color_unfunded_setup(&["Boom Scholar", "Elvish Refueler"]);
+        let refueler = s.force_permanent_on_battlefield(0, "Elvish Refueler");
+        let scholar = s.force_permanent_on_battlefield(0, "Boom Scholar");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "G");
+        assert!(offers_ability(&mut s, refueler, 0), "{{1}}{{G}} costs {{G}}");
+        s.set_player_mana_pool(0, "RRGG");
+        assert!(!offers_ability(&mut s, scholar, 0), "its own is {{4}}{{R}}{{G}}");
+        s.set_player_mana_pool(0, "RGGGGG");
+        assert!(offers_ability(&mut s, scholar, 0));
+    }
+}
