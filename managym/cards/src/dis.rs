@@ -185,6 +185,7 @@ fn cytoplast_manipulator() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 2.into(),

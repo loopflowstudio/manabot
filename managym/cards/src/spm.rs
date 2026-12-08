@@ -308,6 +308,7 @@ fn scarlet_spider_ben_reilly() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Trample]),
             additional_costs: vec![AdditionalCost::WebSlinging(ManaCost::parse("{R}{G}"))],
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::Paid(How::Returned)
@@ -1752,6 +1753,7 @@ fn costume_closet() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Artifact]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 condition: None,
                 kind: CounterKind::PlusOnePlusOne,
@@ -2196,6 +2198,7 @@ fn peter_parkers_camera() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}")),
             types: CardTypes::new([CardType::Artifact]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Film,
                 count: 3.into(),
@@ -2447,6 +2450,7 @@ fn selfless_police_captain() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 condition: None,
                 kind: CounterKind::PlusOnePlusOne,
@@ -3567,6 +3571,7 @@ fn morlun_devourer_of_spiders() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Lifelink]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: EffectValue::X,

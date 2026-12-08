@@ -41,6 +41,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         group_project(),
         molten_note(),
         pterafractyl(),
+        slumbering_trudge(),
         soaring_stoneglider(),
         biblioplex_tomekeeper(),
         harmonized_trio(),
@@ -1290,6 +1291,7 @@ fn harmonized_trio() -> CardDefinition {
 
 fn converge_entry_counters() -> ReplacementEffect {
     ReplacementEffect::EntersWithCounters {
+        tapped_if: None,
         on: EntryScope::This,
         kind: CounterKind::PlusOnePlusOne,
         count: EffectValue::ColorsSpentToCast,
@@ -3789,6 +3791,7 @@ fn pterafractyl() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             text_box: "Flying\nThis creature enters with X +1/+1 counters on it.\nWhen this creature enters, you gain 2 life.".into(),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: EffectValue::X,
@@ -3821,6 +3824,35 @@ fn soaring_stoneglider() -> CardDefinition {
                 },
                 PaymentCost::Mana(ManaCost::parse("{1}{W}")),
             ]))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn slumbering_trudge() -> CardDefinition {
+    CardDefinition {
+        key: "sos.slumbering_trudge",
+        scryfall_id: "3a925370-58ac-4181-9acc-db7b0e0abf17",
+        printed: PrintedCharacteristics {
+            name: "Slumbering Trudge".into(),
+            mana_cost: Some(ManaCost::parse("{X}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Plant".into(), "Beast".into()],
+            power: Some(6),
+            toughness: Some(6),
+            text_box: "This creature enters with a number of stun counters on it equal to three minus X. If X is 2 or less, it enters tapped. (If a permanent with a stun counter would become untapped, remove one from it instead.)".into(),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::Stun,
+                count: EffectValue::Fixed(3).minus(EffectValue::X),
+                tapped_if: Some(Box::new(Condition::Compare {
+                    left: Box::new(EffectValue::X),
+                    op: CompareOp::Le,
+                    right: Box::new(2.into()),
+                })),
+                condition: None,
+            }],
             ..Default::default()
         },
         ..Default::default()

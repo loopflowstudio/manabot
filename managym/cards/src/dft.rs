@@ -55,6 +55,7 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                 vec![],
             ])])],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate {

@@ -955,9 +955,9 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
-            ObjectProperty::AnnouncedX | ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => {
-                PropertyValue::Number(0)
-            }
+            ObjectProperty::AnnouncedX
+            | ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => PropertyValue::Number(Self::symbols_in(
                 &self
                     .copiable_printed(self.live_permanent(id).object)
@@ -1051,9 +1051,9 @@ impl Game {
     ) -> PropertyValue {
         match property {
             ObjectProperty::ManaValue => PropertyValue::Number(i32::from(mana_value())),
-            ObjectProperty::AnnouncedX | ObjectProperty::ManaSpent | ObjectProperty::ColorsSpent => {
-                PropertyValue::Number(0)
-            }
+            ObjectProperty::AnnouncedX
+            | ObjectProperty::ManaSpent
+            | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
             ObjectProperty::ManaSymbols(color) => {
                 PropertyValue::Number(Self::symbols_in(&card.mana_cost, color))
             }

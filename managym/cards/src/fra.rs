@@ -3531,6 +3531,7 @@ fn guiding_hydra() -> CardDefinition {
             power: Some(1),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: counter,
                 count: EffectValue::X,
@@ -5666,6 +5667,7 @@ fn yoshimaru_beloved_companion() -> CardDefinition {
             toughness: Some(2),
             text_box: text_box.into(),
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
@@ -7308,6 +7310,7 @@ fn graft_surgeon() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),

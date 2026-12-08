@@ -3953,10 +3953,13 @@ fn continuous_replacement_description(
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
-        ReplacementEffect::EntersWithCounters { kind, count, .. } => format!(
-            "{subject} enters with additional {} counters: {}",
+        ReplacementEffect::EntersWithCounters { kind, count, tapped_if, .. } => format!(
+            "{subject} enters with additional {} counters: {}{}",
             kind.name(),
-            value_description(triggering, count)
+            value_description(triggering, count),
+            tapped_if.as_deref().map_or_else(String::new, |condition| {
+                format!(" and enters tapped if {}", condition_text_in(triggering, condition))
+            })
         ),
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"

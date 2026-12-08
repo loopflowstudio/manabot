@@ -1393,6 +1393,7 @@ fn goblin_boarders() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 count: 1.into(),
                 condition: Some(Condition::attacked_this_turn()),
@@ -3957,6 +3958,7 @@ fn nine_lives_familiar() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Revival,
                 count: 8.into(),
@@ -4988,6 +4990,7 @@ fn mossborn_hydra() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
@@ -5084,6 +5087,7 @@ fn banner_of_kinship() -> CardDefinition {
                     look_at_opponent_hand: false,
                 },
                 ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     kind: CounterKind::Fellowship,
                     count: ObjectSelector::each_you_control(chosen.clone()).count(),

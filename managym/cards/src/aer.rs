@@ -161,6 +161,7 @@ fn metallic_mimic() -> CardDefinition {
                     look_at_opponent_hand: false,
                 },
                 ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::other_you_control(
                         CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
                     ),

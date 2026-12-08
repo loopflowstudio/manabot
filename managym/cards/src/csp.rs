@@ -24,6 +24,7 @@ fn dark_depths() -> CardDefinition {
             types: CardTypes::new([CardType::Land]),
             supertypes: vec!["Legendary".into(), "Snow".into()],
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 condition: None,
                 kind: CounterKind::Ice,

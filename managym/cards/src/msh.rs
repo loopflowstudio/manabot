@@ -2203,6 +2203,7 @@ fn captain_america() -> CardDefinition {
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::FirstStrike]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Shield,
                 count: 1.into(),
@@ -4496,6 +4497,7 @@ fn doc_samson_super_psychiatrist() -> CardDefinition {
         (3, 6),
         PrintedCharacteristics {
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: None,
                 predicate: CardPredicate::default(),
@@ -6079,6 +6081,7 @@ fn the_ruinous_wrecking_crew() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: EffectValue::X,

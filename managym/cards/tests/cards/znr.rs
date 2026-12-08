@@ -388,6 +388,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
     s.game_mut().state[source]
         .replacement_effects
         .push(ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             effects_only: true,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate {

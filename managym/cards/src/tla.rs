@@ -2376,6 +2376,7 @@ fn cruel_administrator() -> CardDefinition {
             power: Some(5),
             toughness: Some(4),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 count: 1.into(),
                 condition: Some(Condition::attacked_this_turn()),
@@ -3439,6 +3440,7 @@ fn fated_firepower() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flash]),
             replacement_effects: vec![
                 ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     kind: CounterKind::Fire,
                     count: EffectValue::X,

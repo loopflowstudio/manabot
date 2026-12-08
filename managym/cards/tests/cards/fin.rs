@@ -10576,6 +10576,7 @@ fn fin_permanent_copies_replay_entry_but_not_the_donors_x_or_battlefield_state()
         fixture
             .replacement_effects
             .push(ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Charge,
                 count: 2.into(),

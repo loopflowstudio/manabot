@@ -29,6 +29,7 @@ fn giada_font_of_hope() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::other_you_control(angel.clone()),
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::each_you_control(angel).count(),

@@ -1576,6 +1576,7 @@ fn ascendant_packleader() -> CardDefinition {
         scryfall_id: "142c5b67-5de9-41da-b57f-7ce771457a3e",
         printed: PrintedCharacteristics {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
@@ -2288,6 +2289,7 @@ fn magma_pummeler() -> CardDefinition {
         printed: PrintedCharacteristics {
             replacement_effects: vec![
                 ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     kind: CounterKind::PlusOnePlusOne,
                     count: EffectValue::X,
@@ -5084,6 +5086,7 @@ fn hamlet_vanguard() -> CardDefinition {
             // Counted as it enters, before it is on the battlefield, so
             // "other" needs no exception (CR 614.1c).
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::each_you_control(
@@ -5975,6 +5978,7 @@ fn soulcipher_board() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Artifact]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 condition: None,
                 kind: CounterKind::Omen,
@@ -8123,6 +8127,7 @@ fn investigators_journal() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Book".into(), "Clue".into()],
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Suspect,
                 count: creatures(ObjectClause::creature_you_control())

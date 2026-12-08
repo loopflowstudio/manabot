@@ -236,6 +236,7 @@ fn prime_speaker_zegana() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: ObjectSelector::each_you_control(CardPredicate::creature())

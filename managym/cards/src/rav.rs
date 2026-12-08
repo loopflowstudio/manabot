@@ -38,6 +38,7 @@ fn doubling_season() -> CardDefinition {
             replacement_effects: vec![
                 ReplacementEffect::MultiplyTokens { multiplier: 2 },
                 ReplacementEffect::ModifyCounters {
+                    controlled_by: managym_state::ability::Actor::You,
                     effects_only: true,
                     kind: None,
                     predicate: CardPredicate::default(),

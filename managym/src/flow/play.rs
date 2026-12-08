@@ -2888,6 +2888,7 @@ impl Game {
                 object,
                 player,
                 Modification::replacement(ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     kind,
                     count: managym_state::ability::EffectValue::Fixed(1),

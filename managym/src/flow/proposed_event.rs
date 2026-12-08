@@ -23,7 +23,7 @@ use crate::state::{
     },
 };
 use crate::{
-    agent::ability_description::describe_value,
+    agent::ability_description::{condition_text, describe_value},
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
@@ -810,9 +810,17 @@ impl ReplacementCandidate {
             }
             ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
             ReplacementEffect::Riot { .. } => "Riot: a +1/+1 counter or haste".into(),
-            ReplacementEffect::EntersWithCounters { kind, count, .. } => {
+            ReplacementEffect::EntersWithCounters {
+                kind,
+                count,
+                tapped_if,
+                ..
+            } => {
                 let count = describe_value(count);
-                format!("Enter with {count} {} counters", kind.name())
+                let tapped = tapped_if.as_deref().map_or_else(String::new, |condition| {
+                    format!(" and enter tapped if {}", condition_text("it", condition))
+                });
+                format!("Enter with {count} {} counters{tapped}", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
             ReplacementEffect::MultiplyTappedMana { multiplier, .. } => {
@@ -3468,9 +3476,10 @@ impl Game {
         applies: impl Fn(ObjectId, Option<CounterKind>, &crate::state::predicate::CardPredicate) -> bool
             + 'a,
     ) -> impl Iterator<Item = ReplacementCandidate> + 'a {
-        self.matching_replacements(Some(controller), move |source, you, effect| {
-            matches!(effect, ReplacementEffect::ModifyCounters { kind, predicate, effects_only, who, .. }
-                if (!effects_only || from_effect)
+        self.matching_replacements(None, move |source, you, effect| {
+            matches!(effect, ReplacementEffect::ModifyCounters { controlled_by, kind, predicate, effects_only, who, .. }
+                if controlled_by.includes(you, controller)
+                    && (!effects_only || from_effect)
                     && (who.is_any() || by.is_some_and(|by| who.includes(you, by)))
                     && applies(source, *kind, predicate))
         })
@@ -3732,6 +3741,7 @@ impl Game {
                         &face.replacement_effects,
                         offset,
                         ReplacementEffect::EntersWithCounters {
+                            tapped_if: None,
                             on: EntryScope::This,
                             kind,
                             count: EffectValue::Fixed(count),
@@ -4215,7 +4225,12 @@ impl Game {
                 ProposedEvent::ZoneMove {
                     object_id, entry, ..
                 },
-                ReplacementEffect::EntersWithCounters { kind, count, .. },
+                ReplacementEffect::EntersWithCounters {
+                    kind,
+                    count,
+                    tapped_if,
+                    ..
+                },
             ) => {
                 let source = candidate.source();
                 let controller = candidate
@@ -4237,6 +4252,15 @@ impl Game {
                     _ => Asker::Frame(&frame),
                 };
                 let amount = self.effect_value_in(count, &frame, None, asker);
+                if let Some(condition) = tapped_if {
+                    entry.tapped |= self.entry_condition(
+                        Some(condition),
+                        *object_id,
+                        entry,
+                        controller,
+                        source,
+                    );
+                }
                 entry.counters.change(*kind, amount.max(0));
             }
             (ProposedEvent::Draw { .. }, ReplacementEffect::DrawInstead { effects, .. })
@@ -4694,6 +4718,7 @@ mod tests {
                     let object = game.state.permanents[source].as_ref().unwrap().object;
                     game.state[object].replacement_effects =
                         vec![ReplacementEffect::ModifyCounters {
+                            controlled_by: managym_state::ability::Actor::You,
                             effects_only,
                             kind: None,
                             predicate: CardPredicate::default(),
@@ -4773,6 +4798,7 @@ mod tests {
                 .unwrap();
             let object = game.state.permanents[source].as_ref().unwrap().object;
             game.state[object].replacement_effects = vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: None,
                 predicate: CardPredicate::default(),
@@ -5136,6 +5162,7 @@ mod tests {
             ObjectSelector::each_you_control(CardPredicate::creature()).count();
         for replacement in [
             ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::matching(whose, CardPredicate::default()),
                 kind: CounterKind::PlusOnePlusOne,
                 count: controlled_creatures.clone(),

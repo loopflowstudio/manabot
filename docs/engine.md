@@ -1993,8 +1993,8 @@ Attachment, spell and combat relations have their own variants.
 [Scope types](../managym/state/src/card.rs)
 
 Entry replacements check the entering object's prospective controller and
-characteristics (CR 614.12). Every “enters tapped” or “enters untapped” rule
-uses `ReplacementEffect::EntersTapped { on: EntryScope }` or
+characteristics (CR 614.12). Standalone “enters tapped” or “enters untapped” rules
+use `ReplacementEffect::EntersTapped { on: EntryScope }` or
 `ReplacementEffect::EntersUntapped { on: EntryScope }` rather than a static
 ability:
 
@@ -2037,6 +2037,10 @@ on each entering Angel. Giada enters alone with zero counters, and the next
 Angel you control enters with one. Essence of the Wild uses
 `EntryCopyScope::other_you_control(CardPredicate::creature())` to make each
 creature entering under your control a copy of Essence.
+
+Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
+same replacement, before any later counter modifier. A counter modifier checks
+who controls the recipient separately from who places the counters.
 [Orb of Dreams](../managym/cards/src/bok.rs) ·
 [Authority of the Consuls](../managym/cards/src/kld.rs) ·
 [Radiant Restraints](../managym/cards/src/vow.rs) ·

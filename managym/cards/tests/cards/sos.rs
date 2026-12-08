@@ -3309,6 +3309,7 @@ fn tester_of_the_tangential_reflexive_move_counters() {
     let ogre_obj = card_of(&doubled, ogre);
     doubled.game_mut().state[ogre_obj].replacement_effects.push(
         ReplacementEffect::ModifyCounters {
+            controlled_by: managym::state::ability::Actor::You,
             kind: Some(CounterKind::PlusOnePlusOne),
             predicate: CardPredicate::creature(),
             multiplier: 2,
@@ -5918,5 +5919,149 @@ fn soaring_stoneglider_offers_only_payable_additional_cost_routes() {
         let id = s.battlefield_permanents_named(0, "Soaring Stoneglider")[0];
         assert!(keywords(&s, id).has(Keyword::Flying));
         assert!(keywords(&s, id).has(Keyword::Vigilance));
+    }
+}
+
+#[test]
+fn slumbering_trudge_x_values_and_noncast_entry_is_x_zero() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, tapped},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{agent::observation::Observation, state::permanent::CounterKind};
+
+    for (x, expected, enters_tapped) in [
+        (0, 3, true),
+        (1, 2, true),
+        (2, 1, true),
+        (3, 0, false),
+        (4, 0, false),
+    ] {
+        let mut s = response_priority_setup(&["Slumbering Trudge"]);
+        s.game_mut().skip_trivial = false;
+        let trudge = move_to_hand(&mut s, "Slumbering Trudge");
+        only_pool(&mut s, "CCCCG");
+        cast_card(&mut s, trudge);
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        assert!(s.game().state.suspended_decision.is_none(), "X = {x}");
+        let p = s.battlefield_permanents_named(0, "Slumbering Trudge")[0];
+        assert_eq!(counters_of(&s, p, CounterKind::Stun), expected, "X = {x}");
+        assert_eq!(tapped(&s, p), enters_tapped, "X = {x}");
+    }
+
+    for free in [false, true] {
+        let mut s = response_priority_setup(&["Slumbering Trudge", "Omniscience", "Zombify"]);
+        s.game_mut().skip_trivial = false;
+        if free {
+            s.force_permanent_on_battlefield(0, "Omniscience");
+            let trudge = move_to_hand(&mut s, "Slumbering Trudge");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let offer = Observation::for_player(s.game(), PlayerId(0))
+                .action_space
+                .actions
+                .iter()
+                .position(|a| a.route_mana_value == Some(0))
+                .expect("Omniscience offers a free cast");
+            assert!(
+                matches!(s.action_space().actions[offer], Action::CastSpell { object, .. } if object == trudge)
+            );
+            s.step_action(offer);
+            resolve_top(&mut s);
+        } else {
+            let trudge = move_from_library(&mut s, 0, "Slumbering Trudge", ZoneType::Graveyard);
+            let zombify = move_to_hand(&mut s, "Zombify");
+            only_pool(&mut s, "CCCB");
+            cast_card(&mut s, zombify);
+            assert!(s.choose_target(Target::GraveyardCard(trudge)));
+            resolve_top(&mut s);
+        }
+        let p = s.battlefield_permanents_named(0, "Slumbering Trudge")[0];
+        assert_eq!(counters_of(&s, p, CounterKind::Stun), 3);
+        assert!(tapped(&s, p));
+    }
+}
+
+#[test]
+fn slumbering_trudge_enters_tapped_when_its_stun_counter_is_removed_from_entry() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, tapped},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::{
+        ability::Actor, card::ReplacementEffect, permanent::CounterKind, predicate::CardPredicate,
+    };
+
+    let mut s = response_priority_setup(&[
+        "Slumbering Trudge",
+        "Captain America, Living Legend",
+        "Doubling Season",
+        "Gray Ogre",
+    ]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Captain America, Living Legend");
+    s.force_permanent_on_battlefield(1, "Doubling Season");
+    let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let object = s.game().permanent_object(opponent).unwrap();
+    // Model quiz 16 at its exact input: Vorinclex rounds one stun counter down
+    // to zero. Captain America observes the same tap event as Quest for Renewal.
+    s.game_mut().state[object].replacement_effects = vec![ReplacementEffect::ModifyCounters {
+        controlled_by: Actor::AnyPlayer,
+        effects_only: false,
+        kind: None,
+        predicate: CardPredicate::default(),
+        multiplier: 0,
+        additional: 0,
+        who: Actor::Opponent,
+    }];
+    let trudge = move_to_hand(&mut s, "Slumbering Trudge");
+    only_pool(&mut s, "CCG");
+    cast_card(&mut s, trudge);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_none());
+    let p = s.battlefield_permanents_named(0, "Slumbering Trudge")[0];
+    assert_eq!(counters_of(&s, p, CounterKind::Stun), 0);
+    assert!(tapped(&s, p));
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "entering tapped is not becoming tapped"
+    );
+}
+
+#[test]
+fn slumbering_trudge_offers_order_against_an_independent_entry_replacement() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, tapped},
+        play::{choose_mode, resolve_top},
+    };
+    use managym::{flow::decision::Decision, state::permanent::CounterKind};
+
+    for first in 0..2 {
+        let mut s = response_priority_setup(&["Slumbering Trudge", "Authority of the Consuls"]);
+        s.game_mut().skip_trivial = false;
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        let trudge = move_to_hand(&mut s, "Slumbering Trudge");
+        only_pool(&mut s, "CCG");
+        cast_card(&mut s, trudge);
+        choose_mode(&mut s, 2);
+        resolve_top(&mut s);
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|s| &s.decision),
+            Some(Decision::OrderReplacement { .. })
+        ));
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(s.action_space().actions.len(), 2);
+        s.step_action(first);
+        let p = s.battlefield_permanents_named(0, "Slumbering Trudge")[0];
+        assert_eq!(counters_of(&s, p, CounterKind::Stun), 1);
+        assert!(tapped(&s, p));
     }
 }

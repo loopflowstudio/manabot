@@ -77,6 +77,7 @@ fn myojin_of_nights_reach() -> CardDefinition {
             power: Some(5),
             toughness: Some(2),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Divinity,
                 count: 1.into(),

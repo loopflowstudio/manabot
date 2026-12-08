@@ -396,7 +396,9 @@ impl CardPredicate {
         }
         mana_cost().is_some_and(|cost| {
             (!self.has_x_in_mana_cost || cost.x > 0)
-                && self.has_mana_symbol.is_none_or(|color| cost.symbols_of(&[color].into()) > 0)
+                && self
+                    .has_mana_symbol
+                    .is_none_or(|color| cost.symbols_of(&[color].into()) > 0)
         })
     }
 

@@ -1630,6 +1630,7 @@ fn summon_fenrir() -> CardDefinition {
                 vec![on_next_creature_spell(vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
                     Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        tapped_if: None,
                         on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
                         count: 1.into(),
@@ -7076,6 +7077,7 @@ fn torgal_a_fine_hound() -> CardDefinition {
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
                     Modification::replacement(ReplacementEffect::EntersWithCounters {
+                        tapped_if: None,
                         on: EntryScope::This,
                         kind: CounterKind::PlusOnePlusOne,
                         count: dogs_and_wolves.count(),
@@ -9405,6 +9407,7 @@ fn tonberry() -> CardDefinition {
             replacement_effects: vec![
                 ReplacementEffect::enters_tapped(),
                 ReplacementEffect::EntersWithCounters {
+                    tapped_if: None,
                     on: EntryScope::This,
                     condition: None,
                     kind: CounterKind::Stun,
@@ -9739,6 +9742,7 @@ fn the_earth_crystal() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             statics: vec![crystal_spell_discount(Color::Green)],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
@@ -10254,6 +10258,7 @@ fn zack_fair() -> CardDefinition {
             power: Some(0),
             toughness: Some(1),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: EffectValue::Fixed(1),

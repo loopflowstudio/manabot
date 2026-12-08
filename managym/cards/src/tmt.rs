@@ -1252,6 +1252,7 @@ fn putrid_pals() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Deathtouch]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 2.into(),
@@ -1535,6 +1536,7 @@ fn michelangelo_weirdness_to_11() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::enters(vec![create_mutagen()])],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                controlled_by: managym_state::ability::Actor::You,
                 effects_only: false,
                 kind: Some(CounterKind::PlusOnePlusOne),
                 predicate: CardPredicate::creature(),
@@ -3244,6 +3246,7 @@ fn leatherhead_swamp_stalker() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Trample]),
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                tapped_if: None,
                 on: EntryScope::This,
                 kind: CounterKind::Hexproof,
                 count: 1.into(),
