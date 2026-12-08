@@ -566,34 +566,80 @@ and `managym.replay` reproduce the failure cold after hot handles are closed.
 
 `search_exit(settings, run, updates=..., max_training_seconds=...)` learns from
 closed-deck games played by the current policy. Its internal `SearchExit`
-settings wrap the base `SelfPlay` recipe, a `LocalSearchConfig` teacher and
-`SearchTargetLearning`. See the [experiment recipe](../experiments/search_exit.py)
-for a working configuration.
+settings wrap the base `SelfPlay` recipe, a `SearchTeacher`, a root sampling
+rate (`search_probability`), and `SearchTargetLearning`:
+
+```python
+from manabot.training.loops.search_exit import SearchExit, SearchTeacher, search_exit
+from manabot.training.updates.search_target import SearchTargetLearning
+
+settings = SearchExit(
+    self_play=base,  # closed-deck SelfPlay with a non-recurrent v11 scalar policy
+    teacher=SearchTeacher(
+        worlds=16,              # worlds per retained offer (or set rollouts=... instead)
+        depth=48,               # rollout ply cap
+        turn_horizon=1,         # cut each root's rollouts at root turn + 1 (end of turn)
+        gate="no_mana_payment", # SEARCH_GATES key; skip mana-payment decisions pre-determinization
+        prior_floor=0.01,
+        alpha=0.02,
+        beta=0.05,
+    ),
+    search_probability=0.5,
+    target_learning=SearchTargetLearning(target_beta=0.1),
+    search_streams=64,
+    batch_roots=2048,
+    hybrid_rl_steps=1,          # 0 for pure ExIt; k > 0 interleaves k self-play RL updates
+)
+final_checkpoint = search_exit(settings, run, updates=10_000, max_training_seconds=9000.0)
+```
+
+Each generation collects completed-game search targets, updates the shared Adam
+and EMA state, logs `exit/*`, `labels/*`, `throughput/*`, and `time/*` metrics,
+and publishes checkpoints on the configured cadence. See the
+[experiment recipe](../experiments/search_exit.py) for a full runnable study.
 
 ### Closed-deck target generation
 
-A decision qualifies when at least two actions survive `prior_floor` and the
-largest prior is below 0.98. With probability `search.full_probability`, the
-teacher samples hidden worlds and scores the retained actions in a batched
-`rollout_values` call. The teacher receives the opponent’s submitted decklist
-for determinization. Hands and library order remain hidden, and both student
-and rollout observations use closed decklists.
+A decision qualifies when at least two actions survive `teacher.prior_floor` and
+the largest prior is below 0.98. The loop samples it with
+`search_probability`, then applies `teacher.gate` before snapshotting.
+For example, `"no_mana_payment"` skips payment decisions. The loop reads one
+decision observation per selected root when it needs a gate classification or
+a turn cutoff. `throughput/search_skip_rate` measures sampling skips among
+contested roots and `throughput/gate_skip_rate` measures gate skips among
+sampled roots.
 
-The game plays an action sampled from the regularized search policy at
-`search.beta`. Unselected decisions and failed determinizations play their
-raw-policy sample. Each successful search stores the observation, prior, offer
-indices and per-world scores. Once retained and pending roots reach
-`batch_roots`, the collector stops starting games. It continues searching live
-games through their final decision and keeps labels only from completed games.
-`exit/search_fallbacks` counts unsuccessful determinizations. The base recipe’s
+Set either `worlds` (per retained offer) or `rollouts` (a total divided across
+retained offers, rounded up). ExIt draws at least two worlds for split-half
+cross-fitting. The teacher receives the opponent's submitted decklist for
+determinization. Hands and library order remain hidden. Both student and
+rollout observations use closed decklists with `mana_payment="manual"`.
+
+All selected roots in a wave are scored in one batched `rollout_values` call up
+to `teacher.depth` plies. When `teacher.turn_horizon` is set, each root carries
+its own absolute cutoff `bucket.turn_number + teacher.turn_horizon` so mixed-turn
+roots in the same wave stop at their own turn boundary, sign-flipping leaf critic
+estimates whenever the frontier actor differs from the root viewer and scoring
+terminal leaves directly in `{-1, 0, +1}`.
+
+The live game plays an action sampled from the regularized search policy at
+`teacher.beta`. Unselected, gate-skipped, and failed-determinization decisions
+play their raw-policy sample. Each successful search stores the observation,
+prior, retained offer indices, and per-world scores. Once retained and pending
+roots reach `batch_roots`, the collector stops starting games and finishes live
+games through their final decision. Before the quota, a stream starts another
+game only when its completed game contributed labels. With `batch_roots=None`,
+the collector runs just the initial cohort.
+`exit/search_fallbacks` counts unsuccessful determinizations, prefix-overflow
+counters track truncated root and rollout action offers, and the base recipe's
 `GameErrorPolicy` handles game failures.
 
 ### Loss, cross-fitting and hybrid interleaving
 
-Before each generation’s Adam steps, `update_search_target_iteration` derives
+Before each generation's Adam steps, `update_search_target_iteration` derives
 the policy target at `target_beta` from the stored scores. It redistributes the
-searched actions’ prior mass and preserves the other legal actions’ probabilities.
-The policy loss combines masked cross-entropy, a log-partition penalty and an
+searched actions' prior mass and preserves the other legal actions' probabilities.
+The policy loss combines masked cross-entropy, a log-partition penalty, and an
 optional reverse KL toward the action-type-uniform distribution.
 
 For the critic, each half of the sampled worlds selects a policy and the other
@@ -602,21 +648,36 @@ its estimated value. The scalar critic fits a blend of that cross-fitted value
 and the terminal outcome, weighted by `outcome_blend`. The outcome reflects
 the search-mixed acting policy.
 
+Label quality is evaluated by `held_out_q_gain` over disjoint `fit` and `judge`
+world blocks (`(search_policy(fit) - p_raw) @ judge.mean(0)`). Both policies
+are conditioned on the retained offers, and the fitted policy uses
+`target_beta`. During training, `search_target_quality`
+reports symmetrized split-half `labels/held_out_q_gain` and
+`labels/held_out_top_q_gain`, paired top-two gap standard error (median and
+mean), split-half agreement, reproducible overrides, and discarded prior mass
+(`1 - prior[actions].sum()`). If a generation retains zero targets,
+`search_exit_step` skips learning, EMA, and label-quality computation and logs
+counts and timings only.
+
 With `hybrid_rl_steps=k > 0`, each search generation alternates with `k`
 canonical self-play updates on the same Adam. Only the RL updates train the
-critic head. ExIt ramps the learning rate over at most `warmup_updates`
-minibatches of the first generation. Subsequent hybrid steps share the warmed
-optimizer.
+critic head. If ExIt takes the first optimizer step, it ramps the learning rate
+over at most `warmup_updates` minibatches. Subsequent hybrid steps share the
+warmed optimizer.
 
 ### Active-time stopping, fallbacks and accounting
 
 Both loops stop on the first completed update that reaches the update or
 active-time limit. `training_seconds` includes collection, search, completion
-play and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
+play, and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
 and setup overhead. ExIt and time-bounded runs save recovery state after each
 update and publish policies on the configured cadence and at the end.
-The [experiment fixtures and throughput probe](../experiments/README.md#search-expert-iteration-exit-experiment)
-exercise all three training arms and measure search-label quality.
+The `forward` timing includes observation preparation (`prepare`), model
+dispatch and the finite check (`model_and_check`), and result transfer
+(`readback`). `cuda_model` measures the CUDA stream interval for the model
+itself. It overlaps `model_and_check`, whose wall time can also include
+waiting for queued input copies.
+See the [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment) for runnable examples.
 
 ## Write your own loop
 
