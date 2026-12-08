@@ -1884,7 +1884,7 @@ fn delve_witness_can_tap_a_sacrifice_but_skips_an_owed_tap() {
         (SourceReservation::owed(first, false, true), first),
         (SourceReservation::tap(first), second),
     ] {
-        let mut model = game.payment_model_with_help(PAYER, None, help, None);
+        let mut model = game.payment_model_with_help(PAYER, None, help, None, None, false);
         model.reserve(reservation);
         let coupled = model.coupled.as_ref().unwrap();
         let pool = game.pooled_mana(PAYER);

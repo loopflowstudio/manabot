@@ -2642,6 +2642,99 @@ fn scene_reads_free_cast_then_kicker_prices() {
 }
 
 #[test]
+fn scene_prices_each_web_slinging_answer() {
+    use crate::{
+        flow::{game::PendingChoice, zones::TransformCause},
+        state::{card::AdditionalCost, predicate::CardPredicate},
+    };
+
+    let player = PlayerId(0);
+    let scarlet = "Scarlet Spider, Ben Reilly";
+    let mut game = priority_fixture(&[scarlet, "Peter Parker", "Gray Ogre"]);
+    let peter = game
+        .scenario_force_battlefield(player, "Peter Parker", true)
+        .unwrap();
+    game.transform_permanent(peter, TransformCause::Instruction);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    game.state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spider = hand_card(&mut game, player, scarlet);
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("RGWU"), None);
+
+    for (printed_payable, third_price) in [(true, false), (false, false), (false, true)] {
+        let mut game = game.clone();
+        if !printed_payable {
+            // Both web-slinging prices remain payable.
+            game.state[spider].mana_cost = Some(ManaCost::parse("{3}{R}{G}"));
+        }
+        if third_price {
+            let source = game.permanent_object(ogre).unwrap();
+            game.state[source].statics = ["{G}{W}{U}", "{W}"]
+                .map(|price| StaticAbility::SpellsHave {
+                    predicate: CardPredicate::default(),
+                    cost: AdditionalCost::WebSlinging(ManaCost::parse(price)),
+                })
+                .into();
+        }
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spider),
+        );
+        let check = |game: &Game, web: &str, decline: Option<&str>| {
+            let scene = project(game).unwrap().admit().unwrap();
+            let web = ManaCost::parse(web);
+            let instructions = program(&[AdditionalCost::WebSlinging(web.clone())]).unwrap();
+            assert!(ask_text(&scene)
+                .windows(instructions.len())
+                .any(|w| w == instructions));
+            let actions = &game.action_space().unwrap().actions;
+            for edge in offers(&scene) {
+                let (term, price) = match &actions[edge.offered.unwrap()] {
+                    Action::PayCost { .. } => (TextTerm::PayCost, Some(web.clone())),
+                    Action::Decline { .. } => (TextTerm::Decline, decline.map(ManaCost::parse)),
+                    action => panic!("unexpected action {action:?}"),
+                };
+                let price = price
+                    .as_ref()
+                    .map(program)
+                    .transpose()
+                    .unwrap()
+                    .unwrap_or_default();
+                assert_eq!(edge.literal, literal(Some(term.word()), price));
+            }
+        };
+        check(
+            &game,
+            "{R}{G}",
+            if printed_payable {
+                Some("{1}{R}{G}")
+            } else if third_price {
+                None
+            } else {
+                Some("{G}{W}{U}")
+            },
+        );
+        step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+        if printed_payable {
+            check(&game, "{G}{W}{U}", Some("{1}{R}{G}"));
+        } else {
+            if third_price {
+                check(&game, "{G}{W}{U}", Some("{W}"));
+                step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+            }
+            assert!(!matches!(
+                game.pending_choice,
+                Some(PendingChoice::KickerChoice { .. })
+            ));
+        }
+    }
+}
+
+#[test]
 fn scene_keeps_the_casting_choices_on_the_permanent_it_became() {
     use crate::state::permanent::SpellEntry;
     use std::sync::Arc;

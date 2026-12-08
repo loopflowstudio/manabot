@@ -3040,6 +3040,19 @@ alternative costs (CR 107.3b, 118.9a). Declining leaves those alternatives
 available. The engine skips forced choices and quotes the priority price
 when the remaining announcements leave it fixed.
 
+Amazing Spider-Man grants web-slinging `{G}{W}{U}` to colored legendary
+spells. Scarlet Spider, Ben Reilly can pay its printed web-slinging `{R}{G}`,
+the granted `{G}{W}{U}`, or its normal `{1}{R}{G}`. The engine offers distinct
+payable prices in that order (CR 702.188b). After choosing the granted cost,
+the caster can sacrifice Amazing Spider-Man for mana and still finish the
+cast at that price (CR 601.2f).
+
+Spells with a printed `{X}` can web-sling only at X = 0 (CR 107.3b). Flash
+surcharges, kicker, bargain, and teamwork still apply (CR 118.9d). Declining
+web-slinging keeps other alternatives available (CR 118.9a). For example,
+Elektra, Daughter of the Hand can choose between web-slinging and sneak during
+declare blockers if another effect grants flash and both costs are payable.
+
 Sphinx of Forgotten Lore grants its chosen graveyard card flashback at that
 card’s mana cost until cleanup. The permission survives the Sphinx leaving
 play. A card with printed flashback keeps both prices. Either flashback cast
@@ -3556,34 +3569,44 @@ have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
 The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"`) or the default two-layer
-pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
-states inside each edge's span; shorter programs bypass the sequence encoder
-and pool raw token embeddings directly. The Transformer encoder runs packed
-variable-length attention with the same head count as the board blocks
-(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
-(requiring an even head width), a `2 × width` ReLU feed-forward layer per
-block, and a final `LayerNorm` before pooling, without padded length buckets.
+either a contextual packed GRU (`encoder="gru"` / `"separate-gru"`) or the
+default pre-norm Transformer (`encoder="transformer"`, `program_depth=2` layers
+by default), then pools the contextual token states inside each edge's span;
+shorter programs bypass the sequence encoder and pool raw token embeddings
+directly. The Transformer encoder runs packed variable-length attention with the
+same head count as the board blocks (`SceneConfig.heads`), per-head QK RMSNorm,
+FP32 rotary position embeddings (requiring an even head width), a feed-forward
+layer per block (`2 × width` ReLU on `backbone="layernorm_relu"`, or a
+64-aligned parameter-matched `SwiGLU` on `backbone="rmsnorm_swiglu"`), and a
+final norm (`LayerNorm`, or `RMSNorm` with `eps=1e-5` on `rmsnorm_swiglu`)
+before pooling, without padded length buckets.
 That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
-column streams separately before combining them; absent streams remain zero
-and multiplicity stays on the count path. After attention, every block
-exchanges messages in both directions on committed and offered edges. Each
-direction uses separate incoming degree normalization for the two statuses.
-The graph keeps the same attention tokens as the visible position. The output
-projections for messages start at zero and learn with the rest of the policy.
+column streams separately with `LayerNorm` before combining them; absent streams
+remain zero and multiplicity stays on the count path. After attention, every
+board block exchanges messages in both directions on committed and offered edges,
+followed by a feed-forward block whose expansion multiplier is `SceneConfig.mlp_mult`
+(or `SceneConfig.heads` when `mlp_mult` is `None`). Each direction uses separate
+incoming degree normalization for the two statuses. The graph keeps the same
+attention tokens as the visible position. Fresh policies scale residual output
+projections by `1 / sqrt(2 * num_layers)` (`depth` in board blocks,
+`program_depth` in program blocks), start edge-message output projections at
+zero, and initialize the final critic projection with `gain=0.01`.
 
 To score an offer, the policy reads its two endpoint states, its binding,
 and the elementwise product of the holder state and binding through a hidden
-ReLU layer to a scalar logit. The value head computes a count-weighted mean
-over live nodes (after a ReLU hidden projection, accumulated in fp32 so
-stacked copies match their unstacked expansion), concatenates it with the
-chooser's player node and the turn node, and maps that through a hidden ReLU
-layer to a scalar value. Both the 20-column (`card_frames=False`) and
-47-column (`card_frames=True`) layouts load through the Scene checkpoint
-reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Checkpoints with `encoder="transformer"`
+`ReLU` (or `SiLU` on `rmsnorm_swiglu`) layer to a scalar logit. The value head
+computes a count-weighted mean over live nodes (after a `ReLU`/`SiLU` hidden
+projection, accumulated in fp32 so stacked copies match their unstacked
+expansion), concatenates it with the chooser's player node and the turn node,
+and maps that through a hidden `ReLU`/`SiLU` layer in fp32 to a scalar value.
+Both the 20-column (`card_frames=False`) and 47-column (`card_frames=True`)
+layouts and both backbones load through the Scene checkpoint reader; checkpoints
+written before `card_frames` was recorded infer it from their saved object-node
+columns, and checkpoints omitting `program_depth`, `mlp_mult`, or `backbone`
+from both `architecture` and `agent_hypers` default to `2`, `None`, and
+`"layernorm_relu"`. Checkpoints with `encoder="transformer"`
 record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
 transformer checkpoints without it are refused on load with their writing
 revision, while `encoder="gru"` checkpoints keep their existing receipt
@@ -4007,7 +4030,9 @@ kicked, so the responding player can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), Scene first shows the free-cast choice pricing
 `{0}` against the spell's mana cost, then follows with the kicker choice priced
-from that selection.
+from that selection. For each web-slinging choice, Scene shows the current
+cost's instructions. An answer that forces a follow-up cost shows the resulting
+price. If another choice remains, Scene quotes the current route only if payable.
 
 Scene keeps the full unspent cost in the question, including at a spend
 choice. A separate `remaining` program on the payer's node shows the pips

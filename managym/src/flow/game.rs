@@ -400,6 +400,9 @@ pub struct CastChoices {
     /// and the other additional costs (CR 118.9d).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_slinging: Option<bool>,
+    /// The current or accepted web-slinging cost in announcement order.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub web_slinging_index: usize,
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,

@@ -192,6 +192,7 @@ def test_resume_legacy_run_without_new_learning_defaults(
     assert first["settings"]["learning"].pop("warmup_updates") == 0
     assert first["settings"]["learning"].pop("snapshot_value_lambda") is None
     assert first["settings"]["learning"].pop("snapshot_critic_scope") == "filtered"
+    assert first["settings"]["learning"].pop("separate_critic_clip") is False
     attempt.write_text(json.dumps(first))
     selected = read_state(out / "state")
     assert selected is not None
@@ -200,8 +201,9 @@ def test_resume_legacy_run_without_new_learning_defaults(
     assert saved["extra"]["learning"].pop("warmup_updates") == 0
     assert saved["extra"]["learning"].pop("snapshot_value_lambda") is None
     assert saved["extra"]["learning"].pop("snapshot_critic_scope") == "filtered"
+    assert saved["extra"]["learning"].pop("separate_critic_clip") is False
     state.write_text(json.dumps(saved))
-    # Keep the learner paired with the counts a pre-warmup writer would record.
+    # Keep the learner paired with the historical counts.
     learner_file = state.parent / "learner.safetensors"
     arrays, header = read_safetensors(learner_file)
     header["counts_sha256"] = canonical_sha256(saved["extra"])
@@ -218,6 +220,7 @@ def test_resume_legacy_run_without_new_learning_defaults(
     assert counts is not None and counts["learning"]["warmup_updates"] == 0
     assert counts["learning"]["snapshot_value_lambda"] is None
     assert counts["learning"]["snapshot_critic_scope"] == "filtered"
+    assert counts["learning"]["separate_critic_clip"] is False
 
 
 def test_resume_with_default_learner_milestones_after_opt_out(
