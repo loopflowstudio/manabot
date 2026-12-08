@@ -160,6 +160,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         doctor_octopus_master_planner(),
         kraven_proud_predator(),
         miles_morales(),
+        symbiote_spider_man(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4258,6 +4259,62 @@ fn kraven_proud_predator() -> CardDefinition {
     );
     card.printed.power = None;
     card
+}
+
+fn symbiote_spider_man() -> CardDefinition {
+    let hit = || Ability::Triggered {
+        condition: TriggerCondition::DealsCombatDamage {
+            subject: TriggerSubject::This,
+            to: Some(Actor::AnyPlayer),
+            per: Per::Object,
+        },
+        intervening_if: None,
+        program: vec![Effect::select_cards(
+            ObjectSelector::LibraryTop(Box::new(EffectValue::TriggeringAmount)),
+            CardPredicate::default(),
+            1,
+            EffectValue::Fixed(1),
+            vec![
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
+            ],
+            vec![Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard)],
+        )]
+        .into(),
+    };
+    CardDefinition {
+        key: "spm.symbiote_spider_man",
+        scryfall_id: "6a21c0ff-b51a-4946-9737-7872a7eef97b",
+        printed: PrintedCharacteristics {
+            name: "Symbiote Spider-Man".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U/B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Symbiote".into(), "Spider".into(), "Hero".into()],
+            power: Some(2),
+            toughness: Some(4),
+            abilities: vec![hit()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{2}{U/B}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                costs: vec![PaymentCost::source(How::Exiled)],
+                effects: vec![one_target(TargetSpec::creature_you_control(), |target| {
+                    vec![
+                        Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 1),
+                        Effect::indefinitely(
+                            target,
+                            Modification::GrantTriggered(Box::new(hit())),
+                        ),
+                    ]
+                })],
+                ..Default::default()
+            }],
+            text_box: "Whenever this creature deals combat damage to a player, look at that many cards from the top of your library. Put one of them into your hand and the rest into your graveyard.\nFind New Host \u{2014} {2}{U/B}, Exile this card from your graveyard: Put a +1/+1 counter on target creature you control. It gains this card's other abilities. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn miles_morales() -> CardDefinition {

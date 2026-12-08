@@ -7183,3 +7183,53 @@ fn ultimate_spider_man_doubles_counters_of_spiders_and_legendary_creatures() {
     assert_eq!(count(&s, peter), 4, "legendary creature doubles");
     assert_eq!(count(&s, ogre), 2, "nonlegendary non-Spider is untouched");
 }
+
+/// Find New Host: exiling the card from the graveyard puts a +1/+1 counter on
+/// the target and teaches it the combat-damage dig.
+#[test]
+fn symbiote_spider_man_find_new_host_grants_the_combat_damage_trigger() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::permanent_named,
+        play::{activate_card, resolve_top, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&["Symbiote Spider-Man", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = plant_in_graveyard(&mut s, 0, "Symbiote Spider-Man");
+    s.set_player_mana_pool(0, "2U");
+    assert!(s.game().characteristics(ogre).triggered_abilities.is_empty());
+    activate_card(&mut s, card, 0);
+    s.choose_target_named("Gray Ogre");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    let ogre = permanent_named(&s, "Gray Ogre");
+    assert_eq!(
+        s.game().state.permanents[ogre].as_ref().unwrap().counter_count(CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert_eq!(s.game().characteristics(ogre).triggered_abilities.len(), 1);
+}
+
+/// Combat damage of 2 looks at two cards: one to hand, the other to graveyard.
+#[test]
+fn symbiote_spider_man_digs_for_the_damage_dealt() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Symbiote Spider-Man", "Gray Ogre"]);
+    let spider = s.force_permanent_on_battlefield(0, "Symbiote Spider-Man");
+    clear_summoning_sickness(&mut s, spider);
+    let (hand0, gy0) = (hand(&s, 0).len(), s.zone_size(0, ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[spider]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand0 + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), gy0 + 1);
+}
