@@ -14,6 +14,7 @@ from typing import Any, Literal
 from urllib.parse import urlencode
 
 LABEL = "nightly-failure"
+PRODUCER_START = "<!-- nightly-report:producer -->"
 REPORT_START = "<!-- nightly-report:start -->"
 REPORT_END = "<!-- nightly-report:end -->"
 BODY_LIMIT = 60_000
@@ -290,30 +291,67 @@ def maintain_issue(
                 gh("POST", f"{issue_path}/comments", {"body": comment})
 
 
+def parse_job(value: str) -> tuple[str, str]:
+    name, _, result = value.partition("=")
+    if not name.strip() or result not in {"success", "failure", "cancelled", "skipped"}:
+        raise argparse.ArgumentTypeError(
+            "expected NAME=RESULT with a result of success, failure, cancelled or skipped"
+        )
+    return name.strip(), result
+
+
+def job_status(results: set[str]) -> str:
+    if "failure" in results:
+        return "failure"
+    if results == {"success"}:
+        return "success"
+    return "cancelled"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--title", required=True)
     parser.add_argument("--summary-md", required=True, type=Path)
     parser.add_argument("--ability-coverage-json", type=Path)
+    parser.add_argument(
+        "--job",
+        action="append",
+        type=parse_job,
+        metavar="NAME=RESULT",
+        help="upstream job result, one flag per job",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     repo = f"repos/{os.environ['GITHUB_REPOSITORY']}"
     head = os.environ["GITHUB_SHA"]
     run_id = os.environ["GITHUB_RUN_ID"]
-    status = os.environ["NIGHTLY_JOB_STATUS"]
     warnings = []
 
-    producer = f"# {args.title}\n\n{args.title} failed before writing a report."
+    producer = None
     try:
         if args.ability_coverage_json and args.ability_coverage_json.is_file():
             producer = ability_coverage_markdown(
                 json.loads(args.ability_coverage_json.read_text())
             )
         elif args.summary_md.is_file():
-            producer = args.summary_md.read_text().split(REPORT_START, 1)[0].rstrip()
+            saved = args.summary_md.read_text().split(f"{PRODUCER_START}\n", 1)[-1]
+            producer = saved.split(REPORT_START, 1)[0].rstrip()
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         warnings.append("Could not read the producer report.")
+
+    if args.job:
+        status = job_status({result for _, result in args.job})
+        job_lines = "\n".join(f"- {name}: {result}" for name, result in args.job)
+        heading = f"# {args.title}\n\n{job_lines}"
+        producer = producer or ""
+        summary_producer = f"{heading}\n\n{PRODUCER_START}\n{producer}".rstrip()
+        producer = f"{heading}\n\n{producer}".rstrip()
+    else:
+        status = os.environ["NIGHTLY_JOB_STATUS"]
+        if producer is None:
+            producer = f"# {args.title}\n\n{args.title} failed before writing a report."
+        summary_producer = producer
 
     changes = CommitRange(None)
     try:
@@ -334,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     except GitHubError as exc:
         warnings.append(str(exc))
 
-    report = f"{producer}\n\n{REPORT_START}\n{section}\n"
+    report = f"{summary_producer}\n\n{REPORT_START}\n{section}\n"
     if owners:
         report += f"\nOwners: {format_owners(owners, mention=False)}\n"
     for warning in dict.fromkeys(warnings):
