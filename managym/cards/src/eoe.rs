@@ -7,14 +7,15 @@ use std::sync::Arc;
 use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayerSelector, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, CompareOp, Condition, Effect, EffectValue, Modes, ObjectClause,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, SpellTargetFilter,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerProgram, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
-        CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        CombatRule, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
+        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::Modification,
     mana::{Color, Mana, ManaCost},
@@ -28,6 +29,14 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         plasma_bolt(),
+        brightspear_zealot(),
+        cosmogrand_zenith(),
+        illvoi_infiltrator(),
+        illvoi_operative(),
+        sunstar_lightsmith(),
+        station_monitor(),
+        tannuk_memorial_ensign(),
+        terrasymbiosis(),
         decode_transmissions(),
         insatiable_skittermaw(),
         tragic_trajectory(),
@@ -959,6 +968,225 @@ fn voidforged_titan() -> CardDefinition {
                 Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) },
             ])],
             text_box: "Void — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, you draw a card and lose 1 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn two_spells_cast() -> Condition {
+    Condition::this_turn_at_least(PlayerSelector::You, TurnCount::SpellsCast, 2)
+}
+
+fn on_second_spell(program: impl Into<TriggerProgram>) -> Ability {
+    Ability::Triggered {
+        condition: TriggerCondition::Casts {
+            who: Actor::You,
+            predicate: CardPredicate::default(),
+            nth: Some(2),
+            targets: SpellTargetFilter::Any,
+            owner: Actor::AnyPlayer,
+            cast_from: None,
+            cast_outside_hand: false,
+        },
+        intervening_if: None,
+        program: program.into(),
+    }
+}
+
+fn plus_one(what: ObjectSelector) -> Effect {
+    Effect::put_counters(what, CounterKind::PlusOnePlusOne, 1)
+}
+
+fn brightspear_zealot() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.brightspear_zealot",
+        scryfall_id: "e7f7541a-5910-4f33-8c1d-3507ce3a426e",
+        printed: PrintedCharacteristics {
+            name: "Brightspear Zealot".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(two_spells_cast()),
+                vec![Modification::pump(2, 0)],
+            )],
+            text_box: "Vigilance\nThis creature gets +2/+0 as long as you've cast two or more spells this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cosmogrand_zenith() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.cosmogrand_zenith",
+        scryfall_id: "b3c1e5e3-4e6b-456a-958c-7a75c38f8183",
+        printed: PrintedCharacteristics {
+            name: "Cosmogrand Zenith".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(4),
+            abilities: vec![on_second_spell(TriggerProgram::Modes(Modes {
+                modes: vec![
+                    vec![Effect::create_tokens("token.human_soldier", 2)],
+                    vec![plus_one(ObjectSelector::each(ObjectClause::creature_you_control()))],
+                ],
+                ..Default::default()
+            }))],
+            text_box: "Whenever you cast your second spell each turn, choose one —\n• Create two 1/1 white Human Soldier creature tokens.\n• Put a +1/+1 counter on each creature you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn illvoi_infiltrator() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.illvoi_infiltrator",
+        scryfall_id: "2db4ed41-0426-4d7f-bb43-e43392bed83b",
+        printed: PrintedCharacteristics {
+            name: "Illvoi Infiltrator".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Jellyfish".into(), "Rogue".into()],
+            power: Some(1),
+            toughness: Some(3),
+            statics: vec![StaticAbility::Restriction(StaticRestriction {
+                scope: StaticScope::This,
+                kind: Restriction::CantBeBlocked,
+                unless: Some(Condition::not(two_spells_cast())),
+            })],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::draw_cards(1.into())].into(),
+            }],
+            text_box: "This creature can't be blocked if you've cast two or more spells this turn.\nWhenever this creature deals combat damage to a player, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn illvoi_operative() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.illvoi_operative",
+        scryfall_id: "d0ae9fc7-1802-4806-9996-1f1f458ff6a7",
+        printed: PrintedCharacteristics {
+            name: "Illvoi Operative".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Jellyfish".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![on_second_spell(vec![plus_one(ObjectSelector::This)])],
+            text_box: "Whenever you cast your second spell each turn, put a +1/+1 counter on this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sunstar_lightsmith() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.sunstar_lightsmith",
+        scryfall_id: "5f60b09d-9814-4a36-a57d-59b0e04c1c2f",
+        printed: PrintedCharacteristics {
+            name: "Sunstar Lightsmith".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Artificer".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![on_second_spell(vec![plus_one(ObjectSelector::This), Effect::draw_cards(1.into())])],
+            text_box: "Whenever you cast your second spell each turn, put a +1/+1 counter on this creature and draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn station_monitor() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.station_monitor",
+        scryfall_id: "ba9f6d16-ee3e-4fbb-b78a-6292188eb61f",
+        printed: PrintedCharacteristics {
+            name: "Station Monitor".into(),
+            mana_cost: Some(ManaCost::parse("{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Lizard".into(), "Artificer".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![on_second_spell(vec![Effect::create_tokens("token.drone", 1)])],
+            text_box: "Whenever you cast your second spell each turn, create a 1/1 colorless Drone artifact creature token with flying and \"This token can block only creatures with flying.\"".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tannuk_memorial_ensign() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.tannuk_memorial_ensign",
+        scryfall_id: "52498b7b-0389-4e7b-b29f-7ac86aab9229",
+        printed: PrintedCharacteristics {
+            name: "Tannuk, Memorial Ensign".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Kavu".into(), "Pilot".into()],
+            power: Some(2),
+            toughness: Some(4),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::land()),
+                vec![
+                    Effect::deal_damage(1, ObjectSelector::Players(PlayerSelector::EachOpponent)),
+                    Effect::OnNthResolutionThisTurn {
+                        n: 2,
+                        effect: Box::new(Effect::draw_cards(1.into())),
+                    },
+                ],
+            )],
+            text_box: "Landfall — Whenever a land you control enters, Tannuk deals 1 damage to each opponent. If this is the second time this ability has resolved this turn, draw a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn terrasymbiosis() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.terrasymbiosis",
+        scryfall_id: "26008c7d-5dbe-4da2-b475-4dd307e7bc68",
+        printed: PrintedCharacteristics {
+            name: "Terrasymbiosis".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::PutsCountersOn {
+                    players: false,
+                    who: Actor::You,
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                program: vec![Effect::MayOnceEachTurn {
+                    effects: vec![Effect::draw_cards(EffectValue::TriggeringAmount)],
+                }].into(),
+            }],
+            text_box: "Whenever you put one or more +1/+1 counters on a creature you control, you may draw that many cards. Do this only once each turn.".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -70,6 +70,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         hero_3_2_w_vigilance(),
         robot_1_1(),
         robot_2_2(),
+        drone(),
         dinosaur_soldier_2_2_w(),
         robot_villain_2_2(),
         robot_1_1_flying(),
@@ -2218,6 +2219,31 @@ fn insect_warrior_1_1_b_flying() -> TokenDefinition {
                 1,
                 1,
                 [Color::Black],
+            )
+        },
+    )
+}
+
+fn drone() -> TokenDefinition {
+    token(
+        "token.drone",
+        "3fcf8950-117a-4587-8522-79001dffa500",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::BlockRestriction(
+                BlockRestriction::CantBlock(CardPredicate::excluding(CardPredicate::keyword(
+                    Keyword::Flying,
+                ))),
+            )],
+            ..creature(
+                face(
+                    [CardType::Artifact, CardType::Creature],
+                    &["Drone"],
+                    "Flying\nThis token can block only creatures with flying.",
+                ),
+                1,
+                1,
+                [],
             )
         },
     )

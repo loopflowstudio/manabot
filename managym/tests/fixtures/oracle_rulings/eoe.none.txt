@@ -12,7 +12,9 @@ eoe.pinnacle_kill_ship
 eoe.plasma_bolt
 eoe.red_tiger_mechan
 eoe.sinister_cryologist
+eoe.tannuk_memorial_ensign
 eoe.tannuk_steadfast_second
+eoe.terrasymbiosis
 eoe.the_eternity_elevator
 eoe.timeline_culler
 eoe.tragic_trajectory

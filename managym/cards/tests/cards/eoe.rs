@@ -2102,3 +2102,414 @@ fn void_temporal_intervention_reveals_hand_and_discards_only_nonlands() {
         Some(&1),
     );
 }
+
+fn history_setup(names: &[&str]) -> crate::support::game::Scenario {
+    let mut cards = vec!["Gray Ogre", "Counterspell"];
+    cards.extend_from_slice(names);
+    let mut s = crate::support::game::five_color_setup(&cards);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s
+}
+
+fn history_cast(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+}
+
+fn history_counter_spell(s: &mut crate::support::game::Scenario) {
+    use crate::support::{
+        game::force_new_card_in_hand, inspect::stack_spell_card, play::cast_card,
+    };
+    use managym::state::game_object::Target;
+
+    let spell = stack_spell_card(s, "Gray Ogre");
+    s.pass_priority();
+    let counter = force_new_card_in_hand(s, 1, "Counterspell");
+    cast_card(s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    settle(s);
+}
+
+#[test]
+fn history_brightspear_own_and_failed_resolution_casts_count() {
+    let mut s = history_setup(&["Brightspear Zealot"]);
+    history_cast(&mut s, "Brightspear Zealot");
+    settle(&mut s);
+    let zealot = crate::support::inspect::permanent_named(&s, "Brightspear Zealot");
+    assert_eq!(s.game().characteristics(zealot).pt(), (2, 4));
+    history_cast(&mut s, "Gray Ogre");
+    assert_eq!(s.game().characteristics(zealot).pt(), (4, 4));
+    history_counter_spell(&mut s);
+    assert_eq!(s.game().characteristics(zealot).pt(), (4, 4));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().characteristics(zealot).pt(), (2, 4));
+}
+
+#[test]
+fn history_zenith_first_self_second_spell() {
+    use crate::support::play::choose_mode;
+    let mut s = history_setup(&["Cosmogrand Zenith"]);
+    history_cast(&mut s, "Cosmogrand Zenith");
+    settle(&mut s);
+    history_cast(&mut s, "Gray Ogre");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Soldier Token")
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn history_zenith_trigger_above_second_spell() {
+    use crate::support::play::{choose_mode, resolve_top};
+
+    for counter in [false, true] {
+        let mut s = history_setup(&["Cosmogrand Zenith", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        history_cast(&mut s, "Cosmogrand Zenith");
+        settle(&mut s);
+        let zenith = crate::support::inspect::permanent_named(&s, "Cosmogrand Zenith");
+        history_cast(&mut s, "Gray Ogre");
+        choose_mode(&mut s, 1);
+        if counter {
+            history_counter_spell(&mut s);
+            assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        } else {
+            resolve_top(&mut s);
+            assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+            settle(&mut s);
+            assert_eq!(
+                crate::support::inspect::counters(
+                    &s,
+                    crate::support::inspect::permanent_named(&s, "Gray Ogre")
+                ),
+                0
+            );
+        }
+        for creature in [giant, zenith] {
+            assert_eq!(crate::support::inspect::counters(&s, creature), 1);
+        }
+    }
+}
+
+#[test]
+fn history_operative_cast_first_vs_second() {
+    for first in [true, false] {
+        let mut s = history_setup(&["Illvoi Operative"]);
+        for name in if first {
+            ["Illvoi Operative", "Gray Ogre"]
+        } else {
+            ["Gray Ogre", "Illvoi Operative"]
+        } {
+            history_cast(&mut s, name);
+            settle(&mut s);
+        }
+        let operative = crate::support::inspect::permanent_named(&s, "Illvoi Operative");
+        assert_eq!(
+            crate::support::inspect::counters(&s, operative),
+            i32::from(first)
+        );
+    }
+}
+
+#[test]
+fn history_operative_trigger_above_second_spell() {
+    let mut s = history_setup(&["Illvoi Operative"]);
+    history_cast(&mut s, "Illvoi Operative");
+    settle(&mut s);
+    history_cast(&mut s, "Gray Ogre");
+    history_counter_spell(&mut s);
+    let operative = crate::support::inspect::permanent_named(&s, "Illvoi Operative");
+    assert_eq!(crate::support::inspect::counters(&s, operative), 1);
+}
+
+#[test]
+fn history_lightsmith_own_cast_counts() {
+    use crate::support::inspect::hand;
+    let mut s = history_setup(&["Sunstar Lightsmith"]);
+    history_cast(&mut s, "Sunstar Lightsmith");
+    settle(&mut s);
+    let smith = crate::support::inspect::permanent_named(&s, "Sunstar Lightsmith");
+    let before = hand(&s, 0).len();
+    history_cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    history_cast(&mut s, "Gray Ogre");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert_eq!(crate::support::inspect::counters(&s, smith), 1);
+}
+
+#[test]
+fn history_lightsmith_trigger_above_second_spell() {
+    let mut s = history_setup(&["Sunstar Lightsmith"]);
+    history_cast(&mut s, "Sunstar Lightsmith");
+    settle(&mut s);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    history_cast(&mut s, "Gray Ogre");
+    history_counter_spell(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    assert_eq!(
+        crate::support::inspect::counters(
+            &s,
+            crate::support::inspect::permanent_named(&s, "Sunstar Lightsmith")
+        ),
+        1
+    );
+}
+
+#[test]
+fn history_monitor_own_cast_counts() {
+    let mut s = history_setup(&["Station Monitor"]);
+    history_cast(&mut s, "Station Monitor");
+    settle(&mut s);
+    for _ in 0..2 {
+        history_cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Drone Token").len(), 1);
+    }
+}
+
+#[test]
+fn history_monitor_trigger_above_second_spell() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    for flying in [false, true] {
+        let mut s = history_setup(&["Station Monitor", "Serra Angel", "Giant Spider"]);
+        history_cast(&mut s, "Station Monitor");
+        settle(&mut s);
+        history_cast(&mut s, "Gray Ogre");
+        history_counter_spell(&mut s);
+        let drone = crate::support::inspect::permanent_named(&s, "Drone Token");
+        let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+        let attacker =
+            s.force_permanent_on_battlefield(1, if flying { "Serra Angel" } else { "Gray Ogre" });
+        s.advance_to_active_step(1, StepKind::BeginningOfCombat);
+        clear_summoning_sickness(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, attacker);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let mut drone_offered = false;
+        let mut spider_offered = false;
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            for action in &s.action_space().actions {
+                if let Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(target),
+                    ..
+                } = action
+                {
+                    assert_eq!(*target, attacker);
+                    drone_offered |= *blocker == drone;
+                    spider_offered |= *blocker == spider;
+                }
+            }
+            s.decline_block();
+        }
+        assert!(spider_offered);
+        assert_eq!(drone_offered, flying);
+    }
+}
+
+#[test]
+fn history_infiltrator_casts_not_resolutions_gate_blocking() {
+    use crate::support::{game::clear_summoning_sickness, play::pass_until};
+    use managym::agent::action::ActionSpaceKind;
+
+    for second in [false, true] {
+        let mut s = history_setup(&["Illvoi Infiltrator", "Hill Giant"]);
+        history_cast(&mut s, "Illvoi Infiltrator");
+        settle(&mut s);
+        let rogue = crate::support::inspect::permanent_named(&s, "Illvoi Infiltrator");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for id in [rogue, giant] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        if second {
+            history_cast(&mut s, "Gray Ogre");
+            history_counter_spell(&mut s);
+        }
+        let before = crate::support::inspect::hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        crate::support::play::attack_with_group(&mut s, &[rogue, giant]);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        let block_rogue = |a: &Action| matches!(a, Action::DeclareBlocker { attacker: Some(id), .. } if *id == rogue);
+        assert_eq!(has_action(&s, block_rogue), !second);
+        if !second {
+            crate::support::play::choose(&mut s, block_rogue);
+        }
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            crate::support::inspect::hand(&s, 0).len(),
+            before + usize::from(second)
+        );
+    }
+}
+
+#[test]
+fn history_tannuk_counts_resolutions_not_triggers() {
+    use crate::support::game::move_from_library;
+
+    let mut s = history_setup(&["Tannuk, Memorial Ensign"]);
+    s.force_permanent_on_battlefield(0, "Tannuk, Memorial Ensign");
+    let landfall = |s: &mut crate::support::game::Scenario| {
+        move_from_library(s, 0, "Forest", ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+    };
+    crate::support::play::play_land(&mut s, "Forest");
+    crate::support::play::counter_stacked_ability(&mut s);
+    assert_eq!(s.life(1), 20);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    for (life, drawn) in [(19, 0), (18, 1), (17, 1)] {
+        landfall(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), life);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + drawn);
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    landfall(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+}
+
+#[test]
+fn history_tannuk_copies_share_the_exact_source_ordinal() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::{hand, offered_targets},
+        play::{play_land, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = history_setup(&["Tannuk, Memorial Ensign", "Echo, Perceptive Prodigy"]);
+    let tannuk = s.force_permanent_on_battlefield(0, "Tannuk, Memorial Ensign");
+    let echo = s.force_permanent_on_battlefield(0, "Echo, Perceptive Prodigy");
+    clear_summoning_sickness(&mut s, echo);
+    play_land(&mut s, "Forest");
+    let target = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    activate(&mut s, echo, 0);
+    assert!(offered_targets(&s).contains(&target));
+    assert!(s.choose_target(target));
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(hand(&s, 0).len(), before);
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 18);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    // A replacement source with identical printed rules has its own ordinal.
+    let old = card_of(&s, tannuk);
+    move_card(&mut s, old, ZoneType::Exile);
+    s.force_permanent_on_battlefield(0, "Tannuk, Memorial Ensign");
+    for (life, drawn) in [(17, 1), (16, 2)] {
+        move_from_library(&mut s, 0, "Forest", ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.life(1), life);
+        assert_eq!(hand(&s, 0).len(), before + drawn);
+    }
+}
+
+#[test]
+fn history_terrasymbiosis_decline_then_accepts_actual_batch() {
+    use crate::support::play::{choose, pass_until};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            ability::{Effect, ObjectClause, ObjectSelector},
+            card::ActivatedAbilityDefinition,
+        },
+    };
+
+    let mut s = history_setup(&["Terrasymbiosis", "Hill Giant", "Doubling Season"]);
+    let enchantment = s.force_permanent_on_battlefield(0, "Terrasymbiosis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let object = card_of(&s, enchantment);
+    s.game_mut().state[object]
+        .activated_abilities
+        .push(ActivatedAbilityDefinition {
+            effects: vec![Effect::put_counters(
+                ObjectSelector::each(ObjectClause::creature_you_control()),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+            ..Default::default()
+        });
+    let decline = |a: &Action| matches!(a, Action::Decline { .. });
+    let pay = |a: &Action| matches!(a, Action::PayCost { .. });
+    activate(&mut s, enchantment, 0);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    let _ = crate::support::play::command(&mut s, decline);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, decline);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before);
+
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    activate(&mut s, enchantment, 0);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let _ = crate::support::play::command(&mut s, pay);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 2);
+    for creature in [ogre, giant] {
+        assert_eq!(crate::support::inspect::counters(&s, creature), 3);
+    }
+    activate(&mut s, enchantment, 0);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = crate::support::inspect::hand(&s, 0).len();
+    activate(&mut s, enchantment, 0);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, pay);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 2);
+}
+
+#[test]
+fn history_terrasymbiosis_counts_own_creatures_entry_counters() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters, hand, permanent_named},
+        play::{cast_card, choose, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = history_setup(&["Terrasymbiosis", "Mossborn Hydra", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    s.advance_to_active_step(1, StepKind::Main);
+    let hydra = force_new_card_in_hand(&mut s, 1, "Mossborn Hydra");
+    s.set_player_mana_pool(1, "2G");
+    cast_card(&mut s, hydra);
+    crate::support::play::resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    s.advance_to_active_step(0, StepKind::Main);
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "2G");
+    history_cast(&mut s, "Mossborn Hydra");
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert_eq!(counters(&s, permanent_named(&s, "Mossborn Hydra")), 2);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
