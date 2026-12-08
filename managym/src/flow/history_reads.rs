@@ -7,10 +7,11 @@ use serde_json::Value;
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::statics::Characteristics,
+    flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{HistoryTurn, TurnCount},
         card::{CardDefId, Keyword},
+        game_object::ObjectId,
         permanent::PermanentHistoryFlag,
         predicate::{CardPredicate, GraveyardArrival},
     },
@@ -163,7 +164,6 @@ object_history_bits! {
 
 impl HistoryReads {
     pub(super) const ALL: Self = Self(u128::MAX);
-    pub(crate) const GRAVEYARD_FACTS: u128 = Self::GRAVEYARD_ARRIVAL | Self::DISCARDED;
     const SOURCE_FACTS: u128 = Self::SOURCE_COMBAT_DAMAGE | Self::SOURCE_COUNTERS_PUT;
 
     #[inline]
@@ -172,12 +172,18 @@ impl HistoryReads {
     }
 
     /// Roster-readable facts for an appearance: arrived, from battlefield, discarded.
-    pub(crate) fn visible_arrival(self, arrival: Option<GraveyardArrival>) -> (bool, bool, bool) {
+    pub(crate) fn visible_arrival(self, turn: &TurnState, object: ObjectId) -> (bool, bool, bool) {
         let reads_arrival = self.reads(Self::GRAVEYARD_ARRIVAL);
+        let reads_discard = self.reads(Self::DISCARDED);
+        let origin = if reads_arrival || reads_discard {
+            turn.graveyard_arrival(object)
+        } else {
+            None
+        };
         (
-            reads_arrival && arrival.is_some(),
-            reads_arrival && arrival == Some(GraveyardArrival::Battlefield),
-            self.reads(Self::DISCARDED) && arrival == Some(GraveyardArrival::Discarded),
+            reads_arrival && origin.is_some(),
+            reads_arrival && origin == Some(GraveyardArrival::Battlefield),
+            reads_discard && origin == Some(GraveyardArrival::Discarded),
         )
     }
 

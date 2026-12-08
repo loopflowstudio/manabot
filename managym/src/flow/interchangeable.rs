@@ -2714,10 +2714,7 @@ impl Game {
         } else {
             let turn = &self.state.turn;
             let reads = self.history_reads();
-            if reads.reads(HistoryReads::GRAVEYARD_FACTS)
-                && reads.visible_arrival(turn.graveyard_arrival(left))
-                    != reads.visible_arrival(turn.graveyard_arrival(right))
-            {
+            if reads.visible_arrival(turn, left) != reads.visible_arrival(turn, right) {
                 return false;
             }
             self.state

@@ -37,13 +37,12 @@ fn flag(programs: &mut Vec<Program>, enabled: bool, term: TextTerm) {
 }
 
 pub(super) fn graveyard_card_programs(
-    game: &Game,
+    turn: &TurnState,
     object: ObjectId,
     reads: HistoryReads,
     programs: &mut Vec<Program>,
 ) {
-    let arrival = game.graveyard_arrival(object, reads.reads(HistoryReads::GRAVEYARD_FACTS));
-    let (arrived, from_battlefield, discarded) = reads.visible_arrival(arrival);
+    let (arrived, from_battlefield, discarded) = reads.visible_arrival(turn, object);
     flag(programs, arrived, TextTerm::PutIntoGraveyardThisTurn);
     flag(
         programs,
