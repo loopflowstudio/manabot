@@ -5115,7 +5115,7 @@ fn superior_spider_man() -> CardDefinition {
         scryfall_id: "ad4adc3e-ec41-4406-8ff2-59ba8067cf4e",
         printed: PrintedCharacteristics {
             name: "Superior Spider-Man".into(),
-            mana_cost: Some(ManaCost::parse("{4}{U}{B}")),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
             types: CardTypes::new([CardType::Creature]),
             supertypes: vec!["Legendary".into()],
             subtypes: vec!["Spider".into(), "Human".into(), "Hero".into()],
@@ -6781,7 +6781,7 @@ fn mechanical_mobster() -> CardDefinition {
 fn pumpkin_bombardment() -> CardDefinition {
     CardDefinition {
         key: "spm.pumpkin_bombardment",
-        scryfall_id: "b64074c0-5fa5-4d6c-b3ef-9a9f69ca385c",
+        scryfall_id: "a268ad73-9a1f-47d9-9a85-a4669a769c3d",
         printed: PrintedCharacteristics {
             name: "Pumpkin Bombardment".into(),
             mana_cost: Some(ManaCost::parse("{B/R}")),
