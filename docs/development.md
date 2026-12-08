@@ -662,7 +662,7 @@ neither skipped nor succeeded.
 | Native engine, `content/`, `conformance/`, shared Python/Cargo dependencies, CI selector or `ci.yml` | All |
 | `managym/cards/src/printings/` | Rust, Integration |
 | `managym/tests/fixtures/scryfall_cards/<set>.jsonl` | Rust, Python unit, semantic conformance |
-| `managym/tests/fixtures/scryfall_exceptions.json` | Python unit |
+| `managym/tests/fixtures/scryfall_exceptions.json`, `managym/tests/fixtures/judge_qa_index.json` | Python unit |
 | `managym/tests/fixtures/oracle_rulings/`, `managym/tests/fixtures/mechanic_rulings/` | Rust |
 | `managym/cards/tests/fixtures/rust_literals.*` | Rust, Python unit |
 | `managym/tests/`, `managym/cards/tests/` | Rust, semantic conformance |
@@ -682,7 +682,7 @@ neither skipped nor succeeded.
 | `manabot/README.md` (published API table), other `manabot/`, other training/eval/sim/belief/semantic/model/verify/config tests, `tests/academy/test_qwen_policy.py`, `tests/test_public_api_contract.py`, `tests/public_api.json`, other `scripts/`, `experiments/`, `ops/`, benchmark docs, `docs/experiment-metrics.md` | Integration |
 | `manabot/infra/`, `tests/infra/test_external_consumer.py` | Python unit, integration |
 | `scripts/verify_plan.py`, `scripts/card_tests.py`, `scripts/build_managym_extension.py` | Rust, Python unit |
-| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json` | Python unit |
+| `scripts/bench_card_rebuild.py`, `scripts/external_census.py`, `scripts/judge_qa_census.py`, `scripts/rulings_census.py`, `scripts/refresh_card_fixture.py`, `scripts/stress_states.py`, `managym/perf/stress_states.json` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, other `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
 | `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
