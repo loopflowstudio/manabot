@@ -2,8 +2,8 @@
 
 use crate::support::{
     game::{
-        clear_summoning_sickness, combat_priority_setup, five_color_setup, force_new_card_in_hand,
-        move_card, pin_top, set_counters,
+        clear_summoning_sickness, combat_priority_setup, five_color_setup,
+        five_color_unfunded_setup, force_new_card_in_hand, move_card, pin_top, set_counters,
     },
     inspect::{
         card_of, counters, counters_of, library_card, now, offered_targets, tapped, top_spell,
@@ -18,6 +18,7 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
+        card::Keyword,
         game_object::{ObjectId, PlayerId},
         permanent::CounterKind,
         target::Target,
@@ -2571,4 +2572,275 @@ fn quintessential_katana_untaps_and_gains_life_on_combat_damage() {
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(0, 22);
     assert!(!tapped(&s, ogre), "untapped by its own trigger");
+}
+
+/// Action News Crew's Channel discards it from hand as a cost, then puts a
+/// counter on each creature you control (the Crew is gone) and draws.
+#[test]
+fn action_news_crew_channels_from_hand() {
+    let mut s = five_color_unfunded_setup(&["Action News Crew", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let crew = force_new_card_in_hand(&mut s, 0, "Action News Crew");
+    s.set_player_mana_pool(0, "5");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == crew)),
+        "Channel costs {{6}}"
+    );
+    s.set_player_mana_pool(0, "6");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == crew),
+    );
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, giant), 0, "only your creatures");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before,
+        "discarded one, drew one"
+    );
+}
+
+/// Grounded for Life costs {3} less only if it targets a tapped creature; its
+/// mana value stays 5 either way.
+#[test]
+fn grounded_for_life_is_cheaper_against_a_tapped_creature() {
+    let mut s = five_color_unfunded_setup(&["Grounded for Life", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Grounded for Life");
+    s.set_player_mana_pool(0, "1W");
+    assert!(
+        !castable(&mut s, spell),
+        "an untapped creature costs the full {{4}}{{W}}"
+    );
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    let mut s = five_color_unfunded_setup(&["Grounded for Life", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let spell = force_new_card_in_hand(&mut s, 0, "Grounded for Life");
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none(), "destroyed");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// High-Flying Ace grants flying only to a creature without it, as a sorcery.
+#[test]
+fn high_flying_ace_grants_flying_to_a_grounded_creature_only() {
+    let mut s = five_color_setup(&["High-Flying Ace", "Gray Ogre"]);
+    let ace = s.force_permanent_on_battlefield(0, "High-Flying Ace");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, ace, 0);
+    assert!(
+        !s.choose_target(Target::Permanent(ace)),
+        "the Ace already has flying"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(managym::state::card::Keyword::Flying));
+}
+
+/// Stomped by the Foot: -2/-2, or -5/-5 when kicked by sacrificing an
+/// artifact or creature.
+#[test]
+fn stomped_by_the_foot_kicks_by_sacrificing() {
+    for kicked in [false, true] {
+        let mut s = five_color_setup(&[
+            "Stomped by the Foot",
+            "Gray Ogre",
+            "Skateboard",
+            "Hill Giant",
+        ]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let fodder = s.force_permanent_on_battlefield(0, "Skateboard");
+        let spell = force_new_card_in_hand(&mut s, 0, "Stomped by the Foot");
+        cast_card(&mut s, spell);
+        if s.action_space().kind != ActionSpaceKind::ChooseTarget {
+            let fodder_object = s.game().permanent_object(fodder).unwrap();
+            choose(&mut s, |a| match a {
+                Action::PayCost { .. } => kicked,
+                Action::Decline { .. } => !kicked,
+                Action::SelectCard { object, .. } => *object == fodder_object,
+                _ => false,
+            });
+        }
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        if kicked {
+            assert!(
+                s.game().state.permanents[giant].is_none(),
+                "-5/-5 kills a 3/3"
+            );
+        } else {
+            assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+        }
+        assert_eq!(s.game().state.permanents[fodder].is_none(), kicked);
+    }
+}
+
+/// Saved by the Shell costs {1} less with a Turtle and grants its keywords.
+#[test]
+fn saved_by_the_shell_discounts_with_a_turtle_and_protects() {
+    let mut s = five_color_unfunded_setup(&["Saved by the Shell", "Gray Ogre", "Metalhead"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Saved by the Shell");
+    s.set_player_mana_pool(0, "G");
+    assert!(!castable(&mut s, spell), "no Turtle: {{1}}{{G}}");
+    s.force_permanent_on_battlefield(0, "Metalhead");
+    assert!(castable(&mut s, spell), "a Turtle makes it {{G}}");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    let keywords = s.game().characteristics(ogre).keywords;
+    for keyword in [Keyword::Trample, Keyword::Hexproof, Keyword::Indestructible] {
+        assert!(keywords.has(keyword), "{keyword:?}");
+    }
+}
+
+/// Krang: affinity for artifacts, +1/+0 per other artifact (never itself),
+/// and a draw equal to the shortfall below four cards in hand.
+#[test]
+fn krang_has_affinity_scales_and_draws_to_four() {
+    let mut s = five_color_unfunded_setup(&["Krang, Master Mind", "Skateboard"]);
+    s.force_permanent_on_battlefield(0, "Skateboard");
+    s.force_permanent_on_battlefield(0, "Skateboard");
+    let krang = force_new_card_in_hand(&mut s, 0, "Krang, Master Mind");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, krang);
+    settle(&mut s);
+    let krang = s.battlefield_permanents_named(0, "Krang, Master Mind")[0];
+    assert_eq!(
+        s.game().characteristics(krang).pt(),
+        (3, 4),
+        "two other artifacts"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 4, "drew 4 - 0 cards");
+}
+
+/// Triceraton Commander: X=2 costs {4}{W}{W} and makes two Dinosaurs; its
+/// attack gives the other Dinosaurs +1/+1 and flying.
+#[test]
+fn triceraton_commander_makes_x_dinosaurs_and_pumps_them_on_attack() {
+    let mut s = five_color_unfunded_setup(&["Triceraton Commander"]);
+    let commander = force_new_card_in_hand(&mut s, 0, "Triceraton Commander");
+    s.set_player_mana_pool(0, "WW");
+    assert!(castable(&mut s, commander), "X=0 costs {{W}}{{W}}");
+    s.set_player_mana_pool(0, "4WW");
+    cast_card(&mut s, commander);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "X=2 costs six"
+    );
+    let tokens = s.battlefield_permanents_named(0, "Dinosaur Soldier Token");
+    assert_eq!(tokens.len(), 2);
+    let commander = s.battlefield_permanents_named(0, "Triceraton Commander")[0];
+    clear_summoning_sickness(&mut s, commander);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, commander);
+    settle(&mut s);
+    for token in tokens {
+        let c = s.game().characteristics(token);
+        assert_eq!(c.pt(), (3, 3));
+        assert!(c.keywords.has(Keyword::Flying));
+    }
+    assert_eq!(
+        s.game().characteristics(commander).pt(),
+        (2, 2),
+        "other Dinosaurs only"
+    );
+}
+
+/// General Traag's reflexive trigger needs the sacrifice and cannot use itself.
+#[test]
+fn general_traag_sacrifices_another_artifact_to_deal_four() {
+    for sacrifice in [true, false] {
+        let mut s =
+            five_color_setup(&["General Traag, Heart of Stone", "Skateboard", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let board = s.force_permanent_on_battlefield(0, "Skateboard");
+        let id = library_card(&s, 0, "General Traag, Heart of Stone");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        let object = s.game().permanent_object(board).unwrap();
+        choose(&mut s, |a| match a {
+            Action::SelectCard { object: o, .. } => *o == object && sacrifice,
+            Action::Decline { .. } => !sacrifice,
+            _ => false,
+        });
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                assert!(s.choose_target(Target::Permanent(giant)));
+            }
+            settle(&mut s);
+        }
+        assert_eq!(
+            s.game().state.permanents[giant].is_none(),
+            sacrifice,
+            "sacrifice {sacrifice}"
+        );
+        assert_eq!(s.game().state.permanents[board].is_none(), sacrifice);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "General Traag, Heart of Stone")
+                .len(),
+            1
+        );
+    }
+}
+
+/// Metalhead bounces another artifact or creature on entering and grows,
+/// gaining menace and haste, by sacrificing another artifact.
+#[test]
+fn metalhead_bounces_and_grows_by_sacrificing_an_artifact() {
+    let mut s = five_color_setup(&["Metalhead", "Skateboard", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let board = s.force_permanent_on_battlefield(0, "Skateboard");
+    let id = library_card(&s, 0, "Metalhead");
+    move_card(&mut s, id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "returned to hand"
+    );
+    let metalhead = s.battlefield_permanents_named(0, "Metalhead")[0];
+    activate(&mut s, metalhead, 0);
+    settle(&mut s);
+    assert!(s.game().state.permanents[board].is_none(), "sacrificed");
+    assert_eq!(counters(&s, metalhead), 1);
+    let keywords = s.game().characteristics(metalhead).keywords;
+    assert!(keywords.has(Keyword::Menace) && keywords.has(Keyword::Haste));
 }

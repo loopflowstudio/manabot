@@ -68,6 +68,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         soldier_haste(),
         alien_1_1_r_haste(),
         hero_3_2_w_vigilance(),
+        robot_1_1(),
+        dinosaur_soldier_2_2_w(),
         robot_villain_2_2(),
         robot_warrior_3_3_u(),
         horror_2_2_b(),
@@ -1999,6 +2001,32 @@ fn the_tiger_god() -> TokenDefinition {
             )],
             ..creature(base, 4, 4, [Color::Green])
         },
+    )
+}
+
+fn robot_1_1() -> TokenDefinition {
+    token(
+        "token.robot_1_1",
+        "08497fc5-1c0e-4c3c-a356-bf4b34bd4c45",
+        creature(
+            face([CardType::Artifact, CardType::Creature], &["Robot"], ""),
+            1,
+            1,
+            [],
+        ),
+    )
+}
+
+fn dinosaur_soldier_2_2_w() -> TokenDefinition {
+    token(
+        "token.dinosaur_soldier_2_2_w",
+        "f8845523-62d5-451c-aa20-780c64bb44b3",
+        creature(
+            face([CardType::Creature], &["Dinosaur", "Soldier"], ""),
+            2,
+            2,
+            [Color::White],
+        ),
     )
 }
 
