@@ -3568,6 +3568,14 @@ permanent's effective abilities.
   `DealtCombatDamageTo` links a live source to the hit player. The player's
   deduplicated `CombatDamageSource` summaries retain legendary status, types,
   colors and creature types after the source leaves.
+- With a graveyard-arrival reader such as Night Nurse, a card that entered the
+  graveyard this turn carries `PutIntoGraveyardThisTurn`. A card that arrived
+  from the battlefield also carries `FromBattlefieldThisTurn`. With
+  Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
+  eligible for Mayhem.
+- A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
+  reads mana or colors spent, the decklists are closed, or the spent mana
+  grants entry counters, keywords or copy triggers.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
@@ -3582,12 +3590,29 @@ when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
-**Coverage.** The compile-time inventory covers `TurnData`, `PlayerData`,
-`PermanentData`, and `CharacteristicsData`. It omits the initial main and
-sideboard counts. Scene describes the live inventory through zones, the
-unseen pool and the disclosed remaining sideboard. The other two omissions,
-permanent and keyword counter timestamps, are inputs to layer evaluation. Projecting them would split
-otherwise foldable permanents. [Scene field inventory](../managym/src/scene/coverage.rs)
+**Zone cards.** Each non-`Prepared` play grant on a visible card has its own
+program and span alongside the card's counter programs. Tokens and spell copies
+set `is_token`. A viewer with permission to see a face-down exile card sees
+its identity and `face_down` bit. Other viewers see the concealed exile count.
+
+**Stack objects.** `EffectiveCharacteristics` records keywords that differ
+from the printing in either column layout. A physical card cast from outside
+the hand carries `[CastFrom, <zone>]`. Stack objects carry source power when their instructions
+read it, including last known power after a sacrifice. Activated abilities
+carry the paid amount when their effects read it.
+When the source has left the battlefield, its stacked activation carries any
+roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
+the `AbilityResolved` count.
+
+**Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
+`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
+unseen pool and the remaining sideboard, so it omits initial main and sideboard
+counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
+The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
+vocabulary for every object history bit and project each player history bit
+in isolation for both the current and previous turn.
+[Scene field inventory](../managym/src/scene/coverage.rs)
 
 When a 0.3.x checkpoint rebinds, a new one-token flag such as
 `WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits

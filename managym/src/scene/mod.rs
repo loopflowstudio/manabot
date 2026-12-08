@@ -165,7 +165,7 @@ fn unadmitted_word_is_a_read_failure() {
 }
 
 #[cfg_attr(feature = "python", pyclass(frozen, get_all))]
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Span {
     pub text: usize,
     pub start: usize,
@@ -205,7 +205,7 @@ impl Edge {
 
     #[getter]
     fn span(&self) -> Option<Span> {
-        self.span.clone()
+        self.span
     }
 
     #[getter]
@@ -380,6 +380,7 @@ fn inset_word(profile: SpellProfile) -> Option<Word> {
 
 struct Projection<'a> {
     game: &'a Game,
+    reads: HistoryReads,
     viewer: PlayerId,
     card_frames: bool,
     has_outside_game: bool,
@@ -463,11 +464,11 @@ impl Projection<'_> {
         ))
     }
 
-    fn exile_permissions(&mut self) -> Result<(), SceneReadError> {
+    fn play_permissions(&mut self) -> Result<(), SceneReadError> {
         let game = self.game;
         for grant in &game.state.cast_permissions.grants {
             if grant.is_keyword(crate::state::permission::PlayKeyword::Prepared)
-                || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile)
+                || game.state.zones.zone_of(grant.object).is_none()
             {
                 continue;
             }
@@ -479,7 +480,7 @@ impl Projection<'_> {
             let Some(face) = game.grant_display_face(grant) else {
                 continue;
             };
-            let span = self.instruction_span(card, self.permission_program(grant, caster, face)?);
+            let span = self.program_span(card, self.permission_program(grant, caster, face)?);
             let grantee = self.target(Target::Player(caster));
             self.instruction_edge(card, span, answer(AnswerLabel::Grantee), grantee, 0);
             if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {
@@ -508,7 +509,6 @@ impl Projection<'_> {
         };
         let opening = game.state.opening();
         let active = game.active_player();
-        let reads = game.history_reads();
         for seat in seats {
             let player = &game.state.players[seat.0];
             let node = self.node(
@@ -531,7 +531,7 @@ impl Projection<'_> {
                 program(player.mana_pool.mana())?,
             );
             self.targets.insert(Target::Player(seat), node);
-            runtime_facts::player_programs(game, seat, reads, &mut self.nodes[node].programs)?;
+            runtime_facts::player_programs(game, seat, self.reads, &mut self.nodes[node].programs)?;
         }
         let spent_types = runtime_facts::spent_graveyard_types(game);
         let activation_limits = std::array::from_fn(|_| std::cell::OnceCell::new());
@@ -624,7 +624,7 @@ impl Projection<'_> {
                 game,
                 id,
                 &view,
-                reads,
+                self.reads,
                 spent_types.get(&perm.id).map_or(&[], Vec::as_slice),
                 &activation_limits,
                 &mut self.nodes[node].programs,
@@ -641,8 +641,8 @@ impl Projection<'_> {
             self.cards.insert(perm.object, node);
         }
         self.combat_relations();
-        self.standing_edges(reads);
-        self.combat_history_edges(reads);
+        self.standing_edges();
+        self.combat_history_edges();
         self.zone_cards(seats)?;
         // Allocate all occurrences first: a target may itself be a stack node.
         for (depth, item) in game.state.stack_objects.iter().rev().enumerate() {
@@ -789,24 +789,25 @@ impl Projection<'_> {
             stack_depth,
             x: item.x(),
         };
-        Ok(match item {
+        let node = match item {
             StackObject::Spell(s) => {
-                let (card, frame) = match copy_face {
+                let (card, frame, granted) = match copy_face {
                     Some(face) => (
                         face,
                         self.printed_frame(face, s.controller, || face.mana_value_with_x(s.x)),
+                        None,
                     ),
                     None => {
                         let card = &self.game.state[s.object];
+                        let keywords = self.game.spell_keywords(s.object, s.controller);
                         (
                             card,
-                            self.live_frame(s.object, card, || {
-                                self.game.spell_keywords(s.object, s.controller)
-                            }),
+                            self.live_frame(s.object, card, keywords),
+                            (keywords != card.keywords).then_some(keywords),
                         )
                     }
                 };
-                self.spell_node(
+                let node = self.spell_node(
                     ObjectNode {
                         viewer_controls,
                         stack_depth,
@@ -822,7 +823,14 @@ impl Projection<'_> {
                     s.profile,
                     &card.spell_effects_for_modes(&s.chosen_modes),
                     s.leave_stack,
-                )?
+                )?;
+                if let Some(keywords) = granted {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::EffectiveCharacteristics,
+                        program(&(&card.types.types, keywords))?,
+                    ));
+                }
+                node
             }
             StackObject::TriggeredAbility(t) => self.node(
                 NodeData::Effect(ability),
@@ -834,7 +842,16 @@ impl Projection<'_> {
                 Some(a.source_definition_id),
                 program(&a.effects)?,
             ),
-        })
+        };
+        if copy_face.is_none() {
+            runtime_facts::stack_object_programs(
+                self.game,
+                item,
+                self.reads,
+                &mut self.nodes[node].programs,
+            )?;
+        }
+        Ok(node)
     }
 
     fn stack_links(
@@ -861,6 +878,14 @@ impl Projection<'_> {
             StackObject::ActivatedAbility(a) => {
                 self.object_edge(node, a.source_object, (EdgeKind::Source, None));
                 self.cost_objects(node, &a.paid);
+                if self.reads.reads(HistoryReads::COMBAT_HITS)
+                    && self.game.state.permanent_of(a.source_object).is_none()
+                {
+                    for seat in self.game.state.turn.combat_players(a.source_object) {
+                        let target = self.target(Target::Player(seat));
+                        self.edge(node, target, answer(AnswerLabel::DealtCombatDamageTo));
+                    }
+                }
             }
         }
         self.bind(
@@ -873,7 +898,7 @@ impl Projection<'_> {
     }
 
     /// Join exact battlefield appearances after both seats have nodes.
-    fn standing_edges(&mut self, reads: HistoryReads) {
+    fn standing_edges(&mut self) {
         let game = self.game;
         let turn = &game.state.turn;
         for seat in [self.viewer, game.next_player(self.viewer)] {
@@ -884,14 +909,14 @@ impl Projection<'_> {
                     let target = self.targets[&Target::Player(permanent.entry_controller())];
                     self.edge(source, target, answer(AnswerLabel::EntryController));
                 }
-                if reads.reads(HistoryReads::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
+                if self.reads.reads(HistoryReads::DAMAGE_PAIRS) && !turn.damage_pairs.is_empty() {
                     self.permanent_edges(
                         source,
                         turn.damage_pairs.recipients(permanent.object),
                         AnswerLabel::Damaged,
                     );
                 }
-                if reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
+                if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(
                         source,
                         turn.crewed_vehicles(permanent.object),
@@ -1017,7 +1042,7 @@ impl Projection<'_> {
                 };
             }
             if let Ok(card) = self.game.state.object(object) {
-                return self.live_frame(object, card, || card.keywords);
+                return self.live_frame(object, card, card.keywords);
             }
         }
         ObjectNode::default()
@@ -1055,19 +1080,26 @@ impl Projection<'_> {
     fn instruction_edge(
         &mut self,
         node: usize,
-        span: (usize, usize),
+        span: Span,
         relation: Relation,
         target: usize,
         slot: usize,
     ) -> &mut Edge {
         let edge = self.edge(node, target, relation);
-        edge.span = Some(Span {
-            text: 0,
-            start: span.0,
-            end: span.1,
-        });
+        edge.span = Some(span);
         edge.slot = slot;
         edge
+    }
+
+    fn program_span(&mut self, node: usize, text: Program) -> Span {
+        let programs = &mut self.nodes[node].programs;
+        let span = Span {
+            text: programs.len(),
+            start: 0,
+            end: text.len(),
+        };
+        programs.push(text);
+        span
     }
 
     fn pile(&mut self, side: Option<Word>, members: &[usize], count: usize) -> usize {
@@ -1132,7 +1164,7 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         let (span, operand) = text.binding(requirement, &self.nodes[source].programs[0])?;
         let target = self.target(target);
-        let edge = self.instruction_edge(source, (span.start, span.end), role, target, operand);
+        let edge = self.instruction_edge(source, span, role, target, operand);
         if let Some(&amount) = division.filter(|&&amount| amount > 0) {
             edge.literal.extend(number(amount));
         }
@@ -1161,6 +1193,7 @@ pub(crate) fn project_with_offer_limit(
     let actions = &space.actions[..space.actions.len().min(limit)];
     let mut view = Projection {
         game,
+        reads: game.history_reads(),
         viewer,
         card_frames,
         has_outside_game: false,
@@ -1180,7 +1213,7 @@ pub(crate) fn project_with_offer_limit(
         context: Vec::new(),
     };
     view.board(&space.actions)?;
-    view.exile_permissions()?;
+    view.play_permissions()?;
     view.delayed_triggers()?;
     let clock = &game.state.turn;
     let playing = game.state.opening().is_none();
@@ -1243,7 +1276,7 @@ pub(crate) fn project_with_offer_limit(
     for (relation, target) in std::mem::take(&mut view.context) {
         let edge = view.edge(holder, target, relation);
         if holder != target {
-            edge.span = Some(span.clone());
+            edge.span = Some(span);
         }
     }
     let offers = std::mem::take(&mut view.offers);
@@ -1253,7 +1286,7 @@ pub(crate) fn project_with_offer_limit(
             kind: EdgeKind::Answers.word(),
             source: holder,
             target: target.unwrap_or(holder),
-            span: Some(span.clone()),
+            span: Some(span),
             slot: view.ask_slot,
             label: None,
             literal,

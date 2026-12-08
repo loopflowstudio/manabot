@@ -7,7 +7,7 @@ use super::{
     number, program,
     replacements::{exile_instead_of_graveyard, name_word},
     AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, Program, Projection,
-    Relation, SceneReadError, Span, TextTerm, Word,
+    Relation, SceneReadError, TextTerm, Word,
 };
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -979,11 +979,7 @@ impl<'game> Projection<'game> {
         let holder = self.holder.expect("targets belong to a spell or ability");
         let (span, slot) = text.binding(requirement, &self.nodes[holder].programs[0])?;
         self.ask_slot = slot;
-        self.ask_span = Some(Span {
-            text: 0,
-            start: span.start,
-            end: span.end,
-        });
+        self.ask_span = Some(span);
         Ok(())
     }
 
