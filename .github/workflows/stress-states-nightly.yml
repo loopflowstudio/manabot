@@ -20,6 +20,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  issues: write
 
 concurrency:
   group: stress-states-nightly
@@ -28,7 +30,7 @@ concurrency:
 jobs:
   stress-states:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -56,9 +58,11 @@ jobs:
           enable-cache: false
 
       - name: Build bench_states
+        timeout-minutes: 15
         run: cargo build --release --locked --features benchmark --manifest-path managym/Cargo.toml --example bench_states
 
       - name: Run stress states
+        timeout-minutes: 15
         env:
           STRESS_STATES: ${{ inputs.states || '' }}
           STRESS_SUITES: ${{ inputs.suites || '' }}
@@ -72,10 +76,15 @@ jobs:
 
       - name: Publish the stress states summary
         if: always()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIGHTLY_JOB_STATUS: ${{ job.status }}
+          NIGHTLY_ALERT_OWNERS: ${{ vars.NIGHTLY_ALERT_OWNERS }}
         run: |
-          if [[ -f "$STRESS_ARTIFACT/summary.md" ]]; then
-            cat "$STRESS_ARTIFACT/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          uv run --no-project --python 3.13 python scripts/nightly_report.py \
+            --workflow stress-states-nightly.yml --title "Stress States" \
+            --summary-md "$STRESS_ARTIFACT/summary.md"
 
       - name: Upload the stress states report
         if: always()
