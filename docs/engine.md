@@ -2130,6 +2130,7 @@ StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::LibraryTop { owner: Actor::You },
     who: Actor::You,
     limit: PlayLimit::OnceEachTurn,
+    keyword: None,
     terms: PlayTerms {
         predicate: CardPredicate::default()
             .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
@@ -2197,12 +2198,39 @@ Effect::GrantPlay {
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
-- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
-  disturb expand to a static permission. Foretell is a hand special action
-  that grants a later cast from exile. Use
-  `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
-  spell's mana cost. The public `flashback` flag on a grant or stack spell
-  records exile on leaving the stack.
+- **Keywords.** Construct printed flashback, disturb and mayhem with
+  `StaticAbility::flashback`, `StaticAbility::flashback_with_extra`,
+  `StaticAbility::disturb` and `StaticAbility::mayhem`:
+
+  ```rust
+  // Rockalanche and Twinned Vision (additional discard cost)
+  StaticAbility::flashback(ManaCost::parse("{5}{G}"))
+  StaticAbility::flashback_with_extra(
+      ManaCost::parse("{1}{U/R}{U/R}"),
+      vec![PaymentCost::Discard],
+  )
+  // Drogskol Infantry (casts transformed back face from graveyard)
+  StaticAbility::disturb(ManaCost::parse("{3}{W}"))
+  // Spider-Islanders (alternative mana cost) and Oscorp Industries (land play)
+  StaticAbility::mayhem(Some(ManaCost::parse("{1}{R}")))
+  StaticAbility::mayhem(None)
+  ```
+
+  Each constructor returns `StaticAbility::PlayPermission(Arc<StaticPlay>)`
+  scoped to `PlayScope::ThisCard(ZoneType::Graveyard)` with
+  `keyword: Some(PlayKeyword::...)` and the complete `PlayTerms` materialized
+  in card data: flashback sets `PlayFace::FrontOnly` and `LeaveStack::Exile`,
+  disturb sets `PlayFace::TransformedBack`, and mayhem sets
+  `CardPredicate::default().discarded_this_turn()` (with `play_lands: true`
+  and `PlayCost::Normal` when cost is `None`). Because the full terms live in
+  serialized definitions, cast resolution, card-program tokens and Scene
+  history gating (such as Mayhem's `discarded_this_turn` read) all read the
+  same `StaticPlay` directly without runtime expansion.
+  `StaticAbility::Foretell` stays a hand special action that grants a later
+  cast from exile. Use `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant
+  flashback at the spell's mana cost. The public `flashback` flag on a grant
+  or stack spell records exile on leaving the stack.
+  [Rockalanche](../managym/cards/src/tla.rs) · [Twinned Vision](../managym/cards/src/fra.rs) · [Drogskol Infantry](../managym/cards/src/vow.rs) · [Spider-Islanders and Oscorp Industries](../managym/cards/src/spm.rs)
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
