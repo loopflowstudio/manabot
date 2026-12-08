@@ -4,7 +4,7 @@ eoe.atmospheric_greenhouse	52c6afc6-aff1-46a8-b1ea-b183facec1ae	-	eoe
 eoe.beyond_the_quiet	c96424e7-63c4-4f07-959f-6ad09f91279a	peoe	eoe
 eoe.brightspear_zealot	31a0c9a2-c9bd-47f7-872b-a43fb64d873c	-	eoe
 eoe.bygone_colossus	1bd584d5-4e11-428c-b51e-462e4292b07f	-	eoe
-eoe.cosmogrand_zenith	e2cd65f6-7cbc-497c-bdc9-698ff17da31e	peoe	eoe
+eoe.cosmogrand_zenith	e2cd65f6-7cbc-497c-bdc9-698ff17da31e	peoe sch	eoe
 eoe.dawnstrike_vanguard	69892dc7-4087-447c-a41c-99cf3d5c0c12	-	eoe
 eoe.debris_field_crusher	db0894e1-2644-48d4-8de4-8cc43e940bc1	-	eoe
 eoe.decode_transmissions	42510758-6167-420b-bb70-65f914b7a259	-	eoe
@@ -40,7 +40,7 @@ eoe.terrasymbiosis	4ac94586-3ac7-4ade-af31-ad0d0e3ffc4a	peoe	eoe
 eoe.the_dominion_bracelet	c017f8ae-9103-4965-a07a-f259f44a157d	peoe	eoe
 eoe.the_eternity_elevator	11323af4-b8b8-4ca9-932f-377c7fd77dea	peoe	eoe
 eoe.timeline_culler	3c307122-bc18-41f1-87d5-ae6b3ca9b8b9	-	eoe
-eoe.tragic_trajectory	e5e19326-3e90-439c-a3b2-749d43a1af0c	-	eoe
+eoe.tragic_trajectory	e5e19326-3e90-439c-a3b2-749d43a1af0c	pw26	eoe
 eoe.unravel	1525cbc1-0d95-4f58-99fb-136e54c4d486	-	eoe
 eoe.uthros_scanship	7b4c37dc-8cb0-4870-929e-11c2a45952a2	-	eoe
 eoe.uthros_titanic_godcore	df08ac72-010f-42f8-beb3-6d645c638e1e	peoe	eoe
