@@ -677,6 +677,11 @@ active-time limit. `training_seconds` includes collection, search, completion
 play, and learning. Compare it with `coordinates/wall_seconds` to see checkpoint
 and setup overhead. ExIt and time-bounded runs save recovery state after each
 update and publish policies on the configured cadence and at the end.
+The `forward` timing includes observation preparation (`prepare`), model
+dispatch and the finite check (`model_and_check`), and result transfer
+(`readback`). `cuda_model` measures the CUDA stream interval for the model
+itself. It overlaps `model_and_check`, whose wall time can also include
+waiting for queued input copies.
 The [experiment fixtures and two-stage probe](../experiments/README.md#search-expert-iteration-exit-experiment)
 exercise all three training arms and rank teacher operating points before
 matched training.

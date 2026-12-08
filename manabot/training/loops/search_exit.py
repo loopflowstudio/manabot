@@ -304,17 +304,35 @@ def evaluate_search_batch(
         eager_forward() if batch.batch_size == 1 else nullcontext(),
         learner.forward_precision(),
     ):
-        prepared = inference.prepare(batch)
-        logits, scores = learner.agent(prepared)
-        rl.require(
-            (torch.isfinite(logits) | ~prepared.legal).all(-1) & torch.isfinite(scores),
-            "nonfinite_search_forward",
-            logits=logits,
-            value=scores,
-        )
-        # The scalar head is unconstrained; continuation outcomes are signed.
-        scores = scores.float()
-        return to_numpy(logits), to_numpy(scores.clamp(-1, 1) if clip_value else scores)
+        with profiler.track("prepare"):
+            prepared = inference.prepare(batch)
+        cuda_timing = profiler.enabled and inference.device.type == "cuda"
+        with profiler.track("model_and_check"):
+            if cuda_timing:
+                stream = torch.cuda.current_stream(inference.device)
+                model_start = torch.cuda.Event(enable_timing=True)
+                model_end = torch.cuda.Event(enable_timing=True)
+                model_start.record(stream)
+            logits, scores = learner.agent(prepared)
+            if cuda_timing:
+                model_end.record(stream)
+            rl.require(
+                (torch.isfinite(logits) | ~prepared.legal).all(-1)
+                & torch.isfinite(scores),
+                "nonfinite_search_forward",
+                logits=logits,
+                value=scores,
+            )
+        if cuda_timing:
+            # The finite check already waits for the stream. The events bracket
+            # model execution separately from queued observation copies.
+            profiler.record("cuda_model", model_start.elapsed_time(model_end) / 1000.0)
+        with profiler.track("readback"):
+            # The scalar head is unconstrained; continuation outcomes are signed.
+            scores = scores.float()
+            return to_numpy(logits), to_numpy(
+                scores.clamp(-1, 1) if clip_value else scores
+            )
 
 
 def select_search_roots(

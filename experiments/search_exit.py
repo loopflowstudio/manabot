@@ -6,7 +6,6 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from functools import partial
 from hashlib import sha256
-from itertools import product
 from math import isfinite
 from pathlib import Path
 from statistics import fmean
@@ -34,9 +33,10 @@ from etude.run import RunListing
 from etude.spec import Input, Variable
 from etude.stopping import Stopped
 from etude.storage import storage_from_uri
+from etude.train.records import RowTable
 from etude.train.tracking import TrainingRun, track
 import numpy as np
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, TypeAdapter
 import torch
 
 from manabot.backends.inference import load_evaluator, select_device
@@ -113,16 +113,33 @@ SEARCH_SHARD_USD = Decimal("0.40")
 LENS_USD = Decimal("1.00")
 LENS = "value-lens"
 PROBE_ENTROPY_BETAS = (0.02, 0.1, 0.3, 1.0)
-PROBE_MAX_USD = Decimal("3.50")
+PROBE_TIMING_MAX_USD = Decimal("2.35")
 TRAINING_MAX_USD = Decimal("1.80")
 PROBE_INCUMBENT = SearchTeacher(rollouts=64, depth=12)
 PROBE_INCUMBENT_PROBABILITY = 0.25
+PROBE_QUALITY_SHA256 = (
+    "ae452c5a16f91d6fc40a59144beb9d4fa875d27316235563239df8ae754bc80f"
+)
+PROBE_QUALITY_RUN = "search_exit/throughput-probe@79101"
+PROBE_QUALITY_KEY = f"artifacts/{PROBE_QUALITY_SHA256}.json"
+PROBE_QUALITY = Input(
+    name="probe-quality.json",
+    run=PROBE_QUALITY_RUN,
+    key=PROBE_QUALITY_KEY,
+    sha256=PROBE_QUALITY_SHA256,
+    size_bytes=98_908,
+    uri=f"r2://manabot/jobs/{PROBE_QUALITY_RUN}/{PROBE_QUALITY_KEY}",
+)
 PROBE_PHASES = (
     "determinization",
     "load",
     "step",
     "encode",
     "forward",
+    "prepare",
+    "model_and_check",
+    "cuda_model",
+    "readback",
     "gather",
     "sample",
     "gate",
@@ -359,26 +376,6 @@ def probe_quality_roots(
     return collected, {"games_completed": completed, "search_fallbacks": fallbacks}
 
 
-def probe_candidates(
-    incumbent: SearchTeacher, end_of_turn: SearchTeacher, *, fixture: bool
-) -> tuple[SearchTeacher, ...]:
-    if fixture:
-        return incumbent, end_of_turn
-    budgets = [
-        *[{"rollouts": budget, "worlds": None} for budget in (32, 64, 96, 128)],
-        *[{"worlds": worlds, "rollouts": None} for worlds in (8, 16, 32)],
-    ]
-    return tuple(
-        horizon.model_copy(update=budget | {"beta": beta, "gate": gate})
-        for horizon, budget, beta, gate in product(
-            (incumbent, end_of_turn),
-            budgets,
-            (0.02, 0.05, 0.10),
-            ("all", "no_mana_payment"),
-        )
-    )
-
-
 def measure_probe_teacher(
     teacher: SearchTeacher,
     roots: Sequence[ProbeRoot],
@@ -430,13 +427,16 @@ def measure_probe_teacher(
     return gains, metrics
 
 
+type ProbeQuality = dict[SearchTeacher, dict[str, float | int]]
+
+
 def probe_quality(
     candidates: Sequence[SearchTeacher],
     incumbent: SearchTeacher,
     roots: Sequence[ProbeRoot],
     fit_worlds: int,
     target_beta: float,
-) -> dict[SearchTeacher, dict[str, float | int]]:
+) -> ProbeQuality:
     baseline, _ = measure_probe_teacher(incumbent, roots, fit_worlds, target_beta)
     seeds = [root.game_seed for root in roots]
     results = {}
@@ -454,6 +454,34 @@ def probe_quality(
                     metrics[f"{judge}_paired_q_gain_se"] = se
         results[teacher] = metrics
     return results
+
+
+def held_probe_quality(path: Path) -> ProbeQuality:
+    metrics = TypeAdapter(dict[str, float | int])
+    return {
+        SearchTeacher.model_validate(row["teacher"]): metrics.validate_python(
+            {key: value for key, value in row.items() if key != "teacher"}
+        )
+        for row in RowTable.model_validate_json(path.read_bytes()).rows
+    }
+
+
+def timing_finalists(
+    quality: ProbeQuality, incumbent: SearchTeacher
+) -> list[SearchTeacher]:
+    # Keep the best qualifying teacher for each gate. This compares the cost of
+    # skipping mana-payment roots without turning the repeat into another grid.
+    by_gate: dict[str, SearchTeacher] = {}
+    for teacher, row in sorted(
+        quality.items(),
+        key=lambda item: item[1].get("end_of_turn_paired_q_gain", 0.0),
+        reverse=True,
+    ):
+        gain = row.get("end_of_turn_paired_q_gain", 0.0)
+        se = row.get("end_of_turn_paired_q_gain_se")
+        if teacher != incumbent and se is not None and gain > 2 * se:
+            by_gate.setdefault(teacher.gate, teacher)
+    return list(by_gate.values())
 
 
 def phase_metrics(metrics: dict[str, float | int]) -> dict[str, float]:
@@ -506,27 +534,93 @@ def time_probe_cell(
     )
 
 
-def probe(config: Config) -> None:
-    """Judge teacher quality on shared roots, then time fixed cohorts."""
-    incumbent = config.teacher if config.fixture else PROBE_INCUMBENT
+def fixture_probe_quality(
+    run: TrainingRun,
+    fixed: SearchExit,
+    learner: Learner[ActorCritic],
+    check: Callable[[], None],
+) -> ProbeQuality:
+    """Score a small shared-root cohort for the offline timing fixture."""
+    base, incumbent = fixed.self_play, fixed.teacher
     end_of_turn = SearchTeacher(
-        worlds=2 if config.fixture else 32,
-        depth=3 if config.fixture else 48,
-        turn_horizon=1,
-        gate="no_mana_payment",
-        beta=0.05,
+        worlds=2, depth=3, turn_horizon=1, gate="no_mana_payment"
     )
-    fit_worlds, judge_worlds = (4, 2) if config.fixture else (64, 32)
-    candidates = probe_candidates(incumbent, end_of_turn, fixture=config.fixture)
+    fit_worlds, judge_worlds = 4, 2
+    started = perf_counter()
+    profiler = Profiler()
+    runtime.reset_peak_memory(base.device)
+    with sample_resources(base.device) as resources:
+        roots, collection = probe_quality_roots(
+            fixed.model_copy(
+                update={
+                    "teacher": end_of_turn.model_copy(update={"gate": "all"}),
+                    "search_probability": 1.0,
+                }
+            ),
+            incumbent,
+            learner,
+            seed=run.seed + COLLECTION_SEED,
+            worlds=fit_worlds + judge_worlds,
+            roots_per_game=2,
+            profiler=profiler,
+            check=check,
+        )
+        runtime.synchronize(base.device)
+        quality = probe_quality(
+            (incumbent, end_of_turn),
+            incumbent,
+            roots,
+            fit_worlds,
+            fixed.target_learning.target_beta,
+        )
+        elapsed = perf_counter() - started
+    clocks = {
+        "updates": 0,
+        "training_seconds": 0.0,
+        "learner_transitions": 0,
+    }
+    run.log(
+        profiler.flame_seconds()
+        | phase_metrics(profiler.flame_seconds())
+        | resource_metrics(base.device)
+        | {
+            "probe/stage": "quality",
+            "probe/cell_wall_seconds": elapsed,
+            "probe/fit_worlds": fit_worlds,
+            "probe/judge_worlds": judge_worlds,
+            "probe/roots": len(roots),
+            "probe/games_with_roots": len({root.game_seed for root in roots}),
+            "probe/depth_rollout_truncated_decisions": sum(
+                root.rollout_overflows[0] for root in roots
+            ),
+            "probe/end_of_turn_rollout_truncated_decisions": sum(
+                root.rollout_overflows[1] for root in roots
+            ),
+            **{
+                f"probe/{key}": value for key, value in (collection | resources).items()
+            },
+        },
+        **clocks,
+    )
+    run.log_table(
+        "probe/quality",
+        [
+            {"teacher": teacher.model_dump(mode="json"), **row}
+            for teacher, row in sorted(
+                quality.items(),
+                key=lambda item: item[1].get("end_of_turn_paired_q_gain", 0.0),
+                reverse=True,
+            )
+        ],
+        **clocks,
+    )
+    return quality
+
+
+def probe(config: Config) -> None:
+    """Time teachers that qualify on the held Stage A judge."""
+    incumbent = config.teacher if config.fixture else PROBE_INCUMBENT
     probability = 1.0 if config.fixture else PROBE_INCUMBENT_PROBABILITY
-    timings = [(incumbent, probability)]
-    if config.fixture:
-        timings.append((end_of_turn, probability))
-    else:
-        half_worlds = end_of_turn.model_copy(update={"worlds": 16})
-        total = end_of_turn.model_copy(update={"worlds": None, "rollouts": 64})
-        timings.extend(product((half_worlds, end_of_turn), (0.25, 0.5)))
-        timings.append((total, 0.5))
 
     with track(clocks=CLOCKS, config=config, strict=True) as run:
         base = settings(config)
@@ -552,84 +646,26 @@ def probe(config: Config) -> None:
                 batch_roots=None,
                 target_learning=SearchTargetLearning(target_beta=config.target_beta),
             )
-            started = perf_counter()
-            profiler = Profiler()
-            runtime.reset_peak_memory(base.device)
-            with sample_resources(base.device) as resources:
-                roots, collection = probe_quality_roots(
-                    fixed.model_copy(
-                        update={
-                            "teacher": end_of_turn.model_copy(update={"gate": "all"}),
-                            "search_probability": 1.0 if config.fixture else 0.20,
-                        }
-                    ),
-                    incumbent,
-                    learner,
-                    seed=run.seed + COLLECTION_SEED,
-                    worlds=fit_worlds + judge_worlds,
-                    roots_per_game=2 if config.fixture else 6,
-                    profiler=profiler,
-                    check=check,
-                )
-                runtime.synchronize(base.device)
-                quality = probe_quality(
-                    candidates, incumbent, roots, fit_worlds, config.target_beta
-                )
-                elapsed = perf_counter() - started
-            clocks = {"updates": 0, "training_seconds": 0.0, "learner_transitions": 0}
-            run.log(
-                profiler.flame_seconds()
-                | phase_metrics(profiler.flame_seconds())
-                | resource_metrics(base.device)
-                | {
-                    "probe/stage": "quality",
-                    "probe/cell_wall_seconds": elapsed,
-                    "probe/fit_worlds": fit_worlds,
-                    "probe/judge_worlds": judge_worlds,
-                    "probe/roots": len(roots),
-                    "probe/games_with_roots": len({root.game_seed for root in roots}),
-                    "probe/depth_rollout_truncated_decisions": sum(
-                        root.rollout_overflows[0] for root in roots
-                    ),
-                    "probe/end_of_turn_rollout_truncated_decisions": sum(
-                        root.rollout_overflows[1] for root in roots
-                    ),
-                    **{
-                        f"probe/{key}": value
-                        for key, value in (collection | resources).items()
-                    },
-                },
-                **clocks,
+            quality = (
+                fixture_probe_quality(run, fixed, learner, check)
+                if config.fixture
+                else held_probe_quality(run.input(PROBE_QUALITY.name))
             )
-            run.log_table(
-                "probe/quality",
-                [
-                    {"teacher": teacher.model_dump(mode="json"), **row}
-                    for teacher, row in sorted(
-                        quality.items(),
-                        key=lambda item: item[1].get("end_of_turn_paired_q_gain", 0.0),
-                        reverse=True,
-                    )
-                ],
-                **clocks,
-            )
-            del roots
 
-            best: (
-                tuple[tuple[bool, float, float], tuple[SearchTeacher, float]] | None
-            ) = None
-            warmup = end_of_turn, probability if config.fixture else 0.5
-            cells = [warmup, *timings]
-            saturation = not config.fixture
+            finalists = timing_finalists(quality, incumbent)
+            warmup = finalists[0] if finalists else incumbent
+            cells = [warmup, incumbent, *finalists]
+            saturation = bool(finalists) and not config.fixture
+            best: tuple[float, SearchTeacher] | None = None
             for update in run.steps("updates", to=len(cells) + saturation):
                 streams = config.search_streams
                 is_saturation = update > len(cells)
                 if is_saturation:
                     assert best is not None
-                    teacher, probability = best[1]
+                    teacher = best[1]
                     streams = config.search_streams // 2
                 else:
-                    teacher, probability = cells[update - 1]
+                    teacher = cells[update - 1]
                 # Keep compiled handles and restore the warm weights and optimizer state.
                 learner.agent.load_state_dict(initial)
                 if ema is not None:
@@ -649,16 +685,10 @@ def probe(config: Config) -> None:
                     check=check,
                 )
                 judge = quality[teacher]
-                paired = judge.get("end_of_turn_paired_q_gain", 0.0)
-                se = judge.get("end_of_turn_paired_q_gain_se")
                 if 2 < update <= len(cells):
-                    rank = (
-                        se is not None and paired > 2 * se,
-                        metrics["probe/reproducible_overrides_per_wall_second"],
-                        paired,
-                    )
-                    if best is None or rank > best[0]:
-                        best = rank, (teacher, probability)
+                    rate = metrics["probe/reproducible_overrides_per_wall_second"]
+                    if best is None or rate > best[0]:
+                        best = rate, teacher
                 seconds = (
                     run.at("training_seconds") + metrics["coordinates/training_seconds"]
                 )
@@ -680,7 +710,7 @@ def probe(config: Config) -> None:
                         **{
                             f"probe/{key}": value
                             for key, value in judge.items()
-                            if "_paired_q_gain" in key
+                            if "_paired_q_gain" in key or "_held_out_q_gain" in key
                         },
                         "coordinates/wall_seconds": 3600 * run.at(RUNNING_HOURS),
                         "coordinates/updates": update,
@@ -695,13 +725,15 @@ def probe(config: Config) -> None:
 def training_jobs(
     revision: str | None = None, fixture: bool = False, probe: bool = False
 ) -> list[TrainingJob[Config]]:
-    """Select the calibration grid or the matched arms, with offline CPU fixtures."""
+    """Select the held-quality timing probe or the matched arms."""
     # Etude evaluates this file with runpy. Name the callable by its module so
     # the local fixture can import directly without freezing or shipping Git.
     from experiments.search_exit import Config, probe as run_probe, train
 
     root = str(tla_trophy.ROOT)
     inputs = () if fixture else (tla_trophy.corpus_input(), WARM)
+    if probe and not fixture:
+        inputs += (PROBE_QUALITY,)
     local = (
         (
             Variable(name="UV_WORKING_DIR", value=root),
@@ -724,7 +756,7 @@ def training_jobs(
         )
         jobs.append(
             TrainingJob(
-                name="throughput-probe" if probe else arm,
+                name="throughput-finalists" if probe else arm,
                 train=run_probe if probe else train,
                 config=smoke if fixture else Config(arm=arm),
                 smoke=smoke if fixture else None,
@@ -740,8 +772,8 @@ def training_jobs(
                     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
                 ),
                 max_hours=2.0 if probe else 4.5,
-                max_usd=PROBE_MAX_USD if probe else TRAINING_MAX_USD,
-                max_attempts=1 if fixture else (3 if probe else 2),
+                max_usd=PROBE_TIMING_MAX_USD if probe else TRAINING_MAX_USD,
+                max_attempts=1 if fixture or probe else 2,
                 resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
             )
         )
@@ -1074,7 +1106,8 @@ def report() -> Report:
         title="Can search teach the warm policy faster than self-play?",
         summary=(
             "End-of-turn teachers at beta 0.02 cleared the held-out quality screen. "
-            "The timed beta 0.05 finalists missed the quality and throughput gate."
+            "The timed beta 0.05 finalists missed the gate, and a follow-up timing "
+            "rental did not fit the remaining probe budget."
         ),
         tier="experiment",
         verdict="deferred",

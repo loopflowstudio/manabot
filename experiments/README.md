@@ -329,15 +329,15 @@ screen latency measurements and report the observed latency ratio.
 ### Search Expert Iteration (ExIt) experiment
 
 Run the offline CPU fixtures for the three training arms and the two-stage
-probe, then quote the hosted GPU probe on `https://server.etude.gg` before
-spending:
+probe. `throughput-finalists` reuses the held quality table for hosted timing.
+Quote it on `https://server.etude.gg` before spending.
 
 ```sh
 # Offline CPU fixtures (publishes fixture checkpoints and runs Stage A + B probe cells)
 uv run --no-sync etude smoke experiments/search_exit.py --step train --fixture --keep
 ETUDE_HOME="$(mktemp -d)" ETUDE_TRACK_DIR="$(mktemp -d)" \
   uv run --no-sync etude train experiments/search_exit.py \
-    --probe --fixture --job throughput-probe --seed 79101
+    --probe --fixture --job throughput-finalists --seed 79101
 
 # Hosted GPU quote (checks Etude Resources packing and timed-rental USD caps without launching)
 doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
@@ -345,9 +345,8 @@ doppler run -p manabot -c prd -- doppler run -p etude -c prd -- \
 ```
 
 The training fixtures publish policy checkpoints for `pure-rl`, `exit-pure`, and
-`exit-hybrid`. The `throughput-probe` job runs two decoupled stages inside one
-packed rental (`tla_trophy.DEFAULT_TRAINING_RESOURCES`: `10 GiB` VRAM, `9 GiB`
-RAM, `2` vCPUs):
+`exit-hybrid`. Both hosted runs use `tla_trophy.DEFAULT_TRAINING_RESOURCES`
+(`10 GiB` VRAM, `9 GiB` RAM, `2` vCPUs).
 
 - **Stage A (shared roots, shared worlds):** advances a 64-stream closed-deck
   warm `u1600` cohort on raw actions (2 streams in fixtures), keeps up to six
@@ -359,14 +358,16 @@ RAM, `2` vCPUs):
   game-clustered paired `held_out_q_gain` difference against the incumbent
   (roots skipped by `gate` score `0` and stay in the denominator), alongside
   reproducible overrides, paired gap standard error, discarded prior mass, and
-  prefix overflow. The run records the ranking in the `probe/quality` table.
-- **Stage B (fixed-stream packed timing):** warms up and times finalist teachers
-  through real `search_exit_step` at fixed `search_streams=64` (rewinding
-  weights, EMA, and Adam per cell, plus a `search_streams=32` saturation check
-  on the top finalist). Exclude the warmup row when ranking finalists by
-  `reproducible_overrides / cell_wall_seconds`; inspect phase timings
-  (`determinization`, `load`, `step`, `encode`, `forward`, `gather`, `sample`,
-  `gate`, `live_step`, `learning`), per-cell peak process-tree RSS, CUDA peak
+  prefix overflow. `throughput-finalists` reads the digest-pinned
+  `probe/quality` table from `search_exit/throughput-probe@79101`. The offline
+  fixture scores its own small cohort.
+- **Stage B (fixed-stream packed timing)** compares the incumbent with the
+  highest end-of-turn quality qualifier for each mana-payment gate. Each
+  measured cohort uses 64 streams and samples 25% of contested roots. The
+  probe restores warm weights, EMA, and Adam per cell and uses a 32-stream
+  cohort to check saturation for the fastest finalist. Exclude the warmup
+  when comparing `reproducible_overrides / cell_wall_seconds`. Check both
+  judge horizons, phase timings, per-cell peak process-tree RSS, CUDA peak
   VRAM, and shared GPU utilization.
 
 Matched training launches only after the probe gate passes (beating the

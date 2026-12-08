@@ -5,7 +5,7 @@ teachers that cleared the held-out quality threshold used end-of-turn search at
 β = 0.02. The timing stage tested β = 0.05 finalists, and the fastest of them
 produced 0.472 reproducible overrides per second against the incumbent's 0.558.
 Keep the incumbent teacher and standing self-play recipe while the β = 0.02
-candidates await timing. The six matched runs are on hold.
+candidates await an affordable timing quote. The six matched runs are on hold.
 
 ## What the GPU probe found
 
@@ -36,9 +36,18 @@ error or action-prefix overflow.
 
 Forward evaluation took 44–53% of the measured 64-stream cell time and shared
 GPU utilization averaged 11–14%. The forward timer includes observation
-preparation and result transfer. Split that measurement before changing the
-rollout engine. Time the β = 0.02 quality leaders against the incumbent on the
-same 64-stream allocation if a fresh quote fits the remaining probe cap.
+preparation and result transfer. The follow-up records both phases separately,
+along with host model dispatch and validation and the CUDA model interval.
+
+`throughput-finalists` takes the best end-of-turn quality qualifier for each
+mana-payment gate from the held `probe/quality` table. Both use 32 total
+rollouts at β = 0.02 with a 48-ply cap. The follow-up would compare them with
+the incumbent at 64 streams and 25% root sampling.
+
+| Finalist gate | Paired end-of-turn Q gain (SE) | Paired depth-12 Q gain (SE) |
+| --- | ---: | ---: |
+| All roots | +0.00342 (0.00086) | −0.00684 (0.00167) |
+| Skip mana payment | +0.00322 (0.00088) | −0.00703 (0.00167) |
 
 ## What we expect
 
@@ -72,7 +81,7 @@ denominator). Stage B times finalists through real `search_exit_step` at fixed
 utilization, and phase timings. Matched training launches only if the winning
 teacher beats the incumbent on both Stage B reproducible overrides per wall
 second and Stage A paired `held_out_q_gain > 2 × SE`, within the packed resource
-envelope.
+envelope. The timing follow-up uses the original Stage A artifact.
 
 ## How to read the comparison
 
@@ -138,6 +147,11 @@ on `rp-l40s-s6` at commit `90133a2cbb`, delivered the quality table and all eigh
 timing cells, and deleted the rental. Etude showed about USD 1.14 committed for
 the probe across all three attempts.
 [Etude run](https://server.etude.gg/runs/854f59385f354783af3cfe5790de0966)
+
+The hosted follow-up quote rejected the USD 2.35 job cap at USD 1.09/hour
+for L40S, which had quoted USD 2.45 for the two-hour job window with rental
+overhead. The RTX PRO 6000 pool was at its machine limit. No follow-up
+rental was started. Finalist throughput and CUDA phase timing remain pending.
 
 | Stage | Paid cap | Recorded spend |
 | --- | ---: | ---: |

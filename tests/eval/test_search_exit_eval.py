@@ -25,6 +25,7 @@ from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingRunSummary
 from etude.reconciler.declarations import asked, read_experiment
 from etude.records import ArtifactRef
 from etude.train.read import read
+from etude.train.records import RowTable
 import numpy as np
 import pytest
 import torch
@@ -129,11 +130,12 @@ def scheduled(job: EvalJob) -> list[Scheduled]:
 
 def test_hosted_experiment_jobs_request_packed_resources_within_study_cap() -> None:
     (probe,) = search_exit.training_jobs(probe=True)
-    assert probe.name == "throughput-probe"
+    assert probe.name == "throughput-finalists"
     assert probe.seeds == search_exit.SEEDS[:1]
-    assert probe.max_usd == Decimal("3.50")
+    assert probe.max_usd == Decimal("2.35")
     assert probe.max_hours == 2
-    assert probe.max_attempts == 3
+    assert probe.max_attempts == 1
+    assert search_exit.PROBE_QUALITY in probe.inputs
     training = search_exit.training_jobs()
     assert len(training) == 3
     assert all(job.max_hours == 4.5 for job in training)
@@ -145,8 +147,11 @@ def test_hosted_experiment_jobs_request_packed_resources_within_study_cap() -> N
     evals = search_exit.eval_jobs(full_state())
     assert all(job.resources == search_exit.DEFAULT_EVAL_RESOURCES for job in evals)
     assert all(job.max_hours >= 2 for job in evals)
-    assert probe.max_usd + sum(job.max_usd * len(job.seeds) for job in training) + sum(
-        job.max_usd for job in evals
+    assert (
+        Decimal("1.14")
+        + probe.max_usd
+        + sum(job.max_usd * len(job.seeds) for job in training)
+        + sum(job.max_usd for job in evals)
     ) <= Decimal("25.00")
 
 
@@ -154,7 +159,7 @@ def test_probe_records_disjoint_quality_and_fixed_stream_timings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (job,) = search_exit.training_jobs(fixture=True, probe=True)
-    name = "throughput-probe@79101"
+    name = "throughput-finalists@79101"
     directory = tmp_path / "track"
     monkeypatch.setenv("ETUDE_EXPERIMENT", "search_exit")
     monkeypatch.setenv("ETUDE_RUN", name)
@@ -176,6 +181,67 @@ def test_probe_records_disjoint_quality_and_fixed_stream_timings(
     assert all(run.points("probe/peak_process_tree_rss_bytes", "updates").y > 0)
     assert len(run.points("probe/reproducible_overrides_per_wall_second").y) == 3
     assert len(run.points("probe/phase_seconds/learning", "updates").y) == 4
+    breakdown = [
+        run.points(f"probe/phase_seconds/{phase}", "updates").y
+        for phase in ("prepare", "model_and_check", "readback")
+    ]
+    assert all(len(seconds) == 4 and np.all(seconds > 0) for seconds in breakdown)
+    assert np.all(
+        sum(breakdown) <= run.points("probe/phase_seconds/forward", "updates").y
+    )
+
+
+def test_probe_times_the_top_held_qualifier_per_gate(tmp_path: Path) -> None:
+    incumbent = search_exit.PROBE_INCUMBENT
+    leader = search_exit.SearchTeacher(rollouts=32, depth=48, turn_horizon=1)
+    gated = leader.model_copy(update={"gate": "no_mana_payment"})
+    table = RowTable(
+        rows=tuple(
+            {"teacher": teacher.model_dump(mode="json"), **metrics}
+            for teacher, metrics in (
+                (incumbent, {"end_of_turn_paired_q_gain": 0.0}),
+                (
+                    leader,
+                    {
+                        "end_of_turn_paired_q_gain": 0.004,
+                        "end_of_turn_paired_q_gain_se": 0.001,
+                    },
+                ),
+                (
+                    gated,
+                    {
+                        "end_of_turn_paired_q_gain": 0.003,
+                        "end_of_turn_paired_q_gain_se": 0.001,
+                        "depth_paired_q_gain": -0.007,
+                    },
+                ),
+                (
+                    gated.model_copy(update={"rollouts": 64}),
+                    {
+                        "end_of_turn_paired_q_gain": 0.0025,
+                        "end_of_turn_paired_q_gain_se": 0.001,
+                    },
+                ),
+                (
+                    leader.model_copy(update={"beta": 0.05}),
+                    {
+                        "end_of_turn_paired_q_gain": 0.010,
+                        "end_of_turn_paired_q_gain_se": 0.005,
+                    },
+                ),
+                (
+                    leader.model_copy(update={"beta": 0.10}),
+                    {"end_of_turn_paired_q_gain": 0.011},
+                ),
+            )
+        )
+    )
+    artifact = tmp_path / search_exit.PROBE_QUALITY.name
+    artifact.write_text(table.model_dump_json())
+    quality = search_exit.held_probe_quality(artifact)
+
+    assert search_exit.timing_finalists(quality, incumbent) == [leader, gated]
+    assert quality[gated]["depth_paired_q_gain"] == -0.007
 
 
 def test_probe_pairs_by_game_and_counts_gate_skips_as_zero_gain() -> None:
