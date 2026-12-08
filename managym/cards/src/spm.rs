@@ -4264,7 +4264,16 @@ fn kraven_proud_predator() -> CardDefinition {
 
 fn the_spot_living_portal() -> CardDefinition {
     let permanent = TargetSpec::permanent(CardPredicate::nonland());
-    let card = TargetSpec::graveyard_card(CardPredicate::nonland());
+    let card = TargetSpec::graveyard_card(CardPredicate {
+        card_types_any: vec![
+            CardType::Artifact,
+            CardType::Battle,
+            CardType::Creature,
+            CardType::Enchantment,
+            CardType::Planeswalker,
+        ],
+        ..CardPredicate::default()
+    });
     CardDefinition {
         key: "spm.the_spot_living_portal",
         scryfall_id: "09081740-1180-48ea-b50b-e016d9c3828a",
@@ -6482,7 +6491,10 @@ fn subway_train() -> CardDefinition {
                 if_paid: vec![Effect::search_library(
                     CardPredicate::basic_land(),
                     1.into(),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![
+                    Effect::Reveal { what: ObjectSelector::Selected },
+                    Effect::return_to_hand(ObjectSelector::Selected),
+                ],
                 )],
                 if_declined: Vec::new(),
             }])],
@@ -6540,7 +6552,10 @@ fn sun_spider_nimble_webber() -> CardDefinition {
                     ..Default::default()
                 },
                 1.into(),
-                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                vec![
+                    Effect::Reveal { what: ObjectSelector::Selected },
+                    Effect::return_to_hand(ObjectSelector::Selected),
+                ],
             )])],
             statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
                 scope: StaticScope::This,
@@ -6579,7 +6594,7 @@ fn cheering_crowd() -> CardDefinition {
                             Effect::AddMana {
                                 mana: Mana::parse("C"),
                                 amount: ObjectSelector::This.property(
-                                    ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    ObjectProperty::TotalCounters,
                                     Aggregate::Sum,
                                 ),
                                 until_end_of_combat: false,
