@@ -11,10 +11,13 @@ The study caps hosted training, parity, and scoring at USD 35. One training
 seed per arm leaves seed variance unmeasured, and shared GPU contention can
 affect elapsed training time.
 
-All six screen checkpoints reached u500 on one Blackwell. Against native-v4
-on held-out TLA, w256l8-p2 led at the matched active time and w256l8-p6 led
-at u500. Direct v11 games and zero-shot FDN scoring will determine whether
-either policy earns promotion.
+Each Scene finalist gave up its lead over v11 in at least one direct panel.
+W384l8-p4 led the two-panel TLA ranking at 53.32%, and w256l8-p4 led at
+u500 on FDN with 53.91%. The direct intervals all reach or cross 50%.
+W256l8-p4 is the candidate for a repeat at a second seed. It reached u500
+13% sooner than v11 in active training time and finished ahead on three of
+four direct point estimates. The study supports keeping the standing v11
+recipe, with LayerNorm/ReLU and global clipping for Scene.
 
 ## Probe at update 200
 
@@ -119,7 +122,7 @@ The native-v4 comparison fit as a separate 704-deal tournament. The first
 640-deal head-to-head placement joined that pod during shutdown and played no
 deals. Its retry on a fresh rental still exceeded the reply limit. The final
 screen sends the 384 program-depth and 256 board-shape head-to-head deals in
-separate jobs. Each reserves the L40S to itself. The schedule retains all
+separate jobs, each with an exclusive rental. The schedule retains all
 match keys, and both checkpoint panels use the probe's scorer and card
 catalog. Submit one scoring job after the preceding rental settles.
 
@@ -127,9 +130,10 @@ The first 384-deal program-depth pod lost its Etude join response before play.
 Etude returned HTTP 502 on two L40S resubmissions. On December 8 at 07:22 UTC
 Etude held the rebuilt program-depth schedule in the Blackwell queue and
 the board-shape schedule in the L40S queue. Both were waiting for rentals.
-At 07:29 UTC, Etude reported queued work and a last completed provisioner
-pass at 07:12 UTC. Neither job had started. The finalist duels and FDN
-scoring await the direct TLA results.
+Etude's last completed provisioner pass was at 07:12 UTC. After the
+provisioner restarted, both jobs reached their RunPod workers shortly after
+12:20 UTC. The program-depth job finished all 384 deals on an RTX PRO
+6000 Blackwell, and the board-shape job finished all 256 deals on an L40S.
 [Program-depth head-to-head](https://server.etude.gg/runs/0bcc06964a524999ad290e3d4495cdb4)
 · [Board-shape head-to-head](https://server.etude.gg/runs/bd7bf54eaf864f12b08bcf9e17b13389)
 
@@ -160,6 +164,78 @@ At the matched-time pins, p2 declared 61.9% of offered attacks and 87.5%
 of offered blocks against native-v4. P6 declared 33.6% and 83.3%,
 respectively. V11 declared 84.1% of attacks and 70.3% of blocks. These
 rates reflect the opportunities each policy encountered in its own games.
+
+### Direct TLA games against v11
+
+The wider w384l8-p4 Scene led the two-panel direct ranking at 53.32%.
+W256l8-p4 had the highest matched-time score at 54.69%, then dropped to
+48.44% at u500. P2 and p6 led different panels against native-v4 but
+averaged below 50% in direct play. Every direct interval reaches or crosses
+50%.
+
+Both shards delivered all 640 unique deals. Each cell covers 256 games and
+shows the score and its 95% bootstrap interval across the 64 deals.
+
+| Scene arm | Matched time | u500 |
+| --- | ---: | ---: |
+| w256l8-p4 | 54.69% [50.00, 59.38] | 48.44% [43.36, 53.12] |
+| w256l8-p2 | 53.52% [49.22, 57.81] | 46.09% [42.19, 50.39] |
+| w256l8-p6 | 47.66% [43.36, 51.95] | 51.17% [46.88, 55.47] |
+| w256l12-p4 | 50.39% [45.70, 54.69] | 51.95% [47.27, 56.64] |
+| w384l8-p4 | 54.30% [49.22, 59.38] | 52.34% [47.27, 57.42] |
+
+Ranking by mean direct score across both panels advanced w384l8-p4,
+w256l8-p4, and w256l12-p4, in that order, to the TLA finalist duels and
+zero-shot FDN tests.
+
+### TLA finalist duels
+
+W384l8-p4 scored 51.17% against w256l8-p4 at matched time and 48.44% at
+u500. Both beat the 12-layer finalist at u500 by a few points. All six
+intervals include 50%. The tournament scored all 384 deals on Blackwell.
+[TLA finalist tournament](https://server.etude.gg/runs/db80095a36784cfc99cfb5cdbd13aadb)
+
+| Matchup, score from the first arm | Matched time | u500 |
+| --- | ---: | ---: |
+| w384l8-p4 vs w256l8-p4 | 51.17% [46.09, 56.25] | 48.44% [43.75, 53.52] |
+| w384l8-p4 vs w256l12-p4 | 51.95% [46.88, 56.64] | 51.56% [46.48, 56.64] |
+| w256l8-p4 vs w256l12-p4 | 48.05% [42.97, 52.73] | 52.73% [48.05, 57.42] |
+
+### Zero-shot FDN against native-v4
+
+At u500, w256l8-p4 and w384l8-p4 both scored 41.80%, 5.47 points above
+v11. At matched time, the gains ranged from 0.78 to 1.56 points. All six
+paired intervals include zero. FDN scores were lower than TLA scores for
+every finalist and the control. The largest u500 drop among the finalists
+was w256l12-p4, from 50.78% to 37.50%.
+
+All 512 FDN native-v4 deals scored on Blackwell. The intervals below use
+the same 64 four-game deals to compare each Scene arm with v11 within its
+panel. [FDN native-v4 tournament](https://server.etude.gg/runs/034af64861494eb3b8d69d79cb7ccdcc)
+
+| Arm | Matched-time score | Matched-time delta (pp) | u500 score | u500 delta (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Scene w256l8-p4 | 35.55% | +1.17 [−4.69, +7.03] | 41.80% | +5.47 [−1.56, +12.50] |
+| Scene w256l12-p4 | 35.16% | +0.78 [−5.08, +6.64] | 37.50% | +1.17 [−4.30, +6.64] |
+| Scene w384l8-p4 | 35.94% | +1.56 [−5.08, +8.20] | 41.80% | +5.47 [−0.78, +11.72] |
+| v11 w384l8 | 34.38% | — | 36.33% | — |
+
+At u500 on FDN, w256l8-p4 and w384l8-p4 declared 78.8% and 80.2% of
+offered blocks, compared with 59.5% for v11. They reached the same score
+while taking 66.4% and 43.2% of offered attacks, respectively.
+
+### Direct FDN games against v11
+
+W256l8-p4 had the strongest u500 transfer result at 53.91%, with a
+95% interval of [48.44%, 59.38%]. Its matched-time score was 50.39%.
+At u500, the other two finalists fell below 50%. All 384 deals scored
+on L40S. [FDN head-to-head tournament](https://server.etude.gg/runs/964961b651da4395bdf9232e2b0d2fed)
+
+| Scene arm | Matched time | u500 |
+| --- | ---: | ---: |
+| w256l8-p4 | 50.39% [45.31, 55.47] | 53.91% [48.44, 59.38] |
+| w256l12-p4 | 51.17% [46.88, 55.47] | 45.70% [41.02, 50.39] |
+| w384l8-p4 | 50.39% [44.92, 55.86] | 48.83% [42.58, 55.08] |
 
 ## Hosted runs
 
@@ -217,6 +293,12 @@ window share its full rental time.
 Etude placed the corrected probe on one RTX PRO 6000 with the full
 2.68-hour rental window and the $7.20 cap.
 [Corrected probe anchor run](https://server.etude.gg/runs/7dc46c2970a0422c89e5cc3e77805563)
+
+On December 8, L40S capacity was unavailable at the native-v4 FDN and TLA
+finalist quotes. Each switched to an RTX PRO 6000 at a $1.25 cap. The FDN
+head-to-head ran on L40S between those windows. All three used the pinned
+scorer revision `dfdcda383148` and BF16 inference. Etude reported $16.68 of
+the $35 study ceiling committed after all scoring rentals closed.
 
 ## Run the study
 
@@ -304,7 +386,7 @@ probe and u500 for the screen. Record both reached updates with the scores.
 Each screen matchup uses the same 64 deals within its format and plays all
 four deck and seat assignments. The active-time budget is the fastest arm's
 active training time to the shared update. Each arm uses its last checkpoint
-within that budget and at most 15% below it. The final readout will use
-paired-deal intervals on complete deals. A claim about reproducible
+within that budget and at most 15% below it. The readout uses paired-deal
+intervals on complete deals. A claim about reproducible
 improvement also needs an independent training seed for the leading Scene
 arm and v11.

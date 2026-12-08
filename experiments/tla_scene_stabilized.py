@@ -430,7 +430,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             )
         seats = score_panels("tla", panels, list(combinations(top, 2)), deals=64)
         jobs.append(
-            evaluation("tla-finalists", "tla", seats, files, resources=SCREEN_EVAL_RESOURCES)
+            evaluation(
+                "tla-finalists", "tla", seats, files, resources=SCREEN_EVAL_RESOURCES
+            )
         )
         for name, pairs in (
             ("fdn-screen", [(arm, NATIVE) for arm in (*top, CONTROL)]),
@@ -454,13 +456,14 @@ def report() -> Report:
     return Report(
         title="Stabilized ScenePolicy on TLA and FDN",
         summary=(
-            "On held-out TLA against native-v4, w256l8-p2 led at matched time "
-            "and w256l8-p6 led at u500. Direct v11 and zero-shot FDN scoring are pending."
+            "W384l8-p4 led direct TLA play against v11 at 53.32% across both panels. "
+            "W256l8-p4 led direct u500 play on FDN at 53.91%. "
+            "Every direct interval reached or crossed parity."
         ),
         tier="experiment",
-        verdict="open",
+        verdict="inconclusive",
         tags=("scene", "training", "tla", "fdn"),
-        revisit=("Complete the matched v11 head-to-head and zero-shot FDN comparisons.",),
+        revisit=("Repeat w256l8-p4 and v11-w384l8 on a second training seed.",),
         body=markdown_file("reports/tla_scene_stabilized.md"),
         clock="updates",
         baseline=CONTROL,
