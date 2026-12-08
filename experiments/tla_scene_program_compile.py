@@ -304,7 +304,7 @@ def training_jobs(
         )
     ] + [
         TrainingJob(
-            name="replay-l40s",
+            name="replay-blackwell",
             train=verify_replay,
             config=ReplayConfig(),
             smoke=ReplayConfig(device="cpu"),
@@ -312,8 +312,8 @@ def training_jobs(
             repo=str(frontier.ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts"),
-            max_hours=2.0,
-            max_usd=Decimal("0.95"),
+            max_hours=1.25,
+            max_usd=Decimal("3.50"),
             max_attempts=1,
             resources=Resources(exclusive=True),
         )

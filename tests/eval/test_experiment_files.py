@@ -195,7 +195,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (
         tla_scene_program_compile,
         (),
-        {"program-compile": 2, "program-compile-l40s": 1, "replay-l40s": 1},
+        {"program-compile": 2, "program-compile-l40s": 1, "replay-blackwell": 1},
     ),
     (
         tla_frontier_snapshots,
