@@ -1831,7 +1831,7 @@ impl<'game> Projection<'game> {
                 self.offers(actions, |_, action| {
                     let (role, mana) = match action {
                         Action::PayCost { .. } => {
-                            (TextTerm::PayCost, price(cast.without_mana_cost())?)
+                            (TextTerm::PayCost, price(cast.without_mana_cost().ok_or_else(|| unsupported(action))?)?)
                         }
                         Action::Decline { .. } => (TextTerm::Decline, paid.clone()),
                         _ => return Err(unsupported(action)),

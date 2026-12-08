@@ -3117,8 +3117,10 @@ impl GiftKind {
 }
 
 /// The cost a spell's caster may choose to pay as it is cast. One choice
-/// (`PendingChoice::CastCostChoice`) and one flag (`kicked`) record the answer
-/// for every kind, so a reader names the taken cost from this, not the flag.
+/// (`PendingChoice::CastCostChoice`) records the answer for every kind: an
+/// optional additional cost sets `CastChoices.kicked`, an alternative cost sets
+/// `CastChoices.alternative`. A reader names the taken cost from those fields,
+/// not from the stack's `kicked` bit, which merges both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CastOption<'a> {
     /// Kicker, an optional waterbend or "pay life or mana": more mana.

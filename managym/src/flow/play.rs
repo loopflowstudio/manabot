@@ -202,10 +202,9 @@ impl CastChoices {
     }
 
     /// Replacing the printed mana cost fixes its X at zero (CR 107.3b).
-    pub(crate) fn without_mana_cost(self) -> Self {
-        let cast = Self { x: 0, ..self };
-        cast.choose_alternative(AlternativeCost::Free)
-            .unwrap_or(cast)
+    /// `None` when the spell already takes another alternative cost.
+    pub(crate) fn without_mana_cost(self) -> Option<Self> {
+        Self { x: 0, ..self }.choose_alternative(AlternativeCost::Free)
     }
 
     /// Apply the answer to `option`, and the web-slinging price offered next.
@@ -349,8 +348,14 @@ impl Game {
     ) -> Option<u8> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+        )?;
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
             .map(|cost| cost.mana_value)
     }
@@ -367,8 +372,14 @@ impl Game {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
         let route = route.unwrap_or(PlayRoute::Hand);
         let permission = self.resolve_play_permission(object, route);
-        let cast =
-            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
+        let cast = self.priority_cast_choices(
+            player,
+            object,
+            profile,
+            route,
+            spell,
+            permission.as_ref(),
+        )?;
         let free_cast = self.free_cast_offered(player, object, cast);
         if cast.route.is_none()
             && !cast.flash_surcharge
@@ -429,19 +440,17 @@ impl Game {
         route: PlayRoute,
         spell: &PrintedCharacteristics,
         permission: Option<&PlayPermission<'_>>,
-    ) -> CastChoices {
+    ) -> Option<CastChoices> {
         // A permission that replaces the cost is the cast's alternative cost;
-        // a cleaved face with one is never offered (`play_terms_permit_face`).
-        let base = CastChoices::default()
-            .with_profile(profile)
-            .unwrap_or_default();
+        // a cleaved face with one is refused (`None`).
+        let base = CastChoices::default().with_profile(profile)?;
         let permission_alternative = permission.and_then(|p| match &p.terms().cost {
             PlayCost::WithoutPayingManaCost => Some(AlternativeCost::Free),
             cost if cost.is_alternative() => Some(AlternativeCost::Permission),
             _ => None,
         });
         let base = match permission_alternative {
-            Some(alternative) => base.choose_alternative(alternative).unwrap_or(base),
+            Some(alternative) => base.choose_alternative(alternative)?,
             None => base,
         };
         let mut cast = CastChoices {
@@ -480,7 +489,7 @@ impl Game {
                 .choose_alternative(AlternativeCost::Sneak)
                 .unwrap_or(cast);
         }
-        cast
+        Some(cast)
     }
 
     /// CR 702.190a: during the caster's own declare blockers step they control
@@ -697,7 +706,7 @@ impl Game {
             PlayFace::TransformedBack => transforming_back,
         };
         permitted_face
-            && (profile != SpellProfile::Cleaved || !terms.cost.is_alternative())
+            && Self::play_terms_cast(profile, terms).is_some()
             && (!face.types.is_land() || terms.play_lands)
             && (terms.predicate.is_default()
                 || (CastChoices {
@@ -705,6 +714,17 @@ impl Game {
                     ..CastChoices::default()
                 })
                 .matches_spell(self, object, &terms.predicate, asker))
+    }
+
+    /// The cast a permission's terms make of this face; `None` when the face
+    /// takes no alternative cost (a cleaved face with a cost-replacing grant).
+    fn play_terms_cast(profile: SpellProfile, terms: &PlayTerms) -> Option<CastChoices> {
+        let cast = CastChoices::default().with_profile(profile)?;
+        if terms.cost.is_alternative() {
+            cast.choose_alternative(AlternativeCost::Permission)
+        } else {
+            Some(cast)
+        }
     }
 
     fn permission_permits_spell(
@@ -780,17 +800,23 @@ impl Game {
             let spell = spell?;
             let route = routes[index];
             if route == PlayRoute::Hand {
-                return (profile != SpellProfile::BackFace || card.modal_back).then(|| {
-                    self.priority_cast_choices(player, object, profile, route, spell, None)
-                });
+                return (profile != SpellProfile::BackFace || card.modal_back)
+                    .then(|| self.priority_cast_choices(player, object, profile, route, spell, None))
+                    .flatten();
             }
             let permission = self.resolve_play_permission(object, route);
             let permission = permission.as_ref()?;
             if !self.permission_permits_spell(player, object, profile, spell, route, permission) {
                 return None;
             }
-            let cast =
-                self.priority_cast_choices(player, object, profile, route, spell, Some(permission));
+            let cast = self.priority_cast_choices(
+                player,
+                object,
+                profile,
+                route,
+                spell,
+                Some(permission),
+            )?;
             if compare
                 && matches!(route, PlayRoute::Static { .. } | PlayRoute::SelfCard(_))
                 && !cast.limited_route
@@ -906,8 +932,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<ManaCost> {
-        let permission = matches!(cast.alternative, None | Some(AlternativeCost::Permission))
-            .then(|| self.cast_play_permission(object, cast))
+        let permission = (cast.alternative == Some(AlternativeCost::Permission)).then(|| self.cast_play_permission(object, cast))
             .flatten();
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
     }
@@ -1226,6 +1251,7 @@ impl Game {
         self.pending_choice = None;
         let chosen = if use_free {
             cast.without_mana_cost()
+                .ok_or_else(|| AgentError("free cast conflicts with the chosen alternative".into()))?
         } else {
             cast
         };
@@ -2032,8 +2058,7 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> bool {
-        if cast.alternative.is_some()
-            || cast.resolving
+        if cast.resolving
             || self
                 .matching_free_cast_grants(player, object, cast)
                 .next()
@@ -2055,7 +2080,7 @@ impl Game {
         }
         let board = self.layer_board();
         let prohibitions = &board.play_rules[player.0].cast_prohibitions;
-        let free = cast.without_mana_cost();
+        let free = cast.without_mana_cost()?;
         if self
             .free_cast_branch_cost(player, object, free, prohibitions)
             .is_none()
@@ -3550,6 +3575,11 @@ mod alternative_cost_tests {
         }
         assert!(CastChoices::default()
             .without_mana_cost()
+            .and_then(|cast| cast.with_profile(SpellProfile::Cleaved))
+            .is_none());
+        assert!(CastChoices::default()
+            .without_mana_cost()
+            .unwrap()
             .with_profile(SpellProfile::Cleaved)
             .is_none());
     }

@@ -1338,7 +1338,7 @@ impl Game {
                     self.free_cast_branch_cost(
                         player,
                         object,
-                        cast.without_mana_cost(),
+                        cast.without_mana_cost()?,
                         prohibitions,
                     )
                 })
