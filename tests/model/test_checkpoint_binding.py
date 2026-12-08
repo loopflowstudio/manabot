@@ -601,11 +601,7 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         "tokens": np.empty((0, 0), dtype=np.int64),
         "lengths": np.empty(0, dtype=np.int64),
     }
-    running = {
-        key: catalog.buffers[key]
-        for key in ("record_token_keys", "record_token_rows", "tokens", "lengths")
-    }
-    # The bind rejects unclassified keys and conflicting live rows.
+    running = {key: catalog.buffers[key] for key in saved}
     rows, _ = rebind_program_tokens(
         len(token_keys) + 1,
         saved,
