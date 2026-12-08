@@ -29,6 +29,9 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         michelangelo_game_master(),
+        the_neutrinos(),
+        wingnut_bat_on_the_belfry(),
+        renet_temporal_apprentice(),
         cool_but_rude(),
         leaders_talent(),
         party_dude(),
@@ -5203,4 +5206,131 @@ fn chrome_dome() -> CardDefinition {
         ..Default::default()
     }];
     card
+}
+
+fn the_neutrinos() -> CardDefinition {
+    let mine = TargetSpec::permanent_you_own(CardPredicate::creature());
+    legendary(creature_card(
+        "tmt.the_neutrinos",
+        "1308dadc-08a9-40bd-98a4-fb66d792e27d",
+        "The Neutrinos",
+        "{2}{R}{W}",
+        &["Elf", "Rebel"],
+        (2, 4),
+        "Flying\nAlliance — Whenever another creature you control enters, The Neutrinos get +1/+0 until end of turn.\nWhenever The Neutrinos attack, exile up to one target creature you own, then return it to the battlefield under your control tapped and attacking.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![
+                alliance_pump_self(),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::TargetClause {
+                        requirement: TargetRequirement::up_to(1, mine.clone()),
+                        effects: vec![
+                            Effect::exile(ObjectSelector::Target(mine)),
+                            Effect::Move {
+                                unrevealed: false,
+                                face_down: false,
+                                library_end: None,
+                                what: ObjectSelector::Moved,
+                                to: ZoneType::Battlefield,
+                                tapped: true,
+                                transformed: false,
+                                attacking: true,
+                                under: None,
+                                with_counter: None,
+                                entry_modifications: Vec::new(),
+                                linked: None,
+                                attacking_player: None,
+                                attach_to: None,
+                            },
+                        ],
+                    }]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn wingnut_bat_on_the_belfry() -> CardDefinition {
+    let grant = |k| {
+        vec![Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::AddKeywords(Keywords::of(&[k])),
+        )]
+    };
+    legendary(creature_card(
+        "tmt.wingnut_bat_on_the_belfry",
+        "40b9b1d0-b7d1-473e-b6a9-a29d527c2f35",
+        "Wingnut, Bat on the Belfry",
+        "{1}{R}",
+        &["Bat", "Mutant"],
+        (1, 2),
+        "Alliance — Whenever another creature you control enters, Wingnut gains your choice of flying, menace, or haste until end of turn.\nWhenever Wingnut attacks, each other attacking creature gets +1/+0 until end of turn.",
+        PrintedCharacteristics {
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::another_you_control(CardPredicate::creature()),
+                    TriggerProgram::Modes(Modes {
+                        modes: vec![
+                            grant(Keyword::Flying),
+                            grant(Keyword::Menace),
+                            grant(Keyword::Haste),
+                        ],
+                        ..Default::default()
+                    }),
+                ),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    program: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Each {
+                            clause: ObjectClause::permanent(CardPredicate {
+                                attacking: true,
+                                ..CardPredicate::creature()
+                            }),
+                            controller: None,
+                            except: Some(managym_state::ability::Except::This),
+                            max_mana_value: None,
+                            exact_mana_value: None,
+                        },
+                        Modification::pump(1, 0),
+                    )]
+                    .into(),
+                },
+            ],
+            ..Default::default()
+        },
+    ))
+}
+
+fn renet_temporal_apprentice() -> CardDefinition {
+    legendary(creature_card(
+        "tmt.renet_temporal_apprentice",
+        "2ae30766-c858-4f4e-a042-14af55698cb2",
+        "Renet, Temporal Apprentice",
+        "{3}{U}{U}",
+        &["Human", "Wizard"],
+        (4, 3),
+        "Flash\nWhen Renet enters, return each other nonland permanent that entered this turn to its owner's hand.",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::return_to_hand(
+                ObjectSelector::Each {
+                    clause: ObjectClause::permanent(CardPredicate {
+                        entered_this_turn: true,
+                        ..CardPredicate::nonland()
+                    }),
+                    controller: None,
+                    except: Some(managym_state::ability::Except::This),
+                    max_mana_value: None,
+                    exact_mana_value: None,
+                },
+            )])],
+            ..Default::default()
+        },
+    ))
 }
