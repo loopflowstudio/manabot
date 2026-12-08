@@ -346,6 +346,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::BecomeCreature),
         permanent(Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))),
         permanent(Modification::Nonlegendary),
+        permanent(Modification::Legendary),
         permanent(Modification::LoseAllAbilities),
         permanent(Modification::Firebending(2)),
         permanent(Modification::base_pt(Some(4), None)),
@@ -372,6 +373,21 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::AdditionalLandPlay),
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
+        (true, Modification::NextSpellFree(Box::default())),
+        (
+            true,
+            Modification::CombatRule(
+                managym::state::card::CombatRule::AssignDamageWithAbsolutePower,
+            ),
+        ),
+        permanent(Modification::CantBeBlockedBy(Box::default())),
+        (
+            true,
+            Modification::SpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(Default::default()),
+                1,
+            ))),
+        ),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantActivatePowerUp),
@@ -432,6 +448,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Targets(_) => "ObjectSelector::Targets",
         ObjectSelector::TargetAndSameName(_) => "ObjectSelector::TargetAndSameName",
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
+        ObjectSelector::TriggeringSpellTargets => "ObjectSelector::TriggeringSpellTargets",
         ObjectSelector::TriggeringPlayer => "ObjectSelector::TriggeringPlayer",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::AttachedTo(_) => "ObjectSelector::AttachedTo",
@@ -453,6 +470,8 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
         ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
         ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
+        ObjectSelector::ClausePlayersZone { .. } => "ObjectSelector::ClausePlayersZone",
+        ObjectSelector::Union(_) => "ObjectSelector::Union",
         ObjectSelector::You => "ObjectSelector::You",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
         ObjectSelector::Chosen { .. } => "ObjectSelector::Chosen",
@@ -470,6 +489,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::AllTargets,
         ObjectSelector::TargetAndSameName(TargetSpec::creature()),
         ObjectSelector::Triggering,
+        ObjectSelector::TriggeringSpellTargets,
         ObjectSelector::Attached,
         ObjectSelector::AttachedTo(Box::new(ObjectSelector::Target(TargetSpec::creature()))),
         ObjectSelector::CanEquip {
@@ -501,6 +521,11 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             spec: Box::new(TargetSpec::opponent()),
             zone: ZoneType::Library,
         },
+        ObjectSelector::ClausePlayersZone {
+            clause: 0,
+            zone: ZoneType::Hand,
+        },
+        ObjectSelector::Union(vec![ObjectSelector::This, ObjectSelector::Selected]),
         ObjectSelector::You,
         ObjectSelector::NextSpellYouCast,
         ObjectSelector::another_chosen(CardPredicate::creature()),
@@ -880,6 +905,7 @@ effect_variants! {
     Discard,
     Reveal,
     RevealUntil,
+    ExileUntil,
     If,
     RepeatWhile,
     DealDamage,
@@ -1104,6 +1130,11 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
+        Effect::ExileUntil {
+            player: PlayerSelector::You,
+            predicate: CardPredicate::creature(),
+            effects: vec![],
+        },
         Effect::If {
             condition: Condition::YourTurn,
             then: draw(),
@@ -1335,6 +1366,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(ObjectClause::creature()),
             own: true,
             starting_with_you: true,
+            chooser: None,
             per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
@@ -1414,7 +1446,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::ChangeTarget {
             may_keep: false,
-            target: TargetSpec::spell_or_ability_with_single_target(),
+            what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()),
         },
         Effect::AddOneColorManaValue {
             chosen_color: false,
@@ -1564,6 +1596,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::creature(),
             nth: Some(2),
             targets: SpellTargetFilter::Any,
+            cast_from: None,
         },
         TriggerCondition::Casts {
             owner: Default::default(),
@@ -1575,6 +1608,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 player: None,
                 permanent: Some(TriggerSubject::This),
             },
+            cast_from: None,
         },
         TriggerCondition::GainsLife {
             who: Actor::You,
@@ -2322,6 +2356,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "countersculpt_announces_payable_additional_costs",
         ),
         AdditionalCost::FlashSurcharge(_) => witnessed("AdditionalCost::FlashSurcharge", Seen::Actions("timing-dependent total casting cost"), "Harbinger of the Tides","ori","harbinger_requires_its_surcharge_only_for_its_own_flash_permission"),
+        AdditionalCost::Sneak(_) => witnessed(
+            "AdditionalCost::Sneak",
+            Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
+            "Elektra, Daughter of the Hand",
+            "msh",
+            "elektra_sneaks_in_tapped_and_attacking_by_returning_an_unblocked_attacker",
+        ),
         AdditionalCost::Kicker(_) => witnessed(
             "AdditionalCost::Kicker",
             Seen::Card(card::KICKER_COST),
@@ -2879,6 +2920,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 false,
             )),
         },
+        cast_from: None,
     });
     expected.push("SpellTargetFilter::Matches".into());
     for attackers in [

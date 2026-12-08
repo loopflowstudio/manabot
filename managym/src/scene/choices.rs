@@ -34,7 +34,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, SpellProfile},
+        card::{ActivatedAbilityDefinition, AdditionalCost, CastOption, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -542,6 +542,21 @@ impl<'game> Projection<'game> {
             if let Some(&target) = choosing_from.as_ref().and_then(|id| self.cards.get(id)) {
                 self.context.push((answer(AnswerLabel::Selected), target));
             }
+        } else if let CostComponent::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+            symbols,
+        } = component
+        {
+            // The running tally is state, not ask text: it goes in `remaining`.
+            self.ask_text = program(&CostComponent::ExileFromGraveyardSymbols {
+                predicate: predicate.clone(),
+                color: *color,
+                min_symbols: *min_symbols,
+                symbols: 0,
+            })?;
+            self.remaining = Some(i32::from(min_symbols.saturating_sub(*symbols)));
         } else if matches!(component, CostComponent::ExileFromHand) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
@@ -570,6 +585,11 @@ impl<'game> Projection<'game> {
             }
             Action::Decline { .. } => {
                 Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+            }
+            Action::PayCost { .. }
+                if matches!(component, CostComponent::ExileFromGraveyardSymbols { .. }) =>
+            {
+                Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
             }
             _ => Err(unsupported(action)),
         })
@@ -1804,18 +1824,35 @@ impl<'game> Projection<'game> {
                 let card = &game.state[*object];
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
-                self.ask_text = program(&cast.spell(card).additional_costs)?;
-                self.offers(actions, |_, action| {
-                    let (pay, role) = match action {
-                        Action::PayCost { .. } => (true, Some(TextTerm::PayCost.word())),
-                        Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
-                        _ => return Err(unsupported(action)),
+                game.describe_cast_option(*object, *cast, |option| {
+                    self.ask_text = match option {
+                        None => {
+                            let full = game
+                                .effective_spell_cost(*player, *object, *cast, None)
+                                .ok_or_else(|| SceneReadError::projection("missing cast cost"))?;
+                            pips(&full)?
+                        }
+                        Some(CastOption::WebSlinging(cost))
+                            if cast.spell(card).web_slinging().is_none() =>
+                        {
+                            program(&[AdditionalCost::WebSlinging(cost.clone())])?
+                        }
+                        Some(_) => program(&cast.spell(card).additional_costs)?,
                     };
-                    let choice = game.with_cost_choice(*object, *cast, pay);
-                    let mana = game
-                        .effective_spell_cost(*player, *object, choice, None)
-                        .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;
-                    Ok((literal(role, pips(&mana)?), None))
+                    self.offers(actions, |_, action| {
+                        let (pay, role) = match action {
+                            Action::PayCost { .. } => (true, Some(TextTerm::PayCost.word())),
+                            Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
+                            _ => return Err(unsupported(action)),
+                        };
+                        let choice = cast.with_optional_cost(option, pay);
+                        let mana = game
+                            .effective_spell_cost(*player, *object, choice, None)
+                            .ok_or_else(|| {
+                                SceneReadError::projection("missing offered cast cost")
+                            })?;
+                        Ok((literal(role, pips(&mana)?), None))
+                    })
                 })
             }
             (Some(PendingChoice::AdditionalCost { object, cast, .. }), _) => {
@@ -1923,6 +1960,7 @@ impl<'game> Projection<'game> {
                     | CostComponent::ExileFromHand
                     | CostComponent::Forage { .. }
                     | CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::RemoveCounters { .. }) => {
                         self.payment_subject(*player, payment)?;
                         return self.component_offers(component, actions);

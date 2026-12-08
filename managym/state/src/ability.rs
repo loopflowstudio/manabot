@@ -659,6 +659,10 @@ pub enum TriggerCondition {
         /// ("a spell you don't own").
         #[serde(skip_serializing_if = "Actor::is_any")]
         owner: Actor,
+        /// The zone the spell was cast from ("from your hand"), read as it
+        /// is cast so a later counter or exile can't change the answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cast_from: Option<ZoneType>,
     },
     /// "Whenever [who] draws a card"; with `nth`, only that player's Nth
     /// draw this turn (see `PlayerTurnHistory::cards_drawn`). The drawer is
@@ -1038,7 +1042,16 @@ impl TriggerCondition {
             nth: None,
             targets: SpellTargetFilter::Any,
             owner: Actor::AnyPlayer,
+            cast_from: None,
         }
+    }
+
+    /// Restrict a cast trigger to spells cast from `zone`.
+    pub fn from_zone(mut self, zone: ZoneType) -> Self {
+        if let Self::Casts { cast_from, .. } = &mut self {
+            *cast_from = Some(zone);
+        }
+        self
     }
 
     /// "At the beginning of [whose] [step]".
@@ -1760,6 +1773,9 @@ pub enum ObjectProperty {
     Keywords(Option<Keywords>),
     /// How many distinct colors of mana were spent to cast this spell (`0..=5`, CR 601.2h).
     ColorsSpent,
+    /// How many mana symbols of this color its mana cost has, a hybrid symbol
+    /// counted once (CR 107.4e, 700.5). A permanent reads its copiable cost.
+    ManaSymbols(Color),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -2189,6 +2205,11 @@ pub enum PaymentCost {
     Exile {
         what: ObjectSelector,
     },
+    /// "Remove any number of [kind] counters from this" (CR 107.1c, 602.2b):
+    /// the number is the announced X, which may be zero.
+    RemoveCountersX {
+        kind: CounterKind,
+    },
     /// Behold one matching card: choose a permanent you control or reveal
     /// a card from your hand (CR 701.4a).
     Behold(CardPredicate),
@@ -2228,6 +2249,15 @@ pub enum PaymentCost {
     ExileFromGraveyard {
         predicate: CardPredicate,
         count: u8,
+    },
+    /// "Exile any number of [predicate] cards from your graveyard with
+    /// [N] or more [color] mana symbols among their mana costs" (CR 107.4e):
+    /// cards are chosen one at a time and the payer may stop once the chosen
+    /// cards hold `min_symbols`; all are exiled together.
+    ExileFromGraveyardSymbols {
+        predicate: CardPredicate,
+        color: Color,
+        min_symbols: u16,
     },
 }
 
@@ -2337,10 +2367,12 @@ impl PaymentCost {
             | Self::Reveal(_)
             | Self::Forage
             | Self::ExileFromGraveyard { .. }
+            | Self::ExileFromGraveyardSymbols { .. }
             | Self::AnyOf(_)
             | Self::Sacrifice(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
+            | Self::RemoveCountersX { .. }
             | Self::Exile { .. }
             | Self::Behold(_)
             | Self::Object { .. }
@@ -2459,6 +2491,9 @@ pub enum ObjectSelector {
     /// The permanent whose event fired the trigger ("that creature", "that
     /// token"), which the trigger keeps as its context.
     Triggering,
+    /// The permanents the triggering spell targeted ("those creatures"),
+    /// from its last known targets once it has left the stack (CR 608.2h).
+    TriggeringSpellTargets,
     /// The player the trigger concerns ("that player" damaged), as an
     /// `ApplyContinuous` recipient.
     TriggeringPlayer,
@@ -2532,6 +2567,12 @@ pub enum ObjectSelector {
         spec: Box<TargetSpec>,
         zone: ZoneType,
     },
+    /// Cards a player target of an earlier or the active clause owns in a
+    /// zone ("that player's hand"); the clause declares that player target.
+    ClausePlayersZone { clause: usize, zone: ZoneType },
+    /// Every object any member selects ("a card in their hand or that
+    /// creature"), without duplicates.
+    Union(Vec<ObjectSelector>),
     /// The resolving player ("you"), as whom a continuous effect affects
     /// ("you have no maximum hand size"), damage, or discard. Object-only
     /// verbs find nothing because a player is not a card object.
@@ -2723,6 +2764,7 @@ impl ObjectSelector {
             Self::Target(spec) | Self::Targets(spec) | Self::TargetAndSameName(spec) => Some(spec),
             Self::TargetPlayersZone { spec, .. } => Some(spec),
             Self::Matching { of, .. } | Self::AttachedTo(of) => of.target_spec(),
+            Self::Union(members) => members.iter().find_map(Self::target_spec),
             Self::CanEquip { equipment, hosts } => {
                 equipment.target_spec().or_else(|| hosts.target_spec())
             }
@@ -2733,8 +2775,10 @@ impl ObjectSelector {
             Self::This
             | Self::Affected
             | Self::ClauseTarget(_)
+            | Self::ClausePlayersZone { .. }
             | Self::AllTargets
             | Self::Triggering
+            | Self::TriggeringSpellTargets
             | Self::TriggeringPlayer
             | Self::Attached
             | Self::CreatedThisWay
@@ -3261,6 +3305,10 @@ pub enum Effect {
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
+        /// Only these players choose ("target player chooses cards from
+        /// their hand"); `None` is each player.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chooser: Option<PlayerSelector>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         per_chooser: bool,
         min: EffectValue,
@@ -3444,6 +3492,16 @@ pub enum Effect {
     /// empty. `Effect::reveal_until_to` writes the common "put that card
     /// [there] and the rest on the bottom in a random order".
     RevealUntil {
+        predicate: CardPredicate,
+        effects: Vec<Effect>,
+    },
+    /// "[Player] exiles cards from the top of their library until they
+    /// exile a [predicate] card": each player `player` names exiles in turn,
+    /// then `effects` run with the matching card bound as `Selected` and the
+    /// cards exiled before it as `Unselected`. The cards are in exile; with
+    /// no match, the whole library is exiled and `Selected` is empty.
+    ExileUntil {
+        player: PlayerSelector,
         predicate: CardPredicate,
         effects: Vec<Effect>,
     },
@@ -3704,9 +3762,11 @@ pub enum Effect {
         targets: CopyTargets,
     },
     /// "Change the target of target spell or ability with a single target"
-    /// (CR 115.7): to another legal target, if there is one.
+    /// (CR 115.7): to another legal target, if there is one. `what` is a
+    /// `Target` spec or the `Triggering` spell ("you may choose new targets
+    /// for that spell").
     ChangeTarget {
-        target: TargetSpec,
+        what: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         may_keep: bool,
     },
@@ -4550,6 +4610,10 @@ pub enum TargetRelation {
     SameControllerAs(usize),
     /// A card owned by the player targeted by the earlier clause.
     OwnedByEarlier(usize),
+    /// "Other than enchanted creature": not the permanent the ability's
+    /// source Aura or Equipment is attached to. Read from the source, so
+    /// it names no earlier clause.
+    OtherThanHost,
 }
 
 impl ObjectSelector {
@@ -4567,10 +4631,15 @@ impl ObjectSelector {
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
             Self::Affected => Needs::AFFECTED,
-            Self::Triggering | Self::TriggeringPlayer => Needs::TRIGGERING,
+            Self::Triggering | Self::TriggeringSpellTargets | Self::TriggeringPlayer => {
+                Needs::TRIGGERING
+            }
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate } => of.needs().union(Needs::predicate(predicate)),
             Self::AttachedTo(of) => of.needs(),
+            Self::Union(members) => members.iter().fold(Needs::default(), |needs, member| {
+                needs.union(member.needs())
+            }),
             Self::CanEquip { equipment, hosts } => {
                 Needs::FRAME.union(equipment.needs()).union(hosts.needs())
             }
@@ -4619,6 +4688,7 @@ impl ObjectSelector {
             | Self::Paid(_)
             | Self::OutsideGame
             | Self::TargetPlayersZone { .. }
+            | Self::ClausePlayersZone { .. }
             | Self::You
             | Self::DamagedThisWay
             | Self::NextSpellYouCast => Needs::FRAME,
@@ -4627,7 +4697,9 @@ impl ObjectSelector {
 
     fn reads(&self, read: ContextRead) -> bool {
         match self {
-            Self::Triggering => read == ContextRead::TriggeringObject,
+            Self::Triggering | Self::TriggeringSpellTargets => {
+                read == ContextRead::TriggeringObject
+            }
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
             Self::Attached => read == ContextRead::SourceAttachment,
             Self::ExiledWithSource => read == ContextRead::SourceRecordedState,
@@ -4815,9 +4887,12 @@ impl Effect {
             _ => false,
         };
         match self {
-            Self::MayExileTriggeringWithSource | Self::CopyTriggeringObject => {
-                read == ContextRead::TriggeringObject
-            }
+            Self::MayExileTriggeringWithSource
+            | Self::CopyTriggeringObject
+            | Self::ChangeTarget {
+                what: ObjectSelector::Triggering,
+                ..
+            } => read == ContextRead::TriggeringObject,
             Self::ChooseExiledWithSource { .. } | Self::HaveAbilitiesOf { .. } => {
                 read == ContextRead::SourceRecordedState
             }
@@ -5014,6 +5089,7 @@ impl Effect {
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
             | Self::RevealUntil { effects, .. }
+            | Self::ExileUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
             Self::Modal(Modes { modes, .. }) => modes.iter().flatten().any(test),
@@ -5237,9 +5313,13 @@ impl Effect {
             }
             | Effect::MillUntil { player, .. } => player.target_spec(),
             Effect::ExileLinked { target, .. } => Some(target),
-            Effect::ChangeTarget { target, .. }
+            Effect::ChangeTarget {
+                what: ObjectSelector::Target(target),
+                ..
+            }
             | Effect::OwnerPutsIntoLibrary { target, .. }
             | Effect::RevealHandDiscardChosen { target, .. } => Some(target),
+            Effect::ChangeTarget { .. } => None,
             Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                 effect.target_spec()
             }
@@ -5265,15 +5345,21 @@ impl Effect {
             Effect::ForPlayer { player, effects } => player
                 .target_spec()
                 .or_else(|| effects.iter().find_map(Effect::target_spec)),
+            Effect::EachPlayerChooses {
+                chooser, effects, ..
+            } => chooser
+                .as_ref()
+                .and_then(PlayerSelector::target_spec)
+                .or_else(|| effects.iter().find_map(Effect::target_spec)),
             Effect::Move {
                 attach_to: Some(host),
                 ..
             } => host.target_spec(),
             Effect::MayOnceEachTurn { effects }
             | Effect::EachPlayerMay { effects }
-            | Effect::EachPlayerChooses { effects, .. }
             | Effect::OpponentChoosesRevealed { effects, .. }
             | Effect::RevealUntil { effects, .. }
+            | Effect::ExileUntil { effects, .. }
             | Effect::ChooseValue { effects, .. }
             | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
             Effect::BecomeCopy { .. }
@@ -5443,6 +5529,7 @@ impl Effect {
             from: ObjectSelector::each(ObjectClause::permanent(predicate)),
             own: true,
             starting_with_you: false,
+            chooser: None,
             per_chooser: false,
             min: count.clone(),
             max: Some(count),

@@ -437,7 +437,7 @@ impl<'a> ReferenceCensus<'a> {
                 source,
                 ability_set,
                 exiled_object,
-                returns: _,
+                return_to: _,
             } = link;
             self.mark_object(*source);
             self.mark_ability_set(*ability_set);
@@ -724,8 +724,12 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             spent,
             extra_entry_counters: _,
+            sneak_defender,
         } = spell;
         self.mark_object(*object);
+        if let Some(crate::flow::combat::AttackTarget::Permanent(defender)) = sneak_defender {
+            self.mark_object(*defender);
+        }
         for &target in targets {
             self.mark_target(target);
         }
@@ -1260,6 +1264,7 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::ReturnToHand(..)
             | CostComponent::Forage { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::ExileFromGraveyardSymbols { .. }
             | CostComponent::Reveal(_)
             | CostComponent::Life(_)
             | CostComponent::LifeForMana(_)

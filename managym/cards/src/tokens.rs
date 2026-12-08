@@ -206,6 +206,16 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
             },
         ),
         token(
+            "token.merfolk_1_1_u",
+            "fb1b292b-2da6-4601-9f93-5eb273ce3a50",
+            creature(
+                face([CardType::Creature], &["Merfolk"], ""),
+                1,
+                1,
+                [Color::Blue],
+            ),
+        ),
+        token(
             "token.ninja_2_1_u",
             "aeec04b1-475c-4e55-b72f-327ea5258146",
             creature(
