@@ -273,7 +273,7 @@ impl CastChoices {
         let card = &game.state[object];
         let spell = self.spell(card);
         game.with_predicate_source(asker, predicate, |source| {
-            predicate.matches_printed_spell(spell, card.kind(), source)
+            predicate.matches_printed_spell(spell, card.kind(), source.as_ref())
         })
     }
 
@@ -304,7 +304,7 @@ impl CastChoices {
                         mana_value,
                         face.power.unwrap_or(0),
                         None,
-                        source,
+                        source.as_ref(),
                     )
                 },
             )
@@ -1055,7 +1055,8 @@ impl Game {
         extra: &[CostComponent],
     ) -> Option<ManaCost> {
         let card_ref = cast.spell(&self.state[object]);
-        let mut cost = self.casting_mana_cost(object, cast)?.with_x(cast.x);
+        let mut cost = self.casting_mana_cost(object, cast)?;
+        cost.announce_x(cast.x);
         cost.purpose = SpendingContext::Cast {
             spell: SpellSnapshot(Arc::clone(card_ref)),
             from: self.casting_zone(object),
