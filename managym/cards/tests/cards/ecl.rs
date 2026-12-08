@@ -786,3 +786,75 @@ fn rhys_grants_persist_that_returns_a_creature_once() {
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
 }
+
+/// Mudbutton Cursetosser is cast by beholding a Goblin we control with only
+/// {B} in the pool, can't block, and its death destroys a small opposing creature.
+#[test]
+fn mudbutton_cursetosser_beholds_a_goblin_and_destroys_a_small_creature_on_death() {
+    let mut s = five_color_unfunded_setup(&[
+        "Mudbutton Cursetosser",
+        "Savannah Lions",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let goblin = s.force_permanent_on_battlefield(0, "Mudbutton Cursetosser");
+    let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Mudbutton Cursetosser");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Mudbutton Cursetosser")
+            .len(),
+        2
+    );
+
+    // Death of the first one: only the 2-power creature is a legal target.
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(goblin)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[lions].is_none(),
+        "Lions destroyed"
+    );
+    assert!(
+        s.game().state.permanents[giant].is_some(),
+        "power 3 is not a target"
+    );
+}
+
+/// Without a Goblin to behold, only the {2} branch exists.
+#[test]
+fn silvergill_mentor_pays_two_without_a_merfolk_and_makes_a_merfolk_token() {
+    let mut s = five_color_unfunded_setup(&["Silvergill Mentor"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let mentor = force_new_card_in_hand(&mut s, 0, "Silvergill Mentor");
+    s.set_player_mana_pool(0, "UUUU");
+    cast_card(&mut s, mentor);
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 4);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Merfolk Token").len(), 1);
+}
+
+/// Lys Alana Dignitary taps for {G}{G} only while an Elf card is in the graveyard.
+#[test]
+fn lys_alana_dignitary_needs_an_elf_card_in_the_graveyard() {
+    let mut s =
+        five_color_unfunded_setup(&["Lys Alana Dignitary", "Heartstring Puller", "Giant Growth"]);
+    let lys = s.force_permanent_on_battlefield(0, "Lys Alana Dignitary");
+    clear_summoning_sickness(&mut s, lys);
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "0");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, growth), "no Elf card in the graveyard");
+    crate::support::game::plant_in_graveyard(&mut s, 0, "Heartstring Puller");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, growth), "the GG mana ability is live");
+}

@@ -11,7 +11,7 @@ use managym_state::{
         Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
     },
     effect::Modification,
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
     permission::PlayDuration,
@@ -47,6 +47,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bile_vial_boggart(),
         blight_rot(),
         darkness_descends(),
+        kinsbaile_aspirant(),
+        silvergill_mentor(),
+        mudbutton_cursetosser(),
+        lys_alana_dignitary(),
+        soulbright_seeker(),
     ]
 }
 
@@ -900,6 +905,178 @@ fn darkness_descends() -> CardDefinition {
                 CounterKind::MinusOneMinusOne,
                 2,
             )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "As an additional cost to cast this spell, behold [a/an subtype] or pay {2}."
+fn behold_or_pay_two(subtype: &str) -> AdditionalCost {
+    AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+        PaymentCost::Behold(CardPredicate::subtype(subtype)),
+        PaymentCost::Mana(ManaCost::parse("{2}")),
+    ]))
+}
+
+fn kinsbaile_aspirant() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, behold a Kithkin or pay {2}. (To behold a Kithkin, choose a Kithkin you control or reveal a Kithkin card from your hand.)\nWhenever another creature you control enters, this creature gets +1/+1 until end of turn.";
+    CardDefinition {
+        key: "ecl.kinsbaile_aspirant",
+        scryfall_id: "56dfdab1-ea3f-4663-a855-a9e72505f85e",
+        printed: PrintedCharacteristics {
+            name: "Kinsbaile Aspirant".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kithkin".into(), "Citizen".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![behold_or_pay_two("Kithkin")],
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(1, 1),
+                )],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn silvergill_mentor() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, behold a Merfolk or pay {2}. (To behold a Merfolk, choose a Merfolk you control or reveal a Merfolk card from your hand.)\nWhen this creature enters, create a 1/1 white and blue Merfolk creature token.";
+    CardDefinition {
+        key: "ecl.silvergill_mentor",
+        scryfall_id: "3841d32f-4e41-409a-b1ec-3db9390d61a1",
+        printed: PrintedCharacteristics {
+            name: "Silvergill Mentor".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Merfolk".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![behold_or_pay_two("Merfolk")],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.merfolk_1_1_wu",
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mudbutton_cursetosser() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, behold a Goblin or pay {2}. (To behold a Goblin, choose a Goblin you control or reveal a Goblin card from your hand.)\nThis creature can't block.\nWhen this creature dies, destroy target creature an opponent controls with power 2 or less.";
+    let target = || {
+        TargetSpec::permanent_opponent_controls(CardPredicate {
+            max_power: Some(2),
+            ..CardPredicate::creature()
+        })
+    };
+    CardDefinition {
+        key: "ecl.mudbutton_cursetosser",
+        scryfall_id: "35bc841a-9a21-4c17-a60a-a3ee01472fcb",
+        printed: PrintedCharacteristics {
+            name: "Mudbutton Cursetosser".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Goblin".into(), "Warlock".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![behold_or_pay_two("Goblin")],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::dies(TriggerSubject::This),
+                intervening_if: None,
+                program: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(target()),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(target()))],
+                }]
+                .into(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lys_alana_dignitary() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, behold an Elf or pay {2}. (To behold an Elf, choose an Elf you control or reveal an Elf card from your hand.)\n{T}: Add {G}{G}. Activate only if there is an Elf card in your graveyard.";
+    CardDefinition {
+        key: "ecl.lys_alana_dignitary",
+        scryfall_id: "94e8d6a9-7aa3-4e93-8e4d-e50da7ff09d2",
+        printed: PrintedCharacteristics {
+            name: "Lys Alana Dignitary".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Advisor".into()],
+            power: Some(2),
+            toughness: Some(3),
+            additional_costs: vec![behold_or_pay_two("Elf")],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                restrictions: ActivationRestrictions {
+                    condition: Some(Condition::at_least(
+                        ObjectSelector::graveyard(Actor::You, CardPredicate::subtype("Elf"))
+                            .count(),
+                        1,
+                    )),
+                    ..Default::default()
+                },
+                effects: vec![Effect::add_mana(Mana::parse("GG"))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn soulbright_seeker() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, behold an Elemental or pay {2}. (To behold an Elemental, choose an Elemental you control or reveal an Elemental card from your hand.)\n{R}: Target creature you control gains trample until end of turn. If this is the third time this ability has resolved this turn, add {R}{R}{R}{R}.";
+    CardDefinition {
+        key: "ecl.soulbright_seeker",
+        scryfall_id: "895ac890-608a-47de-8bc8-9337fd2064e8",
+        printed: PrintedCharacteristics {
+            name: "Soulbright Seeker".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elemental".into(), "Sorcerer".into()],
+            power: Some(2),
+            toughness: Some(1),
+            additional_costs: vec![behold_or_pay_two("Elemental")],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{R}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                    effects: vec![
+                        Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::creature_you_control()),
+                            Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
+                        ),
+                        Effect::OnNthResolutionThisTurn {
+                            n: 3,
+                            effect: Box::new(Effect::AddMana {
+                                mana: Mana::parse("R"),
+                                amount: EffectValue::Fixed(4),
+                                until_end_of_combat: false,
+                            }),
+                        },
+                    ],
+                }],
+                ..Default::default()
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
