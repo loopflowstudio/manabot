@@ -629,6 +629,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         beginning: _,
         resume_with: _,
         additional_combats: _,
+        combat_followed_by_main: _,
+        extra_main_resume: _,
         additional_end_steps: _,
         combat_attackers: _,
         day_night: _,
@@ -890,6 +892,7 @@ effect_variants! {
     EndTheTurn,
     AdditionalCombatPhase,
     AdditionalEndStep,
+    PayLifeBid,
     EachPlayerChooses,
     NameAndExileFromTargetPlayer,
     ExileNamed,
@@ -1421,6 +1424,9 @@ fn effect_witnesses() -> Vec<Effect> {
             followed_by_main: false,
         },
         Effect::AdditionalEndStep,
+        Effect::PayLifeBid {
+            token: "token.black_rat".to_string(),
+        },
         Effect::NameAndExileFromTargetPlayer {
             count: Some(4),
             artifact_only: false,
@@ -7034,6 +7040,7 @@ fn transforms_and_scheduled_combat_restrictions_reach_policy_facts() {
         .additional_combats
         .push(managym::flow::turn::AdditionalCombat {
             attackers: Some(CardPredicate::creature()),
+            followed_by_main: false,
         });
     let scheduled = encoded(&s, 0);
     assert_ne!(flipped.rows("facts"), scheduled.rows("facts"));
