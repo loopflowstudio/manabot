@@ -5,10 +5,11 @@ TLA both per update and per hour, while also improving zero-shot play on FDN?
 The probe measures whether depth-scaled residuals, a small critic readout,
 independent critic clipping, and RMSNorm with SwiGLU restore healthy training
 updates. The screen varies program depth, board depth, or width around
-w256l8-p4. All arms use the same TLA training population and seed 40902. The
-study caps hosted training, parity, and scoring at USD 35. One training seed
-leaves seed variance unmeasured, and shared GPU contention can affect elapsed
-training time.
+w256l8-p4. All arms within each cohort use the same TLA training population
+and seed. The probe uses seed 40902 and the replacement screen uses 40903.
+The study caps hosted training, parity, and scoring at USD 35. One training
+seed per arm leaves seed variance unmeasured, and shared GPU contention can
+affect elapsed training time.
 
 ## Probe at update 200
 
@@ -48,10 +49,17 @@ single 8.70-hour RTX PRO 6000 rental and placed the six jobs together on
 `rp-pro6000-s8-bcb2aa94fa86`.
 [Screen anchor run](https://server.etude.gg/runs/9035dbf000ed4fb591f59121b863fb89)
 
-The two 32-deal probe tournaments
-quoted together at USD 2.50 on L40S. Their scores are pending. The local
-native extension predates the card changes in the scoring checkout, and
-the tournament records the digest of that extension's card catalog.
+Five of the first six screen jobs hit uv's 300-second timeout waiting for
+the shared cuDNN download lock. The remaining arm reached u1 before the
+rental was stopped. The replacement starts all six arms together from
+initialization on seed 40903. Packed setup now waits up to 20 minutes for
+uv cache locks. The first screen yielded no matched checkpoint.
+
+The two 32-deal probe tournaments were submitted together on L40S at a
+USD 2.50 quote from scoring revision `1c160a46d7`, with Managym rebuilt from
+that checkout. Probe scores are pending.
+[FDN probe](https://server.etude.gg/runs/f0c63b9efd6b4aaf9edfce1fd3c79201)
+· [TLA probe](https://server.etude.gg/runs/d72397cfc8654f0896c13415288f77e9)
 
 ## Hosted runs
 
@@ -130,6 +138,8 @@ Let `--rent` select the delivery store.
 
 Use a Managym extension built from the scoring checkout when quoting and
 launching tournaments. The extension supplies the recorded card catalog digest.
+Recover that checkout with `etude source <eval-run-address> <directory>` for
+follow-up tournaments that need the same scoring environment.
 
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \

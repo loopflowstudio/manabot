@@ -78,7 +78,7 @@ SCREEN = replace(
     MEDIUM,
     updates=500,
     checkpoint_every=25,
-    seeds=(SEED,),
+    seeds=(40903,),
     max_hours=None,
     max_usd=SCREEN_USD / (len(SCREEN_ARMS) + 1),
     max_attempts=1,
@@ -213,10 +213,10 @@ def training_jobs(
     return jobs
 
 
-def policy_checkpoints(state: ExperimentState, arm: str) -> Checkpoints:
-    runs = [run for run in state.runs if run.launch == arm and run.seed == SEED]
+def policy_checkpoints(state: ExperimentState, arm: str, seed: int) -> Checkpoints:
+    runs = [run for run in state.runs if run.launch == arm and run.seed == seed]
     if len({run.line for run in runs}) > 1:
-        raise ValueError(f"{arm} has multiple training lines for seed {SEED}")
+        raise ValueError(f"{arm} has multiple training lines for seed {seed}")
     if any(
         run.state in ("queued", "running") or run.allocation_phase == "stopped"
         for run in runs
@@ -358,9 +358,13 @@ def evaluation(
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     probe = endpoints(
-        {arm: policy_checkpoints(state, arm) for arm in PROBE_ARMS}, PROBE.updates
+        {arm: policy_checkpoints(state, arm, SEED) for arm in PROBE_ARMS}, PROBE.updates
     )
-    screen = {arm: policy_checkpoints(state, arm) for arm in (*SCREEN_ARMS, CONTROL)}
+    (screen_seed,) = SCREEN.seeds
+    screen = {
+        arm: policy_checkpoints(state, arm, screen_seed)
+        for arm in (*SCREEN_ARMS, CONTROL)
+    }
     end = endpoints(screen, SCREEN.updates)
     if not probe and not end:
         return []

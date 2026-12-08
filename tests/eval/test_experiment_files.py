@@ -553,7 +553,7 @@ def test_scene_stabilized_declares_matched_probe_and_screen() -> None:
             "0.0000667",
         ),
     )
-    assert {request.seed for request in screen} == {40902}
+    assert {request.seed for request in screen} == {40903}
     assert parity.job.max_hours == 2.01
     assert {request.job.max_hours for request in (*probe_jobs, *screen)} == {None}
     assert {request.job.max_usd for request in probe_jobs} == {Decimal("1.80")}
@@ -602,9 +602,9 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
         run = _finished_run(
             tmp_path,
             (475,) if stopped_early else (475, 500),
-            name=f"{name}@40902",
+            name=f"{name}@40903",
             job=name,
-            seed=40902,
+            seed=40903,
         )
         runs.append(
             replace(
@@ -627,7 +627,8 @@ def test_scene_stabilized_seats_matched_updates_and_active_time(
                 ),
             )
         )
-    state = ExperimentState(experiment="tla_scene_stabilized", runs=tuple(runs))
+    prior = replace(runs[0], line=f"{finalists[0]}@40902", seed=40902, state="failed")
+    state = ExperimentState(experiment="tla_scene_stabilized", runs=(prior, *runs))
     (tla,) = asked(stabilized.eval_jobs, state)
     assert tla.tournament.name == "scene-stabilized-tla-screen-agents-v1"
     monkeypatch.setenv(stabilized.FINALISTS, ",".join(finalists))
