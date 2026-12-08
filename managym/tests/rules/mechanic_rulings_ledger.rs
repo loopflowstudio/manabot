@@ -13,6 +13,11 @@ const SETS: &[(&str, &str, usize)] = &[
         26,
     ),
     (
+        "dft",
+        "https://magic.wizards.com/en/news/feature/aetherdrift-release-notes",
+        18,
+    ),
+    (
         "fin",
         "https://magic.wizards.com/en/news/feature/final-fantasy-release-notes",
         68,

@@ -1787,3 +1787,53 @@ fn webstrike_elite_treats_x_in_permanent_mana_cost_as_zero() {
         assert_eq!(offered_targets(&s).len(), offered, "X = {x}");
     }
 }
+
+/// Only Insects you control make Aatchik drain: an opponent's Insect dying
+/// feeds the opponent's Aatchik, not mine.
+#[test]
+fn aatchik_ignores_an_opponents_insects() {
+    use crate::support::{game::until_end_of_turn, inspect::counters_of, play::bolt};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    let mut s = five_color_setup(&["Aatchik, Emerald Radian", "Gray Ogre", "Lightning Bolt"]);
+    let mine = s.force_permanent_on_battlefield(0, "Aatchik, Emerald Radian");
+    let theirs = s.force_permanent_on_battlefield(1, "Aatchik, Emerald Radian");
+    let insect = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        insect,
+        Modification::AddSubtypes(vec!["Insect".into()]),
+    );
+    bolt(&mut s, insect);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, mine, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(counters_of(&s, theirs, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!((s.life(0), s.life(1)), (19, 20));
+}
+
+/// Plow Through's fight is not combat, and a lifelink fighter gains its whole
+/// power, not just the damage lethal to the other creature (CR 701.14a, 702.15b).
+#[test]
+fn plow_through_lifelink_fights_gain_whole_power() {
+    use crate::support::play::{cast, choose_mode};
+    use managym::state::game_object::Target;
+    for (mine, theirs, gain, both_die) in [
+        ("Vampire Nighthawk", "Craw Wurm", 2, true),
+        ("Vampire Nighthawk", "Llanowar Elves", 2, false),
+    ] {
+        let mut s = five_color_setup(&["Plow Through", mine, theirs]);
+        let fighter = s.force_permanent_on_battlefield(0, mine);
+        let victim = s.force_permanent_on_battlefield(1, theirs);
+        cast(&mut s, "Plow Through");
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(fighter)));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(s.life(0), 20 + gain, "{mine} vs {theirs}");
+        assert_eq!(s.battlefield_permanents_named(1, theirs).len(), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(0, mine).is_empty(),
+            both_die,
+            "{mine} vs {theirs}"
+        );
+    }
+}
