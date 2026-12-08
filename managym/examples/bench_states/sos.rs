@@ -443,7 +443,7 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 assert_eq!(after.fork().unwrap().action_count().unwrap(), 64 * size);
                 points.push(("order-draw-triggers".into(), after));
             }
-            points.push(("resolve-draw".into(), spell));
+            points.push(("resolution".into(), spell));
         }
         "witherbloom-affinity-board" => {
             let mut env = root.fork().unwrap();
