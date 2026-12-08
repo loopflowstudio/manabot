@@ -394,7 +394,10 @@ fn shadowspear_removes_indestructible_from_opponent_permanents_at_resolution() {
     let ooze_card = crate::support::inspect::card_of(&s, ooze);
     bolt(&mut s, ooze);
     settle(&mut s);
-    assert!(permanent_of(&s, ooze_card).is_some(), "indestructible survives lethal damage");
+    assert!(
+        permanent_of(&s, ooze_card).is_some(),
+        "indestructible survives lethal damage"
+    );
     s.set_player_mana_pool(0, "1");
     activate(&mut s, spear, 0);
     settle(&mut s);
@@ -403,5 +406,8 @@ fn shadowspear_removes_indestructible_from_opponent_permanents_at_resolution() {
         "losing indestructible with lethal damage marked destroys it"
     );
     let late = s.force_permanent_on_battlefield(1, "Predator Ooze");
-    assert!(keywords(&s, late).has(Keyword::Indestructible), "later entrants are unaffected");
+    assert!(
+        keywords(&s, late).has(Keyword::Indestructible),
+        "later entrants are unaffected"
+    );
 }

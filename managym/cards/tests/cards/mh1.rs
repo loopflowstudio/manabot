@@ -437,3 +437,54 @@ fn yawgmoth_can_be_targeted_by_a_player_spell() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::permanent(&s, yawgmoth).damage, 3);
 }
+
+/// Sword of Sinew and Steel: +2/+2, and a connecting equipped creature may
+/// destroy one planeswalker and one artifact (either controller's).
+#[test]
+fn sword_of_sinew_and_steel_destroys_a_planeswalker_and_an_artifact_on_connect() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, permanent_of},
+        play::{activate, attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Sword of Sinew and Steel",
+        "Gray Ogre",
+        "Chandra, Torch of Defiance",
+        "Sol Ring",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Sinew and Steel");
+    let walker = s.force_permanent_on_battlefield(1, "Chandra, Torch of Defiance");
+    crate::support::game::set_counters(
+        &mut s,
+        walker,
+        managym::state::permanent::CounterKind::Loyalty,
+        4,
+    );
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let (walker_c, ring_c, sword_c) = (card_of(&s, walker), card_of(&s, ring), card_of(&s, sword));
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert!(
+        permanent_of(&s, walker_c).is_none(),
+        "planeswalker destroyed"
+    );
+    assert!(permanent_of(&s, ring_c).is_none(), "artifact destroyed");
+    assert!(permanent_of(&s, sword_c).is_some());
+}

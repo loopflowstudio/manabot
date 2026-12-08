@@ -206,7 +206,12 @@ fn ishai_ignores_its_controllers_own_spells() {
 fn conquerors_flail_counts_colors_among_your_permanents() {
     use crate::support::play::activate;
     use managym::state::target::Target;
-    let mut s = five_color_setup(&["Conqueror's Flail", "Gray Ogre", "Llanowar Elves", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
     s.set_player_mana_pool(0, "2");
@@ -216,7 +221,11 @@ fn conquerors_flail_counts_colors_among_your_permanents() {
     // Red Ogre alone: one color, +1/+1 (the colorless Flail adds none).
     assert_eq!(s.game().characteristics(ogre).power, 3);
     s.force_permanent_on_battlefield(0, "Hill Giant");
-    assert_eq!(s.game().characteristics(ogre).power, 3, "a second red permanent adds no color");
+    assert_eq!(
+        s.game().characteristics(ogre).power,
+        3,
+        "a second red permanent adds no color"
+    );
     s.force_permanent_on_battlefield(0, "Llanowar Elves");
     assert_eq!(s.game().characteristics(ogre).power, 4);
     assert_eq!(s.game().characteristics(ogre).toughness, 4);
@@ -231,7 +240,13 @@ fn conquerors_flail_counts_colors_among_your_permanents() {
 fn conquerors_flail_locks_opponent_casting_only_while_attached() {
     use crate::support::{game::force_new_card_in_hand, inspect::can_cast, play::activate};
     use managym::state::target::Target;
-    let mut s = five_color_setup(&["Conqueror's Flail", "Gray Ogre", "Hill Giant", "Hill Giant", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Conqueror's Flail",
+        "Gray Ogre",
+        "Hill Giant",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
     let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -249,5 +264,8 @@ fn conquerors_flail_locks_opponent_casting_only_while_attached() {
     cast(&mut s, "Hill Giant");
     spend_colorless(&mut s);
     s.pass_priority();
-    assert!(!can_cast(&s, bolt), "attached Flail locks our opponent out of our turn");
+    assert!(
+        !can_cast(&s, bolt),
+        "attached Flail locks our opponent out of our turn"
+    );
 }

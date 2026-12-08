@@ -332,7 +332,12 @@ fn cytoplast_manipulator_grafts_counters_onto_entering_creatures() {
         inspect::{counters, permanent_named},
         play::{cast, spend_colorless},
     };
-    let mut s = five_color_setup(&["Cytoplast Manipulator", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+    let mut s = five_color_setup(&[
+        "Cytoplast Manipulator",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
     cast(&mut s, "Cytoplast Manipulator");
     spend_colorless(&mut s);
     settle(&mut s);
@@ -374,7 +379,12 @@ fn cytoplast_manipulator_steals_only_while_it_remains() {
         play::{activate, bolt},
     };
     use managym::state::permanent::CounterKind;
-    let mut s = five_color_setup(&["Cytoplast Manipulator", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Cytoplast Manipulator",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
     let manipulator = s.force_permanent_on_battlefield(0, "Cytoplast Manipulator");
     set_counters(&mut s, manipulator, CounterKind::PlusOnePlusOne, 2);
     clear_summoning_sickness(&mut s, manipulator);
