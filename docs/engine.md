@@ -2155,7 +2155,9 @@ grants protection. If you control Absolute Virtue and Ancient Adamantoise,
 you can prevent an opponent's combat damage to you or redirect it to
 Adamantoise. If the attacker has lifelink, its controller gains life only when
 the damage is redirected. When damage can't be prevented (CR 615.12), Adamantoise redirects
-it without a choice between the two abilities. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+it without a choice between the two abilities. When several `PreventAll`
+effects apply, the first represents them in the choice and applies automatically
+if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
 ### Continuous restrictions, replacements, and player statics
 
