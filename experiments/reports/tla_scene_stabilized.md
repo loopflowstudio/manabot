@@ -110,15 +110,13 @@ didn't order the gradient norms at this endpoint. The sample is one
 optimizer step per arm, so it cannot establish persistent differences.
 
 The first scoring submission exceeded Etude's 4 MiB worker-reply limit.
-It was canceled before any worker started or played a deal. The TLA screen
-now uses separate native-v4 and v11 head-to-head tournaments, with $1.25
-and 12 vCPUs reserved per rental. This keeps each worker reply below the
-limit and preserves the same match keys. The two full checkpoint panels
-still use the probe's scorer and card catalog.
-
-The first head-to-head placement joined the native-v4 pod during its
-shutdown and played no deals. The retry uses the same schedule and awaits a
-fresh rental. Submit subsequent scoring jobs after the previous rental closes.
+The native-v4 comparison fit as a separate 704-deal tournament. The first
+640-deal head-to-head placement joined that pod during shutdown and played no
+deals. Its retry on a fresh rental still exceeded the reply limit. The final
+screen sends the 384 program-depth and 256 board-shape head-to-head deals in
+separate jobs. Each reserves the L40S to itself. The schedule retains all
+match keys, and both checkpoint panels use the probe's scorer and card
+catalog. Submit one scoring job after the preceding rental settles.
 
 ### Held-out TLA against native-v4
 
@@ -160,7 +158,7 @@ Etude quote each full cohort on one host.
 | CUDA parity | `rp-pro6000-s8` | 2.01 | $6.10 | $6.08 |
 | Four probe arms | `rp-pro6000-s8` | 2.42 | $7.20 | $7.18 |
 | Six screen arms | `rp-pro6000-s8` | 8.44 | $23.40 | $23.38 |
-| Scoring | `rp-l40s-s6` | Set by dollar cap | $2.50 per window | Pending checkpoints |
+| Scoring | `rp-l40s-s6` | Set by dollar cap | $2.50 per stage | $1.09/hour |
 
 At the reference six-slot v11 pace of 48.5 seconds/update, u500 takes
 about 6.74 active hours. At $2.69/hour, the $23.40 screen cap covers about
@@ -231,11 +229,11 @@ follow-up tournaments that need the same scoring environment.
 For the completed probe's scoring environment, recover
 `tla_scene_stabilized/evals-d8901ef8c9fa`. The recovered declaration selects
 seed 40902 for both cohorts. Apply the experiment-file diff from `cdead2857f`
-to select seed 40903 and the experiment-file diff from `c6b7aef16e` to split
-the scoring jobs. Keep the recovered Managym build and verify that the
-scorer and card catalog digests still match the probe. Commit the declaration
-in the recovered checkout and run the evaluation commands from there with
-`--revision HEAD`.
+to select seed 40903 and the experiment-file diffs from `c6b7aef16e` and
+`2cc0a06d47` to split the scoring jobs. Keep the recovered Managym build
+and verify that the scorer and card catalog digests still match the probe.
+Commit the declaration in the recovered checkout and run the evaluation
+commands from there with `--revision HEAD`.
 
 ```sh
 uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COMMIT \
@@ -274,16 +272,17 @@ uv run --no-sync etude launch experiments/tla_scene_stabilized.py --revision COM
    both panels have checkpoints for all six arms before launching. TLA
    compares all arms at the shared saved update and
    at comparable active time against native-v4, plus each Scene arm directly
-   against the new v11 control. The two tournaments take separate L40S windows,
-   at up to $1.25 each. A full schedule can exceed the quote endpoint's 1 MiB
+   against the new v11 control. The native-v4 tournament, program-depth
+   head-to-head, and board-shape head-to-head take separate L40S windows.
+   Their combined cap is $2.50. A full schedule can exceed the quote endpoint's 1 MiB
    request limit. For this study, the pricing request omitted the executable
    config and preserved each job's resources, inputs, and dollar cap. The
    launch submitted the full executable schedules.
    After reviewing the TLA results, set `MANABOT_SCENE_FINALISTS` to three
    comma-separated Scene screen job names in the same order on each scoring
-   invocation. Quote and launch the two finalist tournaments. They
-   seat the finalists against each other on TLA and against native-v4 and
-   v11 on FDN. FDN also includes the v11 vs native-v4 anchor.
+   invocation. Quote and launch the TLA finalist duels, FDN native-v4
+   tournament, and FDN v11 head-to-head in separate windows. FDN also
+   includes the v11 vs native-v4 anchor.
 
 For each cohort, use the latest update saved by every arm, up to u200 for the
 probe and u500 for the screen. Record both reached updates with the scores.
