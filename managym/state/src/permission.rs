@@ -154,8 +154,10 @@ pub enum PlayCost {
     WithoutPayingManaCost,
     Mana(ManaCost),
     /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
-    /// attacker returned, in place of its mana cost.
-    Sneak(ManaCost),
+    /// attacker returned, in place of its mana cost. `None` is the card's own
+    /// printed sneak cost, so a card with its own sneak ability and a granted
+    /// one is cast through either (CR 702.190a).
+    Sneak(Option<ManaCost>),
     /// Generic mana equal to mana value, fixed when the grant is created.
     WaterbendManaValue,
     /// Read from the printing occupying a face-down foretell slot.

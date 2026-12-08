@@ -184,7 +184,8 @@ impl PlayPermission<'_> {
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) | PlayCost::Sneak(cost) => Some(cost.clone()),
+            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
                     if let Some(cost) = &grant.fixed_cost {

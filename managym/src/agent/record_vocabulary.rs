@@ -574,7 +574,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        Sneak(ManaCost::parse("{1}")), WaterbendManaValue, Foretell, PayLifeManaValue,
+        Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);

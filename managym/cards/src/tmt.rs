@@ -4375,7 +4375,23 @@ fn ninja_teen() -> CardDefinition {
                         predicate: CardPredicate::creature(),
                         flash: true,
                         condition: Some(Condition::SourceClassLevelAtLeast(3)),
-                        cost: PlayCost::Sneak(ManaCost::parse("{3}{B}")),
+                        cost: PlayCost::Sneak(Some(ManaCost::parse("{3}{B}"))),
+                        ..PlayTerms::default()
+                    },
+                )
+            })),
+            StaticAbility::PlayPermission(Arc::new(StaticPlay {
+                keyword: Some(PlayKeyword::Sneak),
+                ..StaticPlay::new(
+                    PlayScope::Zone {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                    },
+                    PlayTerms {
+                        predicate: CardPredicate::creature(),
+                        flash: true,
+                        condition: Some(Condition::SourceClassLevelAtLeast(3)),
+                        cost: PlayCost::Sneak(None),
                         ..PlayTerms::default()
                     },
                 )

@@ -4616,6 +4616,39 @@ fn ninja_teen_level_three_grants_sneak_to_graveyard_creatures() {
     assert_eq!(combat.defender(giants[0]), defender);
 }
 
+/// Ninja Teen level 3 with a graveyard creature that has its own sneak: both
+/// the granted {3}{B} and the printed {3}{W/B} are offered (CR 702.190a), and
+/// only the route the mana can pay remains when the pool lacks black.
+#[test]
+fn ninja_teen_level_three_offers_granted_and_printed_sneak() {
+    let mut s = combat_priority_setup(&["Ninja Teen", "Gray Ogre", "Foot Ninjas"]);
+    let class = s.force_permanent_on_battlefield(0, "Ninja Teen");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let dead = force_new_card_in_hand(&mut s, 0, "Foot Ninjas");
+    move_card(&mut s, dead, ZoneType::Graveyard);
+    for index in [0, 1] {
+        s.set_player_mana_pool(0, "1BB");
+        activate(&mut s, class, index);
+        settle(&mut s);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let casts = |s: &mut Scenario, pool: &str| {
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let dead = now(s, dead);
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == dead))
+            .count()
+    };
+    assert_eq!(casts(&mut s, "3B"), 2, "granted and printed sneak");
+    assert_eq!(casts(&mut s, "3W"), 1, "only the printed {{3}}{{W/B}} is payable");
+}
+
 /// Leader's Talent level 2: a creature with a counter leaving gains 2 life;
 /// level 1 does not.
 #[test]

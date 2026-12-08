@@ -865,8 +865,13 @@ impl Game {
             // CR 702.148a: the cleave cost replaces the mana cost wherever
             // the card is cast from; face admission refuses other alternatives.
             spell.cleave_cost().cloned()
-        } else if let (true, Some(cost)) = (cast.kicked, spell.sneak_cost()) {
-            // CR 702.190a: the sneak cost replaces the mana cost.
+        } else if let (true, Some(cost), false) = (
+            cast.kicked,
+            spell.sneak_cost(),
+            permission.is_some_and(|p| matches!(p.terms().cost, PlayCost::Sneak(Some(_)))),
+        ) {
+            // CR 702.190a: the sneak cost replaces the mana cost; a granted
+            // sneak cost replaces it instead when that route was chosen.
             Some(cost.clone())
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
