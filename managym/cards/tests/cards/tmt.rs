@@ -126,10 +126,8 @@ fn foot_ninjas_sneaks_in_tapped_and_attacking_and_gains_three() {
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     // The spell on the stack names the player it will enter attacking, to both viewers.
     for viewer in [0, 1] {
-        let observation = managym::agent::observation::Observation::for_player(
-            s.game(),
-            PlayerId(viewer),
-        );
+        let observation =
+            managym::agent::observation::Observation::for_player(s.game(), PlayerId(viewer));
         assert_eq!(
             observation.stack_objects[0].sneak_defender,
             Some(s.game().state.players[1].id.0 as i32),
@@ -473,7 +471,11 @@ fn weirdness_and_doubling_season_apply_in_the_controllers_order() {
         assert!(s.choose_target(Target::Permanent(ogre)));
         for _ in 0..20 {
             let ordering = matches!(
-                s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
+                s.game()
+                    .state
+                    .suspended_decision
+                    .as_ref()
+                    .map(|d| &d.decision),
                 Some(Decision::OrderReplacement { .. })
             );
             if ordering {
@@ -693,6 +695,40 @@ fn donatello_gadget_master_copies_an_artifact_as_a_new_object() {
             .len(),
         2
     );
+}
+
+/// Donatello copies a token artifact with the characteristics its creating
+/// effect gave it (Mutagen Token), and a token that is itself a copy enters as
+/// the card it copied (Spicy Oatmeal Pizza).
+#[test]
+fn donatello_gadget_master_copies_a_token_artifact() {
+    let mut s = five_color_setup(&[
+        "Donatello, Gadget Master",
+        "Spicy Oatmeal Pizza",
+        "Zoo Escapees",
+        "Lightning Bolt",
+    ]);
+    let zoo = s.force_permanent_on_battlefield(0, "Zoo Escapees");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == zoo),
+    );
+    settle(&mut s);
+    let mutagen = s.battlefield_permanents_named(0, "Mutagen Token");
+    assert_eq!(mutagen.len(), 1);
+    let don = s.force_permanent_on_battlefield(0, "Donatello, Gadget Master");
+    clear_summoning_sickness(&mut s, don);
+    s.force_permanent_on_battlefield(0, "Spicy Oatmeal Pizza");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, don);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert!(s.choose_target(Target::Permanent(mutagen[0])));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
 }
 
 /// CR 608.2b: when the only target is illegal on resolution, the whole spell
