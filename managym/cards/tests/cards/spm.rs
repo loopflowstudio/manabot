@@ -5424,6 +5424,72 @@ fn j_jonah_jameson_suspects_and_rewards_menace_attackers() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
+/// Suspect is a designation, not a copiable value: re-suspecting does nothing,
+/// several creatures are suspected at once, and losing abilities drops the
+/// menace and the block restriction but not the designation (CR 701.60).
+#[test]
+fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities() {
+    use crate::support::{
+        cards::cant_block_sources,
+        game::{five_color_setup, move_card},
+        inspect::keywords,
+        play::{cast, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::Keyword,
+            effect::{EffectDuration, Modification},
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["J. Jonah Jameson", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let suspect = |s: &mut crate::support::game::Scenario, target| {
+        cast(s, "J. Jonah Jameson");
+        pay_rest(s);
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+        let jonah = s.battlefield_permanents_named(0, "J. Jonah Jameson")[0];
+        let object = s.game().state.permanents[jonah].as_ref().unwrap().object;
+        move_card(s, object, ZoneType::Hand);
+    };
+    let suspected = |s: &crate::support::game::Scenario, id: PermanentId| {
+        let object = s.game().state.permanents[id].as_ref().unwrap().object;
+        s.game()
+            .state
+            .effects
+            .on(object)
+            .filter(|effect| effect.modification == Modification::Suspected)
+            .count()
+    };
+    suspect(&mut s, first);
+    suspect(&mut s, first);
+    assert_eq!(suspected(&s, first), 1, "suspecting again does nothing");
+    suspect(&mut s, second);
+    assert_eq!(suspected(&s, first), 1, "a new suspect frees nobody");
+    assert_eq!(suspected(&s, second), 1);
+    for id in [first, second] {
+        assert!(keywords(&s, id).has(Keyword::Menace));
+        assert_eq!(cant_block_sources(&s, id).len(), 1);
+    }
+    let on_first = s.game().affected_permanent(first).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [on_first],
+        Modification::LoseAllAbilities,
+        EffectDuration::Indefinite,
+    );
+    assert!(!keywords(&s, first).has(Keyword::Menace));
+    assert!(cant_block_sources(&s, first).is_empty());
+    assert_eq!(suspected(&s, first), 1, "still suspected without abilities");
+    assert!(keywords(&s, second).has(Keyword::Menace));
+}
+
 /// Mister Negative's Darkforce Inversion exchanges life totals (CR 701.12a)
 /// and draws for the life its controller lost; a higher opponent costs the
 /// controller nothing and draws nothing.
