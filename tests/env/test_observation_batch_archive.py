@@ -176,6 +176,11 @@ def before_occurrences(schema: str, older: dict[str, tuple[str, ...]], *, id: st
 @pytest.mark.parametrize(
     ("schema", "suffixes"),
     [
+        pytest.param(
+            "584a0ab4a79bfa7f9bc63cd35a8d978f3519a6b3f628b0cd6258fa999b579043",
+            {"player_turn_state": ("plays_outside_hand",)},
+            id="pre-plays-outside-hand",
+        ),
         pre_tmt(
             "fa101c9beca83b9799d47eccc1e09d280bee851d55d3eb31b1ea95f7a1a5969e",
             {},

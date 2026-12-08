@@ -1682,6 +1682,7 @@ impl<N> Operation<N> {
                     ABILITIES | KEYWORDS
                 }
                 Modification::GrantStatic(_) => ABILITIES,
+                Modification::Suspected => ABILITIES | KEYWORDS,
                 Modification::SetBasePt { .. }
                 | Modification::ModifyPt { .. }
                 | Modification::SwitchPt => POWER,
@@ -1893,6 +1894,7 @@ fn layer<N>(modification: &Modification<N>) -> Option<Layer> {
         | Modification::GrantActivated(_)
         | Modification::GrantTriggered(_)
         | Modification::GrantStatic(_)
+        | Modification::Suspected
         | Modification::HasAbilitiesOfSource
         | Modification::StateBasedActionDoesntApply(_) => Layer::Ability,
         Modification::SetBasePt { .. } => Layer::BasePower,
@@ -4285,6 +4287,26 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             ability: (**ability).clone(),
                             program: true,
                         });
+                }
+                Modification::Suspected => {
+                    // CR 701.60c: menace and can't block.
+                    let view = self.view_mut(id);
+                    if !view.keywords.has(Keyword::Menace) {
+                        if origin != AbilityOrigin::Own {
+                            view.keyword_grants.push((Keyword::Menace, origin));
+                        }
+                        view.keywords = view.keywords.union(Keywords::of(&[Keyword::Menace]));
+                    }
+                    self.object_mut(id).dirty |= DIRTY_STATICS;
+                    let entry = StaticEntry {
+                        origin,
+                        key: ctx.key.extended(id.0, ordinal),
+                        ability: StaticAbility::restriction(
+                            StaticScope::This,
+                            crate::state::card::Restriction::CantBlock,
+                        ),
+                    };
+                    self.statics_mut(id).push(entry);
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;

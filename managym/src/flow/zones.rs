@@ -859,25 +859,13 @@ impl Game {
         if suspected {
             return;
         }
-        let cant_block = crate::state::card::StaticAbility::restriction(
-            crate::state::card::StaticScope::This,
-            crate::state::card::Restriction::CantBlock,
-        );
-        for modification in [
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
             Modification::Suspected,
-            Modification::AddKeywords(crate::state::card::Keywords::of(&[
-                crate::state::card::Keyword::Menace,
-            ])),
-            Modification::GrantStatic(Box::new(cant_block)),
-        ] {
-            self.apply_continuous(
-                None,
-                controller,
-                [Affected::Object(source)],
-                modification,
-                EffectDuration::Indefinite,
-            );
-        }
+            EffectDuration::Indefinite,
+        );
     }
 
     pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {

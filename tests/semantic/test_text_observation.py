@@ -183,6 +183,36 @@ def test_prepared_designation_reaches_text() -> None:
     )
 
 
+def test_suspected_creature_reaches_text_without_rust_debug() -> None:
+    """Suspected is one Layer 6 effect; its menace and can't-block static
+    read as rules text, never as `StaticRestriction { .. }`."""
+    deck = {"Mountain": 24, "J. Jonah Jameson": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(600):
+        viewer = env.observation_for_player(env.current_agent_index())
+        if any(
+            effect.modification == "Suspected"
+            for permanent in (*viewer.agent_permanents, *viewer.opponent_permanents)
+            for effect in permanent.effects
+        ):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("no permanent became suspected")
+    text = capture_text_decision(env).text
+    assert "suspected (menace, can't block)" in text
+    assert "StaticRestriction" not in text
+
+
 def test_waiting_mana_trigger_reaches_text() -> None:
     """Molten Tide's "whenever you tap a Mountain for mana" waits as delayed
     event 9; capture admission must accept it and the text names it."""

@@ -5608,6 +5608,11 @@ fn j_jonah_jameson_suspects_stack_across_creatures_and_survive_losing_abilities(
     suspect(&mut s, second);
     assert_eq!(suspected(&s, first), 1, "a new suspect frees nobody");
     assert_eq!(suspected(&s, second), 1);
+    let records = |s: &crate::support::game::Scenario, id: PermanentId| {
+        let object = s.game().state.permanents[id].as_ref().unwrap().object;
+        s.game().state.effects.on(object).count()
+    };
+    assert_eq!(records(&s, first), 1, "one Suspected record carries both");
     for id in [first, second] {
         assert!(keywords(&s, id).has(Keyword::Menace));
         assert_eq!(cant_block_sources(&s, id).len(), 1);
@@ -8205,6 +8210,50 @@ fn the_spot_returns_the_exiled_card_when_it_goes_to_the_library() {
     );
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2, "only the Bolts");
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
+}
+
+/// Ruling 2025-09-19: a token The Spot can't be moved from the graveyard (it
+/// ceases to exist there), so the card it exiled stays exiled.
+#[test]
+fn the_spot_token_copy_dying_leaves_the_exiled_card_exiled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::zone_of,
+        play::{attack_with, bolt, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[
+        "Impostor Syndrome",
+        "The Spot, Living Portal",
+        "Lightning Bolt",
+    ]);
+    let syndrome = s.force_permanent_on_battlefield(0, "Impostor Syndrome");
+    let exiled_object = s.game().state.permanents[syndrome].as_ref().unwrap().object;
+    let original = s.force_permanent_on_battlefield(0, "The Spot, Living Portal");
+    clear_summoning_sickness(&mut s, original);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, original);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, exiled_object),
+        Some(ZoneType::Exile),
+        "the token's entry trigger exiled Impostor Syndrome, its first legal target"
+    );
+    let copies = s.battlefield_permanents_named(0, "The Spot, Living Portal");
+    assert_eq!(copies.len(), 2, "token copy is not legendary");
+    let token = *copies.iter().find(|id| **id != original).unwrap();
+    bolt(&mut s, token);
+    settle(&mut s);
+    bolt(&mut s, token);
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none(), "token died");
+    assert_eq!(
+        zone_of(&s, exiled_object),
+        Some(ZoneType::Exile),
+        "the token ceased to exist in the graveyard, so nothing returns"
+    );
 }
 
 /// Spider-Suit gives +2/+2 and the Spider Hero types to the equipped creature.
