@@ -6741,6 +6741,30 @@ fn impostor_syndrome_copies_a_connecting_nontoken_creature_once() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
 }
 
+/// Ruling 2025-09-19: the token copies everything printed except legendary,
+/// so it coexists with a legendary original instead of triggering the legend rule.
+#[test]
+fn impostor_syndrome_token_copy_is_not_legendary() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Impostor Syndrome", "Kraven, Proud Predator"]);
+    s.force_permanent_on_battlefield(0, "Impostor Syndrome");
+    let kraven = s.force_permanent_on_battlefield(0, "Kraven, Proud Predator");
+    clear_summoning_sickness(&mut s, kraven);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kraven);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Kraven, Proud Predator").len(),
+        2,
+        "legend rule does not remove either copy"
+    );
+}
+
 /// Urban Retreat's hand ability returns a tapped creature and puts the land
 /// onto the battlefield from hand.
 #[test]
