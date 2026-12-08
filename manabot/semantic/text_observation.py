@@ -931,7 +931,7 @@ class _Renderer:
             )
         if relation.kind != 15 and relation.active_clause is not None:
             details.append(f"active target clause {relation.active_clause + 1}")
-        if relation.decision and relation.kind not in (13, 15):
+        if relation.decision and relation.kind not in (12, 13, 15):
             details.append(_frame_decision(relation.kind, relation.decision))
         if relation.kind == 10:
             if relation.delayed_frequency is not None:

@@ -2372,8 +2372,7 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "; effect until end of turn: flying, first strike"
         "; effect is also a creature"
         "; effect until end of turn: can't be blocked except by 4 or more creatures"
-        "; effect level 2;"
-        in text
+        "; effect level 2;" in text
     )
     assert "Effect: until end of turn: keeps unspent red mana." in text
     for absent in (
@@ -2694,6 +2693,45 @@ def test_t6_payment_search_and_timing_context_have_text_meaning() -> None:
         "only land creatures may attack",
     ):
         assert meaning in text
+
+
+def test_waves_of_aggression_extra_combat_states_its_followup_main_phase() -> None:
+    env = priority_root((), ("Mountain",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    [mountain] = state["agent_permanents"]
+    frame = {
+        "kind": 12,
+        "decision": 0,
+        "parent": None,
+        "controller": state["agent"]["player_index"],
+        "source": {
+            "object": mountain["id"],
+            "definition": mountain["registry_key"],
+            "player": None,
+        },
+        "mode": 0,
+        "ability": 0,
+        "kicked": False,
+        "active_clause": None,
+        "targets": [],
+        "context": None,
+        "sacrifice": None,
+        "cost": None,
+        "hybrid": [],
+        "lesson": False,
+        "waterbend": False,
+        "can_decline": False,
+        "mana_outputs": [],
+        "resolutions_this_turn": 0,
+    }
+    payload["frames"] = [frame]
+    assert "followed by" not in render_decision(_redigest(payload)).text
+    payload["frames"] = [frame | {"decision": 1}]
+    assert (
+        "followed by an additional main phase"
+        in render_decision(_redigest(payload)).text
+    )
 
 
 def test_sozin_search_plays_through_text_policy_and_academy_projection() -> None:
