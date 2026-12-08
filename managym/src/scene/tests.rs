@@ -1042,7 +1042,11 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
 
-    let deck = BTreeMap::from([("Forest".into(), 20), ("Pop Quiz".into(), 20)]);
+    let deck = BTreeMap::from([
+        ("Forest".into(), 20),
+        ("Pop Quiz".into(), 20),
+        ("Scavenger Regent".into(), 20),
+    ]);
     let mut root = Game::new(
         vec![
             PlayerConfig::new("owner", deck.clone()),
@@ -1056,7 +1060,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     root.scenario_clear_hand(owner);
-    let views = ["Forest", "Pop Quiz"].map(|name| {
+    let views = ["Forest", "Pop Quiz", "Scavenger Regent"].map(|name| {
         let mut game = root.clone();
         let object = game
             .state
@@ -1070,7 +1074,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         let permanent = game.state.permanent_of(manifest).unwrap();
         game.change_counters(permanent, CounterKind::PlusOnePlusOne, 1);
         game.publish_action_space(game.priority_action_space(viewer));
-        let scene = project(&game).unwrap();
+        let scene = project(&game).unwrap().admit().unwrap();
         let [face] = scene
             .nodes
             .iter()
@@ -1096,9 +1100,257 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
         assert!(characteristics.contains(&variant("CardType::Creature")));
         assert!(!characteristics.contains(&variant("CardType::Land")));
         assert!(!characteristics.contains(&variant("CardType::Instant")));
-        scene
+        let compact = project_with_offer_limit(&game, usize::MAX, false)
+            .unwrap()
+            .admit()
+            .unwrap();
+        (scene, compact)
     });
     assert_eq!(views[0], views[1]);
+    assert_eq!(views[0], views[2]);
+}
+
+#[test]
+fn scene_effective_facts_follow_layers_and_copy_exceptions() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{ability::PaymentCost, card::SourceQuality, effect::CopyException},
+    };
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Knight of Grace"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let knight = game
+        .scenario_force_battlefield(player, "Knight of Grace", true)
+        .unwrap();
+    let ogre_ref = game.permanent_object(ogre).unwrap();
+    let knight_ref = game.permanent_object(knight).unwrap();
+    let definition = default_content_pack()
+        .definition_id("Knight of Grace")
+        .unwrap()
+        .0;
+    let printed_hexproof = StaticAbility::HexproofFrom(SourceQuality::Color(Color::Black));
+    let protection = StaticAbility::Protection(SourceQuality::CardType(
+        crate::state::card::CardType::Creature,
+    ));
+    let hexproof = StaticAbility::HexproofFrom(SourceQuality::subtype("Wizard"));
+    let ward = PaymentCost::All(vec![
+        PaymentCost::Mana(ManaCost::parse("{3}")),
+        PaymentCost::Life(3),
+        PaymentCost::Discard,
+    ]);
+    let copy_exceptions = vec![
+        CopyException::SetColors([Color::Blue].into()),
+        CopyException::SetName("Gray Ogre".into()),
+        CopyException::SetCreatureTypes(vec!["Ally".into()]),
+        CopyException::GrantStatic(Box::new(StaticAbility::Ward(ward.clone()))),
+        CopyException::GrantStatic(Box::new(protection.clone())),
+    ];
+    let mut frame = EffectFrame::new(
+        player,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::Selected,
+            exceptions: copy_exceptions,
+            retain_ability: false,
+            duration: None,
+        }],
+    );
+    frame.bind_source(Some(ogre_ref), Some(ogre_ref));
+    frame.selected.push(knight_ref);
+    game.run_frame(frame);
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(knight_ref)],
+        Modification::LoseKeywords(Keywords::of(&[Keyword::Hexproof])),
+        EffectDuration::EndOfTurn,
+    );
+    for modification in [
+        Modification::AddSubtypes(vec!["Lesson".into()]),
+        Modification::AllCreatureTypes,
+        Modification::Firebending(2),
+        Modification::Restriction(Restriction::CantBeBlocked),
+        Modification::GrantStatic(Box::new(hexproof.clone())),
+    ] {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(ogre_ref)],
+            modification,
+            EffectDuration::EndOfTurn,
+        );
+    }
+    game.refresh_priority_actions(player);
+
+    let check = |game: &Game, after_loss: bool, card_frames| {
+        let scene = project_with_offer_limit(game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let mut copies = scene.nodes.iter().filter(|node| {
+            node.definition == Some(definition)
+                && matches!(&node.data, NodeData::Object(row) if row.zone == ZoneType::Battlefield as i32 + 1)
+        });
+        let copy = copies
+            .find(|node| {
+                node.programs
+                    .iter()
+                    .any(|p| p.first() == Some(&TextTerm::EffectiveName.word()))
+            })
+            .unwrap();
+        let original = scene
+            .nodes
+            .iter()
+            .find(|node| {
+                node.definition == Some(definition)
+                    && node
+                        .programs
+                        .contains(&vec![TextTerm::HexproofFromLost.word()])
+            })
+            .unwrap();
+        assert!(!original
+            .programs
+            .contains(&program(&printed_hexproof).unwrap()));
+        assert!(copy.programs.contains(&vec![
+            TextTerm::EffectiveName.word(),
+            (TokenKind::Text as u16, name_value("Gray Ogre"))
+        ]));
+        assert!(copy.programs.contains(&fact(
+            TextTerm::EffectiveColors,
+            program(&[Color::Blue]).unwrap()
+        )));
+        let mut subtypes = program(&["Ally", "Lesson"]).unwrap();
+        subtypes.extend(program(&CreatureTypes::All).unwrap());
+        assert!(copy
+            .programs
+            .contains(&fact(TextTerm::EffectiveSubtypes, subtypes)));
+        assert!(copy
+            .programs
+            .contains(&fact(TextTerm::GrantedFirebending, number(2))));
+        assert!(copy
+            .programs
+            .contains(&program(&Restriction::CantBeBlocked).unwrap()));
+        assert_eq!(
+            copy.programs
+                .contains(&fact(TextTerm::Ward, program(&ward).unwrap())),
+            !after_loss
+        );
+        assert_eq!(
+            copy.programs.contains(&program(&hexproof).unwrap()),
+            !after_loss
+        );
+        assert_eq!(
+            copy.programs.contains(&program(&protection).unwrap()),
+            !after_loss
+        );
+        assert!(!copy.programs.contains(&program(&printed_hexproof).unwrap()));
+        assert_eq!(
+            copy.programs
+                .contains(&vec![TextTerm::AbilitiesLost.word()]),
+            after_loss
+        );
+    };
+    for card_frames in [false, true] {
+        check(&game, false, card_frames);
+    }
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(ogre_ref)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(ogre_ref)],
+        Modification::Firebending(2),
+        EffectDuration::EndOfTurn,
+    );
+    for card_frames in [false, true] {
+        check(&game, true, card_frames);
+    }
+}
+
+#[test]
+fn scene_carries_mana_classes_and_timed_cast_and_death_restrictions() {
+    use crate::state::{
+        card::{GraveyardMover, Redirect, ReplacementEffect},
+        mana::{ManaClass, ManaExpiry, ManaRestriction, SpendEffect},
+    };
+
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let mut mana = Mana::parse("W");
+    for class in [
+        ManaExpiry::EndOfCombat.into(),
+        ManaRestriction::spell(["Lesson"]).into(),
+        ManaClass {
+            expiry: ManaExpiry::EndOfTurn,
+            restriction: Some(ManaRestriction::ExceptNonartifactSpells),
+            effect: Some(SpendEffect::CreatureEntersWithPlusOneCounter {
+                without_subtype: "Human".into(),
+            }),
+        },
+    ] {
+        mana.add(&Mana::of_class(class, [0, 0, 0, 1, 0, 0]));
+    }
+    *game.state.mana_pool_mut(player) = mana.clone().into();
+    let hand = Modification::CastOnlyFromHand;
+    let exile = Modification::Replacement(Box::new(ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::ThisPermanent,
+        to: Redirect::Exile,
+    }));
+    let affected = game.affected_permanent(ogre).unwrap();
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Player(player)],
+        hand.clone(),
+        EffectDuration::UntilYourNextTurn,
+    );
+    game.apply_continuous(
+        None,
+        player,
+        [affected],
+        exile.clone(),
+        EffectDuration::EndOfTurn,
+    );
+    game.refresh_priority_actions(player);
+
+    assert_eq!(game.hand_only_until(player), Some(player));
+    assert!(game.exiled_if_it_would_die(ogre));
+    let scene = project(&game).unwrap().admit().unwrap();
+    let affects = links(&scene, EdgeKind::Affects.word());
+    let [player_node] = scene
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(index, node)| {
+            matches!(&node.data, NodeData::Player(row) if row.is_viewer == 1).then_some(index)
+        })
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("expected one viewer");
+    };
+    assert!(scene.nodes[player_node]
+        .programs
+        .contains(&program(&mana).unwrap()));
+    let hand_program = program(&(hand, EffectDuration::UntilYourNextTurn)).unwrap();
+    let exile_program = program(&(exile, EffectDuration::EndOfTurn)).unwrap();
+    assert!(affects.iter().any(|&(from, to)| {
+        to == player_node && scene.nodes[from].programs.contains(&hand_program)
+    }));
+    assert!(affects.iter().any(|&(from, to)| {
+        matches!(&scene.nodes[to].data, NodeData::Object(row) if row.zone == ZoneType::Battlefield as i32 + 1)
+            && scene.nodes[from].programs.contains(&exile_program)
+    }));
 }
 
 #[test]

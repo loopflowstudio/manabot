@@ -40,19 +40,22 @@ use crate::{
     },
     flow::{
         cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
-        resolution::stacked_trigger_rule,
+        resolution::stacked_trigger_rule, statics::Characteristics,
     },
     state::{
         ability::Effect,
-        card::{CardDefId, PrintedCharacteristics, SpellProfile},
+        card::{CardDefId, PrintedCharacteristics, Restriction, SpellProfile, StaticAbility},
         effect::{Affected, Modification},
         game_object::{
-            AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PlayerId, Target,
+            AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            Target,
         },
+        mana::Color,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, EntryChoice},
         permission::LeaveStack,
         stack_object::StackObject,
+        subtype::CreatureTypes,
         zone::ZoneType,
     },
     Game,
@@ -358,6 +361,11 @@ fn number(value: i32) -> Program {
     vec![(TokenKind::Integer as u16, value)]
 }
 
+fn fact(term: TextTerm, mut value: Program) -> Program {
+    value.insert(0, term.word());
+    value
+}
+
 /// Insets use the field that introduces their text in the printed catalog.
 fn inset_word(profile: SpellProfile) -> Option<Word> {
     let field = match profile {
@@ -550,6 +558,7 @@ impl Projection<'_> {
                     game.object_mana_value(perm.object),
                 )
             });
+            let definition = game.observed_permanent_definition(self.viewer, perm);
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
@@ -573,7 +582,7 @@ impl Projection<'_> {
                     exhausted_abilities,
                     ..ObjectNode::default()
                 }),
-                game.observed_permanent_definition(self.viewer, perm),
+                definition,
                 vec![],
             );
             for counter in perm.counters.iter() {
@@ -600,8 +609,13 @@ impl Projection<'_> {
                     (TokenKind::Integer as u16, power_up_activations as i32),
                 ]);
             }
-            // The layer view starts from the showing face, including the public
-            // nameless face of a concealed permanent.
+            // The owner can have a definition link behind a face-down object.
+            // Layered facts still describe only its public battlefield face.
+            let shown_face = definition
+                .filter(|_| !object.is_face_down())
+                .and_then(|id| default_content_pack().definition(id))
+                .map(|row| row.printed.as_ref());
+            self.effective_characteristics(node, id, &view, shown_face)?;
             let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
             characteristics.extend(program(&(&view.types.types, view.keywords))?);
             self.nodes[node].programs.push(characteristics);
@@ -671,6 +685,76 @@ impl Projection<'_> {
             self.edge(node, affected, (EdgeKind::Affects, None));
             if let Some(source) = effect.source_object {
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+        }
+        Ok(())
+    }
+
+    fn effective_characteristics(
+        &mut self,
+        node: usize,
+        permanent: PermanentId,
+        view: &Characteristics,
+        shown: Option<&PrintedCharacteristics>,
+    ) -> Result<(), SceneReadError> {
+        let programs = &mut self.nodes[node].programs;
+        if Color::bits(&view.colors) != shown.map_or(0, PrintedCharacteristics::color_bits) {
+            programs.push(fact(TextTerm::EffectiveColors, program(&view.colors)?));
+        }
+        let all_types = view.creature_types.is_all();
+        if view.subtypes.as_slice() != shown.map_or([].as_slice(), |face| face.subtypes.as_slice())
+            || all_types != shown.is_some_and(PrintedCharacteristics::has_all_creature_types)
+        {
+            let mut subtypes = program(&view.subtypes)?;
+            if all_types {
+                subtypes.extend(program(&CreatureTypes::All)?);
+            }
+            programs.push(fact(TextTerm::EffectiveSubtypes, subtypes));
+        }
+        if view.name != shown.map_or("", |face| face.name.as_str()) {
+            let mut name = vec![TextTerm::EffectiveName.word()];
+            if !view.name.is_empty() {
+                name.push((TokenKind::Text as u16, name_value(&view.name)));
+            }
+            programs.push(name);
+        }
+        if view.abilities_lost {
+            programs.push(vec![TextTerm::AbilitiesLost.word()]);
+        }
+        let printed_abilities = shown.filter(|_| !view.abilities_lost);
+        if let Some(ward) = view
+            .ward
+            .as_ref()
+            .filter(|ward| Some(*ward) != printed_abilities.and_then(PrintedCharacteristics::ward))
+        {
+            programs.push(fact(TextTerm::Ward, program(ward)?));
+        }
+        if view.firebending > 0 {
+            programs.push(fact(
+                TextTerm::GrantedFirebending,
+                number(view.firebending.into()),
+            ));
+        }
+        if self.game.cant_be_blocked(permanent) {
+            programs.push(program(&Restriction::CantBeBlocked)?);
+        }
+        let hexproof_from_lost = printed_abilities.is_some_and(|face| {
+            face.statics.iter().any(|ability| {
+                matches!(ability, StaticAbility::HexproofFrom(_))
+                    && !view.static_abilities.contains(ability)
+            })
+        });
+        if hexproof_from_lost {
+            programs.push(vec![TextTerm::HexproofFromLost.word()]);
+        }
+        for ability in &view.static_abilities {
+            if matches!(
+                ability,
+                StaticAbility::HexproofFrom(_) | StaticAbility::Protection(_)
+            ) && ((hexproof_from_lost && matches!(ability, StaticAbility::HexproofFrom(_)))
+                || !printed_abilities.is_some_and(|face| face.statics.contains(ability)))
+            {
+                programs.push(program(ability)?);
             }
         }
         Ok(())

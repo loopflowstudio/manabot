@@ -386,6 +386,18 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Creature, Instant, Sorcery, Planeswalker, Land, Enchantment, Artifact, Kindred,
         Battle,
     );
+    witnesses!(out, SourceQuality;
+        Everything,
+        Color(Color::Blue),
+        CardType(CardType::Creature),
+        ChosenColor,
+        Subtype("Wizard"),
+    );
+    for &quality in SourceQuality::ALL {
+        register_rules(out, &quality);
+    }
+    register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
+    register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule);
     witnesses!(out, SpellProfile; Front, Adventure, Omen, BackFace, Cleaved);
     witnesses!(out, ZoneType; Library, Hand, Battlefield, Graveyard, Stack, Exile, Command);

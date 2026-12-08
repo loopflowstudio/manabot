@@ -3562,8 +3562,11 @@ All runtime programs and standing `Answers` edges follow three rules:
   name, ward, or printed protection/hexproof for a face-down permanent or
   anonymous token). This covers effective colors, effective subtypes (including
   Ally, Lesson, and all-creature-types), effective name, ward cost/program, and
-  conditional `HexproofFrom` / `Protection` statics. Active layered grants and
-  restrictions — `AbilitiesLost`, `GrantedFirebending`, and `CantBeBlocked` —
+  conditional `HexproofFrom` / `Protection` statics. `AbilitiesLost` clears
+  printed abilities for this comparison, so subsequent grants are visible even
+  when they restore a printed ability. `HexproofFromLost` marks a separate
+  removal of printed conditional hexproof and any surviving conditional
+  hexproof is emitted alongside it. `GrantedFirebending` and `CantBeBlocked`
   appear only when active.
 - **Match-pool history gating:** Turn-history facts appear only when cards in
   the match can read them, using `Game::history_reads()` (the union over both
