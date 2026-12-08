@@ -2513,3 +2513,73 @@ fn history_terrasymbiosis_counts_own_creatures_entry_counters() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
+
+fn history_tapped_creatures_end_step(name: &str, expected_life: i32, expected_counters: [i32; 4]) {
+    use managym::state::{
+        ability::{Effect, ObjectSelector},
+        card::ActivatedAbilityDefinition,
+    };
+
+    for (starts_qualified, stays_qualified) in [(false, true), (true, false), (true, true)] {
+        let mut s = history_setup(&[name, "Hill Giant", "Wall of Stone"]);
+        let source = s.force_permanent_on_battlefield(0, name);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+        let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(0, "Mountain");
+        for permanent in [ogre, opponent, land] {
+            s.game_mut().state.permanents[permanent]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+        }
+        s.game_mut().state.permanents[giant]
+            .as_mut()
+            .unwrap()
+            .tapped = starts_qualified;
+        let object = card_of(&s, giant);
+        s.game_mut().state[object].activated_abilities = vec![ActivatedAbilityDefinition {
+            effects: vec![if starts_qualified {
+                Effect::untap(ObjectSelector::This)
+            } else {
+                Effect::tap(ObjectSelector::This)
+            }],
+            ..Default::default()
+        }];
+
+        s.advance_to_step(StepKind::End);
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            usize::from(starts_qualified)
+        );
+        if starts_qualified != stays_qualified {
+            activate(&mut s, giant, 0);
+        }
+        settle(&mut s);
+        assert_eq!(tapped(&s, giant), stays_qualified);
+        let resolves = starts_qualified && stays_qualified;
+        assert_eq!(s.life(0), 20 + if resolves { expected_life } else { 0 });
+        assert_eq!(
+            [source, ogre, giant, wall].map(|id| counters_of(&s, id, CounterKind::PlusOnePlusOne)),
+            if resolves { expected_counters } else { [0; 4] },
+        );
+        assert_eq!(counters_of(&s, opponent, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, land, CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+#[test]
+fn history_flight_deck_coordinator_intervening_if() {
+    history_tapped_creatures_end_step("Flight-Deck Coordinator", 2, [0, 0, 0, 0]);
+}
+
+#[test]
+fn history_dawnstrike_vanguard_intervening_if() {
+    history_tapped_creatures_end_step("Dawnstrike Vanguard", 0, [0, 1, 1, 1]);
+}
+
+#[test]
+fn history_frontline_war_rager_intervening_if() {
+    history_tapped_creatures_end_step("Frontline War-Rager", 0, [1, 0, 0, 0]);
+}

@@ -42,6 +42,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tragic_trajectory(),
         temporal_intervention(),
         voidforged_titan(),
+        flight_deck_coordinator(),
+        dawnstrike_vanguard(),
+        frontline_war_rager(),
         bygone_colossus(),
         timeline_culler(),
         tannuk_steadfast_second(),
@@ -295,10 +298,10 @@ fn void_condition() -> Condition {
     ])
 }
 
-fn void_end_step(effects: Vec<Effect>) -> Ability {
+fn end_step_if(condition: Condition, effects: Vec<Effect>) -> Ability {
     Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-        intervening_if: Some(void_condition()),
+        intervening_if: Some(condition),
         program: effects.into(),
     }
 }
@@ -890,7 +893,7 @@ fn insatiable_skittermaw() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Menace]),
-            abilities: vec![void_end_step(vec![Effect::put_counters(
+            abilities: vec![end_step_if(void_condition(), vec![Effect::put_counters(
                 ObjectSelector::This,
                 CounterKind::PlusOnePlusOne,
                 EffectValue::Fixed(1),
@@ -963,11 +966,80 @@ fn voidforged_titan() -> CardDefinition {
             subtypes: vec!["Robot".into(), "Warrior".into()],
             power: Some(5),
             toughness: Some(4),
-            abilities: vec![void_end_step(vec![
+            abilities: vec![end_step_if(void_condition(), vec![
                 Effect::draw_cards(EffectValue::Fixed(1)),
                 Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) },
             ])],
             text_box: "Void — At the beginning of your end step, if a nonland permanent left the battlefield this turn or a spell was warped this turn, you draw a card and lose 1 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn two_tapped_creatures() -> Condition {
+    Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate {
+            tapped: true,
+            ..CardPredicate::creature()
+        })
+        .count(),
+        2,
+    )
+}
+
+fn flight_deck_coordinator() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.flight_deck_coordinator",
+        scryfall_id: "88cc6328-a035-4f74-b786-390e5c7c324c",
+        printed: PrintedCharacteristics {
+            name: "Flight-Deck Coordinator".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![end_step_if(two_tapped_creatures(), vec![Effect::gain_life(2)])],
+            text_box: "At the beginning of your end step, if you control two or more tapped creatures, you gain 2 life.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dawnstrike_vanguard() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.dawnstrike_vanguard",
+        scryfall_id: "5a041722-9483-469f-9c17-7f0253b0db50",
+        printed: PrintedCharacteristics {
+            name: "Dawnstrike Vanguard".into(),
+            mana_cost: Some(ManaCost::parse("{5}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(4),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![end_step_if(two_tapped_creatures(), vec![plus_one(ObjectSelector::each_other_you_control(CardPredicate::creature()))])],
+            text_box: "Lifelink\nAt the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on each creature you control other than this creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn frontline_war_rager() -> CardDefinition {
+    CardDefinition {
+        key: "eoe.frontline_war_rager",
+        scryfall_id: "fa232943-818b-4944-be60-2d80c806bf62",
+        printed: PrintedCharacteristics {
+            name: "Frontline War-Rager".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kavu".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![end_step_if(two_tapped_creatures(), vec![plus_one(ObjectSelector::This)])],
+            text_box: "At the beginning of your end step, if you control two or more tapped creatures, put a +1/+1 counter on this creature.".into(),
             ..Default::default()
         },
         ..Default::default()
