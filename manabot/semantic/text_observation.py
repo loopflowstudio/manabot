@@ -552,6 +552,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
+        "ClassLevel": f"level {effect.amount}",
         "CantBeBlocked": "can't be blocked",
         "CantBeBlockedByMoreThanOne": "can't be blocked by more than one creature",
         "MinBlockers": f"can't be blocked except by {effect.amount} or more creatures",

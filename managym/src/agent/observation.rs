@@ -876,6 +876,9 @@ impl ContinuousEffectData {
             Modification::Firebending(amount) => {
                 data.amount = Some(i32::from(*amount));
             }
+            Modification::ClassLevel(level) => {
+                data.amount = Some(i32::from(*level));
+            }
             Modification::SetBasePt { power, toughness } => {
                 (data.power, data.toughness) = (*power, *toughness);
             }
@@ -939,7 +942,6 @@ impl ContinuousEffectData {
             | Modification::Saddled
             | Modification::Prepared
             | Modification::Harnessed
-            | Modification::ClassLevel(_)
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
