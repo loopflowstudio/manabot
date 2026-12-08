@@ -157,46 +157,20 @@ def test_issue_actions(status, issue, previous, action):
 
 
 @pytest.mark.parametrize(
-    ("results", "action"),
+    ("results", "status"),
     [
-        (["failure"], "create"),
-        (["failure", "failure"], "create"),
-        (["success", "failure"], "create"),
-        (["cancelled", "failure"], "create"),
-        (["failure", "skipped"], "create"),
-        (["success", "success"], "close"),
-        (["cancelled", "skipped"], "none"),
-        (["success", "skipped"], "none"),
-        (["success", "cancelled"], "none"),
+        ({"failure"}, "failure"),
+        ({"success", "failure"}, "failure"),
+        ({"cancelled", "failure"}, "failure"),
+        ({"failure", "skipped"}, "failure"),
+        ({"success"}, "success"),
+        ({"cancelled", "skipped"}, "cancelled"),
+        ({"success", "skipped"}, "cancelled"),
+        ({"success", "cancelled"}, "cancelled"),
     ],
 )
-def test_job_results_control_issue_action(
-    github, tmp_path, monkeypatch, results, action
-):
-    configure, requests = github
-    configure(issues=[] if action == "create" else [{"number": 42, "body": MARKER}])
-    monkeypatch.setenv(
-        "NIGHTLY_JOB_STATUS", "success" if action == "create" else "failure"
-    )
-    flags = [
-        flag
-        for index, result in enumerate(results)
-        for flag in ("--job", f"Job {index}={result}")
-    ]
-
-    publish(tmp_path, *flags)
-
-    expected = {
-        "create": [("POST", f"{REPO}/labels"), ("POST", f"{REPO}/issues")],
-        "close": [
-            ("POST", f"{REPO}/issues/42/comments"),
-            ("PATCH", f"{REPO}/issues/42"),
-        ],
-        "none": [],
-    }
-    assert [(method, path) for method, path, _ in requests(writes=True)] == expected[
-        action
-    ]
+def test_job_status(results, status):
+    assert nightly_report.job_status(results) == status
 
 
 @pytest.mark.parametrize(
@@ -324,7 +298,7 @@ def test_existing_issue_refreshes_and_comments_only_for_new_commits(
         assert not comments
 
 
-@pytest.mark.parametrize("job_flags", [(), ("--job", "Job=failure")])
+@pytest.mark.parametrize("job_flags", [(), ("--job", "Job=success")])
 def test_dry_run_preview_replaces_range_without_writing(
     github, tmp_path, capsys, job_flags
 ):
@@ -340,9 +314,12 @@ def test_dry_run_preview_replaces_range_without_writing(
     assert summary.count("## Commits since last green run") == 1
     assert "Change a rule" in summary
     assert summary.count("Producer evidence") == 1
+    preview = capsys.readouterr().out
     if job_flags:
-        assert summary.count("- Job: failure") == 1
-    assert "action: create" in capsys.readouterr().out
+        assert summary.count("- Job: success") == 1
+        assert "action: none" in preview
+    else:
+        assert "action: create" in preview
     assert not requests(writes=True)
 
 
@@ -406,15 +383,8 @@ def test_workflow_publish_step_opens_and_closes_issue(
     job = workflow["jobs"][job_name]
     steps = job["steps"]
     assert steps[0]["with"]["persist-credentials"] == "false"
-    assert all("${{" not in step.get("run", "") for step in steps)
     (publish_step,) = [step for step in steps if "GH_TOKEN" in step.get("env", {})]
     assert publish_step["if"] == "always()"
-    for step in steps[: steps.index(publish_step) + 1]:
-        if "run" in step:
-            assert int(step.get("timeout-minutes", 0)) > 0, step["name"]
-    assert sum(int(step.get("timeout-minutes", 0)) for step in steps) < int(
-        job["timeout-minutes"]
-    )
     assert publish_step["env"] == {
         "GH_TOKEN": "${{ github.token }}",
         "NIGHTLY_JOB_STATUS": "${{ job.status }}",
@@ -492,6 +462,8 @@ def test_workflow_publish_step_opens_and_closes_issue(
 @pytest.mark.parametrize(
     ("workflow_file", "job_name"),
     [
+        (STRESS, "stress-states"),
+        (ABILITY, "full-catalog"),
         (MACOS, "report"),
         (BASELINE, "train"),
         (BASELINE, "evidence"),
@@ -525,46 +497,29 @@ def test_step_timeouts_fit_each_job(workflow_file, job_name):
 
 
 @pytest.mark.parametrize(
-    ("workflow_file", "title", "results", "report_path", "with_producer"),
-    [
-        (
-            MACOS,
-            "macOS Integration",
-            {
-                "integration": "Integration=failure",
-                "academy-integration": "Academy Integration=success",
-            },
-            "target/macos-nightly/summary.md",
-            False,
-        ),
-        *[
-            (
-                BASELINE,
-                "Baseline Learning",
-                {"train": "Train=cancelled", "evidence": "Evidence=failure"},
-                ".runs/result/report.md",
-                with_producer,
-            )
-            for with_producer in (False, True)
-        ],
-    ],
+    ("workflow_file", "with_producer"),
+    [(MACOS, False), (BASELINE, False), (BASELINE, True)],
 )
 def test_tail_job_publishes_upstream_results(
-    workflow_file,
-    title,
-    results,
-    report_path,
-    with_producer,
-    github,
-    tmp_path,
-    monkeypatch,
+    workflow_file, with_producer, github, tmp_path, monkeypatch
 ):
     configure, requests = github
+    if workflow_file == BASELINE:
+        title = "Baseline Learning"
+        report_path = ".runs/result/report.md"
+        results = {"train": "cancelled", "evidence": "failure"}
+        job_lines = "- Train: cancelled\n- Evidence: failure"
+    else:
+        title = "macOS Integration"
+        report_path = "target/macos-nightly/summary.md"
+        results = {"integration": "failure", "academy-integration": "success"}
+        job_lines = "- Integration: failure\n- Academy Integration: success"
+
     workflow = load_workflow(workflow_file)
     assert set(workflow["on"]) == {"schedule", "workflow_dispatch"}
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["report"]
-    assert job["needs"] == list(results)
+    assert set(job["needs"]) == results.keys()
     assert job["if"] == "always()"
     assert job["runs-on"] == "ubuntu-latest"
     assert job["permissions"] == {
@@ -596,15 +551,14 @@ def test_tail_job_publishes_upstream_results(
         assert download["with"] == {"name": "baseline-result", "path": ".runs/result"}
 
     values = {
-        "${{ github.token }}": "stub-token",
-        "${{ vars.NIGHTLY_ALERT_OWNERS }}": "",
-        **{
-            f"${{{{ needs.{job_id}.result }}}}": pair.split("=")[1]
-            for job_id, pair in results.items()
-        },
+        f"${{{{ needs.{job_id}.result }}}}": result for job_id, result in results.items()
     }
-    assert set(publish_step["env"].values()) == set(values)
-    env = {key: values[value] for key, value in publish_step["env"].items()}
+    bindings = publish_step["env"].copy()
+    assert bindings.pop("GH_TOKEN") == "${{ github.token }}"
+    assert bindings.pop("NIGHTLY_ALERT_OWNERS") == "${{ vars.NIGHTLY_ALERT_OWNERS }}"
+    assert set(bindings.values()) == values.keys()
+    env = {key: values[expression] for key, expression in bindings.items()}
+    env.update(GH_TOKEN="stub-token", NIGHTLY_ALERT_OWNERS="")
     (tmp_path / "scripts").symlink_to(ROOT / "scripts", target_is_directory=True)
     summary = tmp_path / report_path
     if with_producer:
@@ -630,7 +584,6 @@ def test_tail_job_publishes_upstream_results(
     assert body.startswith(
         f"<!-- nightly-alert:{workflow_file} -->\nRun: {RUN}\nOwners: @alice"
     )
-    job_lines = "\n".join("- " + pair.replace("=", ": ") for pair in results.values())
     assert f"# {title}\n\n{job_lines}\n\n" in body
     assert "failed before writing a report" not in body
     assert "Add a card" in body

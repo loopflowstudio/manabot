@@ -300,10 +300,10 @@ def parse_job(value: str) -> tuple[str, str]:
     return name.strip(), result
 
 
-def job_status(jobs: list[tuple[str, str]]) -> str:
-    if any(result == "failure" for _, result in jobs):
+def job_status(results: set[str]) -> str:
+    if "failure" in results:
         return "failure"
-    if all(result == "success" for _, result in jobs):
+    if results == {"success"}:
         return "success"
     return "cancelled"
 
@@ -326,12 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     repo = f"repos/{os.environ['GITHUB_REPOSITORY']}"
     head = os.environ["GITHUB_SHA"]
     run_id = os.environ["GITHUB_RUN_ID"]
-    status = job_status(args.job) if args.job else os.environ["NIGHTLY_JOB_STATUS"]
     warnings = []
 
-    producer = ""
-    if not args.job:
-        producer = f"# {args.title}\n\n{args.title} failed before writing a report."
+    producer = None
     try:
         if args.ability_coverage_json and args.ability_coverage_json.is_file():
             producer = ability_coverage_markdown(
@@ -343,12 +340,18 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         warnings.append("Could not read the producer report.")
 
-    summary_producer = producer
     if args.job:
+        status = job_status({result for _, result in args.job})
         job_lines = "\n".join(f"- {name}: {result}" for name, result in args.job)
         heading = f"# {args.title}\n\n{job_lines}"
+        producer = producer or ""
         summary_producer = f"{heading}\n\n{PRODUCER_START}\n{producer}".rstrip()
         producer = f"{heading}\n\n{producer}".rstrip()
+    else:
+        status = os.environ["NIGHTLY_JOB_STATUS"]
+        if producer is None:
+            producer = f"# {args.title}\n\n{args.title} failed before writing a report."
+        summary_producer = producer
 
     changes = CommitRange(None)
     try:
