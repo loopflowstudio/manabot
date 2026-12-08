@@ -130,12 +130,28 @@ fn sneak_turtles_scale_and_grant_from_the_battlefield() {
     assert_eq!(s.game().characteristics(ninjas).power, 6, "Ninja +1/+1");
     assert_eq!(s.game().characteristics(splinter).power, 1, "not itself");
     assert_eq!(s.game().characteristics(ogre).power, 2, "not a Ninja");
-    assert_eq!(s.game().characteristics(leo).power, 4, "Leonardo is a Ninja");
+    assert_eq!(
+        s.game().characteristics(leo).power,
+        5,
+        "1 + 3 others + Ninja bonus"
+    );
     let raphael = s.force_permanent_on_battlefield(0, "Raphael, the Nightwatcher");
-    assert!(!s.game().characteristics(raphael).keywords.has(Keyword::DoubleStrike));
+    assert!(!s
+        .game()
+        .characteristics(raphael)
+        .keywords
+        .has(Keyword::DoubleStrike));
     clear_summoning_sickness(&mut s, raphael);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, raphael);
-    assert!(s.game().characteristics(raphael).keywords.has(Keyword::DoubleStrike));
-    assert!(!s.game().characteristics(ogre).keywords.has(Keyword::DoubleStrike));
+    assert!(s
+        .game()
+        .characteristics(raphael)
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::DoubleStrike));
 }
