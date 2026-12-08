@@ -73,6 +73,12 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantGainLife", "can't gain life"),
+        ("Suspected", "suspected (menace, can't block)"),
+        ("NothingCanBeCountered", "spells and abilities can't be countered"),
+        (
+            "EachCreatureAttacksAndAvoidsController",
+            "each creature attacks a player other than the effect's controller if able",
+        ),
         ("CastOnlyFromHand", "can cast spells only from their hand"),
         (
             "CantCastOrActivateNonmana",
@@ -175,6 +181,36 @@ def test_prepared_designation_reaches_text() -> None:
     assert re.search(
         r"Effect \d+: prepared;.*affects P\d+ \(Goblin Glasswright\)", text
     )
+
+
+def test_suspected_creature_reaches_text_without_rust_debug() -> None:
+    """Suspected is one Layer 6 effect; its menace and can't-block static
+    read as rules text, never as `StaticRestriction { .. }`."""
+    deck = {"Mountain": 24, "J. Jonah Jameson": 16}
+    players = [managym.PlayerConfig(name, deck) for name in ("a", "b")]
+    env = managym.Env(seed=100)
+    obs, _ = env.reset(managym.GameSetup(players, mana_payment=("auto", "auto")))
+    rng = random.Random(100)
+    for _ in range(600):
+        viewer = env.observation_for_player(env.current_agent_index())
+        if any(
+            effect.modification == "Suspected"
+            for permanent in (*viewer.agent_permanents, *viewer.opponent_permanents)
+            for effect in permanent.effects
+        ):
+            break
+        actions = obs.action_space.actions
+        casts = [
+            i
+            for i, action in enumerate(actions)
+            if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+        ]
+        obs, *_ = env.step(rng.choice(casts) if casts else rng.randrange(len(actions)))
+    else:
+        pytest.fail("no permanent became suspected")
+    text = capture_text_decision(env).text
+    assert "suspected (menace, can't block)" in text
+    assert "StaticRestriction" not in text
 
 
 def test_waiting_mana_trigger_reaches_text() -> None:
@@ -1677,6 +1713,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "surveilled": "surveilled",
         "proliferated": "proliferated",
         "flipped_coin": "flipped a coin",
+        "plays_outside_hand": "from outside their hand",
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",

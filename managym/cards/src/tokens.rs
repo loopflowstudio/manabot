@@ -101,6 +101,7 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         dragon_illusion_x_r_flying_haste(),
         human_1_1_r(),
         human_citizen_1_1_gw(),
+        illusion_villain_3_3_u(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -863,14 +864,7 @@ fn zeppelin() -> TokenDefinition {
             toughness: Some(5),
             color_override: Some(Colors::default()),
             keywords: Keywords::of(&[Keyword::Flying]),
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(3)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(3)],
             ..named_face(
                 "Zeppelin",
                 [CardType::Artifact],
@@ -1206,6 +1200,19 @@ fn human_citizen_1_1_gw() -> TokenDefinition {
             1,
             1,
             [Color::Green, Color::White],
+        ),
+    )
+}
+
+fn illusion_villain_3_3_u() -> TokenDefinition {
+    token(
+        "token.illusion_villain_3_3_u",
+        "f67d6b6d-c57e-431f-ae80-a9658d628827",
+        creature(
+            face([CardType::Creature], &["Illusion", "Villain"], ""),
+            3,
+            3,
+            [Color::Blue],
         ),
     )
 }

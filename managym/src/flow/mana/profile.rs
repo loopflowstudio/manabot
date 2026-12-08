@@ -119,6 +119,7 @@ impl BoardArithmeticProfile {
             | ActivateAbilitiesAsThoughHaste(_)
             | FirstCoinFlipWins
             | HasChosenCreatureType
+            | HasChosenBasicLandType
             | PayLifeForMana { .. }
             | AttachedSetsCharacteristics(_) => {
                 profile.writes_non_pt = true;
@@ -211,8 +212,11 @@ impl BoardArithmeticProfile {
             | Saddled
             | Prepared
             | Harnessed
+            | Suspected
             | KeepUnspentMana(_)
             | MaxHandSize(_)
+            | NothingCanBeCountered
+            | EachCreatureAttacksAndAvoidsController
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
@@ -285,6 +289,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::EntersTapped { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
+            | ReplacementEffect::Riot { .. }
             | ReplacementEffect::EntersWithCounters { .. }
             | ReplacementEffect::UnspentManaBecomesRed
             | ReplacementEffect::AsTransforms(_)
@@ -401,6 +406,10 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::Object(fields) => fields.iter().any(|(key, value)| {
                 // A granted trigger resolves later; it is not read while paying.
                 if key == "GrantTriggered" {
+                    return false;
+                }
+                // A spend restriction constrains mana later; paying never reads the zone.
+                if key == "restriction" {
                     return false;
                 }
                 if let ("Move", Value::Object(movement)) = (key.as_str(), value) {

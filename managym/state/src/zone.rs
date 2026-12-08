@@ -6,7 +6,9 @@ use rand::seq::SliceRandom;
 
 use super::game_object::{CardId, Object, ObjectId, ObjectVec, PlayerId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 #[repr(u8)]
 pub enum ZoneType {
     Library = 0,
@@ -19,6 +21,10 @@ pub enum ZoneType {
 }
 
 impl ZoneType {
+    pub fn is_hand(&self) -> bool {
+        *self == ZoneType::Hand
+    }
+
     pub const ALL: [Self; 7] = [
         Self::Library,
         Self::Hand,
