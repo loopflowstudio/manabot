@@ -265,6 +265,12 @@ impl CostComponent {
         }
     }
 
+    /// Whether this return requires a tapped permanent, so mana abilities may
+    /// tap one before it is chosen (CR 601.2g-h, 702.188a).
+    pub(crate) fn is_tapped_return(&self) -> bool {
+        matches!(self, Self::ReturnToHand(cost, _) if cost.predicate.tapped)
+    }
+
     /// Every way to pay `components`, choosing one branch of each `AnyOf`,
     /// in printed order.
     pub(crate) fn alternatives(components: Vec<Self>) -> Vec<Vec<Self>> {
@@ -1206,11 +1212,8 @@ impl Game {
         let mut parts = parts
             .into_iter()
             .filter(|part| {
-                !matches!(
-                    part.borrow(),
-                    CostComponent::Mana { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
+                let part = part.borrow();
+                !matches!(part, CostComponent::Mana { .. }) && !part.is_tapped_return()
             })
             .peekable();
         if parts.peek().is_none() {
@@ -1984,8 +1987,7 @@ impl Game {
                     CostComponent::Life(_)
                         | CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
+                ) || component.is_tapped_return()
             });
         owed.extend(chosen);
         let cost = self
@@ -2059,6 +2061,7 @@ impl Game {
                         | CostComponent::ExileFromGraveyardSymbols { .. } => {
                             after_mana.push(component)
                         }
+                        component if component.is_tapped_return() => after_mana.push(component),
                         component => owed.push(component),
                     }
                 }
@@ -2174,14 +2177,13 @@ impl Game {
         // returns a creature the mana tapped; with nothing
         // left to choose, the payment completes.
         if !payment.owes_mana()
-            && !matches!(
-                payment.owed.first(),
-                Some(
+            && !payment.owed.first().is_some_and(|component| {
+                matches!(
+                    component,
                     CostComponent::ExileFromGraveyard { .. }
                         | CostComponent::ExileFromGraveyardSymbols { .. }
-                        | CostComponent::ReturnToHand(_, Toward::WebSlinging)
-                )
-            )
+                ) || component.is_tapped_return()
+            })
         {
             self.pending_choice = None;
             return self.complete_announced_payment(player, payment);

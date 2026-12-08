@@ -7743,6 +7743,33 @@ fn urban_retreat_returns_a_tapped_creature_to_enter_from_hand() {
     assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Hand));
 }
 
+/// Urban Retreat's hand ability can tap a mana creature to pay {2} and then
+/// return that same tapped creature to hand (CR 602.2b, 601.2g-h).
+#[test]
+fn urban_retreat_taps_a_mana_creature_then_returns_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_lands, force_new_card_in_hand},
+        inspect::can_activate_card,
+        play::{activate_card, pay_rest, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Urban Retreat", "Llanowar Elves"]);
+    force_lands(&mut s, 0, "Mountain", 1);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, elves);
+    let elves_object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    let land = force_new_card_in_hand(&mut s, 0, "Urban Retreat");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        can_activate_card(&s, land),
+        "Mountain plus Elves pays {{2}} and taps Elves for the return"
+    );
+    activate_card(&mut s, land, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves_object), Some(ZoneType::Hand));
+}
+
 /// Rent Is Due taps two untapped creatures to draw; declining sacrifices it.
 #[test]
 fn rent_is_due_draws_when_two_creatures_tap_and_otherwise_sacrifices() {
