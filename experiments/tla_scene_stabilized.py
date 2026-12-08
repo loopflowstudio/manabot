@@ -9,6 +9,7 @@ import subprocess
 import sys
 from typing import Literal
 
+from etude import Resources
 from etude.checkpoints import CheckpointRecord
 from etude.eval.records import Benchmark, Environment, Seating, checkpoint_player
 from etude.jobs import Checkpoints, EvalJob, ExperimentState, TrainingJob
@@ -38,7 +39,8 @@ FINALISTS = "MANABOT_SCENE_FINALISTS"
 PARITY_USD = Decimal("6.20")
 PROBE_USD = Decimal("7.20")
 SCREEN_USD = Decimal("23.40")
-SCORING_USD_PER_RENTAL = Decimal("2.50")
+SCORING_USD_PER_STAGE = Decimal("2.50")
+SCREEN_EVAL_RESOURCES = DEFAULT_EVAL_RESOURCES.model_copy(update={"vcpus": 12})
 
 
 PROBE_ANCHOR = SceneConfig(
@@ -324,7 +326,7 @@ def evaluation(
     seats: tuple[Seating[held_out.Deal], ...],
     files: str,
     *,
-    concurrent_jobs: int,
+    resources: Resources = DEFAULT_EVAL_RESOURCES,
 ) -> EvalJob:
     from experiments.fdn_vs_fdn_tla import play_batch
 
@@ -348,10 +350,10 @@ def evaluation(
         inputs=(pools,),
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
-        # Give each tournament a slot to share the rental.
+        # Keep each tournament in its own job so the worker can receive its schedule.
         environment=(Variable(name="MANABOT_SCENE_SCORING_SLOT", value=name),),
-        resources=DEFAULT_EVAL_RESOURCES,
-        max_usd=SCORING_USD_PER_RENTAL / concurrent_jobs,
+        resources=resources,
+        max_usd=SCORING_USD_PER_STAGE / 2,
         max_attempts=1,
     )
 
@@ -381,19 +383,17 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             deals=32,
         )
         if seats:
+            jobs.append(evaluation(f"{population}-probe", population, seats, files))
+    # Each schedule fits Etude's machine reply limit on a separate L40S.
+    for name, pairs in (
+        ("tla-screen", [(arm, NATIVE) for arm in screen]),
+        ("tla-screen-head-to-head", [(arm, CONTROL) for arm in SCREEN_ARMS]),
+    ):
+        seats = score_panels("tla", panels, pairs, deals=64)
+        if seats:
             jobs.append(
-                evaluation(
-                    f"{population}-probe", population, seats, files, concurrent_jobs=2
-                )
+                evaluation(name, "tla", seats, files, resources=SCREEN_EVAL_RESOURCES)
             )
-    seats = score_panels(
-        "tla",
-        panels,
-        [(arm, NATIVE) for arm in screen] + [(arm, CONTROL) for arm in SCREEN_ARMS],
-        deals=64,
-    )
-    if seats:
-        jobs.append(evaluation("tla-screen", "tla", seats, files, concurrent_jobs=1))
 
     selected = os.environ.get(FINALISTS, "")
     if selected:
@@ -405,7 +405,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 f"{FINALISTS} requires a shared saved update for the entire screen"
             )
         seats = score_panels("tla", panels, list(combinations(top, 2)), deals=64)
-        jobs.append(evaluation("tla-finalists", "tla", seats, files, concurrent_jobs=2))
+        jobs.append(
+            evaluation("tla-finalists", "tla", seats, files, resources=SCREEN_EVAL_RESOURCES)
+        )
         seats = score_panels(
             "fdn",
             panels,
@@ -413,7 +415,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             + [(arm, CONTROL) for arm in top],
             deals=64,
         )
-        jobs.append(evaluation("fdn-screen", "fdn", seats, files, concurrent_jobs=2))
+        jobs.append(
+            evaluation("fdn-screen", "fdn", seats, files, resources=SCREEN_EVAL_RESOURCES)
+        )
     return jobs
 
 
