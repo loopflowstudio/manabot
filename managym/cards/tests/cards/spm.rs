@@ -6397,3 +6397,17 @@ fn steel_wrecking_ball_deals_five_on_entry() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// Wraith has double strike and can't be blocked.
+#[test]
+fn wraith_has_double_strike_and_cant_be_blocked() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Wraith, Vicious Vigilante"]);
+    enter_and_settle(&mut s, "Wraith, Vicious Vigilante");
+    let id = s.battlefield_permanents_named(0, "Wraith, Vicious Vigilante")[0];
+    let c = s.game().characteristics(id);
+    assert!(c.keywords.has(Keyword::DoubleStrike));
+    assert_eq!(c.pt(), (1, 1));
+    assert!(!c.static_abilities.is_empty());
+}

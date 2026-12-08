@@ -121,6 +121,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         steel_wrecking_ball(),
         spider_suit(),
         spider_bot(),
+        wraith_vicious_vigilante(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -5155,4 +5156,25 @@ fn spider_bot() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn wraith_vicious_vigilante() -> CardDefinition {
+    named_creature(
+        "spm.wraith_vicious_vigilante",
+        "5f46ed93-de6d-4180-9018-26ee07f75464",
+        "Wraith, Vicious Vigilante",
+        "{1}{W}{U}",
+        true,
+        &["Human", "Detective", "Hero"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlocked,
+            )],
+            text_box: "Double strike\nFear Gas — Wraith can't be blocked.".into(),
+            ..Default::default()
+        },
+    )
 }
