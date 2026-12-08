@@ -152,6 +152,12 @@ impl Game {
                                 }
                                 _ => "with mayhem".into(),
                             },
+                            (_, _, Some(PlayKeyword::Sneak)) => match &permission.terms.cost {
+                                PlayCost::Sneak(cost) => {
+                                    format!("with sneak for {}", cost_description(cost))
+                                }
+                                _ => "with sneak".into(),
+                            },
                             (_, _, Some(PlayKeyword::Disturb)) => match &permission.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with disturb for {}", cost_description(cost))
