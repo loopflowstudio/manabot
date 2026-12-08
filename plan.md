@@ -120,13 +120,13 @@ followed by running the short (~15 min, `~$0.60`) L40S `throughput-opt` probe co
 
 ## Passes
 
-### Pass 1 — Implement ExIt CPU & batch throughput optimizations + local verification
-- **Rust (`managym`):** Implement `_load_slots_unencoded`, `_active_observation_rows`, and `_sample_closed_deck_worlds` on `PyVectorEnv` (with `skip_encode` in `slots.rs`). Rebuild native wheel (`CARGO_BUILD_JOBS=2`) and run Rust tests (`cargo nextest run --profile ci --ignore-default-filter --test-threads 2` for `vector_env` / `search` tests).
-- **Python (`managym/search.py`, `manabot/training/loops/search_exit.py`, `manabot/training/loops/self_play.py`):**
-  - Add `_RolloutVectorCache` with partition-balanced slot assignment and ascending-slot ordering; vectorize `policy_probabilities`.
-  - Wire `rollout_mana_payment="auto"`, configurable `forward_rows`, `_RolloutVectorCache`, native `_sample_closed_deck_worlds`, and single-sync CPU-checked `evaluate_search_batch`.
-  - Add `checkpoint_every_seconds` to `SelfPlay` and `run_training`.
-- **Tests:** Add parity tests (native vs Python determinization, persistent cache vs fresh `VectorEnv`, sync-free `evaluate_search_batch` nonfinite rejection with Torch tensor evidence, `checkpoint_every_seconds` hourly triggers + unchanged `learner_digest`/`search_digest`, `truncated_action_slots` with `None` inactive rows, logical-order `command_trace`), update `tests/sim/test_rollout_values.py` line 85 to assert `load/encode == 0`, and verify `pytest` + `scripts/public_api.py check` + local CPU micro-profile speedup.
+### Pass 1A — Complete
+`420635c7a8` reuses generation-scoped rollout vectors, skips opening encoding, chunks waves, wires auto mana and preserves resume with a changed forward size. Dev extension and 11 focused tests passed, including sparse-wave parity and the public API contract.
+
+### Pass 1B — Finish the ExIt hot path and active-time milestones
+- Implement native `_sample_closed_deck_worlds` in `managym/src/agent/vector_env/slots.rs` and `managym/src/python/vector_env_bindings.rs`. Move `determinize_search_roots` in `manabot/training/loops/search_exit.py` onto it and delete `search_root`. Prove exact world/branch seed and snapshot parity, including fallbacks and prefix-overflow offers.
+- Vectorize `policy_probabilities` in `managym/search.py` and reduce `evaluate_search_batch` to one CPU readback, with tests for masking, nonfinite scores, and Torch diagnostic payloads.
+- Add and test `checkpoint_every_seconds` in `manabot/training/loops/self_play.py` and exclude cadence from the digest in `manabot/training/state/policy_sources.py`. Use a bounded debug extension build and focused pytest checks for changed behavior. Defer the full Rust suite and hardware profile to CI and the hosted probe.
 
 ### Pass 2 — Short L40S throughput verification probe (~15–20 min, ~$0.60–$0.80)
 - Update `experiments/search_exit.py` with the locked teacher, cohort-aware job/eval plumbing, `throughput-opt` probe sweep (`(64, 512, manual)`, `(64, 512, auto)`, `(64, 1024, auto)`, `(128, 1024, auto)`, `(256, 2048, auto)`), and Dynamo recompile + `updates_per_hour` / `labels_per_update` logging.
