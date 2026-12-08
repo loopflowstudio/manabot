@@ -173,6 +173,28 @@ impl Game {
             && self.modifier_condition(&source.modifier, source.controller, source.object)
     }
 
+    /// Spell price changes recorded on `player` by resolved effects ("artifact
+    /// spells you cast this turn cost {1} less"), CR 601.2f.
+    fn player_spell_modifiers(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> impl Iterator<Item = &CostModification> {
+        self.player_effects(player)
+            .filter_map(|effect| match &effect.modification {
+                crate::state::effect::Modification::SpellCost(modifier) => Some(&**modifier),
+                _ => None,
+            })
+            .filter(move |modifier| {
+                let CostSubject::Spells { predicate, origin } = &modifier.subject else {
+                    return false;
+                };
+                (*origin == CastOrigin::Any || self.casting_zone(object) != ZoneType::Hand)
+                    && cast.matches_spell(self, object, predicate, Asker::Source(object))
+            })
+    }
+
     /// Usually either half leaves the same total cost. A colored reduction
     /// can make the halves price differently, so fix them before pricing.
     pub(super) fn price_depends_on_hybrid_colors(
@@ -192,6 +214,7 @@ impl Game {
             } if cost.hybrid.iter().flatten().any(|&color| reduction.cost[color as usize] != 0))
         };
         self.own_spell_modifiers(player, object, cast)
+            .chain(self.player_spell_modifiers(player, object, cast))
             .any(reduces_half)
             || self.layer_board().play_rules[player.0]
                 .spell_cost_modifiers
@@ -240,15 +263,18 @@ impl Game {
                 .filter(move |modifier| modifier.target.is_some() == targeted)
         };
         let bound = |value: &EffectValue| self.spell_cost_value(value, player, object, card_ref);
+        let recorded = || self.player_spell_modifiers(player, object, cast);
         let increases = own(false)
+            .chain(recorded())
             .filter_map(|modifier| mana_increase(&modifier.change, bound))
             .chain(battle(true).filter_map(|source| {
                 mana_increase(&source.modifier.change, |value| {
                     self.spell_cost_value(value, source.controller, source.object, card_ref)
                 })
             }));
-        let own_reductions =
-            own(false).filter_map(|modifier| mana_reduction(&modifier.change, bound));
+        let own_reductions = own(false)
+            .chain(recorded())
+            .filter_map(|modifier| mana_reduction(&modifier.change, bound));
         let battlefield_reductions = battle(false).filter_map(|source| {
             mana_reduction(&source.modifier.change, |value| {
                 self.spell_cost_value(value, source.controller, source.object, card_ref)

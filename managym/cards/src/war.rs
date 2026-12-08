@@ -214,7 +214,7 @@ fn bolt_bend() -> CardDefinition {
                     1,
                 ))
                 .into()],
-            spell_effects: vec![Effect::ChangeTarget { may_keep: false, target: TargetSpec::spell_or_ability_with_single_target() }],
+            spell_effects: vec![Effect::ChangeTarget { may_keep: false, what: ObjectSelector::Target(TargetSpec::spell_or_ability_with_single_target()) }],
             text_box: "This spell costs {3} less to cast if you control a creature with power 4 or greater.\nChange the target of target spell or ability with a single target.".into(),
             ..Default::default()
         },

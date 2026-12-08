@@ -258,6 +258,7 @@ mod tests {
                     spent
                 },
                 colors: Default::default(),
+                targets: Vec::new(),
             },
         );
         assert_authority_change(&baseline, &spell_lki, "spell LKI");

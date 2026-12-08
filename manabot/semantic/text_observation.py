@@ -549,6 +549,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "BecomeCreature": "is also a creature",
         "AllCreatureTypes": "has all creature types",
         "Nonlegendary": "isn't legendary",
+        "Legendary": "is legendary",
         "LoseAllAbilities": "loses all abilities",
         "Firebending": f"firebending {effect.amount}",
         "CantBeBlocked": "can't be blocked",
@@ -580,6 +581,10 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "NextCreatureCastFlash": (
             "the next creature card played can be played as though it had flash"
         ),
+        "NextSpellFree": "the next matching spell it casts can be cast without paying its mana cost",
+        "CombatRule": "creatures it controls follow a combat exception",
+        "CantBeBlockedBy": "can't be blocked except by creatures that match",
+        "SpellCost": "spells it casts cost a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantActivatePowerUp": "can't activate power-up abilities",
