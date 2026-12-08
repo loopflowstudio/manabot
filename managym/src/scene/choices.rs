@@ -1819,10 +1819,7 @@ impl<'game> Projection<'game> {
                 self.announce(*object)?;
                 self.ask_term = Some(AskTerm::AdditionalCosts);
                 let price = |choice| {
-                    let fixed = game
-                        .fixed_kicker_cost_choices(*player, *object, choice)
-                        .unwrap_or(choice);
-                    game.effective_spell_cost(*player, *object, fixed, None)
+                    game.cast_price_after_choices(*player, *object, choice)
                         .as_ref()
                         .map(pips)
                         .transpose()
@@ -1856,10 +1853,17 @@ impl<'game> Projection<'game> {
                     let option = option
                         .ok_or_else(|| SceneReadError::projection("missing optional cost"))?;
                     self.ask_text = match option {
-                        CastOption::WebSlinging(cost)
-                            if cast.spell(card).web_slinging().is_none() =>
-                        {
+                        CastOption::WebSlinging(cost) => {
                             program(&[AdditionalCost::WebSlinging(cost.clone())])?
+                        }
+                        _ if cast.spell(card).web_slinging().is_some() => {
+                            let costs: Vec<_> = cast
+                                .spell(card)
+                                .additional_costs
+                                .iter()
+                                .filter(|cost| !matches!(cost, AdditionalCost::WebSlinging(_)))
+                                .collect();
+                            program(&costs)?
                         }
                         _ => program(&cast.spell(card).additional_costs)?,
                     };
@@ -1869,13 +1873,14 @@ impl<'game> Projection<'game> {
                             Action::Decline { .. } => (false, Some(TextTerm::Decline.word())),
                             _ => return Err(unsupported(action)),
                         };
-                        let choice = cast.with_optional_cost(option, pay);
-                        let mana = game
-                            .effective_spell_cost(*player, *object, choice, None)
-                            .ok_or_else(|| {
-                                SceneReadError::projection("missing offered cast cost")
-                            })?;
-                        Ok((literal(role, pips(&mana)?), None))
+                        let choice = cast.answer_cast_option(option, pay);
+                        let cost = if matches!(option, CastOption::WebSlinging(_)) {
+                            game.cast_price_after_choices(*player, *object, choice)
+                        } else {
+                            game.effective_spell_cost(*player, *object, choice, None)
+                        };
+                        let mana = cost.as_ref().map(pips).transpose()?.unwrap_or_default();
+                        Ok((literal(role, mana), None))
                     })
                 })
             }

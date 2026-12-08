@@ -1254,10 +1254,12 @@ matching color can also convoke a printed Phyrexian pip.
 [Phyrexian mana and life-for-mana substitution](../docs/engine.md#phyrexian-mana-and-life-for-mana-substitution)
 
 A temporary `NextSpellFree` grant opens `FreeCastChoice` before X and kicker.
-The kicker choice handles bargain
-(`AdditionalCost::Bargain`) and conditional alternative mana
-(`AdditionalCost::AlternativeMana`) too. `PrintedCharacteristics::cast_option`
-names the choice for instructions, offer labels, and text observations.
+The kicker choice handles printed and granted web-slinging costs (asked
+sequentially when a spell has more than one), bargain
+(`AdditionalCost::Bargain`), and conditional alternative mana
+(`AdditionalCost::AlternativeMana`) too. The current cast choice supplies its
+instructions and offer labels. `PrintedCharacteristics::cast_option` names the
+printing's cost choice in catalog metadata.
 Bargaining adds a `Sacrifice` component toward `Bargain` and marks the spell
 kicked. [Casting rules](../docs/engine.md#zone-changes)
 A mandatory additional cost is `AdditionalCost::Pay` with the `PaymentCost`
@@ -1540,6 +1542,14 @@ treat as interchangeable. Each physical source keeps its place in the
 offers or their aliases. Reserving one Clone for another cost or redirecting
 its death to exile keeps it separate. Executable payment plans keep their
 canonical order.
+
+Web-slinging checks the tapped-creature return together with mana and life
+at cast admission and after each proposed payment. A mana ability, teamwork,
+convoke, or waterbend can tap the creature that will return. Bargain or a mana
+ability can sacrifice a creature only if the return remains payable. Suburban
+Sanctuary offers only colors that leave a way to finish. On an ordinary board,
+a tapped creature that no payment competes for lets the pure solver handle the
+remaining costs without forking.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine reserves one Druid’s tap and matches its possible outputs and
