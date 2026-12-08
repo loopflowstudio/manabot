@@ -1875,19 +1875,20 @@ Two objects in the same zone (or outside-game sideboard entries for
 - **Same object state.** Same zone, owner, controller, definition, object kind
   and form, neither face down, and — on the battlefield — equal layered
   characteristics and permanent state. A settled permanent's `spell_entry`
-  compares only whether it was paid, whether it was kicked and its X value.
+  compares whether it was paid, whether it was kicked, its X value, and the
+  zone it was cast from.
   Plain non-creature, non-animating lands ignore summoning sickness; creatures,
   non-lands, and self-animating lands (such as Soulstone Sanctuary) compare it.
   Per-object history facts are checked only when gated in below.
 - **No match-pool reader for differing turn history.** Per-object turn-history
   fields on `Permanent` and `TurnState` — tapped this turn, dealt or taken
   damage this turn, counters put this turn, attacks, crewing, turn of entry,
-  damage pairs, combat-hit sources, and graveyard arrivals — distinguish two
-  otherwise identical objects only when a card in the match's card pool can
-  read that fact. The pool covers both rosters, sideboards, and definitions
-  they can create (named tokens, back faces, and meld results), so a reader
-  still in a hand keeps objects distinct before it is cast without inspecting
-  private hands. Self-only checks (`power_up` reading turn of entry,
+  damage pairs, combat-hit sources, graveyard arrivals, and discards —
+  distinguish two otherwise identical objects only when a card in the match's
+  card pool can read that fact. The pool covers both rosters, sideboards, and
+  definitions they can create (named tokens, back faces, and meld results), so
+  a reader still in a hand keeps objects distinct before it is cast without
+  inspecting private hands. Self-only checks (`power_up` reading turn of entry,
   `Condition::SourceDealtCombatDamage` reading lifetime combat damage, and
   source-scoped counter checks) additionally check the candidates' shared
   layered abilities, so a single `power_up` card in the pool does not stop

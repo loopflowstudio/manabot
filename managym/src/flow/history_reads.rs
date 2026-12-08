@@ -125,6 +125,7 @@ impl HistoryReads {
                             "from_battlefield_this_turn" | "put_into_graveyard_this_turn",
                             Value::Bool(true),
                         ) => Self::GRAVEYARD_ARRIVAL,
+                        // `StaticAbility::play_permission` adds the predicate for printed Mayhem.
                         ("discarded_this_turn", Value::Bool(true)) | ("Mayhem", _) => {
                             Self::DISCARDED
                         }

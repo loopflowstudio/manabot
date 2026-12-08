@@ -723,9 +723,14 @@ fn foretell_and_graveyard_card_ability_fold_with_aliases() {
 fn discard_history_folds_only_without_a_pool_reader() {
     let player = PlayerId(0);
     let skeleton = "Reassembling Skeleton";
-    for (extra_card, folds) in [("Swamp", true), ("Spider-Islanders", false)] {
-        let entries = [(extra_card, 1), ("Mountain", 23), (skeleton, 16)];
-        let mut game = position(&[], &entries, skeleton);
+    for (extra_card, offers) in [
+        ("Mountain", 1),
+        ("Night Nurse, Healer of Heroes", 1),
+        ("Spider-Islanders", 2),
+        ("Norman Osborn", 2),
+    ] {
+        let entries = [(extra_card, 1), ("Swamp", 23), (skeleton, 16)];
+        let mut game = position(&["Swamp"; 2], &entries, skeleton);
         let from_hand = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let from_library = game
             .state
@@ -742,9 +747,18 @@ fn discard_history_folds_only_without_a_pool_reader() {
         game.state.turn.discarded_this_turn.push(discarded);
         assert_eq!(
             game.interchangeable(discarded, milled),
-            folds,
+            offers == 1,
             "{extra_card}"
         );
+        game.scenario_refresh_priority().unwrap();
+        let activations = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter(|action| matches!(action, Action::ActivateCardAbility { .. }))
+            .count();
+        assert_eq!(activations, offers, "{extra_card}");
     }
 }
 

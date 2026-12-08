@@ -2077,8 +2077,8 @@ impl<'a> ReferenceCensus<'a> {
     }
 }
 
-/// Settled permanent `spell_entry` summary: only whether it was paid, whether
-/// it was kicked, and its announced X are read after the permanent settles.
+/// Settled permanent `spell_entry` summary: whether it was paid, whether it
+/// was kicked, its announced X, and the zone it was cast from.
 fn settled_spell_entry_key(entry: Option<&SpellEntry>) -> (bool, bool, u8, Option<ZoneType>) {
     match entry {
         None => (false, false, 0, None),
