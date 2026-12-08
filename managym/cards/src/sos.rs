@@ -3835,7 +3835,7 @@ fn pterafractyl() -> CardDefinition {
                 count: EffectValue::X,
                 condition: None,
             }],
-            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::gain_life(2)])],
+            abilities: vec![Ability::enters(vec![Effect::gain_life(2)])],
             ..Default::default()
         },
         ..Default::default()
@@ -4822,11 +4822,7 @@ fn vibrant_outburst() -> CardDefinition {
                 TargetRequirement::up_to(1, TargetSpec::creature()),
             ],
             spell_effects: vec![
-                Effect::DealDamage {
-                    amount: 3.into(),
-                    what: ObjectSelector::ClauseTarget(0),
-                    by: None,
-                },
+                Effect::deal_damage(3, ObjectSelector::ClauseTarget(0)),
                 Effect::tap(ObjectSelector::ClauseTarget(1)),
             ],
             ..Default::default()
@@ -4845,10 +4841,10 @@ fn imperious_inkmage() -> CardDefinition {
             types: CardTypes::new([CardType::Creature]),
             text_box: "Vigilance\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             subtypes: vec!["Orc".into(), "Warlock".into()],
-power: Some(3),
-toughness: Some(3),
-keywords: Keywords::of(&[Keyword::Vigilance]),
-abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
             ..Default::default()
         },
         ..Default::default()
@@ -4865,9 +4861,9 @@ fn muses_encouragement() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             text_box: "Create a 3/3 blue and red Elemental creature token with flying.\nSurveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             spell_effects: vec![
-Effect::create_tokens("token.blue_red_elemental", 1),
-Effect::surveil(2),
-],
+                Effect::create_tokens("token.blue_red_elemental", 1),
+                Effect::surveil(2),
+            ],
             ..Default::default()
         },
         ..Default::default()
@@ -4884,10 +4880,10 @@ fn wild_hypothesis() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: "Create a 0/0 green and blue Fractal creature token. Put X +1/+1 counters on it.\nSurveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             spell_effects: vec![
-Effect::create_tokens("token.fractal", 1),
-Effect::put_counters(ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne, EffectValue::X),
-Effect::surveil(2),
-],
+                Effect::create_tokens("token.fractal", 1),
+                Effect::put_counters(ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne, EffectValue::X),
+                Effect::surveil(2),
+            ],
             ..Default::default()
         },
         ..Default::default()
