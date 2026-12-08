@@ -686,14 +686,8 @@ impl ReplacementCandidate {
         }
     }
 
-    /// A replacement derived from the source's static ability at
-    /// `definition_index`.
-    fn printed_static(
-        source: ObjectId,
-        definition_index: usize,
-        effect: ReplacementEffect,
-    ) -> Self {
-        let mut candidate = Self::printed(source, definition_index, effect);
+    fn static_protection(source: ObjectId, slot: usize) -> Self {
+        let mut candidate = Self::printed(source, slot, prevent_all_damage());
         candidate.identity.static_ability = true;
         candidate
     }
@@ -3388,39 +3382,9 @@ impl Game {
                 &applies,
             ));
         }
-        // Protection is a prevention effect. The affected player may
-        // order it with other replacements before the damage commits.
-        let object = match target {
-            ProposedDamageTarget::Player(player) => {
-                let source_controller =
-                    damage_source.and_then(|source| self.source_controller(source));
-                let protects = |modification: &Modification| {
-                    modification.protects_player_from(player, source_controller)
-                };
-                for rule in &self.layer_board().player_modifications[player.0] {
-                    if protects(&rule.modification) && rule.applies(self) {
-                        out.push(ReplacementCandidate::printed_static(
-                            rule.source,
-                            rule.slot,
-                            prevent_all_damage(),
-                        ));
-                    }
-                }
-                out.extend(
-                    self.player_effects(player)
-                        .filter(|record| protects(&record.modification))
-                        .filter_map(|record| {
-                            Some(ReplacementCandidate::effect_replacement(
-                                record.source_object.or(damage_source)?,
-                                record,
-                                player,
-                                prevent_all_damage(),
-                            ))
-                        }),
-                );
-                return out;
-            }
-            ProposedDamageTarget::Object(object) => object,
+        let Some(object) = damaged_object else {
+            self.add_player_protection(&mut out, affected_controller, damage_source);
+            return out;
         };
         let id = self.state.permanent_of(object).expect("live damage target");
         let view = self.layer_view(id);
@@ -3434,11 +3398,7 @@ impl Game {
                     .as_ref()
                     .is_some_and(|source| source.matches(quality))
             }) {
-                out.push(ReplacementCandidate::printed_static(
-                    object,
-                    index,
-                    prevent_all_damage(),
-                ));
+                out.push(ReplacementCandidate::static_protection(object, index));
             }
         }
         if self.state.permanents[id]
@@ -3468,6 +3428,35 @@ impl Game {
             ));
         }
         out
+    }
+
+    fn add_player_protection(
+        &self,
+        candidates: &mut Vec<ReplacementCandidate>,
+        player: PlayerId,
+        damage_source: Option<ObjectId>,
+    ) {
+        let board = self.layer_board();
+        let source_controller = damage_source.and_then(|source| self.source_controller(source));
+        let protects = |modification: &Modification| {
+            modification.protects_player_from(player, source_controller)
+        };
+        let statics = board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| protects(&rule.modification) && rule.applies(self))
+            .map(|rule| ReplacementCandidate::static_protection(rule.source, rule.slot));
+        let records = self
+            .player_effects(player)
+            .filter(|record| protects(&record.modification))
+            .filter_map(|record| {
+                Some(ReplacementCandidate::effect_replacement(
+                    record.source_object.or(damage_source)?,
+                    record,
+                    player,
+                    prevent_all_damage(),
+                ))
+            });
+        candidates.extend(statics.chain(records));
     }
 
     /// A counter-removal prevention applies only while the damaged permanent
@@ -5240,11 +5229,20 @@ mod tests {
 
     #[test]
     fn coverage_attributes_granted_protection_to_akromas_memorial() {
+        assert_protection_coverage("Akroma's Memorial", Some("Gray Ogre"));
+    }
+
+    #[test]
+    fn coverage_attributes_player_protection_to_absolute_virtues_static() {
+        assert_protection_coverage("Absolute Virtue", None);
+    }
+
+    fn assert_protection_coverage(grantor: &str, protected_creature: Option<&str>) {
         use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
 
         let deck = BTreeMap::from([
+            (grantor.into(), 4),
             ("Gray Ogre".into(), 4),
-            ("Akroma's Memorial".into(), 4),
             ("Forest".into(), 32),
         ]);
         let mut game = Game::new(
@@ -5255,64 +5253,22 @@ mod tests {
             614_902,
             true,
         );
-        let memorial = game
-            .scenario_force_battlefield(PlayerId(0), "Akroma's Memorial", true)
-            .unwrap();
-        let target = game
-            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
-            .unwrap();
-        let source = game
-            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
-            .unwrap();
-        let target = game.permanent_object(target).unwrap();
-        let source = game.permanent_object(source).unwrap();
-        let grantor = game.permanent_object(memorial).unwrap();
+        let protected = PlayerId(0);
+        let mut permanent = |player, name: &str| {
+            let id = game.scenario_force_battlefield(player, name, true).unwrap();
+            game.permanent_object(id).unwrap()
+        };
+        let grantor = permanent(protected, grantor);
+        let source = permanent(PlayerId(1), "Gray Ogre");
+        let target = protected_creature.map_or(ProposedDamageTarget::Player(protected), |name| {
+            ProposedDamageTarget::Object(permanent(protected, name))
+        });
         game.ability_coverage = Some(Box::default());
         assert!(!game.apply_immediate_event(ProposedEvent::Damage {
             source: Some(source),
-            target: ProposedDamageTarget::Object(target),
+            target,
             combat: false,
             amount: 1,
-        }));
-        let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
-        let counts = &game.ability_coverage.as_ref().unwrap().counts;
-        assert_eq!(counts.len(), 1);
-        assert_eq!(counts[&key].applied, 1);
-    }
-
-    #[test]
-    fn coverage_attributes_player_protection_to_absolute_virtues_static() {
-        use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
-
-        let (protected, opponent) = (PlayerId(0), PlayerId(1));
-        let mut game = Game::new(
-            vec![
-                PlayerConfig::new(
-                    "p0",
-                    BTreeMap::from([("Absolute Virtue".into(), 1), ("Plains".into(), 39)]),
-                ),
-                PlayerConfig::new(
-                    "p1",
-                    BTreeMap::from([("Gray Ogre".into(), 1), ("Mountain".into(), 39)]),
-                ),
-            ],
-            614_903,
-            true,
-        );
-        let virtue = game
-            .scenario_force_battlefield(protected, "Absolute Virtue", true)
-            .unwrap();
-        let ogre = game
-            .scenario_force_battlefield(opponent, "Gray Ogre", true)
-            .unwrap();
-        let source = game.permanent_object(ogre).unwrap();
-        let grantor = game.permanent_object(virtue).unwrap();
-        game.ability_coverage = Some(Box::default());
-        assert!(!game.apply_immediate_event(ProposedEvent::Damage {
-            source: Some(source),
-            target: ProposedDamageTarget::Player(protected),
-            combat: false,
-            amount: 2,
         }));
         let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
