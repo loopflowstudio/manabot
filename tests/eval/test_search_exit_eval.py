@@ -153,7 +153,7 @@ def test_probe_warms_then_times_matched_updates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (hosted,) = search_exit.training_jobs(probe=True, cohort="u400")
-    assert hosted.name == "throughput-opt"
+    assert hosted.name == "throughput-opt2"
     assert hosted.config.cohort == "u1600"
     assert hosted.max_hours == 2 and hosted.max_usd == Decimal("6.10")
     assert hosted.resources is None
@@ -168,7 +168,7 @@ def test_probe_warms_then_times_matched_updates(
     )
 
     (job,) = search_exit.training_jobs(fixture=True, probe=True)
-    name = "throughput-opt@79101"
+    name = "throughput-opt2@79101"
     directory = tmp_path / "track"
     monkeypatch.setenv("ETUDE_EXPERIMENT", "search_exit")
     monkeypatch.setenv("ETUDE_RUN", name)
