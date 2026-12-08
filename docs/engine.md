@@ -2090,6 +2090,15 @@ for other creatures you control. Ancient Adamantoise uses
 `player_or_permanents` to include its controller alongside other permanents
 they control. [Crystal Barricade and Twinflame Tyrant](../managym/cards/src/fdn.rs) · [Ancient Adamantoise](../managym/cards/src/fin.rs)
 
+Player and creature protection both supply a `DamageTransform::PreventAll`
+candidate (CR 702.16e). The affected player orders it with other damage
+replacements (CR 616.1), including when a spell such as Teferi's Protection
+grants protection. If you control Absolute Virtue and Ancient Adamantoise,
+you can prevent an opponent's combat damage to you or redirect it to
+Adamantoise. If the attacker has lifelink, its controller gains life only when
+the damage is redirected. When damage can't be prevented (CR 615.12), Adamantoise redirects
+it without a choice between the two abilities. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+
 ### Continuous restrictions, replacements, and player statics
 
 A temporary restriction or replacement applies from its holder. For Fleeting
