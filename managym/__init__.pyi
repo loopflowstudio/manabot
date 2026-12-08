@@ -1276,6 +1276,8 @@ class Card:
     from_battlefield_this_turn: bool
     # A graveyard card put there from any zone this turn (input v11).
     put_into_graveyard_this_turn: bool
+    # A graveyard card discarded into the graveyard this turn.
+    discarded_this_turn: bool
     # Counters on the card off the battlefield ("with a stash counter on it").
     counters: dict[str, int]
 

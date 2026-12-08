@@ -17,7 +17,7 @@ use crate::{
         trigger::PendingTrigger,
     },
     state::{
-        ability::{TargetRelation, TargetRequirement},
+        ability::{TargetRelation, TargetRequirement, TargetsTogether},
         card::ActivatedAbilityDefinition,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::PaymentReceipt,
@@ -395,6 +395,7 @@ impl Game {
         };
         let mut payable = BTreeMap::new();
         let chosen = targets.clause_targets();
+        let can_add = self.clause_target_filter(clause, player, context.x, chosen.clone());
         let check_relation = !availability
             || clause.relation.is_none()
             || matches!(context.producer, TargetProducer::Activation { .. });
@@ -402,7 +403,7 @@ impl Game {
             if !host_funded(target) {
                 return false;
             }
-            self.can_add_clause_target(clause, player, context.x, chosen.clone(), target)
+            can_add(target)
                 && (!check_relation
                     || self.relations_admit(
                         requirements,
@@ -448,15 +449,13 @@ impl Game {
         }
         let eligible: Vec<_> = eligible.collect();
         read(&mut eligible.iter().copied().filter(|&target| {
-            eligible.iter().any(|&partner| {
-                self.can_add_clause_target(
-                    clause,
-                    player,
-                    context.x,
-                    chosen.clone().chain([target]),
-                    partner,
-                )
-            })
+            let can_add_partner = self.clause_target_filter(
+                clause,
+                player,
+                context.x,
+                chosen.clone().chain([target]),
+            );
+            eligible.iter().copied().any(can_add_partner)
         }))
     }
 
@@ -936,30 +935,47 @@ impl Game {
     /// Distinctness, the announced X budget and "that share a creature
     /// type" apply within one clause while choosing targets, including when
     /// replacing one chosen slot.
-    pub(super) fn can_add_clause_target(
-        &self,
-        requirement: &TargetRequirement,
+    pub(super) fn clause_target_filter<'a>(
+        &'a self,
+        requirement: &'a TargetRequirement,
         controller: PlayerId,
         x: i32,
-        chosen: impl Iterator<Item = Target> + Clone,
-        target: Target,
-    ) -> bool {
-        !chosen.clone().any(|previous| previous == target)
-            && requirement
-                .total_mana_value_at_most
-                .as_ref()
-                .is_none_or(|limit| {
-                    let frame = EffectFrame::at_announcement(controller, None, x, false);
-                    let total: u32 = chosen
-                        .clone()
-                        .chain([target])
-                        .map(|target| self.target_mana_value(target))
-                        .sum();
-                    i64::from(total) <= i64::from(self.effect_value(limit, &frame))
-                })
-            && requirement
-                .together
-                .is_none_or(|together| self.targets_hold_together(together, chosen.chain([target])))
+        chosen: impl Iterator<Item = Target> + Clone + 'a,
+    ) -> impl Fn(Target) -> bool + 'a {
+        let chosen_names = if requirement.together == Some(TargetsTogether::DistinctNames) {
+            self.distinct_target_names(chosen.clone())
+        } else {
+            None
+        };
+        move |target| {
+            !chosen.clone().any(|previous| previous == target)
+                && requirement
+                    .total_mana_value_at_most
+                    .as_ref()
+                    .is_none_or(|limit| {
+                        let frame = EffectFrame::at_announcement(controller, None, x, false);
+                        let total: u32 = chosen
+                            .clone()
+                            .chain([target])
+                            .map(|target| self.target_mana_value(target))
+                            .sum();
+                        i64::from(total) <= i64::from(self.effect_value(limit, &frame))
+                    })
+                && match requirement.together {
+                    Some(TargetsTogether::DistinctNames) => {
+                        chosen_names.as_ref().is_some_and(|names| {
+                            names.is_empty()
+                                || self
+                                    .last_known_name(target)
+                                    .is_none_or(|name| !names.contains(&name))
+                        })
+                    }
+                    Some(together) => {
+                        self.targets_hold_together(together, chosen.clone().chain([target]))
+                    }
+                    None => true,
+                }
+        }
     }
 
     /// Whether `target`, in clause `clause`, keeps the clause's relation to

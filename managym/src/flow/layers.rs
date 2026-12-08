@@ -764,9 +764,96 @@ struct SourcePlan {
     cda: bool,
     layers: u16,
     scope: StaticScope,
+    creature_subtypes: Option<Box<CreatureSubtypeMatch>>,
     condition: Option<Condition>,
     parts: Vec<(Layer, Operation)>,
     reads: ReadSet,
+}
+
+#[derive(Clone)]
+struct CreatureSubtypeMatch {
+    short: Box<[u64]>,
+    long: Box<[String]>,
+    includes_creature_type: bool,
+}
+
+impl CreatureSubtypeMatch {
+    fn prepare(scope: &mut StaticScope) -> Option<Box<Self>> {
+        let StaticScope::Matching { predicate, .. } = scope else {
+            return None;
+        };
+        if predicate.subtypes_any.len() < 2 {
+            return None;
+        }
+        // Compare every other restriction before specializing the predicate.
+        let names = std::mem::take(&mut predicate.subtypes_any);
+        let exact = **predicate == CardPredicate::creature();
+        predicate.subtypes_any = names;
+        exact.then(|| Box::new(Self::new(&predicate.subtypes_any)))
+    }
+
+    fn new(names: &[String]) -> Self {
+        let capacity = (2 * names.len()).next_power_of_two();
+        let mut short = vec![Self::EMPTY; capacity];
+        let mut long = Vec::new();
+        for name in names {
+            if let Some(key) = Self::short_key(name) {
+                let slot = Self::slot(&short, key);
+                short[slot] = key;
+            } else {
+                long.push(name.clone());
+            }
+        }
+        long.sort_unstable();
+        Self {
+            short: short.into(),
+            long: long.into(),
+            includes_creature_type: names.iter().any(|name| is_creature_type(name)),
+        }
+    }
+
+    // Invalid UTF-8 distinct from the 0xff padding of even the empty name.
+    const EMPTY: u64 = 0xfefe_fefe_fefe_fefe;
+
+    fn slot(table: &[u64], key: u64) -> usize {
+        let mask = table.len() - 1;
+        let hash = key.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut index = (hash >> 32) as usize & mask;
+        while table[index] != Self::EMPTY && table[index] != key {
+            index = (index + 1) & mask;
+        }
+        index
+    }
+
+    fn short_key(name: &str) -> Option<u64> {
+        // Fixed-width loads keep short names in registers. 0xff cannot occur
+        // in UTF-8, so padding preserves length as well as every input byte.
+        fn pack<const N: usize>(name: &[u8]) -> u64 {
+            let mut word = [0xff; 8];
+            word[..N].copy_from_slice(name);
+            u64::from_le_bytes(word)
+        }
+        let bytes = name.as_bytes();
+        Some(match bytes.len() {
+            0 => u64::MAX,
+            1 => pack::<1>(bytes),
+            2 => pack::<2>(bytes),
+            3 => pack::<3>(bytes),
+            4 => pack::<4>(bytes),
+            5 => pack::<5>(bytes),
+            6 => pack::<6>(bytes),
+            7 => pack::<7>(bytes),
+            8 => pack::<8>(bytes),
+            _ => return None,
+        })
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        match Self::short_key(name) {
+            Some(key) => self.short[Self::slot(&self.short, key)] == key,
+            None => self.long.binary_search_by(|s| s.as_str().cmp(name)).is_ok(),
+        }
+    }
 }
 
 /// One live incarnation's copiable object, bound static plans, and precomputed
@@ -817,6 +904,8 @@ impl ReadSet {
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(SourceRelation::ChosenParity | SourceRelation::ManaValueAtMostSourcePower)
             | None => 0,
+            // Candidate power is read below; the source's is not layered here.
+            Some(SourceRelation::PowerGreaterThanSource) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
         };
         if p.named.is_some() {
@@ -1027,12 +1116,16 @@ impl ReadSet {
             ObjectProperty::CardTypes => CARD_TYPES,
             ObjectProperty::Keywords(_) => KEYWORDS | ABILITIES,
             ObjectProperty::Counters(_)
+            | ObjectProperty::TotalCounters
             | ObjectProperty::ManaValue
             | ObjectProperty::ManaSpent
             | ObjectProperty::ManaSymbols(_)
             | ObjectProperty::ColorsSpent => 0,
         };
-        self.state.counters |= matches!(property, ObjectProperty::Counters(_));
+        self.state.counters |= matches!(
+            property,
+            ObjectProperty::Counters(_) | ObjectProperty::TotalCounters
+        );
         self.fields |= fields;
         if changes_on_delve {
             self.state.graveyard.fields |= fields | OBJECT_KIND;
@@ -1198,6 +1291,7 @@ impl SourcePlan {
             cda: false,
             layers: 0,
             scope: StaticScope::This,
+            creature_subtypes: None,
             condition: None,
             parts: Vec::new(),
             reads: ReadSet::default(),
@@ -1241,6 +1335,7 @@ impl SourcePlan {
             }
         }
         reads.state.hand |= !self.independent_of_hand();
+        self.creature_subtypes = CreatureSubtypeMatch::prepare(&mut self.scope);
         self.layers = layers;
         self.reads = reads;
         self
@@ -2636,10 +2731,17 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     .into_iter()
                     .for_each(|id| visit(eval.input.permanent(id).object, Some(id)));
             }
-            ObjectSelector::AttachedTo(of) if matches!(**of, ObjectSelector::This) => {
-                // "Each Equipment attached to this": the permanents whose
-                // host is the source, whoever controls them.
-                let host = self.source.and_then(|source| source.permanent);
+            ObjectSelector::AttachedTo(of)
+                if matches!(**of, ObjectSelector::This | ObjectSelector::Attached) =>
+            {
+                // "Each Equipment attached to this" or "to enchanted
+                // creature": the permanents whose host is that object,
+                // whoever controls them.
+                let source = self.source.and_then(|source| source.permanent);
+                let host = match **of {
+                    ObjectSelector::Attached => source.and_then(|id| eval.input.attached(id)),
+                    _ => source,
+                };
                 for &id in eval.live {
                     if host.is_some() && eval.input.attached(id) == host && eval.input.phased_in(id)
                     {
@@ -2766,6 +2868,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
                         }
                         ObjectProperty::Counters(kind) => {
                             PropertyValue::Number(eval.input.permanent(id).counter_count(kind))
+                        }
+                        ObjectProperty::TotalCounters => {
+                            PropertyValue::Number(eval.input.permanent(id).counters.total())
                         }
                         ObjectProperty::Keywords(listed) => PropertyValue::keywords(
                             eval.view(id).keyword_abilities(
@@ -3330,7 +3435,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 && attacking_you
                     .as_ref()
                     .is_none_or(|attackers| attackers[id.0])
-                && self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                && if let Some(types) = &plan.creature_subtypes {
+                    let view = self.view(id);
+                    view.is_creature()
+                        && ((types.includes_creature_type && view.has_all_creature_types())
+                            || view.subtypes.iter().any(|name| types.contains(name)))
+                } else {
+                    self.matches_in_layer(id, predicate, pred_source, reads_abilities)
+                }
             {
                 push_target(controller, id, out);
             }
@@ -4767,6 +4879,7 @@ impl CharacteristicView<'_> {
                     |s| self.has_subtype(s),
                     |t| self.types.types.contains(&t),
                     || self.derived.mana_value(),
+                    || self.power,
                 )
         })
     }
@@ -4877,4 +4990,43 @@ fn hoisted_and_affected_pt_statics_preserve_per_target_characteristics() {
     assert_eq!(game.characteristics(toxrill).pt(), (9, 9));
     // Gray Ogre (2/2 Ogre, 1 type): +0/+0 (Cid) + +1/+1 (Zookeeper) = 3/3.
     assert_eq!(game.characteristics(ogre).pt(), (3, 3));
+}
+
+#[cfg(test)]
+#[test]
+fn prepared_subtype_scope_matches_exact_names_and_keeps_other_restrictions() {
+    use crate::state::subtype::subtypes;
+
+    // Exercise short keys, long names, duplicates, and collisions in real subtype lists.
+    let names: Vec<String> = subtypes()
+        .step_by(2)
+        .chain(["Rat", "Squirrel", "Rat", "Time Lord"])
+        .map(str::to_owned)
+        .collect();
+    let predicate = CardPredicate {
+        subtypes_any: names.clone(),
+        ..CardPredicate::creature()
+    };
+    let mut scope = StaticScope::all(predicate.clone());
+    let types = CreatureSubtypeMatch::prepare(&mut scope).unwrap();
+    assert!(types.includes_creature_type);
+    for name in subtypes().chain(["", "rat", "Rat\0", "Squirreł", "Time Lords"]) {
+        assert_eq!(
+            types.contains(name),
+            names.iter().any(|s| s == name),
+            "{name:?}"
+        );
+    }
+
+    let mut restricted = StaticScope::all(CardPredicate {
+        tapped: true,
+        ..predicate
+    });
+    let original = restricted.clone();
+    assert!(CreatureSubtypeMatch::prepare(&mut restricted).is_none());
+    assert_eq!(restricted, original);
+
+    let noncreature = CreatureSubtypeMatch::new(&["Food".into(), "Equipment".into()]);
+    assert!(!noncreature.includes_creature_type);
+    assert!(noncreature.contains("Equipment"));
 }

@@ -20,15 +20,13 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{
-            AbilityKey, AbilitySet, ContextRead, DayNight, Effect, HistoryTurn, PaymentCost,
-            TurnCount,
-        },
+        ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{CardDefId, CardType, CardTypes, DamageTransform, ReplacementEffect, Restriction},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicates},
         permanent::{CounterKind, Permanent},
+        predicate::GraveyardArrival,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -399,6 +397,8 @@ pub struct CardData {
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     pub put_into_graveyard_this_turn: bool,
+    /// This graveyard appearance was discarded into the graveyard this turn.
+    pub discarded_this_turn: bool,
     /// Counters on it off the battlefield ("with a stash counter on it"),
     /// by `CounterKind` name.
     pub counters: BTreeMap<String, i32>,
@@ -693,7 +693,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 75] = [
+pub const MODIFICATION_NAMES: [&str; 77] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -769,6 +769,8 @@ pub const MODIFICATION_NAMES: [&str; 75] = [
     "CantGainLife",
     "CastOnlyFromHand",
     "CantCastOrActivateNonmana",
+    "CantLoseAndOpponentsCantWin",
+    "NextSpellCost",
 ];
 
 impl ContinuousEffectData {
@@ -864,6 +866,9 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
+            Modification::NextSpellCost(_) => {
+                data.describe_program(modification, &ObjectSelector::You);
+            }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
                 data.keywords = keywords.names().into_iter().map(str::to_owned).collect();
             }
@@ -945,6 +950,7 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CastOnlyFromHand
             | Modification::CantCastOrActivateNonmana
+            | Modification::CantLoseAndOpponentsCantWin
             | Modification::CantActivatePowerUp
             | Modification::Hexproof
             | Modification::ProtectionFromEverything
@@ -2114,8 +2120,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(id),
             cast_permissions: card.cast_permissions,
             x: None,
-            from_battlefield_this_turn: card.from_battlefield_this_turn,
-            put_into_graveyard_this_turn: card.put_into_graveyard_this_turn,
+            from_battlefield_this_turn: card.arrival.from_battlefield_this_turn,
+            put_into_graveyard_this_turn: card.arrival.put_into_graveyard_this_turn,
+            discarded_this_turn: card.arrival.discarded_this_turn,
             counters: card.counters,
         }
     }
@@ -2157,18 +2164,8 @@ impl Observation {
         let shown_source = viewer.is_some()
             || Self::public_card_zone(game, source).is_some()
             || game.object_lki(source).is_some();
-        let source_power = game
-            .stack_object_reads(stack_object, ContextRead::SourcePower)
-            .then_some(source)
-            .and_then(|object| game.permanent_power_or_lki(object));
-        let paid_amount = match stack_object {
-            StackObject::ActivatedAbility(a) => a
-                .effects
-                .iter()
-                .find_map(Effect::paid_cost_amount)
-                .map(|amount| game.paid_cost_value(&amount, a.controller, &a.paid)),
-            _ => None,
-        };
+        let source_power = game.stack_source_power(stack_object);
+        let paid_amount = game.stack_paid_amount(stack_object).map(|(_, value)| value);
         StackObjectData {
             paid_amount,
             mana_spent: match stack_object {
@@ -3508,21 +3505,13 @@ pub(super) struct VisibleCard {
     pub power_toughness: (i32, i32),
     pub is_token: bool,
     pub cast_permissions: Vec<CastPermissionData>,
-    pub from_battlefield_this_turn: bool,
-    pub put_into_graveyard_this_turn: bool,
+    pub arrival: GraveyardArrival,
     pub counters: BTreeMap<String, i32>,
 }
 
 impl VisibleCard {
     fn new(game: &Game, object_id: ObjectId, zone: ZoneType) -> Self {
         let object = &game.state[object_id];
-        let arrival = if zone == ZoneType::Graveyard {
-            game.state
-                .live(object_id)
-                .and_then(|object| game.state.turn.graveyard_arrival_from_battlefield(object))
-        } else {
-            None
-        };
         Self {
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
@@ -3540,8 +3529,7 @@ impl VisibleCard {
                     Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
-            from_battlefield_this_turn: arrival == Some(true),
-            put_into_graveyard_this_turn: arrival.is_some(),
+            arrival: game.graveyard_arrival(object_id, zone == ZoneType::Graveyard),
             counters: game
                 .state
                 .object_counters

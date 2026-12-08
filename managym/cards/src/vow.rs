@@ -2755,6 +2755,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             with_counter: None,
                             entry_modifications: Vec::new(),
                             linked: None,
+                            attacking_player: None,
                             attach_to: None,
                         },
                         // A state trigger (CR 603.8) the returned creature
@@ -3153,6 +3154,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }]
                 .into(),
@@ -4707,6 +4709,8 @@ fn skywarp_skaab() -> CardDefinition {
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::creature(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 2,
                 max: EffectValue::Fixed(2),
@@ -5203,7 +5207,7 @@ fn sawblade_slinger() -> CardDefinition {
 fn disturb(cost: &str, mut front: PrintedCharacteristics) -> PrintedCharacteristics {
     front
         .statics
-        .push(StaticAbility::Disturb(ManaCost::parse(cost)));
+        .push(StaticAbility::disturb(ManaCost::parse(cost)));
     let separator = if front.text_box.is_empty() { "" } else { "\n" };
     front.text_box = format!(
         "{}{separator}Disturb {cost} (You may cast this card from your graveyard transformed for its disturb cost.)",
@@ -5884,6 +5888,7 @@ fn radiant_grace() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: Some(AttachHost::Player(PlayerSelector::Target(Box::new(
                         TargetSpec::opponent(),
                     )))),
@@ -6787,7 +6792,7 @@ fn cruel_witness() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             ..creature(
                 "Cruel Witness",
@@ -7805,6 +7810,7 @@ fn grolnok_the_omnivore() -> CardDefinition {
                         library_end: None,
                         unrevealed: false,
                         face_down: false,
+                        attacking_player: None,
                         attach_to: None,
                     }]
                     .into(),
@@ -8294,6 +8300,7 @@ fn biolume_egg() -> CardDefinition {
         with_counter: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     };
     CardDefinition {

@@ -1,6 +1,6 @@
 //! The source spans of the effective spell or ability. A requirement index
 //! addresses the flattened selected text; the policy sees its original bullet.
-use super::{program, Program, SceneReadError};
+use super::{program, Program, SceneReadError, Span};
 use crate::cards::tokens::TokenKind;
 use crate::{
     flow::resolution::stacked_trigger_rule,
@@ -12,7 +12,6 @@ use crate::{
     },
     Game,
 };
-use std::ops::Range;
 
 /// A mode borrowing abilities binds the exiled printing by catalog reference.
 pub(super) fn effect_program(effects: &[Effect]) -> Result<Program, SceneReadError> {
@@ -137,7 +136,7 @@ impl<'a> Instructions<'a> {
         &self,
         requirement: usize,
         body: &Program,
-    ) -> Result<(Range<usize>, usize), SceneReadError> {
+    ) -> Result<(Span, usize), SceneReadError> {
         let (index, operand) = self.clause(requirement)?;
         let effects: Vec<_> = self.spans.iter().flat_map(|span| span.iter()).collect();
         let selected = program(&effects)?;
@@ -148,17 +147,24 @@ impl<'a> Instructions<'a> {
                 .rposition(|window| window == selected)
                 .ok_or_else(|| SceneReadError::projection("target is outside its source program"))?
         };
-        if self.whole {
-            return Ok((base..base + selected.len(), operand));
-        }
-        // Each standalone effect list has one opening and one closing word.
-        // The selected program flattens its bullets inside one pair of delimiters.
-        let mut start = base + 1;
-        for span in &self.spans[..index] {
-            start += program(span)?.len() - 2;
-        }
-        let end = start + program(&self.spans[index])?.len() - 2;
-        Ok((start..end, operand))
+        let (start, end) = if self.whole {
+            (base, base + selected.len())
+        } else {
+            // Flattened bullets share one pair of list delimiters.
+            let mut start = base + 1;
+            for span in &self.spans[..index] {
+                start += program(span)?.len() - 2;
+            }
+            (start, start + program(&self.spans[index])?.len() - 2)
+        };
+        Ok((
+            Span {
+                text: 0,
+                start,
+                end,
+            },
+            operand,
+        ))
     }
 }
 

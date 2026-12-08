@@ -576,9 +576,13 @@ impl Effects {
                 Effect::Amass { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count) / 2.0
                 }
-                Effect::Scry { count } | Effect::Surveil { count } => {
+                Effect::Scry { count } => {
                     self.filters_draws = true;
                     self.cards += 0.22 * weight * *count as f32
+                }
+                Effect::Surveil { count } => {
+                    self.filters_draws = true;
+                    self.cards += 0.22 * weight * estimate(count)
                 }
                 Effect::GainLife { amount } => {
                     self.life += weight * repeat as f32 * estimate(amount)

@@ -45,6 +45,7 @@ use managym::{
         mana::Color,
         payment::How,
         permanent::CounterKind,
+        permission::PlayKeyword,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -4134,6 +4135,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }]
@@ -4232,6 +4234,8 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         may: false,
         from,
         predicate: CardPredicate::default(),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),
@@ -6862,9 +6866,8 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
     let card = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Hand);
     let has_disturb = |object: &managym::state::game_object::Object| {
         object
-            .statics
-            .iter()
-            .any(|ability| matches!(ability, StaticAbility::Disturb(_)))
+            .play_permissions()
+            .any(|play| play.keyword == Some(PlayKeyword::Disturb))
     };
     assert!(has_disturb(current_object(&s, card)));
     refresh(&mut s);

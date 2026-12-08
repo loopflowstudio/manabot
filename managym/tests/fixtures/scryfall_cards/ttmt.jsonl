@@ -3,3 +3,5 @@
 {"id":"86e41be4-d555-4e35-b9b0-1e937ac5edce","set":"ttmt","layout":"token","name":"Insect Warrior","type_line":"Token Creature — Insect Warrior","mana_cost":"","colors":["B"],"power":"1","toughness":"1","oracle_text":"Flying","keywords":["Flying"]}
 {"id":"98c32288-8676-44d0-b480-7eddcac1a0e4","set":"ttmt","layout":"token","name":"Ninja Turtle Spirit","type_line":"Token Creature — Ninja Turtle Spirit","mana_cost":"","colors":["W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
 {"id":"a7b76498-d696-40d1-b7c7-91657525b44f","set":"ttmt","layout":"token","name":"Ninja","type_line":"Token Creature — Ninja","mana_cost":"","colors":["B"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"08497fc5-1c0e-4c3c-a356-bf4b34bd4c45","set":"ttmt","layout":"token","name":"Robot","type_line":"Token Artifact Creature — Robot","mana_cost":"","colors":[],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
+{"id":"f8845523-62d5-451c-aa20-780c64bb44b3","set":"ttmt","layout":"token","name":"Dinosaur Soldier","type_line":"Token Creature — Dinosaur Soldier","mana_cost":"","colors":["W"],"power":"2","toughness":"2","oracle_text":"","keywords":[]}

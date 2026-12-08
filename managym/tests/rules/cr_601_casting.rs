@@ -390,6 +390,57 @@ fn cr_111_8_token_off_the_battlefield_cannot_change_zones() {
 }
 
 #[test]
+fn cr_601_2f_recorded_tax_precedes_reductions_and_only_the_casters_tax_is_spent() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, castable, target_opponent},
+    };
+    use managym::state::{
+        cost_modification::{CostModification, CostSubject},
+        effect::{Affected, EffectDuration, Modification, SpellCostRecord},
+        player::ManaPayment,
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Lightning Bolt"]);
+    let caster = PlayerId(0);
+    let opponent = PlayerId(1);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.allow_priority_floats();
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    let spells = CostSubject::spells(CardPredicate::noncreature());
+    s.game_mut().apply_continuous(
+        None,
+        opponent,
+        [Affected::Player(caster)],
+        Modification::SpellCost(CostModification::reduce(spells.clone(), 1).into()),
+        EffectDuration::EndOfTurn,
+    );
+    s.game_mut().apply_continuous(
+        None,
+        opponent,
+        [Affected::Player(caster), Affected::Player(opponent)],
+        Modification::NextSpellCost(CostModification::increase(spells, 2).into()),
+        EffectDuration::EndOfTurn,
+    );
+
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "RR");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    let effects = &s.game().state.effects;
+    assert!(!effects.has_spell_cost(caster, SpellCostRecord::Increase));
+    assert!(!effects.has_spell_cost(caster, SpellCostRecord::OneShot));
+    assert!(effects.has_spell_cost(caster, SpellCostRecord::GenericReduction));
+    assert!(effects.has_spell_cost(opponent, SpellCostRecord::Increase));
+    assert!(effects.has_spell_cost(opponent, SpellCostRecord::OneShot));
+    assert!(!effects.has_spell_cost(opponent, SpellCostRecord::GenericReduction));
+}
+
+#[test]
 fn cr_601_2f_thalia_increases_before_geist_reduces() {
     use crate::support::{
         inspect::top_spell,

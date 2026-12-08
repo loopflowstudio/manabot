@@ -443,6 +443,10 @@ impl ManaRestriction {
                 SpendPredicate::Activated {
                     source,
                     equip: false,
+                } if source.is_default() => "activated abilities".into(),
+                SpendPredicate::Activated {
+                    source,
+                    equip: false,
                 } if source.sole_subtype().is_none() => {
                     format!("abilities of {} sources", subject(source))
                 }
@@ -2747,6 +2751,33 @@ mod tests {
                 .spending_choices(&cost(SpendingContext::ability(["Golem"])).with_generic(1))
                 .len(),
             2
+        );
+    }
+
+    #[test]
+    fn artifact_or_any_ability_restriction_admits_only_those_purposes() {
+        let restriction = ManaRestriction::only_predicates(
+            [
+                SpendPredicate::Spell(CardPredicate::card_type(CardType::Artifact)),
+                SpendPredicate::Activated {
+                    source: CardPredicate::default(),
+                    equip: false,
+                },
+            ]
+            .into(),
+        );
+        let pool = Mana::restricted_to(restriction.clone(), [0, 0, 0, 1, 0, 0]);
+        let cost = |purpose: SpendingContext| ManaCost {
+            purpose,
+            ..ManaCost::parse("R")
+        };
+        assert!(pool.can_pay(&cost(SpendingContext::cast([], [CardType::Artifact]))));
+        assert!(pool.can_pay(&cost(SpendingContext::ability(["Equipment"]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::cast([], [CardType::Creature]))));
+        assert!(!pool.can_pay(&cost(SpendingContext::Resolving)));
+        assert_eq!(
+            restriction.describe(),
+            "artifact spells or activated abilities"
         );
     }
 }

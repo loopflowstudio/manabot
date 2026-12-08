@@ -388,11 +388,19 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 1,
             ))),
         ),
+        (
+            true,
+            Modification::NextSpellCost(std::sync::Arc::new(CostModification::reduce(
+                CostSubject::spells(Default::default()),
+                1,
+            ))),
+        ),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
         (true, Modification::CantGainLife),
         (true, Modification::CastOnlyFromHand),
         (true, Modification::CantCastOrActivateNonmana),
+        (true, Modification::CantLoseAndOpponentsCantWin),
         (true, Modification::CantActivatePowerUp),
         (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
@@ -1109,6 +1117,8 @@ fn effect_witnesses() -> Vec<Effect> {
             random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: EffectValue::Fixed(2),
@@ -1225,7 +1235,7 @@ fn effect_witnesses() -> Vec<Effect> {
             look: 5,
             public: false,
         },
-        Effect::Surveil { count: 1 },
+        Effect::surveil(1),
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
@@ -2069,13 +2079,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
-        StaticAbility::CantLoseAndOpponentsCantWin => witnessed(
-            "StaticAbility::CantLoseAndOpponentsCantWin",
-            Seen::Actions("its controller continues playing despite a loss condition"),
-            "Herald of Eternal Dawn",
-            "fdn",
-            "herald_protects_against_a_failed_draw_in_its_last_sba_batch",
-        ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
@@ -2093,27 +2096,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Serpent of the Pass",
             "tla",
             "serpent_of_the_pass_is_cheaper_per_graveyard_spell_and_flashes_with_three_lessons",
-        ),
-        StaticAbility::Flashback { .. } => witnessed(
-            "StaticAbility::Flashback",
-            Seen::Actions("the graveyard card is offered as a cast"),
-            "Rockalanche",
-            "tla",
-            "rockalanche_earthbends_by_forests_you_control_and_flashes_back",
-        ),
-        StaticAbility::Mayhem(_) => witnessed(
-            "StaticAbility::Mayhem",
-            Seen::Actions("the graveyard card is offered as a cast only after it was discarded this turn"),
-            "Spider-Islanders",
-            "spm",
-            "mayhem_casts_only_the_card_discarded_this_turn",
-        ),
-        StaticAbility::Disturb(_) => witnessed(
-            "StaticAbility::Disturb",
-            Seen::Actions("the graveyard card is offered as a back-face cast on the disturb route"),
-            "Drogskol Infantry",
-            "vow",
-            "drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only",
         ),
         StaticAbility::Foretell(_) => witnessed(
             "StaticAbility::Foretell",
@@ -2454,14 +2436,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
         StaticAbility::FlashIf(Condition::YourTurn),
-        StaticAbility::Flashback {
-            mana: ManaCost::parse("{2}"),
-            extra: Vec::new(),
-        },
         StaticAbility::Foretell(ManaCost::parse("{2}")),
-        StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
-        StaticAbility::CantLoseAndOpponentsCantWin,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
         StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
@@ -3228,6 +3204,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         };
         assert!(
@@ -3353,7 +3330,7 @@ fn sorcery_timing_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()
@@ -3372,7 +3349,7 @@ fn an_uncopiable_ability_reaches_the_activated_ability_tokens() {
         name: "Gray Ogre".into(),
         activated_abilities: vec![ActivatedAbilityDefinition {
             cant_be_copied: true,
-            effects: vec![Effect::Surveil { count: 1 }],
+            effects: vec![Effect::surveil(1)],
             ..Default::default()
         }],
         ..Default::default()
@@ -4302,6 +4279,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         x => [Columns(Card, card::HAS_X, 2), Columns(Stack, stack::HAS_X, 2)],
         from_battlefield_this_turn => [column(CardTurnState, 0)],
         put_into_graveyard_this_turn => [column(Card, card::PUT_INTO_GRAVEYARD_THIS_TURN)],
+        discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
     }));
     fields.extend(encoding!(CastPermissionData {

@@ -585,11 +585,13 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CombatRule": "creatures it controls follow a combat exception",
         "CantBeBlockedBy": "can't be blocked except by creatures that match",
         "SpellCost": "spells it casts cost a different amount",
+        "NextSpellCost": "the next matching spell it casts costs a different amount",
         "SkipsCombatPhasesNextTurn": "skips all combat phases of their next turn",
         "LifeTotalCantChange": "life total can't change",
         "CantGainLife": "can't gain life",
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "Hexproof": "has hexproof",
         "ProtectionFromEverything": "protection from everything",
@@ -1203,6 +1205,8 @@ class _Renderer:
                 optional += "; put into the graveyard from the battlefield this turn"
             elif card.put_into_graveyard_this_turn:
                 optional += "; put into the graveyard this turn"
+            if card.discarded_this_turn:
+                optional += "; discarded this turn"
             for kind, count in sorted(card.counters.items()):
                 optional += f"; {kind.replace('_', ' ')} counters {count}"
             for permission in card.cast_permissions:

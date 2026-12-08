@@ -1302,7 +1302,7 @@ fn esper_origins() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
-                Effect::Surveil { count: 2 },
+                Effect::surveil(2),
                 Effect::gain_life(2),
                 Effect::If {
                     condition: Condition::CastFrom {
@@ -1316,10 +1316,7 @@ fn esper_origins() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1970,6 +1967,8 @@ fn sin_spiras_punishment() -> CardDefinition {
             effects: vec![Effect::SelectCards {
                 from: ObjectSelector::Zone(ZoneType::Graveyard),
                 predicate: CardPredicate::permanent(),
+                max_total_mana_value: None,
+                slots: Vec::new(),
                 max_mana_value: None,
                 min: 1,
                 max: 1.into(),
@@ -3097,10 +3096,7 @@ fn memories_returning() -> CardDefinition {
                 },
                 take_one(ObjectSelector::LibraryTop(Box::new(5.into())), second),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{7}{U}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{7}{U}{U}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3367,7 +3363,7 @@ fn swallowed_by_leviathan() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
-                Effect::Surveil { count: 2 },
+                Effect::surveil(2),
                 Effect::CounterUnlessPays {
                     cost: PaymentCost::Mana(ManaCost::parse("{X}")),
                     x: Some(Box::new(
@@ -3838,7 +3834,7 @@ fn il_mheg_pixie() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            abilities: vec![attack_trigger(vec![Effect::Surveil { count: 1 }])],
+            abilities: vec![attack_trigger(vec![Effect::surveil(1)])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3985,7 +3981,7 @@ fn namazu_trader() -> CardDefinition {
                         },
                         true,
                     ),
-                    Effect::if_you_do(vec![Effect::Surveil { count: 2 }]),
+                    Effect::if_you_do(vec![Effect::surveil(2)]),
                 ]),
             ],
             text_box: text_box.into(),
@@ -4044,10 +4040,7 @@ fn resentful_revelation() -> CardDefinition {
                 ],
                 vec![rest],
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{B}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4144,10 +4137,7 @@ fn call_the_mountain_chocobo() -> CardDefinition {
                 ),
                 Effect::create_tokens("token.bird_2_2_g_landfall", 1),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4253,10 +4243,7 @@ fn random_encounter() -> CardDefinition {
                     vec![Effect::return_to_hand(ObjectSelector::Remembered)],
                 ),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{R}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4713,7 +4700,7 @@ fn lunatic_pandora() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     mana_cost: ManaCost::parse("{2}"),
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![Effect::Surveil { count: 1 }],
+                    effects: vec![Effect::surveil(1)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -5873,7 +5860,7 @@ fn summon_gf_cerberus() -> CardDefinition {
         (3, 3),
         &[],
         [
-            (&[1], vec![Effect::Surveil { count: 1 }]),
+            (&[1], vec![Effect::surveil(1)]),
             (&[2], copies(1)),
             (&[3], copies(2)),
         ],
@@ -6151,7 +6138,7 @@ fn garland_knight_of_cornelia() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}{B}{B}{R}{R}"),
@@ -6170,6 +6157,7 @@ fn garland_knight_of_cornelia() -> CardDefinition {
                     with_counter: None,
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -6822,7 +6810,7 @@ fn ultimecia_time_sorceress() -> CardDefinition {
                 Ability::Triggered {
                     condition: enters_or_attacks(),
                     intervening_if: None,
-                    program: vec![Effect::Surveil { count: 2 }].into(),
+                    program: vec![Effect::surveil(2)].into(),
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -7035,10 +7023,7 @@ fn gysahl_greens() -> CardDefinition {
             name: "Gysahl Greens".into(),
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             spell_effects: vec![Effect::create_tokens("token.bird_2_2_g_landfall", 1)],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{6}{G}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{6}{G}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7276,10 +7261,7 @@ fn nibelheim_aflame() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{R}{R}"))],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8724,7 +8706,7 @@ fn golbez_crystal_collector() -> CardDefinition {
             abilities: vec![
                 Ability::when_enters(
                     TriggerSubject::you_control(CardPredicate::card_type(CardType::Artifact)),
-                    vec![Effect::Surveil { count: 1 }],
+                    vec![Effect::surveil(1)],
                 ),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -9163,6 +9145,8 @@ fn beatrix_loyal_general() -> CardDefinition {
                             hosts: Box::new(ObjectSelector::ClauseTarget(0)),
                         },
                         predicate: equipment,
+                        max_total_mana_value: None,
+                        slots: Vec::new(),
                         max_mana_value: None,
                         min: 0,
                         max: EffectValue::Fixed(100),
@@ -9212,6 +9196,7 @@ fn evil_reawakened() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
             }],
@@ -9936,6 +9921,7 @@ fn the_darkness_crystal() -> CardDefinition {
                     }),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    attacking_player: None,
                     attach_to: None,
                 }],
                 ..Default::default()
@@ -10124,6 +10110,8 @@ fn unexpected_request() -> CardDefinition {
     effects.push(Effect::SelectCards {
         from: ObjectSelector::each_you_control(equipment.clone()),
         predicate: equipment,
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         min: 0,
         max: EffectValue::Fixed(1),
@@ -10178,6 +10166,8 @@ fn magitek_scythe() -> CardDefinition {
         effects: vec![Effect::SelectCards {
             from: ObjectSelector::This,
             predicate: CardPredicate::default(),
+            max_total_mana_value: None,
+            slots: Vec::new(),
             max_mana_value: None,
             min: 0,
             max: EffectValue::Fixed(1),
@@ -10858,6 +10848,7 @@ fn return_with_finality(what: ObjectSelector, tapped: bool) -> Effect {
         under: None,
         entry_modifications: Vec::new(),
         linked: None,
+        attacking_player: None,
         attach_to: None,
     }
 }
@@ -10918,10 +10909,7 @@ fn sorceresss_schemes() -> CardDefinition {
                 },
                 Effect::add_mana(Mana::parse("R")),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{R}"))],
             text_box: "Return target instant or sorcery card from your graveyard or exiled card with flashback you own to your hand. Add {R}.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11027,13 +11015,10 @@ fn dreams_of_laguna() -> CardDefinition {
             name: "Dreams of Laguna".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             spell_effects: vec![
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
                 Effect::draw_cards(EffectValue::Fixed(1)),
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{U}"))],
             text_box: "Surveil 1, then draw a card. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11137,7 +11122,7 @@ fn valkyrie_aerial_unit() -> CardDefinition {
                     .count(),
             )
             .into()],
-            abilities: vec![Ability::enters(vec![Effect::Surveil { count: 2 }])],
+            abilities: vec![Ability::enters(vec![Effect::surveil(2)])],
             text_box: "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)".into(),
             ..Default::default()
         },
@@ -11242,10 +11227,7 @@ fn retrieve_the_esper() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{U}"))],
             text_box: "Create a 3/3 blue Robot Warrior artifact creature token. Then if this spell was cast from a graveyard, put two +1/+1 counters on that token.\nFlashback {5}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11262,10 +11244,7 @@ fn laughing_mad() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             additional_costs: vec![AdditionalCost::Pay(PaymentCost::Discard)],
             spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{3}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{3}{R}"))],
             text_box: "As an additional cost to cast this spell, discard a card.\nDraw two cards.\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost and any additional costs. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11321,10 +11300,7 @@ fn aurons_inspiration() -> CardDefinition {
                     toughness: EffectValue::Fixed(0),
                 },
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{W}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{W}{W}"))],
             text_box: "Attacking creatures get +2/+0 until end of turn.\nFlashback {2}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11391,10 +11367,7 @@ fn the_final_days() -> CardDefinition {
                     base_pt: None,
                 }],
             }],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{B}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{B}{B}"))],
             text_box: "Create two tapped 2/2 black Horror creature tokens. If this spell was cast from a graveyard, instead create X of those tokens, where X is the number of creature cards in your graveyard.\nFlashback {4}{B}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },
@@ -11448,10 +11421,7 @@ fn from_father_to_son() -> CardDefinition {
                     otherwise: vec![Effect::return_to_hand(ObjectSelector::Selected)],
                 }],
             )],
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{W}{W}{W}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{W}{W}{W}"))],
             text_box: "Search your library for a Vehicle card, reveal it, and put it into your hand. If this spell was cast from a graveyard, put that card onto the battlefield instead. Then shuffle.\nFlashback {4}{W}{W}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)".into(),
             ..Default::default()
         },

@@ -52,9 +52,7 @@ use crate::{
             AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
             Target,
         },
-        permanent::{
-            EntryChoice, Permanent, PermanentDamageHistory, PermanentHistoryFlag, SpellEntry,
-        },
+        permanent::{EntryChoice, Permanent, PermanentDamageHistory, SpellEntry},
         player::Player,
         stack_object::{
             ActivatedAbilityOnStack, SpellOnStack, StackObject, TriggeredAbilityOnStack,
@@ -1878,6 +1876,8 @@ impl<'a> ReferenceCensus<'a> {
                 distinct_names: _,
                 candidates,
                 selected,
+                max_total_mana_value: _,
+                slots: _,
                 min: _,
                 max: _,
                 effects: _,
@@ -2171,14 +2171,9 @@ fn distinguishes_damage_history(
     right: PermanentDamageHistory,
 ) -> bool {
     left != right
-        && left.differences(right).any(|flag| {
-            reads.reads(match flag {
-                PermanentHistoryFlag::TakenThisTurn => HistoryReads::DAMAGE_TAKEN,
-                PermanentHistoryFlag::DealtCombat => HistoryReads::SOURCE_COMBAT_DAMAGE,
-                PermanentHistoryFlag::DealtThisTurn => HistoryReads::DAMAGE_DEALT,
-                PermanentHistoryFlag::TappedThisTurn => HistoryReads::FIRST_TAP,
-            })
-        })
+        && left
+            .differences(right)
+            .any(|flag| reads.reads_permanent(flag))
 }
 
 fn can_become_creature(view: &Characteristics) -> bool {
@@ -2666,7 +2661,7 @@ impl Game {
         self.same_combat_role(left_id, right_id)
     }
 
-    fn history_reads(&self) -> HistoryReads {
+    pub(crate) fn history_reads(&self) -> HistoryReads {
         if self.state.disclosure.is_open() {
             self.pool_history_reads.for_pool()
         } else {

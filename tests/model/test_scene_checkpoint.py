@@ -21,10 +21,14 @@ from manabot.policy.checkpoint import (
 )
 from manabot.scene.checkpoint import SceneVocabulary, training_input
 from manabot.scene.config import Backbone, SceneConfig
+from manabot.scene.input import PreparedScene
 from manabot.scene.rows import SceneRows, SceneSpace
+from manabot.verify.scene_modes import choose
+from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
-from tests.fixtures.scene_nodes import word
+from tests.fixtures.representation import advance_to_next_turn
+from tests.fixtures.scene_nodes import TOKEN_KINDS, columns, resolve, word
 from tests.model.scene_reference import reference_catalog
 
 
@@ -109,6 +113,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     added_words = {
         word("field", "entered_this_turn"),
         word("field", "power_up_activations"),
+        word("field", "was_active_last_turn"),
     }
     saved_rows = [
         i
@@ -170,6 +175,82 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
     write_safetensors(path, arrays, metadata)
     with pytest.raises(UnsupportedPolicy, match="both Scene and"):
         BACKEND.load_policy(path)
+
+
+@torch.no_grad()
+@BACKEND.runtime.scoped(1, "float32", "cpu")
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_rebound_scene_scores_flag_and_count_history(
+    tmp_path: Path, card_frames: bool
+) -> None:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        policy = ScenePolicy(16, 2, depth=1, card_frames=card_frames).eval()
+    space = policy.observation_space
+    path = tmp_path / "before-history.safetensors"
+    BACKEND.save_policy(policy, space, path, player_configs=None)
+    arrays, metadata = read_safetensors(path)
+    catalog = json.loads(metadata["writer_catalog"])
+    flag_word = word("field", "was_active_last_turn")
+    (flag_row,) = [
+        i for i, key in enumerate(catalog["words"]) if tuple(key) == flag_word
+    ]
+    catalog["words"].pop(flag_row)
+    weights = arrays["words.weight"]
+    arrays["words.weight"] = weights[[i for i in range(len(weights)) if i != flag_row]]
+    metadata["writer_catalog"] = json.dumps(catalog)
+    write_safetensors(path, arrays, metadata)
+    rebound, _ = BACKEND.load_policy(path)
+    assert isinstance(rebound, ScenePolicy)
+    flag_row = rebound.vocabulary.catalog.words[flag_word]
+    assert torch.count_nonzero(rebound.words.weight[flag_row]) == 0
+
+    history_word = word("variant", "TurnCount::NoncombatDamageTaken")
+    history = [
+        history_word,
+        word("variant", "HistoryTurn::LastTurn"),
+        (TOKEN_KINDS["integer"], 3),
+    ]
+    for reads_history in (False, True):
+        hand = (
+            ("Lightning Bolt", "Command the Stage")
+            if reads_history
+            else ("Lightning Bolt",)
+        )
+        env = priority_root(hand, ("Mountain",))
+        choose(env, "(Lightning Bolt)")
+        choose(env, "Target Opponent")
+        resolve(env)
+        advance_to_next_turn(env)
+        scene = _scene(env, card_frames=card_frames)
+        assert [flag_word] in scene.nodes[1].programs
+        assert columns(scene, 0)["life"] == 17
+        assert (history in scene.nodes[0].programs) is reads_history
+
+        rows = SceneRows.from_scene(scene, space.settings.max_actions)
+        prepared = on_device(rebound.prepare(rows), "cpu")
+        assert isinstance(prepared, PreparedScene)
+        graph, table = prepared.graph, prepared.programs
+        first_words = table.words[
+            table.pool_tokens[table.pool_offsets[graph.node_text]]
+        ]
+        history_row = rebound.vocabulary.catalog.words[history_word]
+        # Keep the native decision and all other bindings fixed in the control.
+        keep = (first_words != flag_row) & (first_words != history_row)
+        control = replace(
+            graph, node_text=graph.node_text[keep], text_node=graph.text_node[keep]
+        )
+        logits, value = rebound.forward_distribution(prepared)
+        old_logits, old_value = rebound.forward_distribution(
+            replace(prepared, graph=control)
+        )
+        if reads_history:
+            assert not torch.allclose(logits, old_logits)
+            assert not torch.allclose(value, old_value)
+        else:
+            torch.testing.assert_close(
+                (logits, value), (old_logits, old_value), atol=0, rtol=0
+            )
 
 
 @torch.no_grad()

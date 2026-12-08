@@ -372,6 +372,8 @@ fn only_zone_selections_store_the_predicate_without_its_source() {
         predicate: CardPredicate::namesake(),
         min: 0,
         max: EffectValue::Fixed(1),
+        max_total_mana_value: None,
+        slots: Vec::new(),
         max_mana_value: None,
         effects: Vec::new(),
         if_declined: Vec::new(),

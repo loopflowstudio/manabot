@@ -102,11 +102,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
-        StaticAbility::PlayPermission(_)
-        | StaticAbility::Flashback { .. }
-        | StaticAbility::Disturb(_)
-        | StaticAbility::Mayhem(_) => match ability.play_scope() {
-            Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
+        StaticAbility::PlayPermission(play) => match play.from {
+            PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             _ => FunctionZones::Default,
         },
         StaticAbility::CantBeCountered => FunctionZones::InZone(ZoneType::Stack),
@@ -134,7 +131,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::SkipStep(_)
-        | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::Ward(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop

@@ -216,6 +216,23 @@ on that permanent. With Wonder Man, Hollywood Hero in play, the first use
 counts even while the ability can still be activated again. Observation JSON and Academy
 omit the count at zero. Semantic text renders a positive count as `power-up abilities activated N`.
 
+If you discard Spider-Islanders to cast Thrill of Possibility, both cards
+are in the graveyard after Thrill resolves. Only the discarded copy qualifies for Mayhem.
+
+| Graveyard card | `put_into_graveyard_this_turn` | `discarded_this_turn` |
+| --- | --- | --- |
+| Spider-Islanders discarded to pay for Thrill | true | true |
+| Thrill of Possibility after resolution | true | false |
+| Spider-Islanders already there from a prior turn | false | false |
+
+Observation JSON includes `"discarded_this_turn": true` for the discarded copy.
+An absent key reads as false, including in older captures. The flag expires at
+turn change and belongs to that graveyard appearance (CR 400.7). A discard
+redirected to exile never sets it. Semantic text appends `; discarded this turn`
+to the arrival clause. Scene emits `DiscardedThisTurn` when a roster card reads
+it. Frozen v11 policy inputs omit the flag. Academy's `LegacyCardView` omits
+all three graveyard arrival flags. [Scene history gating](#runtime-facts-history-gating-and-coverage)
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield
@@ -2086,8 +2103,11 @@ The `who` field selects the affected players. Yuriko uses `DuringCombat` with `A
 Drannith Magistrate and Avatar's Wrath both use `Modification::CastOnlyFromHand`.
 The Wrath applies it to `Players(PlayerSelector::EachOpponent)` for
 `UntilYourNextTurn`. The player observation's `hand_only_until` names the
-controller whose next turn ends that effect. Use `StaticAbility::Continuous`
-for modifications applied in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs)
+controller whose next turn ends that effect. Herald of Eternal Dawn grants
+`Modification::CantLoseAndOpponentsCantWin` with `StaticAbility::controller_has`.
+A temporary grant uses the same modification with `Effect::ApplyContinuous` on
+a player. Use `StaticAbility::Continuous` for modifications applied
+in a layer. [Drannith Magistrate](../managym/cards/src/iko.rs) · [Yuriko](../managym/cards/src/fra.rs) · [Avatar's Wrath](../managym/cards/src/tla.rs) · [Herald of Eternal Dawn](../managym/cards/src/fdn.rs)
 
 Observations and Experience v1 use the inner rule's name as the record's
 `modification` key (for example, `CantBeBlocked` or `ModifyDamage`). Academy
@@ -2110,6 +2130,7 @@ StaticAbility::PlayPermission(Arc::new(StaticPlay {
     from: PlayScope::LibraryTop { owner: Actor::You },
     who: Actor::You,
     limit: PlayLimit::OnceEachTurn,
+    keyword: None,
     terms: PlayTerms {
         predicate: CardPredicate::default()
             .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
@@ -2177,12 +2198,20 @@ Effect::GrantPlay {
   `PlayTerms { play_lands: true, flash: true }` also allow land plays at instant
   timing. `StaticAbility::CastSpellsAsThoughFlash` applies only to spells
   (CR 305.9). [Scout's Warning and Dryad Arbor](../managym/cards/src/fut.rs)
-- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
-  disturb expand to a static permission. Foretell is a hand special action
-  that grants a later cast from exile. Use
+- **Printed keywords.** Use `StaticAbility::flashback(mana)`,
+  `flashback_with_extra(mana, costs)`, `disturb(mana)`, or `mayhem(cost)`.
+  Use `mayhem(Some(mana))` for spells and `mayhem(None)` for lands. Each
+  constructor stores the keyword and its complete graveyard play terms in
+  the card definition. This exposes conditions such as `discarded_this_turn`
+  to both the history reader and card-program tokens. [Twinned Vision](../managym/cards/src/fra.rs) ·
+  [Drogskol Infantry](../managym/cards/src/vow.rs) ·
+  [Spider-Islanders and Oscorp Industries](../managym/cards/src/spm.rs)
+- **Granted flashback.** Use
   `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
   spell's mana cost. The public `flashback` flag on a grant or stack spell
   records exile on leaving the stack.
+- **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
+  a later cast from exile.
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. Scene and
@@ -3373,9 +3402,12 @@ zone.
 ## Experimental Scene graph
 
 The chooser sees a graph of players, objects, effects, and the turn.
-Player nodes carry life, zone counts, opening-hand progress, floating mana,
+Player nodes carry life, zone counts, opening-hand progress, floating mana
+(including combat-expiring, spend-restricted, and spend-effect mana classes),
 and how many lands the active player has played this turn (zero for the
-non-active player; lands put onto the battlefield by effects do not count).
+non-active player; lands put onto the battlefield by effects do not count),
+plus sparse programs for player counters, schedule entries, and turn history
+([runtime facts, history gating and coverage](#runtime-facts-history-gating-and-coverage)).
 
 Each object node links to its printing when disclosed and uses one of two
 column layouts selected by `SceneConfig.card_frames` (both share the object's
@@ -3437,14 +3469,16 @@ hand and reduces the remaining count. A Pop Quiz left in the sideboard cannot
 disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including `Harnessed`,
-`NextCreatureCastFlash`, `CantActivatePowerUp`, and continuous `MinBlockers`),
+`NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
+`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges. The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
-(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding these
-runtime facts as node programs leaves both the 20-column and 47-column layouts
-unchanged so 0.3.x Scene checkpoints keep loading, giving newly added program
-words a zero embedding while preserving existing weights.
+(`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
+runtime facts as sparse node programs and standing edges leaves both the
+20-column and 47-column layouts unchanged so 0.3.x Scene checkpoints keep
+loading, giving newly added program words a zero embedding while preserving
+existing weights.
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -3539,6 +3573,87 @@ Scene applies the same action capacity as v11. A first-legal prefix keeps
 the engine's original indexes, and the native action kinds determine the
 action-type-uniform learning reference. Step outcomes and replay records use
 the ordinary vector game path.
+
+### Runtime facts, history gating and coverage
+
+A permanent carries its effective types and keywords in `EffectiveCharacteristics`.
+Additional programs record differences from its shown printing in color, subtype
+(including Ally, Lesson, and all creature types), name, ward, conditional
+hexproof, and protection. For example, Honest Work changes a Gray Ogre's name
+to Humble Merchant and its subtype to Citizen. Its color stays red, so there
+is no color program. Face-down objects and anonymous tokens have an empty
+printed baseline for these comparisons. `AbilitiesLost` clears printed
+abilities and `HexproofFromLost` clears printed conditional hexproof. Later
+grants appear even when they restore a printed ability.
+
+**History and folding.** Two identical Gray Ogres can fold into one node even
+if only one attacked. If a disclosed roster includes Varragoth, Bloodsky Sire,
+its boast ability reads that history. The attacker then carries
+`AttackedThisTurn` and has its own node. Scene and
+[object interchangeability](../managym/README.md#indistinguishable-objects)
+use the same history mask over both rosters, sideboards and reachable cards.
+Closed decklists enable all history. Source-specific reads also follow the
+permanent's effective abilities.
+
+- Player nodes carry positive counts as `[word, n]` and previous-turn counts as
+  `[word, LastTurn, n]`. Flags omit the count. Creature deaths use the
+  respective player's `CreaturesDied` count.
+- Permanent history distinguishes damage taken (`DealtDamageThisTurn`), damage
+  dealt (`HasDealtDamageThisTurn`), combat damage, attacking, and becoming
+  tapped. `Damaged` and `Crewed` edges identify other live permanents.
+  `DealtCombatDamageTo` links a live source to the hit player. The player's
+  deduplicated `CombatDamageSource` summaries retain legendary status, types,
+  colors and creature types after the source leaves.
+- With a graveyard-arrival reader such as Night Nurse, a card that entered the
+  graveyard this turn carries `PutIntoGraveyardThisTurn`. A card that arrived
+  from the battlefield also carries `FromBattlefieldThisTurn`. With
+  Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
+  eligible for Mayhem.
+- A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
+  reads mana or colors spent, the decklists are closed, or the spent mana
+  grants entry counters, keywords or copy triggers.
+- `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
+  encoding.
+
+**Current state.** Player nodes carry counters, enduring story, previous-turn
+ownership, extra turns, additional combats and additional end steps. Scheduled
+turns and combats appear in play order per player, with consecutive identical
+entries counted together. Permanents carry transform count, first-strike
+participation, loyalty activation, granted firebending and unblockability.
+`EntryController` identifies the original controller after control changes.
+Spent graveyard types belong to the granting permanent, with a false boolean
+when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
+and `AbilityTriggered` identify the ability by its text. Acquired trigger
+counts follow the effective grant while it lasts.
+
+**Zone cards.** Each non-`Prepared` play grant on a visible card has its own
+program and span alongside the card's counter programs. Tokens and spell copies
+set `is_token`. A viewer with permission to see a face-down exile card sees
+its identity and `face_down` bit. Other viewers see the concealed exile count.
+
+**Stack objects.** `EffectiveCharacteristics` records keywords that differ
+from the printing in either column layout. A physical card cast from outside
+the hand carries `[CastFrom, <zone>]`. Stack objects carry source power when their instructions
+read it, including last known power after a sacrifice. Activated abilities
+carry the paid amount when their effects read it.
+When the source has left the battlefield, its stacked activation carries any
+roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
+the `AbilityResolved` count.
+
+**Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
+`SpellData`. Five fields are deliberately omitted. Scene shows live zones, the
+unseen pool and the remaining sideboard, so it omits initial main and sideboard
+counts. Permanent and keyword counter timestamps are inputs to layer evaluation.
+The legacy `CardData.x` field is empty on non-stack cards. Tests check the admitted
+vocabulary for every object history bit and project each player history bit
+in isolation for both the current and previous turn.
+[Scene field inventory](../managym/src/scene/coverage.rs)
+
+When a 0.3.x checkpoint rebinds, a new one-token flag such as
+`WasActiveLastTurn` adds a zero embedding to the text sum and preserves logits
+and values. Facts that reuse learned words, carry numbers, or add edges can
+change scores through the checkpoint's existing weights.
 
 ## Resolution contracts
 

@@ -219,6 +219,9 @@ impl Serialize for CardJson<'_> {
         if !value.counters.is_empty() {
             map.serialize_entry("counters", &value.counters)?;
         }
+        if value.discarded_this_turn {
+            map.serialize_entry("discarded_this_turn", &true)?;
+        }
         if value.face_down {
             map.serialize_entry("face_down", &true)?;
         }
@@ -970,6 +973,8 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`); policy input v11.
     #[serde(default)]
     pub put_into_graveyard_this_turn: bool,
+    #[serde(default)]
+    pub discarded_this_turn: bool,
     /// Counters on the card off the battlefield, by kind name.
     #[serde(default)]
     pub counters: BTreeMap<String, i32>,
@@ -1196,6 +1201,7 @@ impl From<WireCardData> for CardData {
             x: w.x,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
+            discarded_this_turn: w.discarded_this_turn,
             counters: w.counters,
             characteristics: CharacteristicsData {
                 name: w.name,
@@ -1304,6 +1310,7 @@ impl PermanentData {
             x: None,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
             characteristics: self.characteristics.clone(),
         })
@@ -1440,6 +1447,7 @@ impl SpellData {
             x: self.has_announced_x.then_some(x),
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
+            discarded_this_turn: false,
             counters: BTreeMap::new(),
             characteristics: self.characteristics.clone(),
         }

@@ -256,10 +256,7 @@ fn revenge_of_the_rats() -> CardDefinition {
             name: "Revenge of the Rats".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{B}{B}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{B}{B}"))],
             // Counted as it resolves; cast with flashback, the spell is on
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
@@ -295,7 +292,7 @@ fn vanguard_seraph() -> CardDefinition {
                     nth: Some(1),
                 },
                 intervening_if: None,
-                program: vec![Effect::Surveil { count: 1 }].into(),
+                program: vec![Effect::surveil(1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -1232,7 +1229,9 @@ fn herald_of_eternal_dawn() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CantLoseAndOpponentsCantWin],
+            statics: vec![StaticAbility::controller_has(
+                Modification::CantLoseAndOpponentsCantWin,
+            )],
             text_box: "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nYou can't lose the game and your opponents can't win the game.".into(),
             ..Default::default()
         },
@@ -1564,10 +1563,7 @@ fn bulk_up() -> CardDefinition {
             name: "Bulk Up".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{4}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{4}{R}{R}"))],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::Target(TargetSpec::creature()),
                 Modification::ModifyPt {
@@ -2174,7 +2170,7 @@ fn lightshell_duo() -> CardDefinition {
             toughness: Some(4),
             abilities: vec![
                 Ability::prowess(),
-                Ability::when_enters(TriggerSubject::This, vec![Effect::Surveil { count: 2 }]),
+                Ability::when_enters(TriggerSubject::This, vec![Effect::surveil(2)]),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -2781,7 +2777,7 @@ fn rune_sealed_wall() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Defender]),
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![Effect::Surveil { count: 1 }],
+                effects: vec![Effect::surveil(1)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -2976,7 +2972,7 @@ fn uncharted_voyage() -> CardDefinition {
                     target: TargetSpec::creature(),
                     top: true,
                 },
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -3614,6 +3610,8 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     random: false,
                     from: ObjectSelector::LibraryTop(Box::new(6.into())),
                     predicate: CardPredicate::creature(),
+                    max_total_mana_value: None,
+                    slots: Vec::new(),
                     max_mana_value: Some(Box::new(
                         ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
                             .count(),
@@ -3682,6 +3680,7 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                         with_counter: Some(CounterKind::Stash.into()),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                     }],
                     otherwise: vec![],
@@ -3879,10 +3878,7 @@ fn electroduplicate() -> CardDefinition {
             name: "Electroduplicate".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{2}{R}{R}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{2}{R}{R}"))],
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -3997,6 +3993,7 @@ fn nine_lives_familiar() -> CardDefinition {
                         }),
                         entry_modifications: Vec::new(),
                         linked: None,
+                        attacking_player: None,
                         attach_to: None,
                         library_end: None,
                     }],
@@ -4634,7 +4631,7 @@ fn cephalid_inkmage() -> CardDefinition {
             toughness: Some(2),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Surveil { count: 3 }],
+                vec![Effect::surveil(3)],
             )],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::This,
@@ -4657,10 +4654,7 @@ fn inspiration_from_beyond() -> CardDefinition {
             name: "Inspiration from Beyond".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback {
-                mana: ManaCost::parse("{5}{U}{U}"),
-                extra: Vec::new(),
-            }],
+            statics: vec![StaticAbility::flashback(ManaCost::parse("{5}{U}{U}"))],
             spell_effects: vec![
                 Effect::MillCards {
                     count: 3.into(),

@@ -64,6 +64,11 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (
         Variant,
+        "StaticAbility::CantLoseAndOpponentsCantWin",
+        Some("Modification::CantLoseAndOpponentsCantWin"),
+    ),
+    (
+        Variant,
         "StaticAbility::OpponentsCastOnlyFromHand",
         Some("Modification::CastOnlyFromHand"),
     ),
@@ -97,6 +102,26 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     ),
     (Field, "action", None),
     (Variant, "Modification::CantBeCountered", None),
+    // Printed play permissions now carry the keyword in their rules program.
+    (
+        Variant,
+        "StaticAbility::Flashback",
+        Some("PlayKeyword::Flashback"),
+    ),
+    (Structure, "/StaticAbility::Flashback", None),
+    (Field, "extra", None),
+    (
+        Variant,
+        "StaticAbility::Disturb",
+        Some("PlayKeyword::Disturb"),
+    ),
+    (Structure, "/StaticAbility::Disturb", None),
+    (
+        Variant,
+        "StaticAbility::Mayhem",
+        Some("PlayKeyword::Mayhem"),
+    ),
+    (Structure, "/StaticAbility::Mayhem", None),
     (Variant, "CastFrom::Exiled", Some("CastFrom::Objects")),
     (Structure, "/CastFrom::Exiled", Some("/CastFrom::Objects")),
     (

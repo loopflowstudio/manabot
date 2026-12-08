@@ -1785,6 +1785,9 @@ pub enum ObjectProperty {
     /// How many counters of this kind are on it ("the number of soul
     /// counters on this artifact").
     Counters(CounterKind),
+    /// How many counters of every kind are on it ("the number of counters
+    /// on it", CR 122.1).
+    TotalCounters,
     ManaSpent,
     CardTypes,
     /// Effective keyword abilities, restricted to the listed set when supplied.
@@ -3100,6 +3103,12 @@ pub enum Effect {
         /// otherwise it simply enters. Independent of `tapped`.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         attacking: bool,
+        /// With `attacking`, the entrant attacks this player in particular
+        /// ("tapped and attacking that player", CR 508.4): it never chooses
+        /// a planeswalker or battle, and enters not attacking when that
+        /// player is not a defending player.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        attacking_player: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
         under: Option<PlayerSelector>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -3235,6 +3244,15 @@ pub enum Effect {
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_mana_value: Option<Box<EffectValue>>,
+        /// The chosen cards' mana values sum to at most this (CR 608.2c;
+        /// `{X}` counts as 0 off the stack, CR 202.3e).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_total_mana_value: Option<Box<EffectValue>>,
+        /// "A creature card and/or a land card": when nonempty, each chosen
+        /// card fills a distinct slot it matches (a dual-type card fills
+        /// either, never both) and `predicate` is unused (CR 608.2c).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        slots: Vec<CardPredicate>,
         min: usize,
         max: EffectValue,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -3744,7 +3762,8 @@ pub enum Effect {
     /// Surveil `count` (CR 701.25): look at the top cards and put any
     /// number of them into the graveyard, then order the kept cards on top.
     Surveil {
-        count: usize,
+        #[serde(serialize_with = "serialize_fixed_as_count")]
+        count: EffectValue,
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
@@ -4547,6 +4566,9 @@ pub enum TargetsTogether {
     DistinctCardTypes,
     /// All targeted graveyard cards come from a single graveyard.
     SameGraveyard,
+    /// No two targets share a name (CR 201.2); a target with no name shares
+    /// none.
+    DistinctNames,
 }
 
 impl TargetsTogether {
@@ -5639,6 +5661,8 @@ impl Effect {
             distinct_names: false,
             random: false,
             max_mana_value: None,
+            max_total_mana_value: None,
+            slots: Vec::new(),
         }
     }
 
@@ -5722,6 +5746,8 @@ impl Effect {
             from,
             predicate: CardPredicate::default(),
             max_mana_value: None,
+            max_total_mana_value: None,
+            slots: Vec::new(),
             min: 1,
             max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
@@ -5869,6 +5895,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -5919,6 +5946,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -5958,6 +5986,7 @@ impl Effect {
                 with_counter: with_counter.map(Into::into),
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
             },
         ]
@@ -5981,6 +6010,7 @@ impl Effect {
             transformed: false,
             attacking: false,
             linked: None,
+            attacking_player: None,
             attach_to: None,
             library_end: None,
         }
@@ -6035,6 +6065,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: None,
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -6068,6 +6099,7 @@ impl Effect {
             with_counter: None,
             entry_modifications: Vec::new(),
             linked: Some(linked),
+            attacking_player: None,
             attach_to: None,
         }
     }
@@ -6088,6 +6120,7 @@ impl Effect {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: Some(LinkedExile::WithSource),
+                attacking_player: None,
                 attach_to: None,
             },
             Effect::MayLookAtWhileExiled {
@@ -6261,6 +6294,28 @@ impl EffectValue {
             | Self::StationAmount
             | Self::ManaSpentToCast { .. }
             | Self::ColorsSpentToCast => Needs::FRAME,
+        }
+    }
+}
+
+/// A fixed count serializes as the bare integer it always did, so cards whose
+/// counts never vary keep their serialized form.
+fn serialize_fixed_as_count<S: serde::Serializer>(
+    value: &EffectValue,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+    match value {
+        EffectValue::Fixed(count) if *count >= 0 => serializer.serialize_u64(*count as u64),
+        other => other.serialize(serializer),
+    }
+}
+
+impl Effect {
+    /// Surveil a fixed number of cards (CR 701.25).
+    pub fn surveil(count: i32) -> Self {
+        Effect::Surveil {
+            count: EffectValue::Fixed(count),
         }
     }
 }

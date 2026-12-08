@@ -176,7 +176,7 @@ pub struct Characteristics {
     pub exempt_sbas: crate::state::card::StateBasedActions,
     pub power: i32,
     pub toughness: i32,
-    pub(super) source_history_reads: HistoryReads,
+    pub(crate) source_history_reads: HistoryReads,
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
@@ -1674,8 +1674,13 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
-            power: (predicate.source_relation
-                == Some(crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower))
+            power: matches!(
+                predicate.source_relation,
+                Some(
+                    crate::state::predicate::SourceRelation::ManaValueAtMostSourcePower
+                        | crate::state::predicate::SourceRelation::PowerGreaterThanSource
+                )
+            )
             .then(|| {
                 view.map(|view| view.power)
                     .or_else(|| self.object_lki(object).map(|lki| lki.power))
@@ -1771,7 +1776,7 @@ impl Game {
         )
     }
 
-    pub(super) fn graveyard_arrival(
+    pub(crate) fn graveyard_arrival(
         &self,
         object: ObjectId,
         reads_arrival: bool,
@@ -2431,7 +2436,7 @@ impl Game {
     ) -> bool {
         let granted_flash = self
             .cast_play_permission(object, cast)
-            .is_some_and(|permission| permission.terms.flash);
+            .is_some_and(|permission| permission.terms().flash);
         self.has_instant_timing_with_flash(player, object, cast, granted_flash)
     }
 
@@ -3110,12 +3115,16 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 3] = [
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 4] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
                 Modification::CantCastOrActivateNonmana,
                 Game::nonmana_priority_locked,
+            ),
+            (
+                Modification::CantLoseAndOpponentsCantWin,
+                Game::protected_from_loss,
             ),
         ];
         for (modification, restricted) in rules {

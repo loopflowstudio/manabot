@@ -136,10 +136,8 @@ impl BoardArithmeticProfile {
             | CantBeCountered
             | FlashIf(_)
             | CastOnlyIf(_)
-            | Flashback { .. }
             | Foretell(_)
             | SkipStep(_)
-            | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
             | LookAtLibraryTop
@@ -154,9 +152,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
-            | SpellsHave { .. }
-            | Disturb(_)
-            | Mayhem(_) => return None,
+            | SpellsHave { .. } => return None,
         }
         profile.reads = reads.state;
         Some(profile)
@@ -221,12 +217,14 @@ impl BoardArithmeticProfile {
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)
+            | NextSpellCost(_)
             | NextSpellFree(_)
             | CombatRule(_)
             | CantBeBlockedBy(_)
             | CantCast(_)
             | CastOnlyFromHand
             | CantCastOrActivateNonmana
+            | CantLoseAndOpponentsCantWin
             | SkipsCombatPhasesNextTurn
             | Hexproof
             | ModeChosen { .. } => {}

@@ -570,6 +570,7 @@ fn all_aboard() -> PrintedCharacteristics {
                 with_counter: None,
                 entry_modifications: Vec::new(),
                 linked: None,
+                attacking_player: None,
                 attach_to: None,
                 library_end: None,
             },
@@ -1642,7 +1643,7 @@ fn grave_researcher() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![
-                    Effect::Surveil { count: 1 },
+                    Effect::surveil(1),
                     Effect::If {
                         condition: Condition::at_least(
                             ObjectSelector::graveyard(Actor::You, CardPredicate::creature())
@@ -2232,10 +2233,7 @@ fn textbook_tabulator() -> CardDefinition {
             power: Some(0),
             toughness: Some(3),
             text_box: text.into(),
-            abilities: vec![
-                increment(),
-                Ability::enters(vec![Effect::Surveil { count: 2 }]),
-            ],
+            abilities: vec![increment(), Ability::enters(vec![Effect::surveil(2)])],
             ..Default::default()
         },
         ..Default::default()
@@ -3163,7 +3161,7 @@ fn inkling_mascot() -> CardDefinition {
                     ObjectSelector::This,
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
                 ),
-                Effect::Surveil { count: 1 },
+                Effect::surveil(1),
             ])],
             ..Default::default()
         },
