@@ -355,43 +355,40 @@ impl Game {
             } => Some(format!("Foretell {}", self.state[*object_id].name)),
             Action::ChooseMode { mode, .. } => self.mode_description(*mode),
             Action::PayCost { .. } => match &self.pending_choice {
+                Some(PendingChoice::FreeCastChoice { .. }) => {
+                    Some("Cast without paying its mana cost".into())
+                }
                 Some(PendingChoice::KickerChoice { object, cast, .. }) => self
-                    .describe_cast_option(*object, *cast, |option| {
-                        let Some(option) = option else {
-                            return Some("Cast without paying its mana cost".into());
-                        };
-                        match option {
-                            CastOption::ExileFromHand => Some(
-                                "Exile a card from your hand instead of paying the mana cost"
-                                    .into(),
-                            ),
-                            CastOption::WebSlinging(cost) => Some(format!(
-                                "Web-slinging: pay {} and return a tapped creature to hand",
-                                cost_description(cost)
-                            )),
-                            CastOption::AlternativeMana(cost) => Some(format!(
-                                "Pay {} instead of the mana cost",
-                                cost_description(cost)
-                            )),
-                            CastOption::Bargain => {
-                                Some("Bargain: sacrifice an artifact, enchantment or token".into())
-                            }
-                            CastOption::Gift(gift) => {
-                                Some(format!("Promise an opponent a gift: {}", gift.name()))
-                            }
-                            CastOption::FlashSurcharge(cost) => Some(format!(
-                                "Pay {} more to cast as though it had flash",
-                                cost_description(cost)
-                            )),
-                            CastOption::Teamwork(power) => Some(format!(
-                                "Teamwork {power}: tap creatures with total power {power} or more"
-                            )),
-                            CastOption::Sneak(cost) => Some(format!(
-                                "Sneak {}: return an unblocked attacker you control",
-                                cost_description(cost)
-                            )),
-                            CastOption::Kicker => None,
+                    .describe_cast_option(*object, *cast, |option| match option? {
+                        CastOption::ExileFromHand => Some(
+                            "Exile a card from your hand instead of paying the mana cost".into(),
+                        ),
+                        CastOption::WebSlinging(cost) => Some(format!(
+                            "Web-slinging: pay {} and return a tapped creature to hand",
+                            cost_description(cost)
+                        )),
+                        CastOption::AlternativeMana(cost) => Some(format!(
+                            "Pay {} instead of the mana cost",
+                            cost_description(cost)
+                        )),
+                        CastOption::Bargain => {
+                            Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
+                        CastOption::Gift(gift) => {
+                            Some(format!("Promise an opponent a gift: {}", gift.name()))
+                        }
+                        CastOption::FlashSurcharge(cost) => Some(format!(
+                            "Pay {} more to cast as though it had flash",
+                            cost_description(cost)
+                        )),
+                        CastOption::Teamwork(power) => Some(format!(
+                            "Teamwork {power}: tap creatures with total power {power} or more"
+                        )),
+                        CastOption::Sneak(cost) => Some(format!(
+                            "Sneak {}: return an unblocked attacker you control",
+                            cost_description(cost)
+                        )),
+                        CastOption::Kicker => None,
                     }),
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
                     CostComponent::TapPower { toward, .. } => Some(
@@ -563,6 +560,14 @@ impl Game {
                         .is_some_and(|trigger| self.pending_mode_rule(trigger).is_some()) =>
             {
                 Some("Finish choosing modes".into())
+            }
+            Action::Decline { .. }
+                if matches!(
+                    &self.pending_choice,
+                    Some(PendingChoice::FreeCastChoice { .. })
+                ) =>
+            {
+                Some("Pay the mana cost".into())
             }
             Action::Decline { .. }
                 if matches!(
@@ -1333,6 +1338,19 @@ impl Game {
         if self.cast_source_prohibited(player, object) {
             return None;
         }
+        if self.free_cast_offered(player, object, cast) {
+            return self
+                .free_cast_branch_cost(player, object, cast, prohibitions)
+                .or_else(|| {
+                    self.free_cast_branch_cost(
+                        player,
+                        object,
+                        cast.without_mana_cost(),
+                        prohibitions,
+                    )
+                })
+                .map(|cost| cost.mana_value);
+        }
         let cast = self.cast_with_available_targets(player, object, cast)?;
         if !prohibitions.is_empty() {
             self.check_cast_prohibitions(player, object, cast, prohibitions)
@@ -1366,11 +1384,6 @@ impl Game {
         }
         if cast.free {
             return None;
-        }
-        if self.free_cast_offered(player, object, cast)
-            && self.can_pay_cast(player, object, CastChoices { free: true, ..cast })
-        {
-            return Some(0);
         }
         if spell.additional_costs.is_empty()
             && !self.with_layer_board(|board| board.static_kinds.spells_have)
@@ -1488,7 +1501,8 @@ impl Game {
                     .collect(),
                 focus: vec![self.state[object].id],
             }),
-            PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
+            PendingChoice::FreeCastChoice { player, object, .. }
+            | PendingChoice::KickerChoice { player, object, .. } => Some(ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::PayOrNot,
                 actions: vec![
@@ -1949,6 +1963,9 @@ impl Game {
                     Some(
                         PendingChoice::ActivatedTarget(_) | PendingChoice::ChooseTargets { .. },
                     ) => self.announcement_target_action(*player, None),
+                    Some(PendingChoice::FreeCastChoice { .. }) => {
+                        self.free_cast_choice_action(*player, false)
+                    }
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, false)
                     }
@@ -1963,6 +1980,9 @@ impl Game {
                     return self.execute_decision_action(action);
                 }
                 match self.pending_choice {
+                    Some(PendingChoice::FreeCastChoice { .. }) => {
+                        self.free_cast_choice_action(*player, true)
+                    }
                     Some(PendingChoice::KickerChoice { .. }) => {
                         self.kicker_choice_action(*player, true)
                     }

@@ -954,6 +954,10 @@ impl EffectRecords {
         self.spell_cost_bits & ((kind as u8) << (4 * player.0)) != 0
     }
 
+    pub fn has_spell_costs(&self, player: PlayerId) -> bool {
+        (self.spell_cost_bits >> (4 * player.0)) & 0b1111 != 0
+    }
+
     /// Whether any record phases a permanent out.
     #[inline]
     pub fn any_phased_out(&self) -> bool {

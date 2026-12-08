@@ -869,7 +869,7 @@ impl ContinuousEffectData {
             | Modification::GrantStatic(_) => {
                 data.describe_program(modification, &ObjectSelector::This);
             }
-            Modification::NextSpellCost(_) => {
+            Modification::SpellCost(_) | Modification::NextSpellCost(_) => {
                 data.describe_program(modification, &ObjectSelector::You);
             }
             Modification::AddKeywords(keywords) | Modification::LoseKeywords(keywords) => {
@@ -945,7 +945,6 @@ impl ContinuousEffectData {
             | Modification::ExileIfWouldLeave
             | Modification::AdditionalLandPlay
             | Modification::NextCreatureCastFlash
-            | Modification::SpellCost(_)
             | Modification::NextSpellFree(_)
             | Modification::CombatRule(_)
             | Modification::CantBeBlockedBy(_)
@@ -1152,6 +1151,7 @@ impl crate::flow::game::PendingChoice {
             Self::SpellMode { object, .. }
             | Self::AnnounceHybrid { object, .. }
             | Self::AdditionalCost { object, .. }
+            | Self::FreeCastChoice { object, .. }
             | Self::KickerChoice { object, .. }
             | Self::AnnounceX { object, .. } => Some(*object),
             Self::ChooseTargets { targeting, .. } => Some(targeting.object),

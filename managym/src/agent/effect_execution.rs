@@ -909,7 +909,7 @@ impl<'a> Projection<'a> {
 
     fn payment(&mut self, payment: &Payment) -> Result<(), AgentError> {
         match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = self.visible.game.announced_spell(*object)?;
                 self.object_id("paid spell", *object);
                 // Storage keys identify the chosen permission only within the game.
@@ -1020,7 +1020,7 @@ impl<'a> Projection<'a> {
             Operation::Activation { .. } => None,
         };
         self.receipt(&payment.receipt, None, || match &payment.operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell { object, cast, .. } => {
                 let spell = spell.expect("checked announced spell");
                 spell_face(&game.state[*object], cast.profile).is_some_and(|face| {
                     ContextRead::PaidCost
@@ -3230,7 +3230,11 @@ mod tests {
             player: viewer,
             payment: Box::new(Payment {
                 stage: Default::default(),
-                operation: Operation::Spell { object, cast },
+                operation: Operation::Spell {
+                    object,
+                    cast,
+                    next_spell_costs: Vec::new(),
+                },
                 owed: vec![CostComponent::Mana {
                     cost: ManaCost::parse("{1}"),
                     help: Default::default(),

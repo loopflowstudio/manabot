@@ -3577,7 +3577,11 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             .unwrap();
         Payment {
             stage: Default::default(),
-            operation: Operation::Spell { object, cast },
+            operation: Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: Vec::new(),
+            },
             owed: Vec::new(),
             receipt: Default::default(),
         }
@@ -8343,6 +8347,40 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
 }
 
 #[test]
+fn mana_symbol_predicate_agrees_with_the_permanent_property_before_and_after_departure() {
+    use super::{EffectFrame, ResolutionTarget};
+    use crate::state::mana::Color;
+
+    let mut game = preparation_position(&["Wind Drake"]);
+    let player = game.active_player();
+    let drake = game
+        .scenario_force_battlefield(player, "Wind Drake", true)
+        .unwrap();
+    let object = game.permanent_object(drake).unwrap();
+    let predicate = CardPredicate {
+        has_mana_symbol: Some(Color::Blue),
+        ..Default::default()
+    };
+    let symbols = ObjectSelector::Target(TargetSpec::creature())
+        .property(ObjectProperty::ManaSymbols(Color::Blue), Aggregate::Sum);
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.targets.push(ResolutionTarget {
+        target: Target::Permanent(drake),
+        requirement: 0,
+        legal: true,
+        division: 0,
+    });
+
+    assert_eq!(game.effect_value(&symbols, &frame), 1);
+    assert!(game.permanent_matches_predicate(drake, &predicate, Asker::Rules));
+
+    game.move_object(object, ZoneType::Graveyard);
+    let lki = game.object_lki(object).unwrap();
+    assert_eq!(game.effect_value(&symbols, &frame), 0);
+    assert!(!game.lki_matches_predicate(lki, &predicate, Asker::Rules));
+}
+
+#[test]
 fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
     use super::{EffectFrame, ResolutionTarget};
 
@@ -9256,7 +9294,11 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                         .unwrap();
                     let payment = crate::flow::payment::Payment {
                         stage: Default::default(),
-                        operation: crate::flow::payment::Operation::Spell { object, cast },
+                        operation: crate::flow::payment::Operation::Spell {
+                            object,
+                            cast,
+                            next_spell_costs: Vec::new(),
+                        },
                         owed: Vec::new(),
                         receipt: Default::default(),
                     };

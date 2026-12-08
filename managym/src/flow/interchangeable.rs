@@ -1178,6 +1178,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 cast,
             }
+            | PendingChoice::FreeCastChoice {
+                player: _,
+                object,
+                cast,
+            }
             | PendingChoice::KickerChoice {
                 player: _,
                 object,
@@ -1232,7 +1237,11 @@ impl<'a> ReferenceCensus<'a> {
             stage: _,
         } = payment;
         match operation {
-            Operation::Spell { object, cast } => {
+            Operation::Spell {
+                object,
+                cast,
+                next_spell_costs: _,
+            } => {
                 self.mark_object(*object);
                 self.walk_cast_choices(cast);
             }
@@ -2855,6 +2864,7 @@ impl Game {
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::AnnounceHybrid { .. }
+                | PendingChoice::FreeCastChoice { .. }
                 | PendingChoice::KickerChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }

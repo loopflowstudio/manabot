@@ -337,6 +337,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 SacrificeCost, SpellProfile, StateBasedAction, StaticAbility, StaticScope, TapCost,
                 TransformAction,
             },
+            cost_modification::{CostModification, CostSubject},
             effect::{CopyEffect, CopyException, Modification},
             game_object::PlayerId,
             mana::{
@@ -729,6 +730,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
+        SpellCost(CostModification::increase(CostSubject::spells(creature()), 1).into()),
+        NextSpellCost(CostModification::reduce(CostSubject::spells(creature()), 1).into()),
         Restriction(Restriction::CantBeBlocked),
         Replacement(Box::new(ReplacementEffect::ModifyDamage {
             source: DamageSource::This,
@@ -741,8 +744,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
             Firebending, SetBasePt, ModifyPt, Saddled, Harnessed, Suspected, LoseKeywords,
             ExileIfWouldLeave, KeepUnspentMana,
-            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController, AdditionalLandPlay,
-            NextCreatureCastFlash, SpellCost, NextSpellCost, NextSpellFree, CombatRule, CantBeBlockedBy,
+            MaxHandSize, DamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            AdditionalLandPlay,
+            NextCreatureCastFlash, NextSpellFree, CombatRule, CantBeBlockedBy,
             SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             CantActivatePowerUp, CantGainLife, CastOnlyFromHand, CantCastOrActivateNonmana,
             CantLoseAndOpponentsCantWin,

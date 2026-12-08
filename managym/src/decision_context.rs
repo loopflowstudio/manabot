@@ -706,7 +706,7 @@ impl Game {
                 })
             }));
         }
-        // The one yes-or-no cost choice of a cast, named for what the card
+        // The optional cost choice is named for what the card
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
             Some(PendingChoice::KickerChoice { object, cast, .. }) => self.describe_cast_option(*object, *cast, |option| match option {
@@ -719,7 +719,7 @@ impl Game {
                 Some(CastOption::Teamwork(power)) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastOption::Sneak(cost)) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastOption::Kicker) => "Choose whether to pay the kicker cost.".into(),
-                None => "Choose whether to cast this spell without paying its mana cost; declining pays its mana cost.".into(),
+                None => String::new(),
             }),
             _ => String::new(),
         };
@@ -862,6 +862,10 @@ impl Game {
             Some(PendingChoice::ActivationX { .. }) => (
                 "announcement",
                 "Choose the value of X. Each choice is a value the announced total cost can pay.",
+            ),
+            Some(PendingChoice::FreeCastChoice { .. }) => (
+                "additional_cost",
+                "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
             ),
             Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AdditionalCost { .. }) => {
