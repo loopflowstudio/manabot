@@ -10,10 +10,11 @@ use managym_state::{
         TriggerSubject, TurnStep, Whose,
     },
     card::{
-        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost, BlockRestriction,
-        CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
-        ManaAbility, ReplacementEffect, Restriction, SacrificeCost, StaticAbility, StaticKeywordGrant,
-        StaticRestriction, StaticScope, TriggeredManaAbility, TriggeredManaOutput,
+        ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
+        BlockRestriction, CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost,
+        StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TriggeredManaAbility,
+        TriggeredManaOutput,
     },
     cost_modification::{CostModification, CostSubject, CostTarget},
     effect::Modification,
@@ -2755,7 +2756,11 @@ fn grounded_for_life() -> CardDefinition {
 }
 
 fn high_flying_ace() -> CardDefinition {
-    let grounded = || TargetSpec::permanent(CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)));
+    let grounded = || {
+        TargetSpec::permanent(
+            CardPredicate::creature().and_not(CardPredicate::keyword(Keyword::Flying)),
+        )
+    };
     creature_card(
         "tmt.high_flying_ace",
         "e927eb0b-1c69-421a-8acd-01e92f729ffb",
@@ -2825,7 +2830,8 @@ fn ice_cream_kitty() -> CardDefinition {
 }
 
 fn krang_master_mind() -> CardDefinition {
-    let artifacts = || ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
+    let artifacts =
+        || ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact));
     let hand = || EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand);
     let mut card = legendary(creature_card(
         "tmt.krang_master_mind",
@@ -2867,7 +2873,10 @@ fn krang_master_mind() -> CardDefinition {
 
 fn metalhead() -> CardDefinition {
     let bounce = TargetSpec::permanent(CardPredicate {
-        any_of: vec![CardPredicate::card_type(CardType::Artifact), CardPredicate::creature()],
+        any_of: vec![
+            CardPredicate::card_type(CardType::Artifact),
+            CardPredicate::creature(),
+        ],
         ..Default::default()
     });
     let mut card = legendary(creature_card(
@@ -3017,7 +3026,10 @@ fn stomped_by_the_foot() -> CardDefinition {
 
 fn triceraton_commander() -> CardDefinition {
     let dinosaurs = || ObjectSelector::each_other_you_control(CardPredicate::subtype("Dinosaur"));
-    let mut pump = vec![Effect::until_end_of_turn(dinosaurs(), Modification::pump(1, 1))];
+    let mut pump = vec![Effect::until_end_of_turn(
+        dinosaurs(),
+        Modification::pump(1, 1),
+    )];
     pump.push(Effect::until_end_of_turn(
         dinosaurs(),
         Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -3197,7 +3209,10 @@ fn mechanized_ninja_cavalry() -> CardDefinition {
         (1, 1),
         "When this creature enters, create a 1/1 colorless Robot artifact creature token.",
         PrintedCharacteristics {
-            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.robot_1_1", 1)])],
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.robot_1_1",
+                1,
+            )])],
             ..Default::default()
         },
     ))
@@ -3599,7 +3614,11 @@ fn weather_maker() -> CardDefinition {
     };
     card.printed.abilities = vec![Ability::when_enters(
         TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
-        vec![Effect::put_counters(ObjectSelector::This, CounterKind::Charge, 1)],
+        vec![Effect::put_counters(
+            ObjectSelector::This,
+            CounterKind::Charge,
+            1,
+        )],
     )];
     card.printed.activated_abilities = vec![
         ActivatedAbilityDefinition {

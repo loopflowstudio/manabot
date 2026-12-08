@@ -1,9 +1,9 @@
 //! Murders at Karlov Manor.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
@@ -126,11 +126,18 @@ fn warleaders_call() -> CardDefinition {
 }
 
 fn escape_tunnel() -> CardDefinition {
-    let small = || TargetSpec::permanent(CardPredicate {
-        max_power: Some(2),
-        ..CardPredicate::creature()
-    });
-    let costs = || vec![PaymentCost::source(How::Tapped), PaymentCost::source(How::Sacrificed)];
+    let small = || {
+        TargetSpec::permanent(CardPredicate {
+            max_power: Some(2),
+            ..CardPredicate::creature()
+        })
+    };
+    let costs = || {
+        vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Sacrificed),
+        ]
+    };
     CardDefinition {
         key: "mkm.escape_tunnel",
         scryfall_id: "93ddde4f-d35e-4128-8f43-d0eadbd715de",

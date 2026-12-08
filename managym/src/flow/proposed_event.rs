@@ -2422,9 +2422,7 @@ impl Game {
             } => Some(*player),
             _ => return None,
         };
-        if entering.entry.attack_target.is_some()
-            || self.state.combat.is_none()
-        {
+        if entering.entry.attack_target.is_some() || self.state.combat.is_none() {
             return None;
         }
         // Only a creature enters attacking (CR 506.3, 508.4); a noncreature

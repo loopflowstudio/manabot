@@ -279,6 +279,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cost sacrifice",
     "maximum total mana value",
     "remaining total mana value",
+    "one card per slot, slots",
     "maximum total power",
     "may copy",
     CHOSEN_MODES,
