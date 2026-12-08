@@ -2763,6 +2763,16 @@ impl Game {
                         )
                         .unwrap_or(false)
                     }
+                    // A card in a graveyard or exile has no controller; `whose`
+                    // reads its owner.
+                    Target::GraveyardCard(object) | Target::ExiledCard(object) => {
+                        (!another || source != Some(object))
+                            && whose.matches(controller, self.state[object].owner, || {
+                                Some(self.state[object].owner)
+                            })
+                            && (predicate.is_default()
+                                || self.recorded_object_matches_predicate(object, predicate, asker))
+                    }
                     _ => false,
                 }),
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {

@@ -5150,6 +5150,26 @@ fn brilliance_unleashed_returns_a_noncreature_artifact_as_a_flying_robot() {
     );
 }
 
+/// An artifact creature card returns as itself, not as a 3/3 Robot.
+#[test]
+fn brilliance_unleashed_returns_an_artifact_creature_card_unchanged() {
+    use crate::support::play::{choose_mode, resolve_top};
+    let mut s = five_color_setup(&["Brilliance Unleashed", "Fugitive Droid"]);
+    let droid = library_card(&s, 0, "Fugitive Droid");
+    let droid = move_card(&mut s, droid, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "4UR");
+    cast(&mut s, "Brilliance Unleashed");
+    choose_mode(&mut s, 1);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, droid))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let back = s.game().state.permanent_of(now(&s, droid)).expect("returned");
+    let back = s.game().characteristics(back);
+    assert_eq!((back.power, back.toughness), (1, 1));
+    assert!(!back.keywords.has(Keyword::Flying));
+}
+
 /// Fugitive Droid sacrifices itself to counter a spell that targets a
 /// creature its controller controls.
 #[test]
