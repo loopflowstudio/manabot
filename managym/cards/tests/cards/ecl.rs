@@ -362,6 +362,46 @@ fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
     }
 }
 
+/// Pyrrhic Strike chooses one mode; paying the optional blight 2 chooses both
+/// (CR 601.2b, 700.2).
+#[test]
+fn pyrrhic_strike_chooses_both_modes_when_blighted() {
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Pyrrhic Strike", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ogre = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let strike = force_new_card_in_hand(&mut s, 0, "Pyrrhic Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if blight {
+            assert!(s.choose_target(Target::Permanent(ring)));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        }
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if blight {
+            let ogre_card = card_of(&s, ogre);
+            select_card(&mut s, ogre_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.game().state.permanents[giant].is_none());
+        assert_eq!(s.game().state.permanents[ring].is_none(), blight);
+        assert_eq!(
+            counters_of(&s, ogre, CounterKind::MinusOneMinusOne),
+            if blight { 2 } else { 0 }
+        );
+    }
+}
+
 /// Bogslither's Embrace owes "blight 1 or pay {3}": with no creature to blight
 /// only the mana branch exists (CR 701.68b).
 #[test]
@@ -551,4 +591,77 @@ fn warren_torchmaster_blights_then_grants_haste() {
     }
     resolve_everything(&mut s);
     assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), 1);
+}
+
+/// Burning Curiosity exiles two cards, or three when its blight is paid.
+#[test]
+fn burning_curiosity_exiles_one_more_card_when_blighted() {
+    use managym::state::zone::ZoneType;
+
+    for blight in [false, true] {
+        let mut s = five_color_setup(&["Burning Curiosity", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let spell = force_new_card_in_hand(&mut s, 0, "Burning Curiosity");
+        let before = s.zone_size(0, ZoneType::Exile);
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            if blight {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if blight {
+            let giant_card = card_of(&s, giant);
+            select_card(&mut s, giant_card);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 2 + usize::from(blight));
+        assert_eq!(counters_of(&s, giant, CounterKind::MinusOneMinusOne), i32::from(blight));
+    }
+}
+
+/// Evershrike's Gift gives +1/+0 and flying, and returns from the graveyard
+/// only while a creature can take the blight.
+#[test]
+fn evershrikes_gift_enchants_and_can_return_with_blight() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{can_activate_card, keywords};
+    use crate::support::play::cast;
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Evershrike's Gift");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(giant).power, 4);
+    assert!(keywords(&s, giant).has(Keyword::Flying));
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, gift), "no creature to blight");
+
+    let mut s = five_color_setup(&["Evershrike's Gift", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let gift = plant_in_graveyard(&mut s, 0, "Evershrike's Gift");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, gift));
+}
+
+/// High Perfect Morcant makes each opponent blight 1 as an Elf enters.
+#[test]
+fn high_perfect_morcant_makes_the_opponent_blight() {
+    let mut s = five_color_setup(&["High Perfect Morcant", "Hill Giant"]);
+    let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let morcant = force_new_card_in_hand(&mut s, 0, "High Perfect Morcant");
+    cast_card(&mut s, morcant);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, victim, CounterKind::MinusOneMinusOne), 1);
 }

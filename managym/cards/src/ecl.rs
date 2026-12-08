@@ -27,6 +27,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         scuzzback_scrounger(),
         sting_slinger(),
         cinder_strike(),
+        pyrrhic_strike(),
         bogslithers_embrace(),
         wild_unraveling(),
         chaos_spewer(),
@@ -264,6 +265,44 @@ fn cinder_strike() -> CardDefinition {
                 otherwise: vec![Effect::deal_damage(2, target())],
             }],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pyrrhic_strike() -> CardDefinition {
+    let text_box = "As an additional cost to cast this spell, you may blight 2. (You may put two -1/-1 counters on a creature you control.)\nChoose one. If this spell's additional cost was paid, choose both instead.\n• Destroy target artifact or enchantment.\n• Destroy target creature with mana value 3 or greater.";
+    let rock = || {
+        TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+            ..Default::default()
+        })
+    };
+    let big = || {
+        TargetSpec::permanent(CardPredicate {
+            min_mana_value: Some(3),
+            ..CardPredicate::creature()
+        })
+    };
+    let destroy = |spec: fn() -> TargetSpec| Effect::TargetClause {
+        requirement: TargetRequirement::one(spec()),
+        effects: vec![Effect::destroy(ObjectSelector::Target(spec()))],
+    };
+    CardDefinition {
+        key: "ecl.pyrrhic_strike",
+        scryfall_id: "cce5b16d-07fb-4e64-8ec9-b8b29ba86cff",
+        printed: PrintedCharacteristics {
+            name: "Pyrrhic Strike".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Kicker(PaymentCost::Blight(2))],
+            spell_effects: vec![Effect::Modal(Modes {
+                modes: vec![vec![destroy(rock)], vec![destroy(big)]],
+                when_kicked: Some(WhenKicked::ChooseAll),
+                ..Default::default()
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },
