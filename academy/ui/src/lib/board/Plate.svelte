@@ -63,7 +63,15 @@
   const plain = $derived(total.map((amount, color) => Math.max(0, amount - special.reduce((sum, part) => sum + (part.mana[color] ?? 0), 0))));
   const hasPlain = $derived(plain.some(Boolean));
   const counters = $derived(Object.entries(player.counters ?? {}).map(([kind, count]) => `${count} ${kind}`).join(', '));
-  const label = $derived(`${name}, ${player.life} life${player.hexproof ? ', hexproof' : ''}${counters ? `, ${counters}` : ''}${offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''}`);
+  const effectStatuses = {
+    CantActivatePowerUp: "Can't power up",
+    NextCreatureCastFlash: 'Next creature has flash',
+  };
+  const statuses = $derived(Object.entries(effectStatuses)
+    .filter(([modification]) => player.effects?.some(effect => effect.modification === modification))
+    .map(([, status]) => status));
+  const label = $derived([name, `${player.life} life`, player.hexproof ? 'hexproof' : '', counters, ...statuses]
+    .filter(Boolean).join(', ') + (offers.length ? ` — ${offers.map(placed => `${placed.offer.label} (${placed.number})`).join('; ')}` : ''));
 </script>
 
 <section class="plate" class:choosing class:compact aria-label={name === 'You' ? 'Your plate' : `${name}'s plate`} data-testid="player-plate" data-player-index={player.player_index} data-plate-side={side}>
@@ -86,6 +94,7 @@
       {#if damage}{#key damage}<span class="dealt" data-testid="player-damage">−{damage}<span class="sr-only"> since your last move</span></span>{/key}{:else if stopLifeDelta !== 0}{#key stopLifeDelta}<span class="dealt" class:gain={stopLifeDelta > 0} data-testid="stop-delta" data-delta-kind={stopLifeDelta > 0 ? 'gain' : 'damage'}>{stopLifeDelta > 0 ? `+${stopLifeDelta}` : `−${Math.abs(stopLifeDelta)}`}</span>{/key}{/if}</span>
     {#if player.hexproof}<span class="type-caption">Hexproof</span>{/if}
     {#if counters}<span class="type-caption">{counters}</span>{/if}
+    {#each statuses as status (status)}<span class="type-caption effect-status">{status}</span>{/each}
   </button>
   <ul class="zones">
     {#each zones as zone (zone.key)}
@@ -139,6 +148,7 @@
   /* Kind and deck wrap to a second line rather than cut a long deck name. */
   .caption { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   .who .choosing { display: block; margin-top: 2px; color: var(--warning-text); }
+  .effect-status { display: block; }
   /* The seat choosing: a bar down its plate's outer edge. */
   .plate.choosing::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
   .life { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; }

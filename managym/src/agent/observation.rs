@@ -1820,6 +1820,8 @@ impl Observation {
         let face = object.definition_id;
         let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
             ..=AbilityKey::printed(permanent.object, face, usize::MAX);
+        let (exhausted_abilities, power_up_activations) =
+            characteristics.spent_activation_counts(permanent);
         permanent::PermanentData {
             chosen: match permanent.chosen.as_deref() {
                 Some(crate::state::permanent::EntryChoice::Objects(_)) => None,
@@ -1872,7 +1874,8 @@ impl Observation {
                 .is_some_and(|combat| combat.first_strikers.contains(&perm_id)),
             dealt_combat_damage: permanent.damage_history.dealt_combat(),
             attacking: permanent.attacking,
-            exhausted_abilities: characteristics.exhausted_abilities(permanent),
+            exhausted_abilities,
+            power_up_activations,
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             once_each_turn_used: (permanent.activated_this_turn.len()
                 + game

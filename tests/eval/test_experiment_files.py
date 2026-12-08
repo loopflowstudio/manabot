@@ -309,6 +309,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "search_ladder",
         "search_sweep",
         "search_tree_architecture",
+        "search_u1868_meta",
         "search_world_sampling",
         "seat_comparison",
         "state_reinjection",

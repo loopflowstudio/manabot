@@ -19233,6 +19233,59 @@ fn relentless_x_atm092_can_be_blocked_only_by_three_or_more_creatures() {
 }
 
 #[test]
+fn relentless_x_atm092_reports_printed_and_continuous_blocker_thresholds() {
+    use managym::{
+        experience::{PermanentRestriction, RestrictionView},
+        state::card::Restriction,
+    };
+
+    let player = PlayerId(0);
+    let mut s = five_color_setup(&["Relentless X-ATM092", "Gray Ogre"]);
+    let robot = ready(&mut s, 0, "Relentless X-ATM092");
+    let ogre = ready(&mut s, 0, "Gray Ogre");
+    let robot_id = permanent(&s, robot).id.0;
+    let ogre_id = permanent(&s, ogre).id.0;
+    let affected = s.game().affected_permanent(robot).unwrap();
+    let source = s.game().permanent_object(ogre).unwrap();
+    for count in [4, 3, 4] {
+        s.game_mut().apply_continuous(
+            Some(source),
+            player,
+            [affected],
+            Modification::Restriction(Restriction::MinBlockers(count)),
+            EffectDuration::EndOfTurn,
+        );
+    }
+
+    let details = s.game().permanent_details(player);
+    assert!(details[&ogre_id].restrictions.is_empty());
+    assert_eq!(
+        details[&robot_id].restrictions,
+        [
+            RestrictionView {
+                kind: PermanentRestriction::MinBlockers,
+                source: None,
+                amount: Some(4),
+            },
+            RestrictionView {
+                kind: PermanentRestriction::MinBlockers,
+                source: None,
+                amount: Some(3),
+            },
+        ]
+    );
+    let observation = Observation::for_player(s.game(), player);
+    assert!(observation
+        .shared_effects
+        .unwrap_or_default()
+        .iter()
+        .any(|shared| shared.effect.modification == "MinBlockers"
+            && shared.effect.amount == Some(4)
+            && shared.effect.duration == "EndOfTurn"
+            && shared.effect.source_name.as_deref() == Some("Gray Ogre")));
+}
+
+#[test]
 fn relentless_x_atm092_returns_from_the_graveyard_tapped_with_finality() {
     let mut s = five_color_setup(&["Relentless X-ATM092"]);
     let card = plant_in_graveyard(&mut s, 0, "Relentless X-ATM092");

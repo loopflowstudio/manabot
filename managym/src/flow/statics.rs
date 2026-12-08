@@ -45,6 +45,7 @@ use std::{
     ops::Deref,
     sync::{Arc, OnceLock},
 };
+
 /// The ability or rules operation asking whether a candidate matches.
 #[derive(Clone, Copy)]
 pub(crate) enum Asker<'a> {
@@ -346,17 +347,17 @@ impl Characteristics {
         self.is_creature() && !self.keywords.has(Keyword::Haste)
     }
 
-    /// Spent activations that are currently exhaust abilities.
-    pub(crate) fn exhausted_abilities(&self, permanent: &Permanent) -> i32 {
-        permanent
-            .spent_abilities
-            .iter()
-            .filter(|index| {
-                self.activated_abilities
-                    .get(**index)
-                    .is_some_and(|ability| ability.restrictions.exhaust)
-            })
-            .count() as i32
+    /// Count recorded activations by their current ability restrictions, including repeats.
+    pub(crate) fn spent_activation_counts(&self, permanent: &Permanent) -> (i32, u32) {
+        let mut exhaust = 0usize;
+        let mut power_up = 0usize;
+        for &index in &permanent.spent_abilities {
+            if let Some(ability) = self.activated_abilities.get(index) {
+                exhaust += usize::from(ability.restrictions.exhaust);
+                power_up += usize::from(ability.restrictions.power_up);
+            }
+        }
+        (exhaust as i32, power_up as u32)
     }
 
     /// Printed or granted land.
@@ -2268,16 +2269,36 @@ impl Game {
     }
 
     pub(super) fn min_blockers_on(&self, board: &LayerBoard, target: PermanentId) -> usize {
+        self.min_blocker_sources_on(board, target)
+            .map(|(_, count)| usize::from(count))
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub(crate) fn min_blocker_sources(&self, target: PermanentId) -> Vec<(PermanentId, u8)> {
+        let kind = Restriction::MinBlockers(0);
+        if !self.state.effects.has_restriction(kind)
+            && !self.with_layer_board(|board| board.has_restriction(kind))
+        {
+            return Vec::new();
+        }
+        self.min_blocker_sources_on(&self.layer_board(), target)
+            .collect()
+    }
+
+    fn min_blocker_sources_on<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        target: PermanentId,
+    ) -> impl Iterator<Item = (PermanentId, u8)> + 'a {
         let kind = Restriction::MinBlockers(0);
         self.restriction_sources_where(board, target, kind, |rule| {
             matches!(rule, Restriction::MinBlockers(_))
         })
-        .filter_map(|(_, rule)| match rule {
-            Restriction::MinBlockers(count) => Some(usize::from(count)),
+        .filter_map(|(source, rule)| match rule {
+            Restriction::MinBlockers(count) => Some((source, count)),
             _ => None,
         })
-        .max()
-        .unwrap_or(0)
     }
 
     pub(crate) fn external_restriction_sources(
@@ -2305,6 +2326,7 @@ impl Game {
 
     /// Sources of restrictions on `target` whose kind satisfies `matches`
     /// (parameterized kinds such as `MinBlockers(n)`).
+    /// Continuous effects use `target` here and carry their provenance on the effect record.
     fn restriction_sources_where<'a>(
         &'a self,
         board: &'a LayerBoard,
