@@ -2326,6 +2326,100 @@ fn don_and_raph_grants_affinity_to_only_the_next_noncreature_spell() {
     }
 }
 
+/// Attacks with `dons` Don & Raphs (each resolves one grant) and returns the
+/// scenario in declare blockers with a Think Twice in hand and only floating
+/// mana available.
+fn don_and_raph_grants_resolved(
+    extra_grants: usize,
+    artifacts: usize,
+    thalia: bool,
+) -> (crate::support::game::Scenario, ObjectId) {
+    let mut s = combat_priority_setup(&[
+        "Don & Raph, Hard Science",
+        "Technodrome",
+        "Think Twice",
+        "Gray Ogre",
+        "Thalia, Guardian of Thraben",
+    ]);
+    let mut attackers = Vec::new();
+    {
+        let don = s.force_permanent_on_battlefield(0, "Don & Raph, Hard Science");
+        clear_summoning_sickness(&mut s, don);
+        attackers.push(don);
+    }
+    // A second Don & Raph can't coexist with the first (legend rule), so the
+    // second resolution of the attack trigger is recorded directly.
+    for _ in 0..extra_grants {
+        let grant = managym::state::effect::Modification::NextSpellCost(std::sync::Arc::new(
+            managym::state::cost_modification::CostModification::reduce(
+                managym::state::cost_modification::CostSubject::spells(
+                    managym::state::predicate::CardPredicate::noncreature(),
+                ),
+                managym::state::ability::ObjectSelector::each_you_control(
+                    managym::state::predicate::CardPredicate::card_type(
+                        managym::state::card::CardType::Artifact,
+                    ),
+                )
+                .count(),
+            ),
+        ));
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [managym::state::effect::Affected::Player(PlayerId(0))],
+            grant,
+            managym::state::effect::EffectDuration::EndOfTurn,
+        );
+    }
+    for _ in 0..2 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    if thalia {
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    }
+    for _ in 0..artifacts {
+        s.force_permanent_on_battlefield(0, "Technodrome");
+    }
+    let spell = force_new_card_in_hand(&mut s, 0, "Think Twice");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        s.decline_block();
+    }
+    let mountain = s.battlefield_permanents_named(0, "Mountain")[0];
+    let mountain = s.game().state.permanents[mountain].as_ref().unwrap().object;
+    s.game_mut().move_object(mountain, ZoneType::Graveyard);
+    (s, spell)
+}
+
+/// Ruling 2026-01-27: two Don & Raph grants resolving in one turn stack their
+/// affinity on the next noncreature spell. Under Thalia's tax Think Twice is
+/// {2}{U}; one artifact and two grants make it {U}, a single grant {1}{U}.
+#[test]
+fn don_and_raph_grants_stack_on_the_next_noncreature_spell() {
+    let (mut s, spell) = don_and_raph_grants_resolved(1, 1, true);
+    s.set_player_mana_pool(0, "U");
+    assert!(castable(&mut s, spell), "two grants of one artifact each");
+    let (mut s, spell) = don_and_raph_grants_resolved(0, 1, true);
+    s.set_player_mana_pool(0, "U");
+    assert!(
+        !castable(&mut s, spell),
+        "one grant leaves one generic owed"
+    );
+}
+
+/// Ruling 2026-01-27: cost increases apply before reductions. With three
+/// artifacts and one grant, Thalia's {1} tax is added first, so Think Twice
+/// costs {U}; reducing first would floor at {U} and then tax it back to {1}{U}.
+#[test]
+fn affinity_applies_after_cost_increases() {
+    let (mut s, spell) = don_and_raph_grants_resolved(0, 3, true);
+    s.set_player_mana_pool(0, "U");
+    assert!(castable(&mut s, spell));
+}
+
 /// Hard-Won Jitte: equip {2} gives double strike, and only while attached.
 #[test]
 fn hard_won_jitte_equips_double_strike() {
@@ -3779,8 +3873,13 @@ fn novel_nunchaku_chooses_the_fight_target_only_after_attaching() {
     let nunchaku = s.battlefield_permanents_named(0, "Novel Nunchaku")[0];
     let mine_object = s.game().permanent_object(mine).unwrap();
     assert_eq!(
-        s.game().state.permanents[nunchaku].as_ref().unwrap().attached_to,
-        Some(managym::state::game_object::AttachmentTarget::Permanent(mine_object))
+        s.game().state.permanents[nunchaku]
+            .as_ref()
+            .unwrap()
+            .attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            mine_object
+        ))
     );
     assert!(offered_targets(&s).contains(&Target::Permanent(theirs)));
     choose(
@@ -3944,7 +4043,11 @@ fn pain_101_returns_a_dying_creature_card_but_not_a_token() {
         settle(&mut s);
         assert!(s.game().state.permanents[creature].is_none(), "{name} died");
         let back = s.battlefield_permanents_named(0, name);
-        assert_eq!(back.len(), if returns { before } else { before - 1 }, "{name}");
+        assert_eq!(
+            back.len(),
+            if returns { before } else { before - 1 },
+            "{name}"
+        );
         if returns {
             assert!(tapped(&s, back[0]), "returns tapped");
         }
@@ -3977,7 +4080,10 @@ fn raphael_enrage_triggers_once_for_simultaneous_damage_from_several_sources() {
     );
     assert_eq!(s.game().state.stack_objects.len(), 1, "one trigger");
     settle(&mut s);
-    assert!(s.game().state.permanents[raphael].is_none(), "died to 5 damage");
+    assert!(
+        s.game().state.permanents[raphael].is_none(),
+        "died to 5 damage"
+    );
     assert_eq!(s.game().state.players[0].mana_pool.total(), 5);
 }
 
@@ -4063,5 +4169,8 @@ fn leonardo_sewer_samurai_permission_keeps_costs_and_timing() {
     assert!(castable(&mut s, elves));
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(0, "G");
-    assert!(!castable(&mut s, elves), "sorcery timing on an opponent's turn");
+    assert!(
+        !castable(&mut s, elves),
+        "sorcery timing on an opponent's turn"
+    );
 }
