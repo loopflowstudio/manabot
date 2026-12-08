@@ -213,3 +213,35 @@ fn fatal_push_revolt_ignores_an_opponents_permanent_leaving() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn metallic_mimic_adds_a_counter_only_to_later_chosen_type_creatures_you_control() {
+    use crate::support::{
+        inspect::{counters, permanent_named},
+        play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Metallic Mimic", "Llanowar Elves", "Gray Ogre"]);
+    let early = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    cast(&mut s, "Metallic Mimic");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Elf");
+    let mimic = permanent_named(&s, "Metallic Mimic");
+    assert!(s.game().characteristics(mimic).has_subtype("Elf"));
+    assert!(s.game().characteristics(mimic).has_subtype("Shapeshifter"));
+    assert_eq!(counters(&s, mimic), 0);
+    assert_eq!(counters(&s, early), 0);
+
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    enter_and_settle(&mut s, "Llanowar Elves");
+    let mine: Vec<_> = s.battlefield_permanents_named(0, "Llanowar Elves");
+    assert_eq!(mine.len(), 2);
+    assert_eq!(mine.iter().map(|&id| counters(&s, id)).sum::<i32>(), 1);
+    for id in s.battlefield_permanents_named(1, "Llanowar Elves") {
+        assert_eq!(counters(&s, id), 0);
+    }
+
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters(&s, permanent_named(&s, "Gray Ogre")), 0);
+}
