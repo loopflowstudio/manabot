@@ -1270,7 +1270,10 @@ fn gwenom_remorseless_plays_the_top_card_paying_life_until_end_of_turn() {
     };
     attack_with_group(&mut s, &[gwenom]);
     settle(&mut s);
-    assert!(can_cast(&mut s, cards[0]), "top card castable after the trigger");
+    assert!(
+        can_cast(&mut s, cards[0]),
+        "top card castable after the trigger"
+    );
     s.advance_to_active_step(0, StepKind::EndOfCombat);
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(!can_cast(&mut s, cards[0]), "permission ends at cleanup");
@@ -5614,4 +5617,111 @@ fn pass_to_choice(s: &mut crate::support::game::Scenario) {
         s.step_action(0);
     }
     panic!("no choice offered: {:?}", s.action_space());
+}
+
+/// Black Cat: its controller chooses two of the top nine cards of target
+/// opponent's library, exiles them face down and may play them with mana of
+/// any type; the other seven go to the bottom of that library.
+#[test]
+fn black_cat_takes_two_of_the_opponents_top_nine_and_plays_them_with_any_mana() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{now, zone_of},
+        play::{cast, select_card, settle},
+    };
+    use managym::{
+        agent::{action::Action, action::ActionSpaceKind, observation::Observation},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&[
+        "Black Cat, Cunning Thief",
+        "Craw Wurm",
+        "Forest",
+        "Swamp",
+        "Gray Ogre",
+    ]);
+    let top = pin_library_top(
+        &mut s,
+        1,
+        &[
+            "Craw Wurm",
+            "Forest",
+            "Swamp",
+            "Gray Ogre",
+            "Forest",
+            "Swamp",
+            "Gray Ogre",
+            "Forest",
+            "Swamp",
+        ],
+    );
+    s.set_player_mana_pool(0, "3BB");
+    cast(&mut s, "Black Cat, Cunning Thief");
+    let own_library = s.zone_size(0, ZoneType::Library);
+    pass_to_choice(&mut s);
+    assert!(s.choose_target(managym::state::target::Target::Player(PlayerId(1))));
+    pass_to_choice(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        s.action_space().player,
+        Some(PlayerId(0)),
+        "controller chooses"
+    );
+    select_card(&mut s, top[0]);
+    select_card(&mut s, top[3]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[3]), Some(ZoneType::Exile));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        own_library,
+        "own library untouched"
+    );
+    for rest in [1, 2, 4, 5, 6, 7, 8] {
+        assert_eq!(zone_of(&s, top[rest]), Some(ZoneType::Library));
+    }
+    let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(
+        !opponent.contains("Craw Wurm"),
+        "the opponent sees neither the exiled cards nor the bottomed ones"
+    );
+    // Any mana type pays for the exiled Craw Wurm ({4}{G}{G}).
+    s.set_player_mana_pool(0, "BBBBBB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let wurm = now(&s, top[0]);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == wurm)));
+}
+
+/// Fewer than nine cards: the controller still takes two of what is there.
+#[test]
+fn black_cat_with_a_short_library_takes_from_what_remains() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Black Cat, Cunning Thief", "Forest"]);
+    let cards = crate::support::game::pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest"]);
+    for extra in crate::support::inspect::library(&s, 1) {
+        if !cards.contains(&extra) {
+            crate::support::game::move_card(&mut s, extra, ZoneType::Graveyard);
+        }
+    }
+    s.set_player_mana_pool(0, "3BB");
+    cast(&mut s, "Black Cat, Cunning Thief");
+    pass_to_choice(&mut s);
+    assert!(s.choose_target(managym::state::target::Target::Player(PlayerId(1))));
+    pass_to_choice(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, cards[0]);
+    select_card(&mut s, cards[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, cards[2]), Some(ZoneType::Library));
+    assert_eq!(s.zone_size(1, ZoneType::Library), 1);
 }

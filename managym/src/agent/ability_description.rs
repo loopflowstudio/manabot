@@ -1898,6 +1898,11 @@ fn describe_selector(
         ObjectSelector::LibraryTop(count) => {
             format!("the top {} cards of your library", describe_value(count))
         }
+        ObjectSelector::LibraryTopOf { player, count } => format!(
+            "the top {} cards of {}'s library",
+            describe_value(count),
+            player_description(triggering, player)
+        ),
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
         }

@@ -98,6 +98,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         superior_spider_man(),
         superior_foes_of_spider_man(),
         gwenom_remorseless(),
+        black_cat_cunning_thief(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4247,6 +4248,53 @@ fn gwenom_remorseless() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn black_cat_cunning_thief() -> CardDefinition {
+    let rest = Effect::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom);
+    let mut take = Effect::exile_face_down_to_look_at(
+        ObjectSelector::Selected,
+        managym_state::ability::ExileViewer::SourceController,
+    );
+    take.push(Effect::GrantPlay {
+        what: ObjectSelector::Moved,
+        until: PlayDuration::WhileInZone,
+        terms: Box::new(PlayTerms {
+            play_lands: true,
+            spending: Some(managym_state::mana::ManaSpending::AnyType),
+            ..PlayTerms::default()
+        }),
+    });
+    take.push(rest.clone());
+    let target = TargetSpec::opponent();
+    creature_card(
+        "spm.black_cat_cunning_thief",
+        "0ed36ada-22c8-4e40-86c5-c116a0bee1c2",
+        PrintedCharacteristics {
+            name: "Black Cat, Cunning Thief".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}{B}")),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rogue".into(), "Villain".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target.clone()),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTopOf {
+                        player: PlayerSelector::Target(Box::new(target)),
+                        count: Box::new(9.into()),
+                    },
+                    CardPredicate::default(),
+                    2,
+                    2.into(),
+                    take,
+                    vec![rest],
+                )],
+            }])],
+            text_box: "When Black Cat enters, look at the top nine cards of target opponent's library. You may exile two of them face down. Put the rest on the bottom of that library in a random order. You may play the exiled cards for as long as they remain exiled. Mana of any type can be spent to cast spells this way.".into(),
+            ..Default::default()
+        },
+    )
 }
 
 fn superior_foes_of_spider_man() -> CardDefinition {

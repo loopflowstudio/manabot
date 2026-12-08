@@ -351,8 +351,8 @@ impl Effects {
                     // "Look at the top N cards. Put up to `max` of them into
                     // your hand (or onto the battlefield) and the rest on the
                     // bottom" selects cards; moving the rest removes nothing.
-                    if let (ObjectSelector::LibraryTop(_), Some(to)) =
-                        (from, selected_destination(effects))
+                    if let (true, Some(to)) =
+                        (from.is_library_top(), selected_destination(effects))
                     {
                         let count = match max {
                             EffectValue::Fixed(n) => *n as f32,

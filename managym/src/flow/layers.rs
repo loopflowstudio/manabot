@@ -1002,7 +1002,7 @@ impl ReadSet {
                 self.selector(of);
                 false
             }
-            ObjectSelector::LibraryTop(amount) => {
+            ObjectSelector::LibraryTop(amount) | ObjectSelector::LibraryTopOf { count: amount, .. } => {
                 self.value(amount);
                 false
             }

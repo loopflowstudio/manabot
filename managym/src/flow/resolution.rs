@@ -2050,6 +2050,18 @@ impl Game {
         }
     }
 
+    /// The library a top-of-library selector reads: the controller's own for
+    /// `LibraryTop`, the one resolved player's for `LibraryTopOf`.
+    fn library_top_owner(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<PlayerId> {
+        match what {
+            ObjectSelector::LibraryTop(_) => Some(frame.controller),
+            ObjectSelector::LibraryTopOf { player, .. } => {
+                self.selected_players(player, frame).next()
+            }
+            _ => None,
+        }
+    }
+
     /// Who sees a selection pool lying in the chooser's library outside a
     /// whole-zone search: everyone once the instruction revealed every pool
     /// card (CR 701.20a), else the chooser who looked at them, unless a
@@ -2080,7 +2092,7 @@ impl Game {
         {
             Some(LibraryLook::Revealed)
         } else {
-            (!matches!(from, ObjectSelector::LibraryTop(_))).then_some(LibraryLook::Private)
+            (!from.is_library_top()).then_some(LibraryLook::Private)
         }
     }
 
@@ -2502,7 +2514,7 @@ impl Game {
                         controller: frame.controller,
                     })
                 });
-                let library_top_departure = matches!(what, ObjectSelector::LibraryTop(_));
+                let library_top_departure = what.is_library_top();
                 let mut events = Vec::new();
                 let mut reordered = Vec::new();
                 for object in selected {
@@ -2881,6 +2893,7 @@ impl Game {
                         | ObjectSelector::ClausePlayersZone { .. }
                         | ObjectSelector::CardsThisWay
                         | ObjectSelector::LibraryTop(_)
+                        | ObjectSelector::LibraryTopOf { .. }
                 );
                 let outside = *from == ObjectSelector::OutsideGame;
                 let pool = if outside {
@@ -2888,8 +2901,11 @@ impl Game {
                 } else {
                     self.select(from, frame)
                 };
-                let library_top = matches!(from, ObjectSelector::LibraryTop(_));
-                if library_top {
+                let library_top = from.is_library_top();
+                // Whose library the chooser looks into; only a player's own
+                // look is that player's memory of it.
+                let library_owner = self.library_top_owner(from, frame).unwrap_or(frame.controller);
+                if library_top && library_owner == frame.controller {
                     self.remember_library_objects(frame.controller, &pool);
                 }
                 // Outside-game candidates already match the predicate's
@@ -2955,7 +2971,7 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
-                    let look = self.library_look(frame.controller, from, &pool);
+                    let look = self.library_look(library_owner, from, &pool);
                     let selection = |owner, zone| {
                         Arc::new(ZoneSelection {
                             owner,
@@ -2976,7 +2992,8 @@ impl Game {
                                 zone: ZoneType::Library,
                                 ..
                             }
-                            | ObjectSelector::LibraryTop(_) => {
+                            | ObjectSelector::LibraryTop(_)
+                            | ObjectSelector::LibraryTopOf { .. } => {
                                 super::decision::SelectionOrigin::Library
                             }
                             ObjectSelector::Zone(ZoneType::Hand) => {
@@ -2987,7 +3004,7 @@ impl Game {
                         player: frame.controller,
                         from: if library_top {
                             Some(SelectionDomain::LibraryTop(selection(
-                                frame.controller,
+                                library_owner,
                                 ZoneType::Library,
                             )))
                         } else if look.is_some() {
@@ -3519,8 +3536,12 @@ impl Game {
                 // A card chosen from several looked-at cards, even through a
                 // nested one-card selection, keeps its offset private.
                 match (what, objects.as_slice()) {
-                    (ObjectSelector::LibraryTop(_), top) if !top.is_empty() => {
-                        self.reveal_library_objects(frame.controller, top);
+                    (
+                        ObjectSelector::LibraryTop(_) | ObjectSelector::LibraryTopOf { .. },
+                        top,
+                    ) if !top.is_empty() => {
+                        let owner = self.library_top_owner(what, frame).unwrap_or(frame.controller);
+                        self.reveal_library_objects(owner, top);
                     }
                     (ObjectSelector::Selected, [object])
                         if frame.selected_library_top
@@ -5288,6 +5309,13 @@ impl Game {
             ObjectSelector::LibraryTop(count) => {
                 let count = self.effect_value(count, frame).max(0) as usize;
                 self.library_top_objects(frame.controller, count)
+            }
+            ObjectSelector::LibraryTopOf { player, count } => {
+                let count = self.effect_value(count, frame).max(0) as usize;
+                self.selected_players(player, frame)
+                    .next()
+                    .map(|owner| self.library_top_objects(owner, count))
+                    .unwrap_or_default()
             }
             ObjectSelector::Union(members) => {
                 let mut objects = Vec::new();
