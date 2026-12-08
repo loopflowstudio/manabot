@@ -5566,11 +5566,30 @@ fn additional_life_x_respects_free_casts_life_locks_and_mana_source_costs() {
             .collect()
     }
 
-    let mut s = response_priority_setup(&["Fix What's Broken", "Starting Town", "Omniscience"]);
+    let mut s = response_priority_setup(&[
+        "Fix What's Broken",
+        "Starting Town",
+        "Omniscience",
+        "Void Winnower",
+    ]);
     s.game_mut().skip_trivial = false;
     s.game_mut().scenario_set_life(PlayerId(0), 5);
     only_pool(&mut s, "CCWB");
     let fix = move_to_hand(&mut s, "Fix What's Broken");
+    // A mana X alongside the life X makes the prohibition depend on the announcement.
+    let mut restricted = s.clone();
+    restricted.force_permanent_on_battlefield(1, "Void Winnower");
+    restricted.game_mut().state[fix].mana_cost =
+        Some(managym::state::mana::ManaCost::parse("{X}{W}"));
+    only_pool(&mut restricted, "CCCCW");
+    cast_card(&mut restricted, fix);
+    assert_eq!(offered_x(&restricted), [0, 2, 4]);
+
+    let mut maximum = s.clone();
+    maximum.game_mut().scenario_set_life(PlayerId(0), 256);
+    cast_card(&mut maximum, fix);
+    assert_eq!(offered_x(&maximum), (0..=255).collect::<Vec<_>>());
+
     let mut exact = s.clone();
     cast_card(&mut exact, fix);
     assert_eq!(offered_x(&exact), (0..=5).collect::<Vec<_>>());

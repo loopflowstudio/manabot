@@ -341,6 +341,11 @@ impl CastOffer {
     }
 }
 
+pub(super) enum XAnnouncements {
+    Menu,
+    Scan(RangeInclusive<u8>),
+}
+
 fn life_cost_announces_x(cost: &PaymentCost) -> bool {
     match cost {
         PaymentCost::LifeValue(value) => matches!(**value, EffectValue::X),
@@ -1760,7 +1765,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self.cast_needs_x_announcement(object, cast) {
             if self
-                .legal_x_values(player, object, cast, 0..=u8::MAX)
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(0..=u8::MAX))
                 .next()
                 .is_none()
             {
@@ -1779,7 +1784,7 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-        candidates: RangeInclusive<u8>,
+        request: XAnnouncements,
     ) -> impl Iterator<Item = u8> + '_ {
         // "X targets" (CR 601.2c): every exact-X clause must have X candidates.
         let spell = cast.spell(&self.state[object]);
@@ -1793,12 +1798,27 @@ impl Game {
             })
             .min()
             .unwrap_or(usize::MAX);
+        let payable = move |x| self.can_pay_cast(player, object, CastChoices { x, ..cast });
+        let limit = u8::try_from(target_limit).unwrap_or(u8::MAX);
+        let (candidates, checked) = match request {
+            XAnnouncements::Menu if spell.payment_costs().any(life_cost_announces_x) => {
+                let (mut low, mut high) = (0, limit);
+                while low < high {
+                    let mid = low + (high - low).div_ceil(2);
+                    if payable(mid) {
+                        low = mid;
+                    } else {
+                        high = mid - 1;
+                    }
+                }
+                (0..=low, true)
+            }
+            XAnnouncements::Menu => (0..=limit, false),
+            XAnnouncements::Scan(range) => (*range.start()..=limit.min(*range.end()), false),
+        };
         let board = self.layer_board();
         candidates
-            .take_while(move |&x| {
-                usize::from(x) <= target_limit
-                    && (x == 0 || self.can_pay_cast(player, object, CastChoices { x, ..cast }))
-            })
+            .take_while(move |&x| checked || x == 0 || payable(x))
             .filter(move |&x| {
                 let prohibitions = &board.play_rules[player.0].cast_prohibitions;
                 prohibitions.is_empty()
@@ -1823,7 +1843,7 @@ impl Game {
         let x = u8::try_from(x).map_err(|_| AgentError("X is too large".into()))?;
         if chooser != player
             || self
-                .legal_x_values(player, object, cast, x..=x)
+                .legal_x_values(player, object, cast, XAnnouncements::Scan(x..=x))
                 .next()
                 .is_none()
         {
@@ -2139,7 +2159,7 @@ impl Game {
             if !self.cast_needs_x_announcement(object, cast) {
                 return None;
             }
-            self.legal_x_values(player, object, cast, 1..=u8::MAX)
+            self.legal_x_values(player, object, cast, XAnnouncements::Scan(1..=u8::MAX))
                 .find_map(|x| price(CastChoices { x, ..cast }))
         })
     }
