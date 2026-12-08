@@ -93,6 +93,15 @@ def test_committed_index_contains_every_pinned_column_and_question():
     assert len(scanned) == 4307
 
 
+def test_narrowing_census_window_uses_the_committed_index(monkeypatch):
+    monkeypatch.setattr(census, "SINCE", "2022-01-01")
+
+    columns, scanned, _ = census.load_index()
+
+    assert len(columns) == 184
+    assert {question.column for question in scanned} == set(columns)
+
+
 @pytest.fixture
 def census_checkout(tmp_path, monkeypatch):
     monkeypatch.setattr(census, "ROOT", tmp_path)
@@ -108,7 +117,6 @@ def census_checkout(tmp_path, monkeypatch):
 @pytest.fixture
 def index_data(census_checkout):
     return {
-        "since": "2021-01-01",
         "cr_effective_date": "2026-11-06",
         "cr_rules": ["608.2c"],
         "columns": [
@@ -176,7 +184,6 @@ def test_check_covers_every_question_and_rejects_drift(index_data, tmp_path, cap
 @pytest.mark.parametrize(
     ("key", "value", "message"),
     [
-        ("since", "2022-01-01", "expected since"),
         ("cr_effective_date", "2026-10-01", "Comprehensive Rules"),
         ("columns", [], "expected archive counts"),
     ],
@@ -288,6 +295,7 @@ def test_fetch_retries_then_check_and_mine_read_only_the_index(
     assert census.main() == 0
     assert requests == [census.CR, ARCHIVE_URL, ANCHORLESS_URL, COLUMN_URL, COLUMN_URL]
     index = json.loads(census.INDEX.read_text(encoding="utf-8"))
+    assert "since" not in index
     assert [column["id"] for column in index["columns"]] == [4142, 4318]
     assert (
         index["columns"][0]["questions"]

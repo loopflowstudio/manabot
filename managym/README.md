@@ -917,8 +917,8 @@ and Comprehensive Rules into `${XDG_CACHE_HOME:-~/.cache}/managym/judge_qa`,
 validates each source by parsing before writing it to the cache, retries
 transient HTTP, timeout, and truncated-body errors with backoff, and rewrites
 `judge_qa_index.json` once every pinned source parses. Rerunning `fetch` after
-a failure resumes from valid cached files. Run it after changing `ISSUES`,
-`SINCE`, or the CR pin.
+a failure resumes from valid cached files. Run it after changing `ISSUES` or
+the CR pin. `mine` and `check` apply `SINCE` when reading the index.
 
 ```bash
 uv run --no-project python scripts/judge_qa_census.py fetch

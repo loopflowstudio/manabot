@@ -256,7 +256,6 @@ def write_index(by_column: dict[Column, list[Question]], rules: set[str]) -> Non
 
     lines = [
         "{",
-        f'  "since": {compact(SINCE)},',
         f'  "cr_effective_date": {compact(CR_EFFECTIVE_DATE.isoformat())},',
         f'  "cr_rules": {compact(sorted(rules))},',
         '  "columns": [',
@@ -366,8 +365,6 @@ def load_index() -> tuple[list[Column], list[Question], set[str]]:
     scanned = []
     try:
         data = json.loads(INDEX.read_text(encoding="utf-8"))
-        if data["since"] != SINCE:
-            raise ValueError(f"expected since {SINCE}")
         if data["cr_effective_date"] != CR_EFFECTIVE_DATE.isoformat():
             raise ValueError(f"expected the {CR_EFFECTIVE_DATE} Comprehensive Rules")
         rules = data["cr_rules"]
