@@ -3293,7 +3293,11 @@ fn chameleon_copying_a_legendary_creature_stays_legendary_beside_the_original() 
     let copies = s.battlefield_permanents_named(0, "Chameleon, Master of Disguise");
     assert_eq!(copies.len(), 1);
     assert!(s.game().characteristics(copies[0]).is_legendary);
-    assert_eq!(s.battlefield_permanents_named(0, "Lizard, Connors's Curse").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Lizard, Connors's Curse")
+            .len(),
+        1
+    );
 }
 
 /// Mayhem {2}{U}: Chameleon discarded this turn casts from the graveyard.
@@ -4703,7 +4707,13 @@ fn pictures_of_spider_man_offers_only_creatures_from_the_top_five() {
     let mut s = five_color_unfunded_setup(&["Pictures of Spider-Man", "Gray Ogre", "Wisecrack"]);
     let pinned = pin_top(
         &mut s,
-        &["Gray Ogre", "Wisecrack", "Gray Ogre", "Wisecrack", "Wisecrack"],
+        &[
+            "Gray Ogre",
+            "Wisecrack",
+            "Gray Ogre",
+            "Wisecrack",
+            "Wisecrack",
+        ],
     );
     let id = library_card(&s, 0, "Pictures of Spider-Man");
     move_card(&mut s, id, ZoneType::Battlefield);
@@ -4713,4 +4723,45 @@ fn pictures_of_spider_man_offers_only_creatures_from_the_top_five() {
         offered_cards(&s),
         vec![now(&s, pinned[0]), now(&s, pinned[2])]
     );
+}
+
+/// Spider-Gwen's tap trigger loots on request: discarding draws a card, and
+/// declining the discard draws nothing.
+#[test]
+fn spider_gwen_tap_trigger_discards_to_draw_and_may_decline() {
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+        },
+        play::{attack_with, choose, select_card, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind};
+    let mut s = five_color_unfunded_setup(&["Spider-Gwen, Free Spirit", "Gray Ogre", "Craw Wurm"]);
+    let gwen = s.force_permanent_on_battlefield(0, "Spider-Gwen, Free Spirit");
+    clear_summoning_sickness(&mut s, gwen);
+    clear_hand(&mut s, 0);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let wurm = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = s.zone_size(0, ZoneType::Library);
+    let pending = {
+        attack_with(&mut s, gwen);
+        s.advance_until(
+            |s| s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority,
+            "the tap trigger asks about discarding".into(),
+        );
+        s.game().clone()
+    };
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Library, before - 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+
+    *s.game_mut() = pending;
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Library, before);
+    s.assert_zone_size(0, ZoneType::Hand, 2);
+    let _ = wurm;
 }
