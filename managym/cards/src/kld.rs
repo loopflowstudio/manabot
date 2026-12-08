@@ -48,14 +48,7 @@ fn cultivators_caravan() -> CardDefinition {
                     )],
                     ..Default::default()
                 },
-                ActivatedAbilityDefinition {
-                    costs: vec![PaymentCost::crew(3)],
-                    effects: vec![Effect::until_end_of_turn(
-                        ObjectSelector::This,
-                        Modification::BecomeCreature,
-                    )],
-                    ..Default::default()
-                },
+                ActivatedAbilityDefinition::crew(3),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -325,14 +318,7 @@ fn smugglers_copter() -> CardDefinition {
                 ])]
                 .into(),
             }],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                costs: vec![PaymentCost::crew(1)],
-                effects: vec![Effect::until_end_of_turn(
-                    ObjectSelector::This,
-                    Modification::BecomeCreature,
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: text_box.into(),
             ..Default::default()
         },

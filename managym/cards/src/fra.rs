@@ -4446,7 +4446,10 @@ fn hexhaven_invigorator() -> CardDefinition {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Any,
                     source: TriggerSubject::any(CardPredicate::default()),
-                    to: DamageRecipientFilter::This, per: managym_state::ability::Per::Object,     min_amount: None, },
+                    to: DamageRecipientFilter::This,
+                    per: managym_state::ability::Per::Object,
+                    min_amount: None,
+                },
                 intervening_if: None,
                 program: vec![Effect::Modal(Modes {
                     modes: vec![vec![Effect::search_library(

@@ -180,10 +180,13 @@ impl HistoryFold {
                         )
                     })
                     .or_else(|| {
-                        game.state
-                            .spell_lki
-                            .get(&object_id)
-                            .map(|spell| (spell.profile, spell.spent.total(), spell.cast_from != ZoneType::Hand))
+                        game.state.spell_lki.get(&object_id).map(|spell| {
+                            (
+                                spell.profile,
+                                spell.spent.total(),
+                                spell.cast_from != ZoneType::Hand,
+                            )
+                        })
                     })
                     .ok_or_else(|| format!("missing cast spell {object_id:?}"))?;
                 let running = &mut history[caster.0].mana_spent_casting;

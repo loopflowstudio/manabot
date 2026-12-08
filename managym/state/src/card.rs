@@ -1441,6 +1441,18 @@ impl ActivatedAbilityDefinition {
         }
     }
 
+    /// Crew (CR 702.122a). Tap creatures to turn this Vehicle into a creature.
+    pub fn crew(power: i32) -> Self {
+        Self {
+            costs: vec![PaymentCost::crew(power)],
+            effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::This,
+                crate::effect::Modification::BecomeCreature,
+            )],
+            ..Default::default()
+        }
+    }
+
     /// Cycling (CR 702.29a). Discard this card to draw a card.
     pub fn cycling(mana_cost: ManaCost) -> Self {
         Self::discard_from_hand(mana_cost, vec![Effect::draw_cards(1.into())])

@@ -1060,37 +1060,29 @@ impl TriggerCondition {
         }
     }
 
-    /// Restrict a land-play trigger to lands played from `zone`.
-    pub fn land_from_zone(mut self, zone: ZoneType) -> Self {
-        if let Self::PlaysLand { played_from, .. } = &mut self {
-            *played_from = Some(zone);
-        }
-        self
-    }
-
-    /// Restrict a land-play trigger to lands played from outside a hand.
-    pub fn land_from_outside_hand(mut self) -> Self {
-        if let Self::PlaysLand { outside_hand, .. } = &mut self {
-            *outside_hand = true;
-        }
-        self
-    }
-
-    /// Restrict a cast trigger to spells cast from anywhere other than a hand.
+    /// Restrict a spell cast or land play to anywhere outside a hand.
     pub fn from_outside_hand(mut self) -> Self {
-        if let Self::Casts {
-            cast_outside_hand, ..
-        } = &mut self
-        {
-            *cast_outside_hand = true;
+        match &mut self {
+            Self::Casts {
+                cast_outside_hand: outside_hand,
+                ..
+            }
+            | Self::PlaysLand { outside_hand, .. } => *outside_hand = true,
+            _ => {}
         }
         self
     }
 
-    /// Restrict a cast trigger to spells cast from `zone`.
+    /// Restrict a spell cast or land play to the given zone.
     pub fn from_zone(mut self, zone: ZoneType) -> Self {
-        if let Self::Casts { cast_from, .. } = &mut self {
-            *cast_from = Some(zone);
+        match &mut self {
+            Self::Casts {
+                cast_from: from, ..
+            }
+            | Self::PlaysLand {
+                played_from: from, ..
+            } => *from = Some(zone),
+            _ => {}
         }
         self
     }
@@ -4281,9 +4273,10 @@ impl ObjectClause {
     /// Zones an entering card may copy from: the battlefield and graveyards.
     pub fn only_entry_copy_zones(&self) -> bool {
         self.branches().all(|branch| {
-            branch.zones.iter().all(|zone| {
-                matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard)
-            })
+            branch
+                .zones
+                .iter()
+                .all(|zone| matches!(zone, ZoneType::Battlefield | ZoneType::Graveyard))
         })
     }
 

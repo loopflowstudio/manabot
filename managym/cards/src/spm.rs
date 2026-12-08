@@ -3213,18 +3213,13 @@ fn hydro_man_fluid_felon() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::Casts {
-                        owner: Default::default(),
-                        who: Actor::You,
-                        predicate: CardPredicate {
+                    condition: TriggerCondition::casts(
+                        Actor::You,
+                        CardPredicate {
                             colors_any: vec![Color::Blue],
                             ..Default::default()
                         },
-                        nth: None,
-                        targets: managym_state::ability::SpellTargetFilter::Any,
-                        cast_from: None,
-                        cast_outside_hand: false,
-                    },
+                    ),
                     intervening_if: Some(Condition::SourceMatches(CardPredicate::creature())),
                     program: vec![Effect::until_end_of_turn(
                         ObjectSelector::This,
@@ -4706,14 +4701,13 @@ fn lurking_lizards() -> CardDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate { min_mana_value: Some(4), ..Default::default() },
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                    cast_from: None, cast_outside_hand: false,
-                },
+                condition: TriggerCondition::casts(
+                    Actor::You,
+                    CardPredicate {
+                        min_mana_value: Some(4),
+                        ..Default::default()
+                    },
+                ),
                 intervening_if: None,
                 program: vec![Effect::put_counters(
                     ObjectSelector::This,
@@ -5418,15 +5412,8 @@ fn spider_verse() -> CardDefinition {
                 )],
             )],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    who: Actor::You,
-                    predicate: CardPredicate::default(),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any,
-                    owner: Default::default(),
-                    cast_from: None,
-                    cast_outside_hand: true,
-                },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::default())
+                    .from_outside_hand(),
                 intervening_if: None,
                 program: vec![Effect::MayOnceEachTurn {
                     effects: vec![Effect::If {
@@ -5613,7 +5600,7 @@ fn shadow_of_the_goblin() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::AnyOf(vec![
                         TriggerCondition::plays_land(Actor::You, CardPredicate::default())
-                            .land_from_outside_hand(),
+                            .from_outside_hand(),
                         TriggerCondition::casts(Actor::You, CardPredicate::default())
                             .from_outside_hand(),
                     ]),
@@ -5701,7 +5688,7 @@ fn gwen_stacy_ghost_spider() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::AnyOf(vec![
                     TriggerCondition::plays_land(Actor::You, CardPredicate::default())
-                        .land_from_zone(ZoneType::Exile),
+                        .from_zone(ZoneType::Exile),
                     TriggerCondition::casts(Actor::You, CardPredicate::default())
                         .from_zone(ZoneType::Exile),
                 ]),
@@ -6371,17 +6358,6 @@ fn daily_bugle_building() -> CardDefinition {
     }
 }
 
-fn crew_vehicle() -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(2)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
-        ..Default::default()
-    }
-}
-
 fn spider_mobile() -> CardDefinition {
     let spiders = ObjectSelector::each_you_control(CardPredicate::subtype("Spider")).count();
     CardDefinition {
@@ -6413,7 +6389,7 @@ fn spider_mobile() -> CardDefinition {
                 )]
                 .into(),
             }],
-            activated_abilities: vec![crew_vehicle()],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: "Trample\nWhenever this Vehicle attacks or blocks, it gets +1/+1 until end of turn for each Spider you control.\nCrew 2".into(),
             ..Default::default()
         },
@@ -6455,7 +6431,7 @@ fn passenger_ferry() -> CardDefinition {
                 }]
                 .into(),
             }],
-            activated_abilities: vec![crew_vehicle()],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: "Whenever this Vehicle attacks, you may pay {U}. When you do, another target attacking creature can't be blocked this turn.\nCrew 2".into(),
             ..Default::default()
         },
@@ -6521,7 +6497,7 @@ fn subway_train() -> CardDefinition {
                 )],
                 if_declined: Vec::new(),
             }])],
-            activated_abilities: vec![crew_vehicle()],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(2)],
             text_box: "When this Vehicle enters, you may pay {G}. If you do, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\nCrew 2".into(),
             ..Default::default()
         },

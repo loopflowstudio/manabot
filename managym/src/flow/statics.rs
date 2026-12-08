@@ -836,7 +836,7 @@ impl Game {
                     Some(source),
                 ) = (&effect.affected, &effect.modification, effect.source_object)
                 {
-                    granted_play_statics.push(((**ability).clone(), *player, source));
+                    granted_play_statics.push((ability.as_ref(), *player, source));
                 }
                 if let (
                     crate::state::effect::Affected::Player(player),
@@ -962,11 +962,11 @@ impl Game {
                     _ => {}
                 }
             };
-            for (ability, player, source) in &granted_play_statics {
+            for (ability, player, source) in granted_play_statics {
                 // Keep the granting appearance's public ID across departure (CR 611.2a).
-                if let Some(reference) = self.object_event_ref(*source) {
+                if let Some(reference) = self.object_event_ref(source) {
                     // Slot 255 never names a printed static.
-                    apply_play_static(ability, *player, *source, reference.entity, 255);
+                    apply_play_static(ability, player, source, reference.entity, 255);
                 }
             }
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();

@@ -490,7 +490,7 @@ fn dependable_quinjet() -> CardDefinition {
                     effects: vec![Effect::any_color_mana()],
                     ..Default::default()
                 },
-                crew_ability(4),
+                ActivatedAbilityDefinition::crew(4),
             ],
             text_box: "Flying\n{T}: Add one mana of any color.\nCrew 4 (Tap any number of creatures you control with total power 4 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
@@ -515,21 +515,10 @@ fn shield_helicarrier() -> CardDefinition {
                 "token.soldier_1_1_w",
                 2,
             )])],
-            activated_abilities: vec![crew_ability(6)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(6)],
             text_box: "Flying\nWhen this Vehicle enters, create two 1/1 white Soldier creature tokens.\nCrew 6 (Tap any number of creatures you control with total power 6 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
-}
-
-fn crew_ability(power: i32) -> ActivatedAbilityDefinition {
-    ActivatedAbilityDefinition {
-        costs: vec![PaymentCost::crew(power)],
-        effects: vec![Effect::until_end_of_turn(
-            ObjectSelector::This,
-            Modification::BecomeCreature,
-        )],
         ..Default::default()
     }
 }
@@ -3305,12 +3294,7 @@ fn madame_hydra() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::subtype("Villain"),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, cast_outside_hand: false, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::subtype("Villain")),
                 intervening_if: None,
                 program: vec![Effect::create_tokens("token.villain", 1)].into(),
             }],
@@ -3495,12 +3479,7 @@ fn quake_agent_of_shield() -> CardDefinition {
         (3, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Casts {
-                    owner: Default::default(),
-                    who: Actor::You,
-                    predicate: CardPredicate::noncreature(),
-                    nth: None,
-                    targets: managym_state::ability::SpellTargetFilter::Any, cast_from: None, cast_outside_hand: false, },
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                 intervening_if: None,
                 program: vec![on_target(
                     target.clone(),
@@ -7439,7 +7418,10 @@ fn fin_fang_foom() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 program: vec![
                     Effect::CopyTriggeringObject,
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
@@ -7583,7 +7565,7 @@ fn shield_flying_car() -> CardDefinition {
                     ),
                 ],
             }])],
-            activated_abilities: vec![crew_ability(1)],
+            activated_abilities: vec![ActivatedAbilityDefinition::crew(1)],
             text_box: "Flash\nFlying\nWhen this Vehicle enters, exile up to one target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)".into(),
             ..Default::default()
         },
@@ -8251,26 +8233,6 @@ fn the_ten_rings() -> CardDefinition {
     }
 }
 
-fn spell_targets_your_creature() -> TriggerCondition {
-    TriggerCondition::Casts {
-        owner: Default::default(),
-        who: Actor::You,
-        predicate: CardPredicate::default(),
-        nth: None,
-        targets: SpellTargetFilter::Matches {
-            quantifier: SpellTargetQuantifier::Any,
-            player: None,
-            permanent: Some(TriggerSubject::matching(
-                Actor::You,
-                CardPredicate::creature(),
-                false,
-            )),
-        },
-        cast_from: None,
-        cast_outside_hand: false,
-    }
-}
-
 fn wiccan_rising_magician() -> CardDefinition {
     let spec = || TargetSpec::permanent(CardPredicate::nonland().and_not(CardPredicate::token()));
     legendary_creature(
@@ -8327,7 +8289,7 @@ fn iron_fist_living_weapon() -> CardDefinition {
         (2, 3),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
@@ -8356,7 +8318,7 @@ fn ms_marvel_kamala_khan() -> CardDefinition {
                 MaxHandSize::Unlimited,
             ))],
             abilities: vec![Ability::Triggered {
-                condition: spell_targets_your_creature(),
+                condition: casts_spell_targeting_your_creature(),
                 intervening_if: None,
                 program: vec![
                     Effect::draw_cards(1.into()),
@@ -9116,7 +9078,10 @@ fn storm_windrider() -> CardDefinition {
                             false,
                         )),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::TriggeringSpellTargets.matching(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -9147,7 +9112,10 @@ fn speedball_new_warrior() -> CardDefinition {
                         player: None,
                         permanent: Some(TriggerSubject::This),
                     },
-                    owner: Actor::AnyPlayer, cast_from: None, cast_outside_hand: false, },
+                    owner: Actor::AnyPlayer,
+                    cast_from: None,
+                    cast_outside_hand: false,
+                },
                 vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,

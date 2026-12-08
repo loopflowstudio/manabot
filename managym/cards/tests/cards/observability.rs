@@ -1747,8 +1747,8 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
                 .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
         ),
         TriggerCondition::plays_land(Actor::You, CardPredicate::default())
-            .land_from_zone(ZoneType::Exile),
-        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).land_from_outside_hand(),
+            .from_zone(ZoneType::Exile),
+        TriggerCondition::plays_land(Actor::You, CardPredicate::default()).from_outside_hand(),
         TriggerCondition::IsDealtDamage {
             subject: TriggerSubject::This,
             kind: DamageKind::Any,

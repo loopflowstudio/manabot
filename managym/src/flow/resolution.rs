@@ -2324,26 +2324,17 @@ impl Game {
             Effect::PutCountersFrom { from, on } => {
                 // "Double the counters on each X" (`from == on`) reads every
                 // permanent's own counters; otherwise one source feeds all.
-                let own = from == on;
-                let shared = (!own).then(|| self.selected_counters(from, frame));
+                let shared = (from != on).then(|| self.selected_counters(from, frame));
                 let mut events = Vec::new();
                 for id in self.selected_permanents(on, frame) {
-                    let Some(target) = self.permanent_object(id) else {
-                        continue;
-                    };
-                    let counters = match &shared {
-                        Some(counters) => counters.clone(),
-                        None => self.state.permanents[id]
-                            .as_ref()
-                            .map(|p| p.counters.clone())
-                            .unwrap_or_default(),
-                    };
+                    let permanent = self.live_permanent(id);
+                    let counters = shared.as_ref().unwrap_or(&permanent.counters);
                     for (kind, delta) in counters.iter() {
                         events.push(ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::Effect,
                             ),
-                            target,
+                            target: permanent.object,
                             kind,
                             delta,
                             by: Some(frame.controller),

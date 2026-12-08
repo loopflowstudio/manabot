@@ -506,16 +506,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             cast_from,
             cast_outside_hand,
         } => {
-            let spell = predicate_description(predicate, "spell");
-            let spell = if *cast_outside_hand {
-                format!("{spell} from anywhere other than {} hand", actor_possessive(*who))
-            } else {
-                spell
-            };
-            let spell = match cast_from {
-                Some(zone) => format!("{spell} from {}", zone_phrase(*zone)),
-                None => spell,
-            };
+            let spell = describe_play_origin(
+                predicate_description(predicate, "spell"),
+                *who,
+                *cast_from,
+                *cast_outside_hand,
+            );
             let spell = match owner {
                 Actor::AnyPlayer => spell,
                 Actor::You => format!("{spell} you own"),
@@ -735,16 +731,12 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             played_from,
             outside_hand,
         } => {
-            let land = predicate_description(predicate, "land");
-            let land = if *outside_hand {
-                format!("{land} from anywhere other than {} hand", actor_possessive(*who))
-            } else {
-                land
-            };
-            let land = match played_from {
-                Some(zone) => format!("{land} from {}", zone_phrase(*zone)),
-                None => land,
-            };
+            let land = describe_play_origin(
+                predicate_description(predicate, "land"),
+                *who,
+                *played_from,
+                *outside_hand,
+            );
             format!("Whenever {} a {land}", actor_does(*who, "play", "plays"))
         }
         TriggerCondition::InGraveyard { condition } => {
@@ -1851,6 +1843,25 @@ fn target_description(spec: &TargetSpec) -> String {
         }
     }
     format!("target {}", choices.join(" or "))
+}
+
+fn describe_play_origin(
+    mut subject: String,
+    who: Actor,
+    from: Option<ZoneType>,
+    outside_hand: bool,
+) -> String {
+    if outside_hand {
+        subject.push_str(&format!(
+            " from anywhere other than {} hand",
+            actor_possessive(who)
+        ));
+    }
+    if let Some(zone) = from {
+        subject.push_str(" from ");
+        subject.push_str(zone_phrase(zone));
+    }
+    subject
 }
 
 fn zone_phrase(zone: ZoneType) -> &'static str {
