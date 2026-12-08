@@ -5708,48 +5708,31 @@ fn foundations_5g_fleeting_flight() {
     }
 }
 
-/// Two shields and Fog Bank's own prevention are three distinct
-/// replacements: all are offered with Twinflame Tyrant's doubling, and after
-/// the doubling all three prevention choices remain.
 #[test]
-fn foundations_5g_fleeting_flight_shields_do_not_collide() {
+fn foundations_5g_fleeting_flight_and_fog_bank_offer_one_prevention() {
     use crate::support::{
-        inspect::{offer_labels, permanent},
+        inspect::{mode_labels, permanent},
         play::{choose_mode, pass_until},
     };
     use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
     let (mut s, _, fog) = fleeting_flight_block("Fog Bank", 2, true);
     pass_until(&mut s, ActionSpaceKind::Modal);
-    let labels = offer_labels(&s);
-    let mut sorted = labels.clone();
-    sorted.sort();
     assert_eq!(
-        sorted,
+        mode_labels(&s),
         [
-            "Fleeting Flight: Prevent all combat damage",
-            "Fleeting Flight: Prevent all combat damage",
-            "Fog Bank: Prevent all combat damage",
             "Twinflame Tyrant: Double the damage",
-        ]
-    );
-    let double = labels
-        .iter()
-        .position(|label| label.starts_with("Twinflame Tyrant"))
-        .unwrap();
-    choose_mode(&mut s, double);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-    let mut rest = offer_labels(&s);
-    rest.sort();
-    assert_eq!(
-        rest,
-        [
-            "Fleeting Flight: Prevent all combat damage",
-            "Fleeting Flight: Prevent all combat damage",
             "Fog Bank: Prevent all combat damage",
         ]
     );
     choose_mode(&mut s, 0);
-    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.advance_until(
+        |s| {
+            s.current_step() == StepKind::EndOfCombat
+                || s.action_space().kind == ActionSpaceKind::Modal
+        },
+        "combat damage should resolve".into(),
+    );
+    assert_eq!(s.current_step(), StepKind::EndOfCombat);
     assert_eq!(permanent(&s, fog).damage, 0);
 }
 

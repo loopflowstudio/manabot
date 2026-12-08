@@ -2097,13 +2097,9 @@ grants protection. If you control Absolute Virtue and Ancient Adamantoise,
 you can prevent an opponent's combat damage to you or redirect it to
 Adamantoise. If the attacker has lifelink, its controller gains life only when
 the damage is redirected. When damage can't be prevented (CR 615.12), Adamantoise redirects
-it without a choice between the two abilities. Several `PreventAll` effects on
-the same damage event fold into one offer because whichever applies ends the
-event. Overlapping protections — such as Teferi's Protection with Absolute
-Virtue entering afterward, or protection from black and red against a black-red
-source — prevent the damage automatically with no prompt; if another
-replacement such as Ancient Adamantoise also applies, the prompt offers two
-choices (prevent all or redirect) instead of three. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
+it without a choice between the two abilities. When several `PreventAll`
+effects apply, the first represents them in the choice and applies automatically
+if it is the only option. [Absolute Virtue and Ancient Adamantoise](../managym/cards/src/fin.rs) · [Teferi's Protection](../managym/cards/src/c17.rs)
 
 ### Continuous restrictions, replacements, and player statics
 

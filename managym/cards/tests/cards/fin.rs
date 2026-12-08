@@ -13372,6 +13372,10 @@ fn attack_into_absolute_virtue(s: &mut Scenario) {
 fn absolute_virtue_and_adamantoise_let_the_defender_order_prevention_and_redirection() {
     let mut s = five_color_setup(&["Absolute Virtue", "Ancient Adamantoise", "Aardvark Sloth"]);
     s.force_permanent_on_battlefield(0, "Absolute Virtue");
+    assert_adamantoise_redirect_choice(s);
+}
+
+fn assert_adamantoise_redirect_choice(mut s: Scenario) {
     let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
     attack_into_absolute_virtue(&mut s);
 
@@ -13430,22 +13434,7 @@ fn absolute_virtue_folds_overlapping_teferis_protection_in_combat() {
     automatic.assert_life(0, 20);
     automatic.assert_life(1, 20);
 
-    let turtle = game.force_permanent_on_battlefield(0, "Ancient Adamantoise");
-    attack_into_absolute_virtue(&mut game);
-    assert_eq!(game.action_space().player, Some(PlayerId(0)));
-    let labels = mode_labels(&game);
-    assert_eq!(labels.len(), 2);
-    for (label, damage) in [
-        ("Absolute Virtue: Prevent all damage", 0),
-        ("Ancient Adamantoise: Redirect the damage to this", 3),
-    ] {
-        let mut branch = game.clone();
-        let mode = labels.iter().position(|offer| offer == label).unwrap();
-        choose_mode(&mut branch, mode);
-        assert_eq!(permanent(&branch, turtle).damage, damage);
-        branch.assert_life(0, 20);
-        branch.assert_life(1, 20 + damage);
-    }
+    assert_adamantoise_redirect_choice(game);
 }
 
 #[test]
