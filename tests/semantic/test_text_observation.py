@@ -73,6 +73,12 @@ def test_every_native_decision_code_has_a_label() -> None:
     ("modification", "phrase"),
     [
         ("CantGainLife", "can't gain life"),
+        ("Suspected", "suspected (menace, can't block)"),
+        ("NothingCanBeCountered", "spells and abilities can't be countered"),
+        (
+            "EachCreatureAttacksAndAvoidsController",
+            "each creature attacks a player other than its controller if able",
+        ),
         ("CastOnlyFromHand", "can cast spells only from their hand"),
         (
             "CantCastOrActivateNonmana",
