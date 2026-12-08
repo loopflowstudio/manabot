@@ -447,7 +447,7 @@ fn cr_603_3b_entry_occurrences_keep_source_and_ability_order() {
     assert_eq!(
         pending
             .iter()
-            .map(|t| (t.source_object(), t.ability_index))
+            .map(|t| (t.source_object().unwrap(), t.ability_index))
             .collect::<Vec<_>>(),
         expected
     );

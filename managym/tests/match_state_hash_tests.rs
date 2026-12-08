@@ -391,8 +391,8 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
 
     let typed: CardDefId = spell.source_definition_id;
     assert_eq!(typed, CardDefId(7));
-    assert_eq!(stack_object.source_definition_id(), CardDefId(7));
-    assert_eq!(stack_object.source_card_registry_key(), PublicId(7));
+    assert_eq!(stack_object.source_definition_id(), Some(CardDefId(7)));
+    assert_eq!(stack_object.source_card_registry_key(), Some(PublicId(7)));
 
     let serialized = serde_json::to_value(&spell).expect("stack spell serializes");
     assert_eq!(serialized.get("mode"), Some(&serde_json::Value::Null));
@@ -570,9 +570,9 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_transforms: 0,
         id: PublicId(11),
         controller: PlayerId(0),
-        source_identity: AbilitySource::new(object, Some(object)),
+        source_identity: Some(AbilitySource::new(object, Some(object))),
         source_lki: None,
-        source_definition_id: CardDefId(7),
+        source_definition_id: Some(CardDefId(7)),
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),

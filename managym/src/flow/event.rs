@@ -166,16 +166,17 @@ pub enum GameEvent {
     /// source.
     AbilityCountered {
         ability: PublicId,
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         by: Option<ObjectId>,
     },
     /// A triggered ability was put on the stack as `ability`; `attacker` is
     /// the attacking creature whose attack triggered its own ability.
     AbilityTriggered {
-        #[serde(rename = "source_card")]
-        source_object: ObjectId,
+        /// `None` for a player's inherent ability (CR 702.179d).
+        #[serde(rename = "source_card", skip_serializing_if = "Option::is_none")]
+        source_object: Option<ObjectId>,
         controller: PlayerId,
         ability: PublicId,
         #[serde(skip_serializing_if = "Option::is_none")]

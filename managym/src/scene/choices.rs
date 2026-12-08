@@ -1162,7 +1162,9 @@ impl<'game> Projection<'game> {
             program(&rule.shown(trigger.final_modes()))?,
             trigger.x,
         );
-        self.object_edge(node, trigger.source_object(), (EdgeKind::Source, None));
+        if let Some(source) = trigger.source_object() {
+            self.object_edge(node, source, (EdgeKind::Source, None));
+        }
         self.triggering_edge(node, trigger.context);
         Ok(node)
     }

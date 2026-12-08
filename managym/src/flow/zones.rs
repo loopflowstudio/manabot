@@ -2122,7 +2122,7 @@ impl Game {
     /// The card whose ability `id` is on the stack.
     pub(crate) fn stack_ability_source(&self, id: PublicId) -> Option<ObjectId> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
-        Some(self.state.stack_objects[index].source_object())
+        self.state.stack_objects[index].source_object()
     }
 
     pub(crate) fn spell_on_stack(&self, object: ObjectId) -> Option<&SpellOnStack> {

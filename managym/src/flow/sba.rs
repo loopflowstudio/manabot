@@ -499,7 +499,7 @@ impl Game {
     fn chapter_ability_pending(&self, saga: ObjectId) -> bool {
         let object = self.state.live(saga);
         let is_chapter = |object_id, source_ref, inline: &Option<_>, index: usize| {
-            object_id == saga
+            object_id == Some(saga)
                 && source_ref == object
                 && inline.is_none()
                 && matches!(

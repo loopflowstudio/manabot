@@ -106,7 +106,8 @@ impl Game {
         };
         let requirements = self.stack_target_requirements(stacked, face);
         let controller = stacked.controller();
-        let source = stacked.effect_source();
+        // A retargetable object always has a source; only an inherent player ability lacks one.
+        let source = stacked.effect_source()?;
         let targeting = face.map_or_else(
             || self.targeting_source(controller, source.object()),
             |face| TargetingSource::printed(controller, face),

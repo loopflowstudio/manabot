@@ -573,7 +573,9 @@ impl Game {
     pub(crate) fn pending_trigger_definition(&self, trigger: &PendingTrigger) -> CardDefId {
         trigger.source_lki.as_ref().map_or_else(
             || {
-                self.observed_source_definition(trigger.source_object())
+                trigger
+                    .source_object()
+                    .and_then(|source| self.observed_source_definition(source))
                     .unwrap_or(CardDefId::ANONYMOUS)
             },
             |lki| lki.definition_id,
@@ -585,7 +587,7 @@ impl Game {
         trigger: &PendingTrigger,
     ) -> Option<&PrintedCharacteristics> {
         self.source_face(
-            trigger.source_object(),
+            trigger.source_object()?,
             self.pending_trigger_definition(trigger),
         )
         .map(Arc::as_ref)
@@ -847,14 +849,18 @@ impl Game {
     }
 
     fn place_triggered_ability_on_stack(&mut self, trigger: PendingTrigger) {
-        let source_definition_id = self.pending_trigger_definition(&trigger);
-        let source_face = self
-            .source_face(trigger.source_object(), source_definition_id)
-            .expect("placing trigger has a source face");
-        let source_face = (!default_content_pack()
-            .definition(source_definition_id)
-            .is_some_and(|row| Arc::ptr_eq(source_face, &row.printed)))
-        .then(|| source_face.clone());
+        let source_definition_id = trigger
+            .source_identity
+            .map(|_| self.pending_trigger_definition(&trigger));
+        let source_face = source_definition_id.and_then(|definition| {
+            let face = self
+                .source_face(trigger.source_object()?, definition)
+                .expect("placing trigger has a source face");
+            (!default_content_pack()
+                .definition(definition)
+                .is_some_and(|row| Arc::ptr_eq(face, &row.printed)))
+            .then(|| face.clone())
+        });
         let id = self.state.id_gen_mut().next_id();
         let targets = trigger.targets.chosen;
         self.emit_targeted(&targets, Target::StackAbility(id), trigger.controller);
@@ -890,8 +896,9 @@ impl Game {
             batch.record(trigger.id, id);
         }
         self.presentation_placing(trigger.id);
+        let source_object = trigger.source_identity.map(AbilitySource::object);
         self.emit(GameEvent::AbilityTriggered {
-            source_object: trigger.source_identity.object(),
+            source_object,
             controller: trigger.controller,
             ability: id,
             attacker: trigger.attacker,

@@ -85,7 +85,10 @@ pub(super) fn stack_object_programs(
             }
         }
         StackObject::TriggeredAbility(trigger) => {
-            if game.state.permanent_of(trigger.source_object()).is_none() {
+            if trigger
+                .source_object()
+                .is_some_and(|source| game.state.permanent_of(source).is_none())
+            {
                 let count = trigger
                     .ability_key()
                     .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))

@@ -811,7 +811,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         if let Some(lki) = source_lki {
             self.walk_object_lki(lki);
         }
@@ -892,7 +894,9 @@ impl<'a> ReferenceCensus<'a> {
         for binding in remembered {
             self.walk_object_binding(binding);
         }
-        self.mark_object(source_identity.object());
+        if let Some(source) = source_identity {
+            self.mark_object(source.object());
+        }
         for &target in &targets.chosen {
             self.mark_target(target);
         }
@@ -1038,7 +1042,7 @@ impl<'a> ReferenceCensus<'a> {
                 controller: _,
                 by,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_object(*by);
             }
             GameEvent::AbilityTriggered {
@@ -1047,7 +1051,7 @@ impl<'a> ReferenceCensus<'a> {
                 ability: _,
                 attacker,
             } => {
-                self.mark_object(*source_object);
+                self.mark_opt_object(*source_object);
                 self.mark_opt_permanent(*attacker);
             }
             GameEvent::LoyaltyAbilityActivated {

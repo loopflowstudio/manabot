@@ -59,8 +59,8 @@ pub(crate) fn pending_trigger_description(
 ) -> Option<String> {
     let chosen = trigger.modes_chosen || !trigger.chosen_modes.is_empty();
     Some(trigger_description(
-        game.pending_trigger_face(trigger)?,
-        game.unnamed_label(trigger.source_object()),
+        game.pending_trigger_face(trigger),
+        trigger.source_object().map_or("Player", |source| game.unnamed_label(source)),
         game.pending_trigger_rule(trigger)?,
         chosen.then_some(trigger.chosen_modes.as_slice()),
         trigger.x,
@@ -74,7 +74,7 @@ pub(super) fn stacked_trigger_description(
 ) -> String {
     trigger_description(
         crate::flow::resolution::stacked_trigger_face(trigger),
-        game.unnamed_label(trigger.source_object()),
+        trigger.source_object().map_or("Player", |source| game.unnamed_label(source)),
         crate::flow::resolution::stacked_trigger_rule(trigger),
         Some(&trigger.chosen_modes),
         trigger.x,
@@ -86,21 +86,20 @@ pub(super) fn stacked_trigger_description(
 /// one (`bound_x`). A trigger announces no X (CR 107.3); an entering
 /// permanent's own trigger reads its spell's X (CR 107.3m).
 fn trigger_description(
-    object: &crate::state::card::PrintedCharacteristics,
+    object: Option<&crate::state::card::PrintedCharacteristics>,
     unnamed: &str,
     rule: TriggerRule<'_>,
     chosen_modes: Option<&[usize]>,
     x: i32,
     triggering_amount: i32,
 ) -> String {
-    let name = if object.name.is_empty() {
-        unnamed
-    } else {
-        &object.name
+    let name = match object {
+        Some(object) if !object.name.is_empty() => &object.name,
+        _ => unnamed,
     };
     let (event, triggering) = match rule.event {
         TriggerEvent::Condition(condition) => {
-            let attached = if object.subtypes.iter().any(|subtype| subtype == "Equipment") {
+            let attached = if object.is_some_and(|object| object.subtypes.iter().any(|subtype| subtype == "Equipment")) {
                 "equipped creature"
             } else {
                 "enchanted creature"

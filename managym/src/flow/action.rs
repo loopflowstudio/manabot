@@ -615,7 +615,7 @@ impl Game {
             {
                 Some(object)
             }
-            _ => visible.stack.map(|entry| entry.source_object()),
+            _ => visible.stack.and_then(|entry| entry.source_object()),
         };
         let reference = source.map_or(visible.reference, |object| {
             self.object_reference(object, viewer)

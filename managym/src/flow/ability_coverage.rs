@@ -383,10 +383,9 @@ impl Game {
             }
             StackObject::TriggeredAbility(ability) => match ability.acquired {
                 Some(grant) => self.coverage_grant(grant),
-                None if ability.inline.is_none() => Some(printed_trigger_key(
-                    ability.source_definition_id,
-                    ability.ability_index,
-                )),
+                None if ability.inline.is_none() => ability
+                    .source_definition_id
+                    .map(|id| printed_trigger_key(id, ability.ability_index)),
                 None => None,
             },
             StackObject::ActivatedAbility(_) => self.coverage_sink().stacked_key(stack),
