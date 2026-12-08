@@ -37,6 +37,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mind_roots(),
         planar_engineering(),
         pox_plague(),
+        end_of_the_hunt(),
+        erode(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4211,6 +4213,73 @@ fn pox_plague() -> CardDefinition {
                         exploit: false,
                     },
                 ),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn end_of_the_hunt() -> CardDefinition {
+    let eligible = CardPredicate::creature_or_planeswalker();
+    let greatest = ObjectSelector::each_you_control(eligible.clone())
+        .property(ObjectProperty::ManaValue, Aggregate::Max);
+    CardDefinition {
+        key: "sos.end_of_the_hunt",
+        scryfall_id: "0809b51a-6a05-4f18-9bf4-1b8382da648f",
+        printed: PrintedCharacteristics {
+            name: "End of the Hunt".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Target opponent exiles a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.".into(),
+            spell_effects: vec![Effect::ForPlayer {
+                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::Each {
+                        clause: ObjectClause::permanent_you_control(eligible),
+                        controller: None,
+                        except: None,
+                        max_mana_value: None,
+                        exact_mana_value: Some(Box::new(greatest)),
+                    },
+                    CardPredicate::default(),
+                    1,
+                    1.into(),
+                    vec![Effect::exile(ObjectSelector::Selected)],
+                    vec![],
+                )],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn erode() -> CardDefinition {
+    CardDefinition {
+        key: "sos.erode",
+        scryfall_id: "32e670da-7563-4f6a-a7db-4c126a440eb8",
+        printed: PrintedCharacteristics {
+            name: "Erode".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Destroy target creature or planeswalker. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.".into(),
+            spell_effects: vec![
+                Effect::destroy(ObjectSelector::Target(TargetSpec::permanent(
+                    CardPredicate::creature_or_planeswalker(),
+                ))),
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::OptionalPayment {
+                        cost: PaymentCost::Mana(ManaCost::default()),
+                        if_paid: vec![Effect::search_library(
+                            CardPredicate::basic_land(),
+                            1.into(),
+                            vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                        )],
+                        if_declined: vec![],
+                    }],
+                },
             ],
             ..Default::default()
         },

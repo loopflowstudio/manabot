@@ -6557,3 +6557,115 @@ fn pox_plague_rounds_per_player_and_commits_each_batch_together() {
         );
     }
 }
+
+#[test]
+fn end_of_the_hunt_opponent_chooses_among_greatest_mv_ties() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::offered_cards,
+        play::{resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[
+        "End of the Hunt",
+        "Gray Ogre",
+        "Hill Giant",
+        "Chandra, Torch of Defiance",
+        "Darksteel Colossus",
+        "Omniscience",
+    ]);
+    let lower = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let chandra = put_onto_battlefield(&mut s, 1, "Chandra, Torch of Defiance");
+    let own_higher = s.force_permanent_on_battlefield(0, "Darksteel Colossus");
+    let wrong_type = s.force_permanent_on_battlefield(1, "Omniscience");
+    let spell = move_to_hand(&mut s, "End of the Hunt");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+
+    let giant = card_of(&s, giant);
+    let chandra = card_of(&s, chandra);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let offers = offered_cards(&s);
+    assert_eq!(offers.len(), 2);
+    assert!(offers.contains(&giant) && offers.contains(&chandra));
+    for (chosen, other) in [(giant, chandra), (chandra, giant)] {
+        let mut branch = s.clone();
+        select_card(&mut branch, chosen);
+        assert_eq!(zone_of(&branch, chosen), Some(ZoneType::Exile));
+        for card in [
+            other,
+            card_of(&s, lower),
+            card_of(&s, own_higher),
+            card_of(&s, wrong_type),
+        ] {
+            assert_eq!(zone_of(&branch, card), Some(ZoneType::Battlefield));
+        }
+    }
+}
+
+#[test]
+fn erode_destroys_and_controller_searches_or_fizzles_without_search() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::{library, offered_cards, permanent_of},
+        play::{choose, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&[
+        "Erode",
+        "Chandra, Torch of Defiance",
+        "Unsummon",
+        "Hill Giant",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let target = put_onto_battlefield(&mut s, 1, "Chandra, Torch of Defiance");
+    let target_card = card_of(&s, target);
+    let spell = move_to_hand(&mut s, "Erode");
+    let before = library(&s, 1);
+    let caster_library = library(&s, 0);
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(target)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, target_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(library(&declined, 1), before);
+
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    let basics = offered_cards(&s);
+    assert!(!basics.is_empty());
+    assert!(basics.iter().all(|card| before.contains(card)));
+    let found = basics[0];
+    select_card(&mut s, found);
+    let land = permanent(&s, permanent_of(&s, found).unwrap());
+    assert!(land.tapped);
+    assert_eq!(land.controller, PlayerId(1));
+    assert_eq!(library(&s, 0), caster_library);
+
+    let mut s = five_color_setup(&["Erode", "Unsummon", "Hill Giant"]);
+    s.game_mut().skip_trivial = false;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    let spell = move_to_hand(&mut s, "Erode");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let before = library(&s, 1);
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    s.pass_priority();
+    cast_card(&mut s, bounce);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(library(&s, 1), before);
+}
