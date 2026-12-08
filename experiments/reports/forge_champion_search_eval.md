@@ -1,5 +1,124 @@
 # Does search help the champion against Forge?
 
+End-of-turn search raised u1868's score against Forge from 53% to 65% on
+Foundations trophy decks. The paired gain was **12 percentage points**
+across 50 deals [95% interval 2 to 22 pp]. The same search gained 11 pp
+against live native-v4 and 4 pp when choosing from rebuilt positions.
+In Forge, search played 1.49 games per minute versus 9.16 for raw open.
+Keep end-of-turn search as the strength arm for Forge comparisons and
+raw open as its baseline. The TLA search results are pending.
+
+## Trophy deck results
+
+Each cell schedules 50 trophy decks, with the policy playing both seats. Scores
+include half a point for a terminal draw. Square brackets give Wilson 95%
+intervals. The paired comparisons below resample whole deals when both seats
+finish and their opening digests agree across arms.
+
+| Set | Policy | Forge AI | Native-v4 live | Native-v4 rebuilt |
+| --- | --- | ---: | ---: | ---: |
+| FDN | Native-v4 | 41% [31.9, 50.8] | 50% [40.4, 59.6] | 49% [39.4, 58.7] |
+| FDN | u1868 raw, closed | 61.5% [51.7, 70.4] | 67% [57.3, 75.4] | 66% [56.3, 74.5] |
+| FDN | u1868 raw, open | 53% [43.3, 62.5] | 68% [58.3, 76.3] | 66% [56.3, 74.5] |
+| FDN | u1868 end-of-turn, open | 65% [55.3, 73.6] | 79% [70.0, 85.8] | 70% [60.4, 78.1] |
+| TLA | Native-v4 | 44% [34.7, 53.8] | 48% [38.5, 57.7] | 37% [28.2, 46.8] |
+| TLA | u1868 raw, closed | 55% [45.2, 64.4] | 72% [62.5, 79.9] | 59% [49.2, 68.1] |
+| TLA | u1868 raw, open | 53% [43.3, 62.5] | 60% [50.2, 69.1] | 53% [43.3, 62.5] |
+| TLA | u1868 end-of-turn, open | Pending | Pending | Pending |
+
+Against Forge on FDN, end-of-turn search gained **12 pp [2, 22]** over
+matched raw open. Both seat legs reproduced their pre-mulligan openings
+across all 50 deals. All 100 search games finished without a timeout.
+Against native-v4, search gained **11 pp [4, 19]** live and **4 pp [−3, 12]**
+rebuilt, each on 50 matched deals. Rebuilding cost 9 pp [3, 15] with search
+and 2 pp [−2, 6] with raw open. The paired change in the rebuilt-minus-live
+gap was −7 pp [−14, 0]. All 200 native search games finished within the clock.
+
+All 1,800 baseline games finished within the clock. One FDN raw-closed game
+against Forge ended in a draw. Against Forge, opening decklists moved raw
+scores by −8.5 pp [−18.5, +1.0] on FDN and −2 pp [−11, +7] on TLA. Both
+comparisons use 50 matched pre-mulligan deals. The native disclosure intervals
+are unpaired because the native digest includes the disclosure setting.
+
+| Set | Raw open minus raw closed, native live | Native rebuilt | Raw-open rebuilt minus live |
+| --- | ---: | ---: | ---: |
+| FDN | +1 pp [−11.8, +13.8] | 0 pp [−12.9, +12.9] | −2 pp [−6, +2] |
+| TLA | −12 pp [−24.6, +1.1] | −6 pp [−19.3, +7.6] | −7 pp [−15, +1] |
+
+## Bridge fidelity and speed
+
+| Set | Forge arm | Fallbacks | Delegated payments | Executable stack abilities | Prompts with opaque stack items | Terminal games/min |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| FDN | Native-v4 | 238/9,930 (2.40%) | 120 | 470/541 (86.88%) | 82/9,807 (0.84%) | 25.84 |
+| FDN | u1868 raw, closed | 275/8,903 (3.09%) | 1,151 | 410/464 (88.36%) | 57/8,756 (0.65%) | 7.92 |
+| FDN | u1868 raw, open | 238/8,937 (2.66%) | 1,082 | 333/393 (84.73%) | 66/8,775 (0.75%) | 9.16 |
+| FDN | u1868 end-of-turn, open | 246/8,511 (2.89%) | 1,123 | 337/378 (89.15%) | 43/8,359 (0.51%) | 1.49 |
+| TLA | Native-v4 | 397/10,876 (3.65%) | 164 | 545/793 (68.73%) | 270/10,589 (2.55%) | 20.13 |
+| TLA | u1868 raw, closed | 659/9,926 (6.64%) | 1,216 | 500/707 (70.72%) | 242/9,579 (2.53%) | 7.45 |
+| TLA | u1868 raw, open | 576/9,496 (6.07%) | 1,047 | 489/699 (69.96%) | 240/9,152 (2.62%) | 8.31 |
+
+Unmatched priority offers were the largest FDN fallback category on the
+raw-open baseline (60/238), followed by combat damage assignment (37),
+zone-change selection (33), and trigger confirmation (23). Each arm opened
+on the same deals. Opponent choices and policy actions after the opening
+hands can change these prompt counts.
+
+TLA raw open had more bridge loss than FDN raw open. In TLA, 217 of 576
+fallbacks were on unsupported prompts and 196 were unmatched priority
+offers. Another 63 followed position rejection and 58 followed unmatched
+pending triggers.
+
+Search ran at 3,050 of 10,863 recorded decision steps against Forge on FDN.
+The prior floor accounted for 7,019 skips, the mana-payment gate for 581,
+opaque stacks for 45, and truncated continuations for 168. The two
+reconstruction-loss reasons account for about 2% of decision steps. Search
+played about one-sixth as many games per minute as the raw-open control.
+
+The native control checks each resolved ability against the live stack.
+Combined throughput includes the live decisions used to check action
+agreement and to continue after projection failure in the rebuilt arm.
+
+| Set | Native control arm | Stack ability agreement | Opaque abilities | Terminal games/min |
+| --- | --- | ---: | ---: | ---: |
+| FDN | Native-v4 | 511/511 | 43 | 2,117.83 |
+| FDN | u1868 raw, closed | 427/427 | 49 | 13.92 |
+| FDN | u1868 raw, open | 459/459 | 51 | 13.00 |
+| FDN | u1868 end-of-turn, open | 381/381 | 30 | 1.60 |
+| TLA | Native-v4 | 715/715 | 301 | 1,368.25 |
+| TLA | u1868 raw, closed | 643/643 | 298 | 10.66 |
+| TLA | u1868 raw, open | 651/651 | 258 | 10.38 |
+
+In FDN native play, live search ran at 3,426 of 9,728 recorded decisions.
+Rebuilt search ran at 2,539 of 7,718 projected steps and skipped 30 with
+opaque stack items.
+
+## Benchmark setup
+
+The December 7 rerun uses the [Forge bridge with executable stack abilities](https://github.com/loopflowstudio/manabot/pull/891)
+and the [confirmed u1868 search arm](search_u1868_meta.md). Search uses beta
+0.05, 32 worlds per retained offer, the next turn boundary with a depth cap of
+48, the `no_mana_payment` gate, and one rollout thread. We expect more of the
+native live search gain to carry over to Forge as rebuilt positions become
+more faithful. The new jobs replay all baselines and search arms under the
+same bridge, 600-second clock, and 50-pair trophy schedule starting at seed
+`60401` in each set. The $15 cap includes the initial Foundations spend.
+On fresh FDN and TLA deals in the native search study, end-of-turn search
+scored 60.9% against sampled u1868. [Native search study](search_u1868_meta.md)
+
+All 873 held-out TLA trophy mains passed deck screening
+against Managym and Forge 2.0.16, covering 300 distinct cards. No Forge script
+contained a TODO or FIXME marker in the audit. `Destined Confrontation` was
+the only card with Forge's `AI:RemoveDeck` tag. Deck eligibility does not
+establish prompt fidelity. We will use the actual fallback, legal-option and
+translation counts to assess that.
+
+The random-pool slice is a preliminary check on generalization beyond human
+trophy decks. It schedules both seats on 15 FDN and 15 TLA two-color decks,
+with 23 screened spells and 17 basics per deck. All four arms face Forge.
+The raw-open and search arms also play both native controls.
+
+## Original Foundations pilot
+
 We expect the u1868 champion to gain more from `flat_mirror` in native live
 games than in Forge. Reconstructing a Forge decision can leave stack abilities
 opaque or truncate a resolving effect. Those losses reduce the positions
@@ -17,8 +136,6 @@ deck, starting at seed `60401`. The search budget is 96, depth is 12, beta is
 results from the [Forge pilot](forge_external_eval_pilot.md). Those games used
 a 120-second clock and had zero timeouts. Only the newly played raw-open and
 search arms are used to measure search lift.
-
-## Foundations run log
 
 On December 7 UTC, Etude submission `2b22cd0df3b5` ran both jobs on one L4.
 Raw open against Forge scored 56–44 (56.0%, Wilson 95% interval 46.2–65.3%)
@@ -54,25 +171,24 @@ Etude confirmed delivery and the L4 was deleted on December 7 UTC. The
 settled launcher charge for the new Foundations runs was $0.95, including
 the failed Forge search and its recovery.
 
-## Foundations and TLA rerun on the rebuilt bridge
+## Provenance
 
-The December 7 rerun uses the [Forge bridge with executable stack abilities](https://github.com/loopflowstudio/manabot/pull/891)
-and the [confirmed u1868 search arm](search_u1868_meta.md). Search uses beta
-0.05, 32 worlds per retained offer, the next turn boundary with a depth cap of
-48, the `no_mana_payment` gate, and one rollout thread. We expect more of the
-native live search gain to carry over to Forge as rebuilt positions become
-more faithful. The new jobs replay all baselines and search arms under the
-same bridge, 600-second clock, and 50-pair trophy schedule starting at seed
-`60401` in each set. The $15 cap includes the initial Foundations spend.
+The clean FDN baselines ran at `db02bad23dde` as
+`forge_champion_search_eval/fdn-clean-raw-forge@60401` and
+`forge_champion_search_eval/fdn-clean-raw-control@60401`. Etude delivered all
+six receipts and confirmed deletion of `rp-l4-s2-212a75d92a70`. It recorded
+about $0.40 for the shared rental.
 
-All 873 held-out TLA trophy mains passed deck screening
-against Managym and Forge 2.0.16, covering 300 distinct cards. No Forge script
-contained a TODO or FIXME marker in the audit. `Destined Confrontation` was
-the only card with Forge's `AI:RemoveDeck` tag. Deck eligibility does not
-establish prompt fidelity. We will use the actual fallback, legal-option and
-translation counts to assess that.
-
-The random-pool slice, if budget allows, plays 15 FDN and 15 TLA two-color decks, both seats per
-deck, with 23 screened spells and 17 basics. All four arms play Forge.
-The raw-open and search arms also play the native reconstruction control. This
-slice is a preliminary check on generalization beyond human trophy decks.
+`forge_champion_search_eval/fdn-clean-search-forge@60401` delivered
+`fdn-search-forge.json` at the same revision. Its SHA-256 is
+`aaa2c8a84888134d4511a81076e92dd5d25e021dbe1c5026ae97f07110e17cf0`.
+The three TLA Forge baselines also delivered under that revision in
+`forge_champion_search_eval/tla-clean-raw-forge@60401`.
+The native baselines delivered in
+`forge_champion_search_eval/tla-clean-raw-control@60401`.
+`forge_champion_search_eval/fdn-clean-search-control@60401` delivered
+`fdn-search-control.json` with SHA-256
+`92415a623eccd28ffeb5c21d1aa080bdd6e3608d48a61c65ea5b000c053772c0`.
+Etude confirmed deletion of `rp-l4-s2-58843d558fb4` at 01:53:51 UTC
+on December 8. The shared rental recorded about $1.30 across those four
+jobs. Cumulative launcher spend including the earlier pilot was $2.64.

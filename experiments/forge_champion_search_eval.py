@@ -8,6 +8,7 @@ import sys
 from typing import Literal
 
 from etude.jobs import TrainingJob
+from etude.report import Report, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import BaseModel, PositiveInt
@@ -190,3 +191,22 @@ def training_jobs() -> list[TrainingJob[ForgeScore]]:
             ),
         )
     ]
+
+
+def report() -> Report:
+    return Report(
+        title="Does search help the champion against Forge?",
+        summary=(
+            "End-of-turn search scored 65% against Forge on Foundations trophy "
+            "decks, a gain of 12 percentage points over raw-open u1868."
+        ),
+        tier="experiment",
+        verdict="kept",
+        tags=("search", "forge", "u1868"),
+        revisit=("new checkpoint", "lower search cost", "Forge reconstruction coverage"),
+        body=markdown_file(
+            "reports/forge_champion_search_eval.md",
+            section="Does search help the champion against Forge?",
+            include_heading=False,
+        ),
+    )
