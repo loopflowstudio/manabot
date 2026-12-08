@@ -1780,13 +1780,12 @@ have no controller and cannot match that restriction.
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `ControlPlayer`, `DealDamage`,
-`Discard`, and `PutCounters`. Painlands use `ObjectSelector::you()` in their
-mana abilities. Lightning, Army of One uses `Players(TriggeringPlayer)` for
-its damage replacement. Fynn, the Fangbearer uses the same selector to put
-two poison counters on the player dealt combat damage by a deathtouch
-creature. An empty selection affects nobody. Object-only verbs ignore player
-recipients.
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `Discard`, and
+`PutCounters`. Painlands use `ObjectSelector::you()` in their mana abilities.
+Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
+replacement. Fynn, the Fangbearer uses the same selector to put two poison
+counters on the player dealt combat damage by a deathtouch creature. An empty
+selection affects nobody. Object-only verbs ignore player recipients.
 [Lightning definition](../managym/cards/src/fin.rs) · [Fynn definition](../managym/cards/src/khm.rs)
 
 Use `ObjectSelector::Target(spec)` or `ObjectSelector::ClauseTarget(i)` for
@@ -1809,10 +1808,33 @@ damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `by` when
 another object deals the damage, such as the creature that triggered an
 Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
-Player-only verbs such as `DrawCards`, `LoseLife`, and `MillCards` take a
-`PlayerSelector`. Use `Effect::mill(count)` for self-mill. For Overture, the
-same opponent selector identifies both who mills and whose library determines
-the count. [Overture definition](../managym/cards/src/fin.rs)
+Player-only verbs select their player(s) directly through a `PlayerSelector`
+rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
+`DrawCards`, `EachPlayerChooses`, `ExileLinked`, `LoseLife`, `MillCards`,
+`NameAndExileFromTargetPlayer`, and `RevealHandDiscardChosen`. Targeted
+selectors infer their `TargetRequirement` automatically, so cards need no
+separate `targeting` entry or `Effect::TargetClause` wrapper.
+
+```rust
+// Dispossess: infers one opponent target from `player`; if that target is
+// absent on resolution, no card-naming prompt opens and nothing happens.
+Effect::NameAndExileFromTargetPlayer {
+    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+    count: None,
+    artifact_only: true,
+}
+```
+
+Single-player verbs (`RevealHandDiscardChosen`, `ExileLinked`,
+`NameAndExileFromTargetPlayer`, `SearchAndExileNamed`, `ShuffleIntoLibrary`,
+`GainControl`, and `ExchangeLifeTotals`) act only when the selector resolves to
+one player; an empty or multi-player selection does nothing. Multi-player verbs
+act in APNAP order: `EachPlayerChooses` takes `PlayerSelector::EachPlayer` for
+every player (omitted in serialized tokens) and rotates the controller first
+when `starting_with_you` is set. Use `Effect::mill(count)` for self-mill. For
+Overture, the same opponent selector identifies both who mills and whose
+library determines the count.
+[Dispossess definition](../managym/cards/src/akh.rs) · [Overture definition](../managym/cards/src/fin.rs)
 
 Historical checkpoints map `ObjectSelector::You` and
 `ObjectSelector::TriggeringPlayer` to `ObjectSelector::Players`.
