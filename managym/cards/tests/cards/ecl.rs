@@ -344,7 +344,14 @@ fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
         });
         assert!(s.choose_target(Target::Permanent(victim)));
         if blight {
-            let ogre_card = card_of(&s, ogre);
+            let [ogre_card, lions_card] = [ogre, lions].map(|id| card_of(&s, id));
+            assert_eq!(
+                s.action_space().actions.as_slice(),
+                [ogre_card, lions_card].map(|object| Action::SelectCard {
+                    player: PlayerId(0),
+                    object,
+                })
+            );
             select_card(&mut s, ogre_card);
         }
         spend_colorless(&mut s);
@@ -359,6 +366,37 @@ fn cinder_strike_blights_a_chosen_creature_to_deal_four() {
             blight,
             "4 kills a 3/3, 2 does not"
         );
+    }
+}
+
+#[test]
+fn cinder_strike_can_blight_a_lone_hexproof_creature_even_if_it_dies() {
+    for has_druid in [false, true] {
+        let mut s = five_color_setup(&["Cinder Strike", "Paradise Druid", "Hill Giant"]);
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let druid = has_druid.then(|| s.force_permanent_on_battlefield(0, "Paradise Druid"));
+        let strike = force_new_card_in_hand(&mut s, 0, "Cinder Strike");
+        cast_card(&mut s, strike);
+        assert_eq!(
+            has_action(&s, |a| matches!(a, Action::PayCost { .. })),
+            has_druid
+        );
+        if has_druid {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(victim)));
+        }
+        if let Some(druid) = druid {
+            let object = card_of(&s, druid);
+            select_card(&mut s, object);
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        if let Some(druid) = druid {
+            assert!(s.game().state.permanents[druid].is_none());
+        }
+        assert_eq!(s.game().state.permanents[victim].is_none(), has_druid);
     }
 }
 

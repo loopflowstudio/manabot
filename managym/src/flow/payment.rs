@@ -1064,11 +1064,10 @@ impl PaymentProgress {
 
 impl Game {
     /// Creatures `player` controls that can take `-1/-1` counters (CR 701.68b).
-    pub(crate) fn blight_candidates(&self, player: PlayerId) -> Vec<ObjectId> {
+    fn blight_candidates(&self, player: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.iter_battlefield_permanents(player)
             .filter(|&id| self.characteristics(id).is_creature())
             .filter_map(|id| self.permanent_object(id))
-            .collect()
     }
 
     pub(crate) fn behold_label(&self, object: ObjectId) -> String {
@@ -1160,7 +1159,7 @@ impl Game {
                 .graveyard_exile_matches(player, source, None, predicate)
                 .collect(),
             CostComponent::Behold(predicate) => self.behold_candidates(player, source, predicate),
-            CostComponent::Blight(_) => self.blight_candidates(player),
+            CostComponent::Blight(_) => self.blight_candidates(player).collect(),
             CostComponent::Discard => self.discard_candidates(player, source).collect(),
             CostComponent::DiscardMatching(predicate) | CostComponent::Reveal(predicate) => self
                 .discard_candidates(player, source)
@@ -1381,7 +1380,7 @@ impl Game {
             CostComponent::Behold(predicate) => {
                 !self.behold_candidates(player, source, predicate).is_empty()
             }
-            CostComponent::Blight(_) => !self.blight_candidates(player).is_empty(),
+            CostComponent::Blight(_) => self.blight_candidates(player).next().is_some(),
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 self.cost_objects(player, source, frame, component, receipt)
                     .len()
