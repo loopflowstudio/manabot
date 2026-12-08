@@ -534,13 +534,22 @@ at a terminal and skips the board summary.
 `snapshot.to_replay_json()` exports the seed, both decks, chooser and memory
 settings, committed external actions, and ordered branch interventions. It
 retains fingerprints for issued semantic frames so Commands keep their object
-bindings. `GameSnapshot.from_replay_json(raw)` checks the schema, whole-world
-catalog digest (`card_digest`), and replay checksum, replays the inputs, and
-verifies `snapshot.state_digest`.
+bindings. The `replay_digest` checksum covers every other field, including
+the writer's `managym_version` and `card_digest`.
 
-`read_record(path)` checks the snapshot replay and its intervention offsets before
-simulation. `walk(record)` then yields the verified decisions and reports
-the first detected divergence if the rules have changed.
+`GameSnapshot.from_replay_json(raw)` checks the schema, checksum, and
+intervention offsets, replays the inputs, then verifies the terminal status
+and `state_digest`. Unrelated catalog additions preserve the digest because
+it binds referenced definitions by stable card key. A missing deck or
+sideboard card fails at setup. A changed definition or rule can surface at
+the first divergent action or the final digest check. Pre-v52 numeric-key
+digests fail the final check. When restore fails after validation and the
+catalogs differ, the error includes the writer's version and catalog digest.
+
+`read_record(path)` validates the snapshot replay before simulation.
+`walk(record)` and Academy Watch verify the final digest and report divergence
+with both builds. A catalog difference sets the walker's `cards_differ` and
+`build_differs` flags and Academy Watch's `build_differs` flag.
 
 Unrecorded operations such as `scenario_*`, hidden-world materialization,
 structured submissions, and external `random_action_index()` calls still

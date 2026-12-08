@@ -445,12 +445,12 @@ memory capture, then optionally commit a first action. Restore checks that
 the action still identifies the same choice after sampling.
 
 The private snapshot replay reproduces the original setup, external actions and
-ordered interventions and verifies the resulting digest. Pending mana payments
-store the announced mana activation (v35), and pending non-mana activations
-retain their finalized ability definition across X selection, targeting and
-payment (v36). The v37 match-state digest includes the entry turn in last
-known battlefield characteristics. Restore earlier snapshot replays with the
-engine revision that wrote them.
+ordered interventions. It accepts a replay from another catalog when the restored
+`state_digest` matches. Pending mana payments store the announced mana activation
+(v35), and pending non-mana activations retain their finalized ability definition
+across X selection, targeting and payment (v36). The v37 match-state digest
+includes the entry turn in last known battlefield characteristics. Restore earlier
+snapshot replays with the engine revision that wrote them.
 The [Python snapshot guide](engine-python.md#save-and-restore-game-positions)
 covers the mode contracts, replay limits and Academy Watch import.
 
