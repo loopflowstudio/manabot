@@ -16,7 +16,7 @@ use managym_state::{
         ReplacementEffect, Restriction, StaticAbility, StaticKeywordGrant, StaticRestriction,
         StaticScope,
     },
-    cost_modification::{CastOrigin, CostModification, CostSubject},
+    cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
     effect::{CopyException, Modification},
     mana::{Color, Colors, Mana, ManaCost},
     payment::{How, Toward},
@@ -29,6 +29,18 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         spider_gwen_free_spirit(),
+        wisecrack(),
+        damage_control_crew(),
+        grow_extra_arms(),
+        kapow(),
+        kravens_cats(),
+        lurking_lizards(),
+        pictures_of_spider_man(),
+        professional_wrestler(),
+        radioactive_spider(),
+        scout_the_city(),
+        strength_of_will(),
+        terrific_team_up(),
         stegron_the_dinosaur_man(),
         spider_ham_peter_porker(),
         spider_rex_daring_dino(),
@@ -3627,6 +3639,433 @@ fn lizard_connors_curse() -> CardDefinition {
                 .collect(),
             }]))],
             text_box: "Trample\nLizard Formula — When Lizard, Connors's Curse enters, up to one other target creature loses all abilities and becomes a green Lizard creature with base power and toughness 4/4.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn spell(
+    key: &'static str,
+    id: &'static str,
+    name: &str,
+    cost: &str,
+    card_type: CardType,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id: id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            types: CardTypes::new([card_type]),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
+fn wisecrack() -> CardDefinition {
+    let target = || TargetSpec::creature();
+    let attacking = || CardPredicate {
+        attacking: true,
+        ..CardPredicate::creature()
+    };
+    spell(
+        "spm.wisecrack",
+        "8f452dac-bf22-4010-8a10-3c1cfa7d4df6",
+        "Wisecrack",
+        "{2}{R}",
+        CardType::Instant,
+        PrintedCharacteristics {
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(target()),
+                effects: vec![
+                    Effect::DealDamage {
+                        amount: ObjectSelector::Target(target())
+                            .property(ObjectProperty::Power, Aggregate::Sum)
+                            .non_negative(),
+                        what: ObjectSelector::Target(target()),
+                        by: Some(ObjectSelector::Target(target())),
+                    },
+                    Effect::If {
+                        condition: Condition::TargetMatches {
+                            whose: Whose::ANY,
+                            another: false,
+                            predicate: attacking(),
+                        },
+                        then: vec![Effect::DealDamageToPlayer {
+                            player: PlayerSelector::TargetController,
+                            amount: 2.into(),
+                            by: None,
+                        }],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            text_box: "Target creature deals damage equal to its power to itself. If that creature is attacking, Wisecrack deals 2 damage to that creature's controller.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn damage_control_crew() -> CardDefinition {
+    let card = || {
+        TargetSpec::graveyard_card_you_own(CardPredicate {
+            min_mana_value: Some(4),
+            ..Default::default()
+        })
+    };
+    let junk = || {
+        TargetSpec::permanent(CardPredicate {
+            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+            ..Default::default()
+        })
+    };
+    named_creature(
+        "spm.damage_control_crew",
+        "ad2cab87-691d-44fe-ab2f-33760b1feb0f",
+        "Damage Control Crew",
+        "{3}{G}",
+        false,
+        &["Human", "Citizen"],
+        (3, 3),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(TriggerProgram::from(vec![Effect::choose_one(vec![
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(card()),
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(card()))],
+                }],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(junk()),
+                    effects: vec![Effect::exile(ObjectSelector::Target(junk()))],
+                }],
+            ])]))],
+            text_box: "When this creature enters, choose one —\n• Repair — Return target card with mana value 4 or greater from your graveyard to your hand.\n• Impound — Exile target artifact or enchantment.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn grow_extra_arms() -> CardDefinition {
+    let target = || TargetSpec::creature();
+    spell(
+        "spm.grow_extra_arms",
+        "63fab399-00db-4398-922e-c3ca3356731a",
+        "Grow Extra Arms",
+        "{1}{G}",
+        CardType::Instant,
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate::subtype("Spider"),
+                    per_counter: None,
+                })
+                .into()],
+            targeting: vec![TargetRequirement::one(target())],
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(target()),
+                Modification::pump(4, 4),
+            )],
+            text_box: "This spell costs {1} less to cast if it targets a Spider.\nTarget creature gets +4/+4 until end of turn.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kapow() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    let theirs = || TargetSpec::creature_opponent_controls();
+    spell(
+        "spm.kapow",
+        "cec575f6-43c9-41c6-a996-bb806bf82185",
+        "Kapow!",
+        "{2}{G}",
+        CardType::Sorcery,
+        PrintedCharacteristics {
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(mine()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(mine()),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(theirs()),
+                    effects: vec![Effect::fight_last_target()],
+                },
+            ],
+            text_box: "Put a +1/+1 counter on target creature you control. It fights target creature an opponent controls. (Each deals damage equal to its power to the other.)".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kravens_cats() -> CardDefinition {
+    named_creature(
+        "spm.kravens_cats",
+        "86c415d8-1d2d-4339-955b-0f2aebeb3c95",
+        "Kraven's Cats",
+        "{1}{G}",
+        false,
+        &["Cat", "Villain"],
+        (2, 2),
+        PrintedCharacteristics {
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{G}"),
+                restrictions: ActivationRestrictions::once_each_turn(),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(2, 2),
+                )],
+                ..Default::default()
+            }],
+            text_box:
+                "{2}{G}: This creature gets +2/+2 until end of turn. Activate only once each turn."
+                    .into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn lurking_lizards() -> CardDefinition {
+    named_creature(
+        "spm.lurking_lizards",
+        "58b5b49c-ddd6-4d1b-9b61-6e02d8fc55ad",
+        "Lurking Lizards",
+        "{1}{G}",
+        false,
+        &["Lizard", "Villain"],
+        (1, 3),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Trample]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    owner: Default::default(),
+                    who: Actor::You,
+                    predicate: CardPredicate { min_mana_value: Some(4), ..Default::default() },
+                    nth: None,
+                    targets: managym_state::ability::SpellTargetFilter::Any,
+                    cast_from: None,
+                },
+                intervening_if: None,
+                program: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )]
+                .into(),
+            }],
+            text_box: "Trample\nWhenever you cast a spell with mana value 4 or greater, put a +1/+1 counter on this creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn pictures_of_spider_man() -> CardDefinition {
+    spell(
+        "spm.pictures_of_spider_man",
+        "e1ec41d4-0180-42f7-9c54-f3c39b4ffb8d",
+        "Pictures of Spider-Man",
+        "{2}{G}",
+        CardType::Artifact,
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::look_at_top(
+                5,
+                CardPredicate::creature(),
+                0,
+                2,
+                Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                LibraryEnd::BottomRandom,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![
+                    PaymentCost::source(How::Tapped),
+                    PaymentCost::source(How::Sacrificed),
+                ],
+                mana_cost: ManaCost::parse("{1}"),
+                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                ..Default::default()
+            }],
+            text_box: "When this artifact enters, look at the top five cards of your library. You may reveal up to two creature cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.\n{1}, {T}, Sacrifice this artifact: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn professional_wrestler() -> CardDefinition {
+    named_creature(
+        "spm.professional_wrestler",
+        "8a5381e7-ddda-47e7-886d-812250ffb745",
+        "Professional Wrestler",
+        "{3}{G}",
+        false,
+        &["Human", "Warrior", "Performer"],
+        (4, 4),
+        PrintedCharacteristics {
+            abilities: vec![Ability::enters(vec![Effect::create_tokens("token.treasure", 1)])],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBeBlockedByMoreThanOne,
+            )],
+            text_box: "When this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nThis creature can't be blocked by more than one creature.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn radioactive_spider() -> CardDefinition {
+    named_creature(
+        "spm.radioactive_spider",
+        "f2d267f5-7f12-45f8-8fcb-e0ba3fbdeddc",
+        "Radioactive Spider",
+        "{G}",
+        false,
+        &["Spider"],
+        (1, 1),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Deathtouch]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Sacrificed)],
+                mana_cost: ManaCost::parse("{2}"),
+                restrictions: ActivationRestrictions::sorcery(),
+                effects: vec![Effect::search_library(
+                    CardPredicate {
+                        subtype: Some("Spider".into()),
+                        subtypes_any: vec!["Hero".into()],
+                        ..Default::default()
+                    },
+                    1.into(),
+                    vec![Effect::move_to(ObjectSelector::Selected, ZoneType::Hand)],
+                )],
+                ..Default::default()
+            }],
+            text_box: "Reach, deathtouch\nFateful Bite — {2}, Sacrifice this creature: Search your library for a Spider Hero card, reveal it, put it into your hand, then shuffle. Activate only as a sorcery.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn scout_the_city() -> CardDefinition {
+    let flier = || {
+        TargetSpec::permanent(CardPredicate {
+            keyword: Some(Keyword::Flying),
+            ..CardPredicate::creature()
+        })
+    };
+    spell(
+        "spm.scout_the_city",
+        "90b9504d-d23d-402f-8b16-1964ebd8f6b9",
+        "Scout the City",
+        "{1}{G}",
+        CardType::Sorcery,
+        PrintedCharacteristics {
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![
+                    Effect::MillCards { count: 3.into(), target: None, player: None },
+                    Effect::select_cards(
+                        ObjectSelector::Moved,
+                        CardPredicate::permanent(),
+                        0,
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        vec![],
+                    ),
+                    Effect::gain_life(3),
+                ],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::one(flier()),
+                    effects: vec![Effect::destroy(ObjectSelector::Target(flier()))],
+                }],
+            ])],
+            text_box: "Choose one —\n• Look Around — Mill three cards. You may put a permanent card from among them into your hand. You gain 3 life. (To mill three cards, put the top three cards of your library into your graveyard.)\n• Bring Down — Destroy target creature with flying.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn strength_of_will() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    spell(
+        "spm.strength_of_will",
+        "68f985c7-7765-46c3-ad31-edae3abb9fbf",
+        "Strength of Will",
+        "{1}{G}",
+        CardType::Instant,
+        PrintedCharacteristics {
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(mine()),
+                effects: vec![
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(mine()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                    ),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::Target(mine()),
+                        Modification::GrantTriggered(Box::new(Ability::Triggered {
+                            condition: TriggerCondition::IsDealtDamage {
+                                subject: TriggerSubject::This,
+                                kind: DamageKind::Any,
+                            },
+                            intervening_if: None,
+                            program: vec![Effect::put_counters(
+                                ObjectSelector::This,
+                                CounterKind::PlusOnePlusOne,
+                                EffectValue::TriggeringAmount,
+                            )]
+                            .into(),
+                        })),
+                    ),
+                ],
+            }],
+            text_box: "Until end of turn, target creature you control gains indestructible and \"Whenever this creature is dealt damage, put that many +1/+1 counters on it.\"".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn terrific_team_up() -> CardDefinition {
+    let mine = || TargetSpec::creature_you_control();
+    let theirs = || TargetSpec::creature_opponent_controls();
+    spell(
+        "spm.terrific_team_up",
+        "f3c587b0-66b9-46bf-90ee-a6163c006c9e",
+        "Terrific Team-Up",
+        "{3}{G}",
+        CardType::Instant,
+        PrintedCharacteristics {
+            statics: vec![CostModification::reduce(CostSubject::This, 2)
+                .when(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        min_mana_value: Some(4),
+                        ..CardPredicate::permanent()
+                    })
+                    .count(),
+                    1,
+                ))
+                .into()],
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement { min: 1, max: 2, ..TargetRequirement::one(mine()) },
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(mine()),
+                        Modification::pump(1, 0),
+                    )],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(theirs()),
+                    effects: vec![Effect::DealDamage {
+                        amount: ObjectSelector::ClauseTarget(0)
+                            .property(ObjectProperty::Power, Aggregate::Sum)
+                            .non_negative(),
+                        what: ObjectSelector::ClauseTarget(1),
+                        by: Some(ObjectSelector::ClauseTarget(0)),
+                    }],
+                },
+            ],
+            text_box: "This spell costs {2} less to cast if you control a permanent with mana value 4 or greater.\nOne or two target creatures you control each get +1/+0 until end of turn. They each deal damage equal to their power to target creature an opponent controls.".into(),
             ..Default::default()
         },
     )

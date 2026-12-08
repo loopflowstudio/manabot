@@ -3698,3 +3698,98 @@ fn lizard_connors_curse_turns_a_creature_into_a_vanilla_lizard() {
     assert_eq!((c.power, c.toughness), (4, 4));
     assert!(!crate::support::inspect::keywords(&s, rex).has(managym::state::card::Keyword::Reach));
 }
+
+/// Wisecrack makes the creature deal its own power to itself.
+#[test]
+fn wisecrack_makes_a_creature_hit_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Wisecrack", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Wisecrack");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    s.assert_life(1, 20);
+}
+
+/// Grow Extra Arms costs {1} less when it targets a Spider.
+#[test]
+fn grow_extra_arms_is_cheaper_targeting_a_spider() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Grow Extra Arms", "Radioactive Spider"]);
+    let spider = s.force_permanent_on_battlefield(0, "Radioactive Spider");
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Grow Extra Arms");
+    assert!(s.choose_target(Target::Permanent(spider)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(spider);
+    assert_eq!((c.power, c.toughness), (5, 5));
+}
+
+/// Kapow! adds its counter before the fight, so the counter's power counts.
+#[test]
+fn kapow_counter_lands_before_the_fight() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Kapow!", "Gray Ogre", "Spider-Gwen, Free Spirit"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Spider-Gwen, Free Spirit");
+    s.set_player_mana_pool(0, "2G");
+    cast(&mut s, "Kapow!");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Spider-Gwen, Free Spirit")
+        .is_empty());
+    let _ = theirs;
+    assert_eq!(crate::support::inspect::counters(&s, mine), 1);
+}
+
+/// Terrific Team-Up pumps two creatures, then each hits the opposing creature
+/// for its own (pumped) power; it is cheaper with a mana value 4+ permanent.
+#[test]
+fn terrific_team_up_two_creatures_each_deal_their_power() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[
+        "Terrific Team-Up",
+        "Gray Ogre",
+        "Spider-Gwen, Free Spirit",
+        "Spider-Rex, Daring Dino",
+        "Lizard, Connors's Curse",
+    ]);
+    let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let b = s.force_permanent_on_battlefield(0, "Spider-Gwen, Free Spirit");
+    s.force_permanent_on_battlefield(0, "Spider-Rex, Daring Dino");
+    let foe = s.force_permanent_on_battlefield(1, "Lizard, Connors's Curse");
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Terrific Team-Up");
+    assert!(s.choose_target(Target::Permanent(a)));
+    assert!(s.choose_target(Target::Permanent(b)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    // (2+1) + (2+1) = 6 damage kills the 5/5; one pumped creature would not.
+    assert!(s
+        .battlefield_permanents_named(1, "Lizard, Connors's Curse")
+        .is_empty());
+}
