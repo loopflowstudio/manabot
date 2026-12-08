@@ -743,9 +743,6 @@ impl serde::Serialize for SpellSnapshot {
         let all = self.0.has_all_creature_types();
         let mut out = serializer.serialize_struct("SpellSnapshot", 2 + usize::from(all))?;
         out.serialize_field("subtypes", &self.0.subtypes)?;
-        if self.0.keywords.has(Keyword::Changeling) {
-            out.serialize_field("all_creature_types", &true)?;
-        }
         out.serialize_field("types", &self.0.types)?;
         if all {
             out.serialize_field("all_creature_types", &true)?;
