@@ -30,7 +30,7 @@ from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_ru
 if TYPE_CHECKING:
     from manabot.backends.torch.scene_policy import ScenePolicy
 
-SEED = 61001
+SEEDS = (61001, 61002)
 type ProgramArm = Literal["board-only", "collection", "collection+learner"]
 SHAPES = {"w256l8-p4": (256, 4), "w384l8-p6": (384, 6)}
 ARM_ORDER: tuple[ProgramArm, ...] = ("board-only", "collection", "collection+learner")
@@ -189,7 +189,7 @@ def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ProbeConfig]]:
             train=train,
             config=ProbeConfig(),
             smoke=ProbeConfig(device="cpu", updates=1),
-            seeds=(SEED,),
+            seeds=SEEDS,
             repo=str(frontier.ROOT),
             revision=revision,
             setup=machine_setup(" --extra artifacts") + GATE_A,
