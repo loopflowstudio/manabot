@@ -357,9 +357,10 @@ fn the_ooze_counts_plus_counters_before_simultaneous_minus_counters() {
     s.set_player_mana_pool(0, "R");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, bolt);
-    choose(&mut s, |a| {
-        matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1)
-    });
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1),
+    );
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 2);
@@ -693,7 +694,9 @@ fn turncoat_kunoichi_leaving_before_her_trigger_resolves_exiles_nothing() {
         |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == kunoichi),
     );
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Turncoat Kunoichi").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Turncoat Kunoichi")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 

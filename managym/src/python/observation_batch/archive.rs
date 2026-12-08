@@ -9,8 +9,8 @@ use crate::agent::{
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, permanent, player, relation, stack, turn_state,
-        ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
+        detail, effect, fact, history, member, name, permanent, player, relation, stack,
+        turn_state, ArrayLayout, ObservationLayoutConfig, Storage, ValueKind,
     },
     observation_limits::ObservationLimits,
 };
