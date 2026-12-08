@@ -127,6 +127,9 @@ The first 384-deal program-depth pod lost its Etude join response before play.
 Etude returned HTTP 502 on two L40S resubmissions. On December 8 at 07:22 UTC
 Etude held the rebuilt program-depth schedule in the Blackwell queue and
 the board-shape schedule in the L40S queue. Both were waiting for rentals.
+At 07:29 UTC, Etude reported queued work and a last completed provisioner
+pass at 07:12 UTC. Neither job had started. The finalist duels and FDN
+scoring await the direct TLA results.
 [Program-depth head-to-head](https://server.etude.gg/runs/0bcc06964a524999ad290e3d4495cdb4)
 · [Board-shape head-to-head](https://server.etude.gg/runs/bd7bf54eaf864f12b08bcf9e17b13389)
 
