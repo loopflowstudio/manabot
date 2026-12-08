@@ -5244,6 +5244,32 @@ fn koya_returns_the_exiled_creature_unless_its_controller_pays() {
     }
 }
 
+/// Ruling 2026-01-27: if Koya leaves the battlefield before the end step, its
+/// delayed trigger still resolves and the exiled card still returns unless paid.
+#[test]
+fn koya_delayed_trigger_survives_koya_leaving() {
+    let mut s = five_color_setup(&["Koya, Death from Above", "Gray Ogre", "Swamp"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let koya = force_new_card_in_hand(&mut s, 0, "Koya, Death from Above");
+    cast_card(&mut s, koya);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre_card)), Some(ZoneType::Exile));
+    let koya_perm = s.battlefield_permanents_named(0, "Koya, Death from Above")[0];
+    let koya_card = card_of(&s, koya_perm);
+    move_and_settle(&mut s, koya_card, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
 /// The Neutrinos' attack trigger blinks a creature you own back tapped and
 /// attacking the same player (CR 508.4), and its Alliance pump fires for it.
 #[test]
