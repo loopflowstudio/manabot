@@ -2015,6 +2015,7 @@ fn bumi_unleashed() -> CardDefinition {
                         },
                         Effect::AdditionalCombatPhase {
                             attackers: Some(lands()),
+                            followed_by_main: false,
                         },
                     ]
                     .into(),
@@ -2811,6 +2812,7 @@ fn earth_kingdom_general() -> CardDefinition {
                 }]),
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::You,
                         kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::any(CardPredicate::creature()),

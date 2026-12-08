@@ -432,6 +432,9 @@ pub(crate) enum ProposedEvent {
         player: PlayerId,
         kind: CounterKind,
         delta: i32,
+        /// Who put the counters; a positive change announces
+        /// `PlayerCountersPut` for them (CR 122.6).
+        by: Option<PlayerId>,
     },
     Destroy {
         target: ObjectId,
@@ -502,6 +505,7 @@ impl serde::Serialize for ProposedEvent {
                 player,
                 kind,
                 delta,
+                ..
             } => {
                 let mut variant = serializer.serialize_struct_variant(
                     "ProposedEvent",
@@ -770,6 +774,7 @@ impl ReplacementCandidate {
                 additional,
                 ..
             } => format!("Mill {multiplier} times as many cards, plus {additional}"),
+            ReplacementEffect::SkipExtraTurn { .. } => "Skip the extra turn".into(),
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
@@ -1000,6 +1005,7 @@ impl EntryQuestion {
                 end,
                 artifact_only: false,
             },
+            bid: None,
         }
     }
 }
@@ -1607,15 +1613,6 @@ impl Game {
                 }
                 !candidate.prevents_all_damage() || std::mem::take(&mut offer_prevent_all)
             });
-            // CR 702.136b: riot instances only add a choice owed on entry, so
-            // their order never matters and is not asked.
-            if let Some(riot) = candidates
-                .iter()
-                .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
-            {
-                self.apply_replacement(pending, riot);
-                continue;
-            }
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
@@ -1655,11 +1652,32 @@ impl Game {
                     entry.face = EntryFace::Transformed;
                     continue;
                 }
-                if let Some(question) = entering
-                    .as_ref()
-                    .and_then(|entering| self.entry_question(member, entering, pending))
-                {
-                    return Some(question);
+                if let Some(entering) = &entering {
+                    if let Some(question) = self.entry_question(member, entering, pending) {
+                        return Some(question);
+                    }
+                    // CR 702.136b: collect Riot instances after copy, face and
+                    // entry choices settle the entrant's characteristics.
+                    if let Some(riot) = candidates
+                        .iter()
+                        .find(|c| matches!(c.effect, ReplacementEffect::Riot { .. }))
+                    {
+                        self.apply_replacement(pending, riot);
+                        continue;
+                    }
+                    if pending.riot_owed > 0 {
+                        let object = entering.object;
+                        return Some(MemberQuestion {
+                            member,
+                            object: Some(object),
+                            decision: EntryQuestion {
+                                object: Some(object),
+                                kind: crate::state::card::EntryChoiceKind::Riot,
+                            }
+                            .decision(self, self.entry_controller(object, entering.entry)),
+                            look_at_opponent_hand: false,
+                        });
+                    }
                 }
                 candidates.retain(|c| !matches!(c.effect, ReplacementEffect::EntersAsCopy { .. }));
                 // CR 616.1g: finish replacing the entry before replacing the
@@ -2403,18 +2421,6 @@ impl Game {
                 member,
                 object: Some(object),
                 decision: progress.decision(),
-                look_at_opponent_hand: false,
-            });
-        }
-        if pending.riot_owed > 0 {
-            return Some(MemberQuestion {
-                member,
-                object: Some(object),
-                decision: EntryQuestion {
-                    object: Some(object),
-                    kind: crate::state::card::EntryChoiceKind::Riot,
-                }
-                .decision(self, player),
                 look_at_opponent_hand: false,
             });
         }
@@ -3166,6 +3172,17 @@ impl Game {
                 _ => count,
             });
         count.max(0) as usize
+    }
+
+    /// Whether `player` skips an extra turn that would begin (CR 614.10):
+    /// some functioning `SkipExtraTurn` names them.
+    pub(super) fn skips_extra_turn(&self, player: PlayerId) -> bool {
+        self.matching_replacements(None, |_, controller, effect| {
+            matches!(effect, ReplacementEffect::SkipExtraTurn { who }
+                if who.includes(controller, player))
+        })
+        .next()
+        .is_some()
     }
 
     fn graveyard_replacement_matcher(
@@ -4236,7 +4253,19 @@ impl Game {
                 player,
                 kind,
                 delta,
-            } => self.state.players[player.0].counters.change(kind, delta),
+                by,
+            } => {
+                let changed = self.state.players[player.0].counters.change(kind, delta);
+                if let Some(by) = by.filter(|_| changed && delta > 0) {
+                    self.emit(GameEvent::PlayerCountersPut {
+                        player,
+                        kind,
+                        count: delta,
+                        by,
+                    });
+                }
+                changed
+            }
             ProposedEvent::LifeChange { player, delta, .. } => {
                 result.life_delta = self.commit_life_change(player, delta);
                 result.life_delta != 0

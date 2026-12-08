@@ -50,6 +50,9 @@ pub struct SpellOnStack {
     pub extra_entry_counters: Option<Box<super::permanent::Counters>>,
     /// The defender of the attacker returned to pay Sneak (CR 702.190b); the
     /// permanent spell enters tapped and attacking it if still legal.
+    /// It was cast paying sneak (CR 702.190a), its own or granted.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sneaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<super::game_object::AttackTarget>,
 }

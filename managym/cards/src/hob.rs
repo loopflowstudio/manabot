@@ -4727,7 +4727,10 @@ fn desert_were_worm() -> CardDefinition {
                             ..CardPredicate::creature()
                         })),
                     },
-                    Effect::AdditionalCombatPhase { attackers: None },
+                    Effect::AdditionalCombatPhase {
+                        attackers: None,
+                        followed_by_main: false,
+                    },
                 ]
                 .into(),
             }],
@@ -4759,6 +4762,7 @@ fn the_great_goblin() -> CardDefinition {
             abilities: vec![
                 Ability::Triggered {
                     condition: TriggerCondition::PutsCountersOn {
+                        players: false,
                         who: Actor::You,
                         kind: None,
                         subject: TriggerSubject::you_control(goblin_orc_or_army()),

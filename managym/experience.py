@@ -393,6 +393,7 @@ class LegacyCastPermissionView(ProtocolModel):
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -868,6 +869,7 @@ class PlayerControlView(ProtocolModel):
 class CombatView(ProtocolModel):
     player_index: UInt32
     attackers: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    followed_by_main: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ScheduleView(ProtocolModel):

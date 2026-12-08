@@ -3,12 +3,12 @@
 //! Partner has no rules effect outside Commander and is not modeled.
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, Per, SpellTargetFilter,
-        TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        Per, SpellTargetFilter, TargetSpec, TriggerCondition, TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics,
+        PrintedCharacteristics, StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
@@ -23,6 +23,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kraum_ludevics_opus(),
         thrasios_triton_hero(),
         bruse_tarl_boorish_herder(),
+        conquerors_flail(),
     ]
 }
 
@@ -173,6 +174,44 @@ fn bruse_tarl_boorish_herder() -> CardDefinition {
                 )]
                 .into(),
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn conquerors_flail() -> CardDefinition {
+    let text_box = "Equipped creature gets +1/+1 for each color among permanents you control.\nAs long as this Equipment is attached to a creature, your opponents can't cast spells during your turn.\nEquip {2}";
+    let colors = ObjectSelector::each_you_control(CardPredicate::default())
+        .property(ObjectProperty::Colors, Aggregate::Distinct);
+    CardDefinition {
+        key: "c16.conquerors_flail",
+        scryfall_id: "1644f535-9281-4a88-8fac-916bc0021d1d",
+        printed: PrintedCharacteristics {
+            name: "Conqueror's Flail".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::Attached,
+                    None,
+                    vec![Modification::ModifyPt {
+                        power: colors.clone(),
+                        toughness: colors,
+                    }],
+                ),
+                StaticAbility::PlayerHas {
+                    who: Actor::Opponent,
+                    modification: Box::new(Modification::CantCast(Box::default())),
+                    condition: Some(Condition::AllOf(vec![
+                        Condition::attached_matches(CardPredicate::creature()),
+                        Condition::YourTurn,
+                    ])),
+                },
+            ],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             text_box: text_box.into(),
             ..Default::default()
         },

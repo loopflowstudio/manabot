@@ -6,15 +6,18 @@ use managym_state::{
         TargetRequirement, TargetSpec,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, EntryChoiceKind, EntryScope, Keyword, Keywords,
+        ManaAbility, PrintedCharacteristics, ReplacementEffect, StaticAbility,
     },
     mana::{Mana, ManaCost},
-    predicate::CardPredicate,
+    permanent::CounterKind,
+    predicate::{CardPredicate, SourceRelation},
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         druid_of_the_cowl(),
+        metallic_mimic(),
         heroic_intervention(),
         fatal_push(),
         sram_senior_edificer(),
@@ -133,6 +136,40 @@ fn sram_senior_edificer() -> CardDefinition {
                 intervening_if: None,
                 program: vec![Effect::draw_cards(1.into())].into(),
             }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn metallic_mimic() -> CardDefinition {
+    let text_box = "As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.";
+    CardDefinition {
+        key: "aer.metallic_mimic",
+        scryfall_id: "1aa4eba9-9e91-4beb-9296-a18baa73a318",
+        printed: PrintedCharacteristics {
+            name: "Metallic Mimic".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Shapeshifter".into()],
+            power: Some(2),
+            toughness: Some(1),
+            replacement_effects: vec![
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::CreatureType,
+                    look_at_opponent_hand: false,
+                },
+                ReplacementEffect::EntersWithCounters {
+                    on: EntryScope::other_you_control(
+                        CardPredicate::creature().with_source(SourceRelation::ChosenSubtype),
+                    ),
+                    kind: CounterKind::PlusOnePlusOne,
+                    count: 1.into(),
+                    condition: None,
+                },
+            ],
+            statics: vec![StaticAbility::HasChosenCreatureType],
             text_box: text_box.into(),
             ..Default::default()
         },

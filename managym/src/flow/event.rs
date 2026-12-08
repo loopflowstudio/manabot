@@ -290,10 +290,22 @@ pub enum GameEvent {
         #[serde(skip)]
         trained: bool,
     },
+    /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).
+    PlayerCountersPut {
+        player: PlayerId,
+        kind: CounterKind,
+        count: i32,
+        by: PlayerId,
+    },
     /// The last `kind` counter left a permanent that had some (CR 702.63a).
     LastCounterRemoved {
         permanent: PermanentId,
         kind: CounterKind,
+    },
+    /// A Class became `level` (CR 716.2c).
+    ClassLevelGained {
+        permanent: PermanentId,
+        level: u8,
     },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {
@@ -459,6 +471,8 @@ pub enum EventKind {
     BlockersDeclared,
     CombatDamageDealt,
     CountersPut,
+    PlayerCountersPut,
+    ClassLevelGained,
     Bent,
     Scried,
     LibrarySearched,
@@ -540,7 +554,9 @@ impl GameEvent {
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
+            GameEvent::PlayerCountersPut { .. } => EventKind::PlayerCountersPut,
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
+            GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

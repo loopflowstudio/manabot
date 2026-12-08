@@ -325,6 +325,7 @@ impl HistoryReads {
                         ("counter_put_by_you_this_turn", value) if !value.is_null() => {
                             Self::COUNTERS_PUT
                         }
+                        ("crewed_source_this_turn", Value::Bool(true)) => Self::CREWED,
                         ("attacked_this_turn", Value::Bool(true)) => Self::ATTACKS,
                         ("AttackedThisTurn", predicate) => {
                             if *predicate == *ANY_PREDICATE {

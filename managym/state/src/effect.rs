@@ -221,6 +221,9 @@ pub enum Modification<N = i32> {
     /// infinity abilities (CR 702.186). It is not copiable (CR 701.64b) and
     /// ends when the permanent leaves the battlefield.
     Harnessed,
+    /// The Class permanent's level (CR 716.2a): a designation, not a counter and
+    /// not copiable; it ends when the permanent leaves the battlefield.
+    ClassLevel(u8),
     /// The permanent is suspected (CR 701.60a): a designation that is not
     /// copiable (CR 701.60d) and ends when the permanent leaves the
     /// battlefield. Menace and "can't block" are separate Layer 6 records
@@ -339,6 +342,7 @@ impl<N> Modification<N> {
             Self::Saddled => Modification::Saddled,
             Self::Prepared => Modification::Prepared,
             Self::Harnessed => Modification::Harnessed,
+            Self::ClassLevel(level) => Modification::ClassLevel(*level),
             Self::Suspected => Modification::Suspected,
             Self::LoseKeywords(keywords) => Modification::LoseKeywords(*keywords),
             Self::ExileIfWouldLeave => Modification::ExileIfWouldLeave,

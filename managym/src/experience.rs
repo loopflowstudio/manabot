@@ -391,6 +391,9 @@ pub struct LegacyCastPermissionView {
     /// Ends as the permitted player's next end step begins.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub until_your_next_end_step: bool,
+    /// Playing a card through this grant ends the rest of its group.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub one_of: bool,
     /// What must hold for the player to use it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -1033,6 +1036,9 @@ pub struct CombatView {
     /// ordinary native attack legality still applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attackers: Option<String>,
+    /// An additional main phase follows this combat phase.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub followed_by_main: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]

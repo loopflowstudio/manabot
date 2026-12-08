@@ -1640,6 +1640,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "cost": "cast for <mana>",
         "this_turn": "this turn only",
         "through_next_turn": "until the end of their next turn",
+        "one_of": "only one of its group",
         "own_turn_only": "during their own turn only",
         "after_turn": "only after turn N",
         "source_permanent_id": "while they control / permission follows controller of <source>",
@@ -2330,6 +2331,12 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "duration": "EndOfTurn",
             "timestamp": 94,
         },
+        {
+            "modification": "ClassLevel",
+            "amount": 2,
+            "duration": "Indefinite",
+            "timestamp": 96,
+        },
     ]
     state["agent"]["effects"] = [
         {
@@ -2385,6 +2392,7 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
             "flying, first strike",
             "is also a creature",
             "can't be blocked except by 4 or more creatures",
+            "level 2",
             "keeps unspent red mana",
         ]
         positions = [
@@ -2400,8 +2408,8 @@ def test_continuous_effect_records_are_stated_in_order_with_duration(
         "; effect until end of turn: +2/+0"
         "; effect until end of turn: flying, first strike"
         "; effect is also a creature"
-        "; effect until end of turn: can't be blocked except by 4 or more creatures;"
-        in text
+        "; effect until end of turn: can't be blocked except by 4 or more creatures"
+        "; effect level 2;" in text
     )
     assert "Effect: until end of turn: keeps unspent red mana." in text
     for absent in (
@@ -2722,6 +2730,45 @@ def test_t6_payment_search_and_timing_context_have_text_meaning() -> None:
         "only land creatures may attack",
     ):
         assert meaning in text
+
+
+def test_waves_of_aggression_extra_combat_states_its_followup_main_phase() -> None:
+    env = priority_root((), ("Mountain",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    [mountain] = state["agent_permanents"]
+    frame = {
+        "kind": 12,
+        "decision": 0,
+        "parent": None,
+        "controller": state["agent"]["player_index"],
+        "source": {
+            "object": mountain["id"],
+            "definition": mountain["registry_key"],
+            "player": None,
+        },
+        "mode": 0,
+        "ability": 0,
+        "kicked": False,
+        "active_clause": None,
+        "targets": [],
+        "context": None,
+        "sacrifice": None,
+        "cost": None,
+        "hybrid": [],
+        "lesson": False,
+        "waterbend": False,
+        "can_decline": False,
+        "mana_outputs": [],
+        "resolutions_this_turn": 0,
+    }
+    payload["frames"] = [frame]
+    assert "followed by" not in render_decision(_redigest(payload)).text
+    payload["frames"] = [frame | {"decision": 1}]
+    assert (
+        "followed by an additional main phase"
+        in render_decision(_redigest(payload)).text
+    )
 
 
 def test_sozin_search_plays_through_text_policy_and_academy_projection() -> None:
@@ -4599,3 +4646,48 @@ def test_zenos_chosen_permanents_and_brynhildr_lore_grant_reach_llm_text() -> No
         _choose(saga_env, "Pass priority")
     else:
         pytest.fail("Brynhildr's put_lore_counter_on_source did not reach LLM text")
+
+
+def test_riot_entry_text_projects_the_counters_already_chosen() -> None:
+    env = priority_root(
+        ("Gray Ogre",),
+        (
+            "Rhythm of the Wild",
+            "Rhythm of the Wild",
+            "Mountain",
+            "Mountain",
+            "Mountain",
+        ),
+    )
+    _choose(env, "Cast ")
+    while not any(
+        "Native description: Riot:" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pass priority")
+    first = capture_text_decision(env)
+    assert "riot choices remaining: 2" in first.text
+    [counter] = [a for a in first.actions if "Riot: +1/+1 counter" in a.description]
+    submit_response(env, first, counter.reference)
+    second = capture_text_decision(env)
+    assert "riot choices remaining: 1" in second.text
+    assert "entry counters: " in second.text
+    assert any("Riot: haste" in a.description for a in second.actions)
+
+
+def test_plague_of_vermin_bid_text_tracks_totals_and_passes() -> None:
+    env = priority_root(("Plague of Vermin",), ("Swamp",) * 7)
+    _choose(env, "Cast ")
+    while not any(
+        "Native description: Pay 2 life" in a.description
+        for a in capture_text_decision(env).actions
+    ):
+        _choose(env, "Pass priority")
+    opening = capture_text_decision(env)
+    assert "life bid totals: [0, 0]" in opening.text
+    assert "life bid passes: 0" in opening.text
+    [pay] = [a for a in opening.actions if "Pay 2 life" in a.description]
+    submit_response(env, opening, pay.reference)
+    answered = capture_text_decision(env).text
+    assert "life bid totals: [2, 0]" in answered
+    assert "life bid passes: 0" in answered

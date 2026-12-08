@@ -71,6 +71,7 @@ export interface CastPermission {
   put_lore_counter_on_source?: boolean;
   /** Ends as the permitted player's next end step begins. */
   until_your_next_end_step?: boolean;
+  one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }
@@ -430,6 +431,8 @@ export interface CombatView {
   player_index: number;
   /** Absent means no additional attacker restriction; legal offers still govern. */
   attackers?: string;
+  /** An additional main phase follows this combat. */
+  followed_by_main?: boolean;
 }
 
 export interface ScheduleView {
