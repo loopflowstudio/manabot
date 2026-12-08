@@ -1454,7 +1454,22 @@ impl Game {
         source: AbilitySource,
         targets: Vec<ResolutionTarget>,
     ) {
+        let counted_key = ability
+            .ability_key()
+            .filter(|_| ability.effects.iter().any(Effect::reads_resolution_count));
         let effects = ability.effects;
+        let resolutions_this_turn = counted_key
+            .map(|key| {
+                let count = self
+                    .state
+                    .turn
+                    .ability_resolutions_this_turn
+                    .entry(key)
+                    .or_default();
+                *count += 1;
+                *count
+            })
+            .unwrap_or(0);
         let program = if ability.program {
             effects.clone()
         } else {
@@ -1481,6 +1496,7 @@ impl Game {
             // face's abilities even if the source turns over first (CR 607.2a).
             ability_face: Some(ability.source_definition_id),
             completion: FrameCompletion::Ability(ability.id),
+            resolutions_this_turn,
             ..EffectFrame::for_stack(ability.controller, effects, targets)
         };
         self.run_frame(frame);

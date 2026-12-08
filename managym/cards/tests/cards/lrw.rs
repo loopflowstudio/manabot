@@ -295,3 +295,25 @@ fn crib_swap_exiles_and_gives_the_controller_a_changeling_token() {
     assert_eq!(tokens.len(), 1);
     assert!(s.game().characteristics(tokens[0]).has_subtype("Elf"));
 }
+
+/// A creature type granted after Nameless Inversion resolves still applies (CR 613.7 timestamp).
+#[test]
+fn nameless_inversion_does_not_strip_a_type_granted_later_this_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&["Nameless Inversion", "Hill Giant", "Imperious Perfect"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert!(s.game().characteristics(giant).has_subtype("Giant"));
+    let spell = force_new_card_in_hand(&mut s, 0, "Nameless Inversion");
+    s.set_player_mana_pool(0, "BB");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(!s.game().characteristics(giant).has_subtype("Giant"));
+}

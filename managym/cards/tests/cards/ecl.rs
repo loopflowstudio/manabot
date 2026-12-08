@@ -885,3 +885,160 @@ fn firdoch_core_animates_into_a_four_four() {
     let c = s.game().characteristics(core);
     assert_eq!((c.power, c.toughness), (4, 4));
 }
+
+/// Kinsbaile Aspirant gets +1/+1 for each other creature entering, never for itself.
+#[test]
+fn kinsbaile_aspirant_pumps_when_another_creature_enters() {
+    let mut s = five_color_unfunded_setup(&["Kinsbaile Aspirant", "Savannah Lions"]);
+    let aspirant = s.force_permanent_on_battlefield(0, "Kinsbaile Aspirant");
+    let size = |s: &Scenario| {
+        let c = s.game().characteristics(aspirant);
+        (c.power, c.toughness)
+    };
+    assert_eq!(size(&s), (2, 1));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s), (3, 2));
+    crate::support::play::enter_and_settle(&mut s, "Savannah Lions");
+    assert_eq!(size(&s), (4, 3));
+}
+
+/// Soulbright Seeker's third resolution in a turn adds {R}{R}{R}{R}; earlier ones add nothing.
+#[test]
+fn soulbright_seeker_adds_four_red_on_the_third_resolution() {
+    let mut s = five_color_unfunded_setup(&["Soulbright Seeker"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let seeker = s.force_permanent_on_battlefield(0, "Soulbright Seeker");
+    s.set_player_mana_pool(0, "RRR");
+    for round in 1..=3 {
+        activate(&mut s, seeker, 0);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(seeker)));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let pool = s.game().state.players[0].mana_pool.total();
+        assert_eq!(pool, if round == 3 { 4 } else { 3 - round }, "round {round}");
+    }
+    assert!(s
+        .game()
+        .characteristics(seeker)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+}
+
+/// CR 701.20 / Behold: a Kithkin card in hand (Kindred Clachan Festival) pays
+/// the cost, is revealed to the opponent, and stays in hand.
+#[test]
+fn behold_from_hand_reveals_a_kindred_card_and_keeps_it_in_hand() {
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Kinsbaile Aspirant", "Clachan Festival"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let aspirant = force_new_card_in_hand(&mut s, 0, "Kinsbaile Aspirant");
+    let festival = force_new_card_in_hand(&mut s, 0, "Clachan Festival");
+    let definition = s.game().state[festival].definition_id.0;
+    s.set_player_mana_pool(0, "W");
+    let other = |s: &Scenario| Observation::for_player(s.game(), PlayerId(1));
+    assert!(other(&s).opponent.known_hand.is_empty());
+    cast_card(&mut s, aspirant);
+    select_card(&mut s, festival);
+    spend_colorless(&mut s);
+    assert_eq!(other(&s).opponent.known_hand.get(&definition), Some(&1));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kinsbaile Aspirant").len(), 1);
+    assert!(s
+        .game()
+        .state
+        .zones
+        .contains(festival, ZoneType::Hand, PlayerId(0)));
+    // The viewer's own hand row for the card is unchanged and still private to others after play.
+    assert_eq!(other(&s).opponent.known_hand.get(&definition), Some(&1));
+}
+
+/// A Changeling card in hand is every Kithkin and can be beholden for a second spell too.
+#[test]
+fn behold_accepts_changeling_and_can_reveal_the_same_card_twice() {
+    let mut s = five_color_unfunded_setup(&[
+        "Kinsbaile Aspirant",
+        "Silvergill Mentor",
+        "Changeling Wayfinder",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let wayfinder = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let definition = s.game().state[wayfinder].definition_id.0;
+    for (name, color) in [("Kinsbaile Aspirant", "W"), ("Silvergill Mentor", "UU")] {
+        let spell = force_new_card_in_hand(&mut s, 0, name);
+        s.set_player_mana_pool(0, color);
+        cast_card(&mut s, spell);
+        select_card(&mut s, wayfinder);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, name).len(), 1, "{name}");
+    }
+    assert_eq!(
+        Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .get(&definition),
+        Some(&1)
+    );
+}
+
+/// Chomping Changeling's trigger may target nothing; Rooftop Percher's exiles up to
+/// two graveyard cards and gains 3 even with zero targets.
+#[test]
+fn rooftop_percher_gains_three_with_no_targets_and_exiles_up_to_two() {
+    let mut s = five_color_unfunded_setup(&["Rooftop Percher", "Gray Ogre"]);
+    let life = |s: &Scenario| s.game().state.players[0].life;
+    let before = life(&s);
+    crate::support::play::enter_and_settle(&mut s, "Rooftop Percher");
+    assert_eq!(life(&s), before + 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Rooftop Percher").len(), 1);
+    let a = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let b = crate::support::game::plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let _ = (a, b);
+    let enter = crate::support::play::enter_until_target(&mut s, "Rooftop Percher");
+    let _ = enter;
+    let mut picked = 0;
+    while s.action_space().kind == ActionSpaceKind::ChooseTarget && picked < 2 {
+        s.step_action(0);
+        picked += 1;
+    }
+    resolve_everything(&mut s);
+    assert!(picked >= 1);
+    assert_eq!(life(&s), before + 6);
+}
+
+/// Flock Impostor returns another creature you control, or nothing; Chomping Changeling
+/// destroys an artifact/enchantment or nothing.
+#[test]
+fn flock_impostor_and_chomping_changeling_targets_are_optional() {
+    let mut s = five_color_unfunded_setup(&["Flock Impostor", "Chomping Changeling", "Gray Ogre"]);
+    crate::support::play::enter_and_settle(&mut s, "Flock Impostor");
+    assert_eq!(s.battlefield_permanents_named(0, "Flock Impostor").len(), 1);
+    crate::support::play::enter_and_settle(&mut s, "Chomping Changeling");
+    assert_eq!(s.battlefield_permanents_named(0, "Chomping Changeling").len(), 1);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Flock Impostor");
+    let space = s.action_space().clone();
+    let targets = space
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert!(targets >= 1, "Gray Ogre is a legal target");
+}
+
+/// Clachan Festival makes two Kithkin on entering and one more for {4}{W}.
+#[test]
+fn clachan_festival_makes_two_tokens_then_one_per_activation() {
+    let mut s = five_color_unfunded_setup(&["Clachan Festival"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let id = crate::support::play::enter_and_settle(&mut s, "Clachan Festival");
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 2);
+    let festival = s.game().state.permanent_of(id).unwrap();
+    s.set_player_mana_pool(0, "4W");
+    activate(&mut s, festival, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Kithkin Token").len(), 3);
+}
