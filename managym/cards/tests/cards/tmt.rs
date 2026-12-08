@@ -3533,3 +3533,43 @@ fn groundchuck_extra_mana_does_not_use_the_stack() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.total(), before + 2);
 }
+
+/// A creature with menace and "can't be blocked by more than one creature"
+/// can't be blocked at all (ruling a47c67224639). Without menace the same
+/// creature may still be blocked by a single creature.
+#[test]
+fn rocksteady_with_menace_and_one_blocker_limit_is_unblockable() {
+    for menace in [false, true] {
+        let mut s = five_color_setup(&[
+            "Rocksteady, Crash Courser",
+            "Bebop, Warthog Warrior",
+            "Gray Ogre",
+        ]);
+        let rocksteady = s.force_permanent_on_battlefield(0, "Rocksteady, Crash Courser");
+        if menace {
+            s.force_permanent_on_battlefield(0, "Bebop, Warthog Warrior");
+        }
+        let blockers = [
+            s.force_permanent_on_battlefield(1, "Gray Ogre"),
+            s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        ];
+        clear_summoning_sickness(&mut s, rocksteady);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, rocksteady);
+        let mut blockable = false;
+        for _ in 0..12 {
+            if s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                blockable |= s.action_space().actions.iter().any(|a| {
+                    matches!(a, Action::DeclareBlocker { blocker, attacker: Some(at), .. }
+                        if blockers.contains(blocker) && *at == rocksteady)
+                });
+                break;
+            }
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        assert_eq!(blockable, !menace, "menace {menace}");
+    }
+}
