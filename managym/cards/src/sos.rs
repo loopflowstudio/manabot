@@ -51,6 +51,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         glorious_decay(),
         proctors_gaze(),
         traumatic_critique(),
+        cost_of_brilliance(),
+        dissection_practice(),
+        homesickness(),
         geometers_arthropod(),
         paradox_surveyor(),
         matterbending_mage(),
@@ -4669,6 +4672,93 @@ fn traumatic_critique() -> CardDefinition {
                     what: ObjectSelector::you(),
                     count: 1.into(),
                 },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cost_of_brilliance() -> CardDefinition {
+    CardDefinition {
+        key: "sos.cost_of_brilliance",
+        scryfall_id: "3a46816b-9f75-4c72-9ec6-cded6a4a0d01",
+        printed: PrintedCharacteristics {
+            name: "Cost of Brilliance".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Target player draws two cards and loses 2 life. Put a +1/+1 counter on up to one target creature.".into(),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::player()),
+                TargetRequirement::up_to(1, TargetSpec::creature()),
+            ],
+            spell_effects: vec![
+                Effect::DrawCards {
+                    who: PlayerSelector::TargetClause(0),
+                    count: 2.into(),
+                },
+                Effect::LoseLife {
+                    player: PlayerSelector::TargetClause(0),
+                    amount: 2.into(),
+                },
+                Effect::put_counters(ObjectSelector::ClauseTarget(1), CounterKind::PlusOnePlusOne, 1),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dissection_practice() -> CardDefinition {
+    CardDefinition {
+        key: "sos.dissection_practice",
+        scryfall_id: "ddbf1242-6832-475e-9a77-65dd9b4bb32a",
+        printed: PrintedCharacteristics {
+            name: "Dissection Practice".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Target opponent loses 1 life and you gain 1 life.\nUp to one target creature gets +1/+1 until end of turn.\nUp to one target creature gets -1/-1 until end of turn.".into(),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::opponent()),
+                TargetRequirement::up_to(1, TargetSpec::creature()),
+                TargetRequirement::up_to(1, TargetSpec::creature()),
+            ],
+            spell_effects: vec![
+                Effect::LoseLife {
+                    player: PlayerSelector::TargetClause(0),
+                    amount: 1.into(),
+                },
+                Effect::GainLife { amount: 1.into() },
+                Effect::until_end_of_turn(ObjectSelector::ClauseTarget(1), Modification::pump(1, 1)),
+                Effect::until_end_of_turn(ObjectSelector::ClauseTarget(2), Modification::pump(-1, -1)),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn homesickness() -> CardDefinition {
+    let creatures = ObjectSelector::ClauseTarget(1);
+    CardDefinition {
+        key: "sos.homesickness",
+        scryfall_id: "6e4a1f82-b0b1-4608-91f8-130bee731435",
+        printed: PrintedCharacteristics {
+            name: "Homesickness".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Target player draws two cards. Tap up to two target creatures. Put a stun counter on each of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)".into(),
+            targeting: vec![
+                TargetRequirement::one(TargetSpec::player()),
+                TargetRequirement::up_to(2, TargetSpec::creature()),
+            ],
+            spell_effects: vec![
+                Effect::DrawCards {
+                    who: PlayerSelector::TargetClause(0),
+                    count: 2.into(),
+                },
+                Effect::tap(creatures.clone()),
+                Effect::put_counters(creatures, CounterKind::Stun, 1),
             ],
             ..Default::default()
         },

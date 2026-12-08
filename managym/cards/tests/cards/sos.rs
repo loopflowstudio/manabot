@@ -7417,3 +7417,166 @@ fn traumatic_critique_x_damage_loot_and_fizzle() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
     assert_eq!(library(&s, 0), before);
 }
+
+#[test]
+fn cost_of_brilliance_draws_and_drains_with_or_without_legal_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters, library},
+        play::{choose, resolve_top},
+    };
+
+    let mut s = response_priority_setup(&["Cost of Brilliance", "Gray Ogre", "Unsummon"]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Cost of Brilliance");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = [library(&s, 0).len(), library(&s, 1).len()];
+    let life = [s.life(0), s.life(1)];
+    only_pool(&mut s, "CCB");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+
+    for (target, respond) in [(false, false), (true, false), (true, true)] {
+        let mut branch = s.clone();
+        if target {
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        if respond {
+            branch.pass_priority();
+            cast_card(&mut branch, bounce);
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut branch);
+        }
+        resolve_top(&mut branch);
+        assert_eq!(library(&branch, 0).len(), before[0]);
+        assert_eq!(library(&branch, 1).len(), before[1] - 2);
+        assert_eq!([branch.life(0), branch.life(1)], [life[0], life[1] - 2]);
+        if !respond {
+            assert_eq!(counters(&branch, ogre), i32::from(target));
+        }
+    }
+}
+
+#[test]
+fn dissection_practice_can_reuse_or_independently_skip_creature_targets() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::offered_targets,
+        play::{choose, resolve_top},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Dissection Practice",
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Dissection Practice");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let life = [s.life(0), s.life(1)];
+    only_pool(&mut s, "B");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert_eq!(offered_targets(&s), [Target::Player(PlayerId(1))]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+
+    for (pump, shrink, respond, expected) in [
+        (Some(ogre), ogre, false, (2, 2)),
+        (Some(bear), ogre, false, (1, 1)),
+        (None, ogre, false, (1, 1)),
+        (Some(bear), ogre, true, (1, 1)),
+    ] {
+        let mut branch = s.clone();
+        if let Some(pump) = pump {
+            assert!(branch.choose_target(Target::Permanent(pump)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        assert!(branch.choose_target(Target::Permanent(shrink)));
+        if respond {
+            branch.pass_priority();
+            cast_card(&mut branch, bounce);
+            assert!(branch.choose_target(Target::Permanent(bear)));
+            resolve_top(&mut branch);
+        }
+        resolve_top(&mut branch);
+        assert_eq!([branch.life(0), branch.life(1)], [life[0] + 1, life[1] - 1]);
+        assert_eq!(pt(&branch, ogre), expected);
+        if !respond {
+            assert_eq!(
+                pt(&branch, bear),
+                if pump == Some(bear) { (3, 3) } else { (2, 2) }
+            );
+        }
+        branch.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(pt(&branch, ogre), (2, 2));
+    }
+}
+
+#[test]
+fn homesickness_draws_and_stuns_only_remaining_distinct_creatures() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, library, offered_targets, tapped},
+        play::{choose, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = response_priority_setup(&[
+        "Homesickness",
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Hill Giant",
+        "Unsummon",
+    ]);
+    s.game_mut().skip_trivial = false;
+    let spell = move_to_hand(&mut s, "Homesickness");
+    let bounce = move_from_library(&mut s, 1, "Unsummon", ZoneType::Hand);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let before = [library(&s, 0).len(), library(&s, 1).len()];
+    s.set_player_mana_pool(0, "CCCCUU");
+    s.set_player_mana_pool(1, "U");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+
+    for (count, respond) in [(0, false), (1, false), (2, false), (2, true)] {
+        let mut branch = s.clone();
+        if count > 0 {
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            assert!(!offered_targets(&branch).contains(&Target::Permanent(ogre)));
+        }
+        if count == 2 {
+            assert!(branch.choose_target(Target::Permanent(bear)));
+        } else {
+            choose(&mut branch, |a| matches!(a, Action::Decline { .. }));
+        }
+        if respond {
+            branch.pass_priority();
+            cast_card(&mut branch, bounce);
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            resolve_top(&mut branch);
+        }
+        resolve_top(&mut branch);
+        assert_eq!(library(&branch, 0).len(), before[0]);
+        assert_eq!(library(&branch, 1).len(), before[1] - 2);
+        for (creature, affected) in [(ogre, count > 0), (bear, count == 2), (giant, false)] {
+            if respond && creature == ogre {
+                continue;
+            }
+            assert_eq!(tapped(&branch, creature), affected);
+            assert_eq!(
+                counters_of(&branch, creature, CounterKind::Stun),
+                i32::from(affected)
+            );
+        }
+    }
+}

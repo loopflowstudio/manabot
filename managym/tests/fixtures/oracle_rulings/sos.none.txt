@@ -16,3 +16,6 @@ sos.withering_curse
 sos.divergent_equation
 sos.page_loose_leaf
 sos.zimones_experiment
+sos.cost_of_brilliance
+sos.dissection_practice
+sos.homesickness
