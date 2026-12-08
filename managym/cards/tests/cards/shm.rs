@@ -277,3 +277,43 @@ fn plague_of_vermin_bids_until_a_full_round_passes() {
         assert_eq!(s.life(1), 20 - paid(1));
     }
 }
+
+/// CR 119.8: a player whose life total can't change can't pay life, so the
+/// only offer is 0; the other player may still pay. A fork taken in the middle
+/// of the bid finishes with the same Rats as the original.
+#[test]
+fn plague_of_vermin_locked_bidder_pays_zero_and_forks_mid_bid() {
+    use crate::support::play::{cast, pay_life, resolve_top};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Plague of Vermin"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Player(PlayerId(0))],
+        Modification::LifeTotalCantChange,
+        EffectDuration::UntilYourNextTurn,
+    );
+    cast(&mut s, "Plague of Vermin");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    let offers = s.game().semantic_decision_frame().unwrap().offers;
+    assert!(
+        offers.iter().all(|o| !o.label.starts_with("Pay") || o.label == "Pay 0 life"),
+        "a locked life total offers no payment"
+    );
+    pay_life(&mut s, 0);
+    pay_life(&mut s, 3);
+
+    let mut fork = s.clone();
+    for branch in [&mut s, &mut fork] {
+        pay_life(branch, 0);
+        pay_life(branch, 0);
+        settle(branch);
+        assert_eq!(branch.battlefield_permanents_named(0, "Rat Token").len(), 0);
+        assert_eq!(branch.battlefield_permanents_named(1, "Rat Token").len(), 3);
+        assert_eq!((branch.life(0), branch.life(1)), (20, 17));
+    }
+}
