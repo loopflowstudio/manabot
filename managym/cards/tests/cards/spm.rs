@@ -7114,3 +7114,40 @@ fn kravens_last_hunt_chapters_two_and_three_pump_then_return() {
         .battlefield_permanents_named(0, "Kraven's Last Hunt")
         .is_empty());
 }
+
+/// Doctor Octopus pumps other Villains, raises the hand limit to eight, and
+/// refills the hand to eight at the beginning of your end step.
+#[test]
+fn doctor_octopus_pumps_villains_and_refills_hand_to_eight() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::hand,
+        play::settle,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Doctor Octopus, Master Planner", "Mob Lookout", "Gray Ogre"]);
+    let doc = s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+    let villain = s.force_permanent_on_battlefield(0, "Mob Lookout");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = s.game().characteristics(villain);
+    assert_eq!(base.power, 2, "base 0 plus Doctor Octopus");
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(s.game().characteristics(doc).power, 4);
+    assert!(hand(&s, 0).len() < 8);
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 8);
+}
+
+/// Kraven's power is the greatest mana value among permanents you control.
+#[test]
+fn kraven_proud_predator_power_is_greatest_mana_value() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Kraven, Proud Predator", "Gray Ogre", "Doctor Octopus, Master Planner"]);
+    let kraven = s.force_permanent_on_battlefield(0, "Kraven, Proud Predator");
+    assert_eq!(s.game().characteristics(kraven).power, 3);
+    s.force_permanent_on_battlefield(1, "Doctor Octopus, Master Planner");
+    assert_eq!(s.game().characteristics(kraven).power, 3, "opponent's permanents do not count");
+    s.force_permanent_on_battlefield(0, "Doctor Octopus, Master Planner");
+    assert_eq!(s.game().characteristics(kraven).power, 9, "MV 7 plus Doctor Octopus on a Villain");
+}

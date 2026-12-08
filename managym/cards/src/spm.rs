@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use managym_state::{
     ability::{
-        Ability, AbilityTarget, Actor, Aggregate, AttackSize, BoundController, CompareOp,
+        Ability, AbilityTarget, Actor, Aggregate, ArithmeticOp, AttackSize, BoundController, CompareOp,
         CastFrom, CastManaValue, CastWindow, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, EntryCounters, LibraryEnd, Modes, ObjectClause,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
@@ -18,7 +18,7 @@ use managym_state::{
         StaticRestriction, StaticScope,
     },
     cost_modification::{CastOrigin, CostModification, CostSubject, CostTarget},
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost},
     payment::{How, Toward},
     permanent::CounterKind,
@@ -157,6 +157,8 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         iron_spider_stark_upgrade(),
         sandman_shifting_scoundrel(),
         kravens_last_hunt(),
+        doctor_octopus_master_planner(),
+        kraven_proud_predator(),
         spider_man_web_slinger(),
         spider_sense(),
         scarlet_spider_ben_reilly(),
@@ -4187,6 +4189,74 @@ fn sandman_shifting_scoundrel() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn doctor_octopus_master_planner() -> CardDefinition {
+    let hand = || EffectValue::Player {
+        who: PlayerSelector::You,
+        quantity: PlayerQuantity::CardsInHand,
+    };
+    named_creature(
+        "spm.doctor_octopus_master_planner",
+        "76e1d361-18a1-4dec-a203-f83bf0014e02",
+        "Doctor Octopus, Master Planner",
+        "{5}{U}{B}",
+        true,
+        &["Human", "Scientist", "Villain"],
+        (4, 8),
+        PrintedCharacteristics {
+            statics: vec![
+                StaticAbility::continuous(
+                    StaticScope::matching(
+                        Whose::controlled_by(Actor::You),
+                        CardPredicate::subtype("Villain"),
+                        true,
+                    ),
+                    None,
+                    vec![Modification::pump(2, 2)],
+                ),
+                StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Set(8))),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::compare(hand(), CompareOp::Lt, 8)),
+                program: vec![Effect::draw_cards(EffectValue::Arithmetic {
+                    op: ArithmeticOp::Sub,
+                    left: Box::new(8.into()),
+                    right: Box::new(hand()),
+                })]
+                .into(),
+            }],
+            text_box: "Other Villains you control get +2/+2.\nYour maximum hand size is eight.\nAt the beginning of your end step, if you have fewer than eight cards in hand, draw cards equal to the difference.".into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn kraven_proud_predator() -> CardDefinition {
+    let mut card = named_creature(
+        "spm.kraven_proud_predator",
+        "af7c63e1-eccc-40a2-ba14-ce0d2a6123fc",
+        "Kraven, Proud Predator",
+        "{1}{R}{G}",
+        true,
+        &["Human", "Warrior", "Villain"],
+        (0, 4),
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(
+                    ObjectSelector::each_you_control(CardPredicate::default())
+                        .property(ObjectProperty::ManaValue, Aggregate::Max),
+                ),
+                toughness: None,
+            }])],
+            text_box: "Vigilance\nTop of the Food Chain \u{2014} Kraven's power is equal to the greatest mana value among permanents you control.".into(),
+            ..Default::default()
+        },
+    );
+    card.printed.power = None;
+    card
 }
 
 fn kravens_last_hunt() -> CardDefinition {
