@@ -657,6 +657,10 @@ fn blasphemous_edict_costs_one_black_at_thirteen_creatures() {
     }
     let spell = top_spell(&s);
     assert_eq!(spell.spent.total(), 1);
+    assert!(
+        spell.kicked,
+        "the {{B}} alternative marks the stack's kicked bit"
+    );
     let printed = s.game().state[spell.object].mana_cost.as_ref().unwrap();
     assert_eq!(printed.mana_value, 5);
     settle(&mut s);

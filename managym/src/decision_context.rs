@@ -707,9 +707,9 @@ impl Game {
             }));
         }
         // The optional cost choice is named for what the card
-        // offers: `KickerChoice` asks bargain and alternative costs too.
+        // offers: `CastCostChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
-            Some(PendingChoice::KickerChoice { object, cast, .. }) => self.describe_cast_option(*object, *cast, |option| match option {
+            Some(PendingChoice::CastCostChoice { object, cast, web_slinging_index, .. }) => self.describe_cast_option(*object, *cast, *web_slinging_index, |option| match option {
                 Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                 Some(CastOption::WebSlinging(cost)) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
@@ -875,7 +875,7 @@ impl Game {
                 "additional_cost",
                 "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
             ),
-            Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),
+            Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
