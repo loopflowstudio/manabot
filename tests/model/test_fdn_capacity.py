@@ -47,6 +47,18 @@ def receipts() -> dict[int, GameAttempt]:
     return {attempt.seed: attempt for attempt in attempts}
 
 
+@pytest.fixture(scope="module")
+def fact_attempt(receipts: dict[int, GameAttempt]) -> GameAttempt:
+    attempt = receipts[113993]
+    actions = list(attempt.actions)
+    # The original PayCost offers moved back one slot when an additional land
+    # stopped folding under closed decklists. The retained failure frame is exact.
+    for offset in (46, 74, 91, 117):
+        assert isinstance(actions[offset], int)
+        actions[offset] += 1
+    return attempt.model_copy(update={"actions": actions})
+
+
 def replay_position(attempt: GameAttempt) -> managym.Observation:
     env = managym.Env(seed=attempt.seed, skip_trivial=True, decision_memory=False)
     obs, _ = env.reset(Match(attempt.matchup).to_rust())
@@ -116,10 +128,12 @@ def stack_position() -> managym.Observation:
     ],
 )
 def sized_batch(
-    request: pytest.FixtureRequest, receipts: dict[int, GameAttempt]
+    request: pytest.FixtureRequest,
+    receipts: dict[int, GameAttempt],
+    fact_attempt: GameAttempt,
 ) -> tuple[ObservationSpace, managym.ObservationBatch]:
     seed, field, limit, count, original_capacity, capacity = request.param
-    attempt = receipts[seed]
+    attempt = receipts[seed] if field == "stack" else fact_attempt
     config = attempt.observation
     assert config is not None
     # The historical stack tape's action slots depend on the old combat
@@ -140,8 +154,8 @@ def sized_batch(
     return space, restored
 
 
-def test_recorded_fdn_fact_capacity_failure(receipts: dict[int, GameAttempt]) -> None:
-    report = replay_attempt(receipts[113993])
+def test_recorded_fdn_fact_capacity_failure(fact_attempt: GameAttempt) -> None:
+    report = replay_attempt(fact_attempt)
     assert report["at_retained_failure"] and report["matches_binding"]
     assert report["error_class"] == "ObservationCapacity" and report["matches_error"]
     assert report["error"] == "observation capacity exceeded: facts 599 > 512"
@@ -178,10 +192,10 @@ def test_sized_fdn_batch_scores(
 
 
 def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
-    receipts: dict[int, GameAttempt],
+    fact_attempt: GameAttempt,
     tmp_path: Path,
 ) -> None:
-    attempt = receipts[113993]
+    attempt = fact_attempt
     assert attempt.observation is not None
     saved_space = ObservationSpace(attempt.observation)
     space = ObservationSpace(saved_space.config.model_copy(update={"max_facts": 2048}))

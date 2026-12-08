@@ -49,7 +49,7 @@ fn heartfire_immolator_deals_its_power_at_sacrifice_after_returning() {
 fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
     use crate::support::{
         game::{force_new_card_in_hand, plant_in_graveyard},
-        inspect::{now, top_spell},
+        inspect::top_spell,
         play::{cast_card, select_card},
     };
     use managym::state::{
@@ -101,10 +101,10 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         if tax {
             s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
         }
-        let creatures: Vec<_> = ["Gray Ogre", "Hill Giant"][..returned]
-            .iter()
-            .map(|name| plant_in_graveyard(&mut s, 0, name))
-            .collect();
+        let names = &["Gray Ogre", "Hill Giant"][..returned];
+        for name in names {
+            plant_in_graveyard(&mut s, 0, name);
+        }
         let spell = force_new_card_in_hand(&mut s, 0, "Sanguine Indulgence");
         if alternate {
             // The reduction must see the tax even when the base cost has no generic mana.
@@ -117,9 +117,17 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
             s.set_player_mana_pool(0, "B");
         }
         cast_card(&mut s, spell);
-        for creature in &creatures {
-            let card = now(&s, *creature);
+        let mut creatures = Vec::new();
+        for &name in names {
+            let card = offered_targets(&s)
+                .into_iter()
+                .find_map(|target| match target {
+                    Target::GraveyardCard(card) if s.game().state[card].name == name => Some(card),
+                    _ => None,
+                })
+                .expect("matching graveyard target");
             assert!(s.choose_target(Target::GraveyardCard(card)));
+            creatures.push(card);
         }
         if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
             // Up to two: finish with fewer.
@@ -135,7 +143,7 @@ fn sanguine_indulgence_costs_three_less_after_three_life_gained_this_turn() {
         );
         settle(&mut s);
         for creature in creatures {
-            assert_eq!(zone_of(&s, now(&s, creature)), Some(ZoneType::Hand));
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
         }
     }
 }

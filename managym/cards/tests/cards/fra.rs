@@ -5228,7 +5228,7 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 4);
     assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
 }
 
 #[test]

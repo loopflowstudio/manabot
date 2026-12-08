@@ -7024,9 +7024,14 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
 
     move_card(&mut s, mimic, ZoneType::Graveyard);
     assert_eq!(current_object(&s, mimic).name, "Mirrorhall Mimic");
-    let card = disturb_onto(&mut s, "Mirrorhall Mimic", ogre);
+    let second = move_from_library(&mut s, 0, "Mirrorhall Mimic", ZoneType::Graveyard);
+    play::cast_profile(&mut s, second, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let disturbed = top_spell(&s).object;
     settle(&mut s);
-    assert_eq!(current_object(&s, card).name, "Ghastly Mimicry");
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    assert_eq!(current_object(&s, disturbed).name, "Ghastly Mimicry");
 
     s.advance_to_active_step(0, StepKind::Upkeep);
     settle(&mut s);
