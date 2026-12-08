@@ -1499,7 +1499,7 @@ fn ultimate_green_goblin() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
                 intervening_if: None,
                 program: vec![
-                    Effect::Discard { what: ObjectSelector::You, count: 1.into() },
+                    Effect::discard(),
                     Effect::create_tokens("token.treasure", 1),
                 ]
                 .into(),
@@ -5160,11 +5160,11 @@ fn gwenom_remorseless() -> CardDefinition {
                 intervening_if: None,
                 program: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::GrantStatic(Box::new(StaticAbility::LookAtLibraryTop)),
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::You,
+                        ObjectSelector::you(),
                         Modification::GrantStatic(Box::new(StaticAbility::PlayPermission(Arc::new(
                             StaticPlay::new(
                                 PlayScope::LibraryTop { owner: Actor::You },

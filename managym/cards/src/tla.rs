@@ -8391,7 +8391,7 @@ fn spirit_water_revival() -> CardDefinition {
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::Fixed(7)),
                         Effect::indefinitely(
-                            ObjectSelector::You,
+                            ObjectSelector::you(),
                             Modification::MaxHandSize(MaxHandSize::Unlimited),
                         ),
                     ],
@@ -8877,7 +8877,7 @@ fn the_last_agni_kai() -> CardDefinition {
                     until_end_of_combat: false,
                 },
                 Effect::until_end_of_turn(
-                    ObjectSelector::You,
+                    ObjectSelector::you(),
                     Modification::KeepUnspentMana(Color::Red),
                 ),
             ],

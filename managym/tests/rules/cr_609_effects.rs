@@ -1,17 +1,23 @@
 //! Instructions do as much as possible with the objects available (CR 609.3).
 
 use crate::support::{
-    game::{five_color_setup, move_card, move_from_library, move_to_hand, Scenario},
-    inspect::{card_of, counters, library, zone_of},
+    game::{
+        five_color_setup, force_new_card_in_hand, move_card, move_from_library, move_to_hand,
+        Scenario,
+    },
+    inspect::{card_of, counters, hand, library, zone_of},
     play::{cast_card, resolve_top, select_card, settle, spend_colorless},
 };
 use managym::{
     agent::action::ActionSpaceKind,
+    cards::tokens::{name_value, TokenKind},
     state::{
         ability::{
-            Ability, Actor, Effect, ObjectSelector, TargetSpec, TriggerCondition, TriggerSubject,
+            Ability, Actor, Effect, ObjectClause, ObjectSelector, PlayerControlDuration,
+            PlayerSelector, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::ReplacementEffect,
+        effect::Modification,
         game_object::{ObjectId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -20,11 +26,177 @@ use managym::{
     },
 };
 
-fn resolve_effect_spell(s: &mut Scenario, spell: ObjectId, effect: Effect) {
-    s.game_mut().state[spell].spell_effects = vec![effect];
+fn resolve_spell_with(s: &mut Scenario, spell: ObjectId, effects: Vec<Effect>) {
+    s.game_mut().state[spell].spell_effects = effects;
     cast_card(s, spell);
     spend_colorless(s);
     resolve_top(s);
+}
+
+#[test]
+fn players_selector_union_damages_each_permanent_and_player_once() {
+    let mut s = five_color_setup(&["Day of Judgment", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![Effect::deal_damage(
+            1,
+            ObjectSelector::Union(vec![
+                ObjectSelector::each(ObjectClause::creature()),
+                ObjectSelector::Union(vec![
+                    ObjectSelector::Players(PlayerSelector::EachPlayer),
+                    ObjectSelector::you(),
+                ]),
+            ]),
+        )],
+    );
+    assert_eq!((s.life(0), s.life(1)), (19, 19));
+    assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+}
+
+#[test]
+fn players_selector_for_opponent_restricts_controls_and_discards() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let plains = force_new_card_in_hand(&mut s, 1, "Plains");
+    let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    let opponent = ObjectSelector::Players(PlayerSelector::EachOpponent);
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![
+            Effect::until_end_of_turn(opponent.clone(), Modification::CantGainLife),
+            Effect::ForPlayer {
+                player: PlayerSelector::EachPlayer,
+                effects: vec![Effect::GainLife { amount: 1.into() }],
+            },
+            Effect::ControlPlayer {
+                what: opponent.clone(),
+                duration: PlayerControlDuration::NextTurn,
+            },
+            Effect::Discard {
+                what: opponent,
+                count: 1.into(),
+            },
+        ],
+    );
+    assert_eq!((s.life(0), s.life(1)), (21, 20));
+    let [control] = s.game().state.turn.player_controls.as_slice() else {
+        panic!("expected one pending control");
+    };
+    assert_eq!(
+        (control.controller, control.player, control.active),
+        (PlayerId(0), PlayerId(1), false)
+    );
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, plains);
+    assert_eq!(hand(&s, 1), vec![forest]);
+}
+
+#[test]
+fn players_selector_without_trigger_resolves_to_no_recipients() {
+    let mut s = five_color_setup(&["Day of Judgment"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Plains");
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    let nobody = ObjectSelector::Players(PlayerSelector::TriggeringPlayer);
+    assert!(nobody.needs().triggering);
+    resolve_spell_with(
+        &mut s,
+        spell,
+        vec![
+            Effect::until_end_of_turn(nobody.clone(), Modification::CantGainLife),
+            Effect::ControlPlayer {
+                what: nobody.clone(),
+                duration: PlayerControlDuration::NextTurn,
+            },
+            Effect::deal_damage(5, nobody.clone()),
+            Effect::Discard {
+                what: nobody,
+                count: 1.into(),
+            },
+            Effect::GainLife { amount: 1.into() },
+        ],
+    );
+    assert_eq!((s.life(0), s.life(1)), (21, 20));
+    assert!(s.game().state.turn.player_controls.is_empty());
+    assert_eq!(hand(&s, 0), vec![card]);
+    assert!(s.game().state.suspended_decision.is_none());
+}
+
+#[test]
+fn players_selector_discards_bind_this_way_without_exporting_nested_choice_results() {
+    let field = |name| (TokenKind::Text as u16, name_value(name));
+    let binding = [
+        field("bind result"),
+        (
+            TokenKind::Variant as u16,
+            name_value("EventBinding::ThisWay"),
+        ),
+    ];
+    for direct in [true, false] {
+        let mut s = five_color_setup(&["Day of Judgment"]);
+        // The first player has fewer cards than the discard count.
+        let plains = force_new_card_in_hand(&mut s, 0, "Plains");
+        let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+        let island = force_new_card_in_hand(&mut s, 1, "Island");
+        let swamp = force_new_card_in_hand(&mut s, 1, "Swamp");
+        let spell = move_to_hand(&mut s, "Day of Judgment");
+        let discard = if direct {
+            Effect::Discard {
+                what: ObjectSelector::Players(PlayerSelector::EachPlayer),
+                count: 2.into(),
+            }
+        } else {
+            Effect::EachPlayerChooses {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                own: true,
+                starting_with_you: false,
+                chooser: None,
+                per_chooser: false,
+                min: 2.into(),
+                max: Some(2.into()),
+                max_total_power: None,
+                effects: vec![Effect::Discard {
+                    what: ObjectSelector::Selected,
+                    count: 1.into(),
+                }],
+            }
+        };
+        resolve_spell_with(
+            &mut s,
+            spell,
+            vec![
+                discard,
+                Effect::GainLife {
+                    amount: ObjectSelector::CardsThisWay.count(),
+                },
+            ],
+        );
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let frames = s.game().continuation_frames(PlayerId(1));
+        let selection = frames
+            .iter()
+            .find(|frame| frame.effect_execution.contains(&field("selection limits")))
+            .unwrap();
+        assert_eq!(
+            selection
+                .effect_execution
+                .windows(binding.len())
+                .any(|tokens| tokens == binding),
+            direct,
+        );
+        select_card(&mut s, forest);
+        assert_eq!(hand(&s, 0), vec![plains]);
+        s.assert_zone_size(1, ZoneType::Hand, 3);
+        select_card(&mut s, island);
+        s.assert_zone_size(0, ZoneType::Hand, 0);
+        assert_eq!(hand(&s, 1), vec![swamp]);
+        assert_eq!(s.life(0), if direct { 23 } else { 20 });
+    }
 }
 
 #[test]
@@ -32,13 +204,13 @@ fn cr_609_3_discard_and_library_moves_do_as_much_as_possible() {
     let mut s = five_color_setup(&["Day of Judgment"]);
     let only_card = move_from_library(&mut s, 0, "Mountain", ZoneType::Hand);
     let spell = move_to_hand(&mut s, "Day of Judgment");
-    resolve_effect_spell(
+    resolve_spell_with(
         &mut s,
         spell,
-        Effect::Discard {
-            what: ObjectSelector::You,
+        vec![Effect::Discard {
+            what: ObjectSelector::you(),
             count: 2.into(),
-        },
+        }],
     );
     if s.action_space().kind == ActionSpaceKind::Discard {
         select_card(&mut s, only_card);
@@ -53,13 +225,13 @@ fn cr_609_3_discard_and_library_moves_do_as_much_as_possible() {
     for &card in rest {
         move_card(&mut s, card, ZoneType::Exile);
     }
-    resolve_effect_spell(
+    resolve_spell_with(
         &mut s,
         spell,
-        Effect::move_to(
+        vec![Effect::move_to(
             ObjectSelector::LibraryTop(Box::new(2.into())),
             ZoneType::Graveyard,
-        ),
+        )],
     );
     assert_eq!(zone_of(&s, *only_card), Some(ZoneType::Graveyard));
     s.assert_zone_size(0, ZoneType::Library, 0);

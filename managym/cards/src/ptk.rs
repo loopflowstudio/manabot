@@ -1,7 +1,7 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Ability, Effect, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
+    ability::{Ability, Effect, ObjectSelector, TargetRequirement, TargetSpec},
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         PrintedCharacteristics, Restriction,
@@ -92,13 +92,10 @@ fn empty_city_ruse() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             targeting: vec![TargetRequirement::one(TargetSpec::opponent())],
-            spell_effects: vec![Effect::ForPlayer {
-                player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
-                effects: vec![Effect::ApplyContinuous {
-                    affected: ObjectSelector::You,
-                    modification: Modification::SkipsCombatPhasesNextTurn,
-                    duration: EffectDuration::Indefinite,
-                }],
+            spell_effects: vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::Target(TargetSpec::opponent()),
+                modification: Modification::SkipsCombatPhasesNextTurn,
+                duration: EffectDuration::Indefinite,
             }],
             text_box: text_box.into(),
             ..Default::default()
